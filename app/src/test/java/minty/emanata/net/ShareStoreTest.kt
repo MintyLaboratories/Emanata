@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.catalog.CatalogStore
 import minty.emanata.data.BookIds
+import minty.emanata.testing.whileNotStored
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -19,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import javax.crypto.spec.SecretKeySpec
 
 /** Shares and their sealed passwords; the JVM has no Android Keystore, so a fixed AES key stands in for its key. */
@@ -135,6 +137,76 @@ class ShareStoreTest {
         store.remove("f6")
         assertFalse(kept.exists())
         assertTrue(other.exists())
+    }
+
+    /** The keystore may fail for a moment, as while the system updates. */
+    private var down = false
+    private val shaky = object : SecretBox {
+        override fun seal(plain: ByteArray) = box.seal(plain)
+
+        override fun open(sealed: ByteArray) = if (down) error("busy") else box.open(sealed)
+    }
+    private val opds = Share("f6", "Books", OpdsAddress(true, "b.example", 443, "/opds/key-1"), "ann", "pw-o")
+
+    @Test
+    fun changingAShareKeepsItsOwnSecretsThatCannotBeOpenedNow() {
+        val store = ShareStore(context, shaky)
+        val a = share("a1", "Share A", "pw-a")
+        store.put(a)
+        store.put(opds)
+        down = true
+        for (id in listOf("a1", "f6")) store.put(store.get(id)!!.copy(name = "New $id"))
+        assertTrue("still lost for now", store.get("a1")!!.passwordLost && store.get("f6")!!.addressLost)
+        down = false
+        assertEquals(listOf(a.copy(name = "New a1"), opds.copy(name = "New f6")), store.all())
+        // Another password typed, none, another user or another server: the one kept is not for them.
+        down = true
+        val lost = store.get("a1")!!
+        store.put(lost.copy(password = "typed", passwordLost = false))
+        down = false
+        assertEquals("typed", store.get("a1")!!.password)
+        for (now in listOf(lost.copy(passwordLost = false), lost.copy(user = "someone"), lost.copy(path = SharePath("nas2.local", 445, "books", "")))) {
+            store.put(a)
+            store.put(now)
+            assertEquals(now, store.get("a1"))
+        }
+    }
+
+    @Test
+    fun whatCannotBeStoredThrowsAndChangesNothing() {
+        val store = ShareStore(context, box)
+        val a = share("a1", "Share A", "pw-a")
+        store.put(a)
+        store.put(opds)
+        val kept = File(CatalogStore.dirIn(context.filesDir, "f6"), "a.json").apply {
+            parentFile!!.mkdirs()
+            writeText("{}")
+        }
+        val changes = listOf({ store.put(a.copy(name = "New")) }, { store.put(share("b2", "Share B", "")) }, { store.remove("f6") }, { store.put(opds.copy(path = OpdsAddress(true, "c.example", 443, "/"))) })
+        whileNotStored(context, "shares") {
+            for (change in changes) {
+                assertTrue(runCatching(change).exceptionOrNull() is IOException)
+                assertEquals(listOf(a, opds), store.all())
+            }
+        }
+        assertTrue("its books stay too", kept.exists())
+        changes[0]()
+        assertEquals(listOf(a.copy(name = "New"), opds), store.all())
+    }
+
+    @Test
+    fun changingOneShareKeepsTheSecretsOfOthersThatCannotBeOpenedNow() {
+        val store = ShareStore(context, shaky)
+        val a = share("a1", "Share A", "pw-a")
+        store.put(a)
+        store.put(share("b2", "Share B", "pw-b"))
+        store.put(opds)
+        down = true
+        assertTrue(store.get("a1")!!.passwordLost)
+        store.put(Share(ArchiveAddress.ID, "Internet Archive", ArchiveAddress, "", ""))
+        store.remove("b2")
+        down = false
+        assertEquals(listOf(a, opds), store.all().filter { it.path != ArchiveAddress })
     }
 
     @Test

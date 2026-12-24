@@ -160,15 +160,10 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
 
     /** Looks which of the books listed have a copy on the device, off the main thread, and marks them. */
     private fun findCopies() {
-        val paths = model.top.entries.orEmpty().mapNotNull { (it as? CatalogEntry.Book)?.let(model::pathOf) }
+        val books = model.top.entries.orEmpty().filterIsInstance<CatalogEntry.Book>()
         copyJob?.cancel()
         copyJob = lifecycleScope.launch {
-            val found = withContext(AppDispatchers.io) {
-                BookIds.load()
-                val ids = paths.mapNotNull { path -> BookIds.last(path)?.let { path to it } }
-                val copies = if (ids.isEmpty()) emptyMap() else BookIds.onDevice(ids.mapTo(HashSet()) { it.second })
-                ids.mapNotNull { (path, id) -> copies[id]?.let { path to it } }.toMap()
-            }
+            val found = withContext(AppDispatchers.io) { model.copiesOf(books) }
             if (found == copies) return@launch
             copies = found
             adapter.markCopies { entry -> model.pathOf(entry) in found }

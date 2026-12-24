@@ -647,12 +647,16 @@ class Library(context: Context) {
      */
     fun setPageCounts(id: BookId, counts: PageCounts) {
         synchronized(LOCK) {
-            val row = countsOf(id)?.row ?: JSONObject().put(IN_FILE, historyFor(id)?.let { it.total + hiddenPages(id).size == counts.file } ?: false)
+            val row = countsOf(id)?.row ?: newCounts(id, counts, historyFor(id))
             if (counts.out != null) forgetOrigin(row)
             counts.writeTo(row)
             putCounts(id, row)
         }
     }
+
+    /** [counts] of book [id] as first noted: what is kept for it goes by its file when it was read last, as [read] tells, with that many pages. */
+    private fun newCounts(id: BookId, counts: PageCounts, read: HistoryItem?): JSONObject =
+        counts.writeTo(JSONObject().put(IN_FILE, read != null && read.total + hiddenPages(id).size == counts.file))
 
     private fun putCounts(id: BookId, row: JSONObject) = sp.edit().putString(KEY_PAGE_COUNTS, readObject(KEY_PAGE_COUNTS).put(id.hex, row).toString()).apply()
 
@@ -1496,13 +1500,17 @@ class Library(context: Context) {
     /**
      * Clears what cannot be made again: favorites, read and Dropped marks, history, bookmarks, hidden
      * pages, books' own settings, where books were seen, folder layouts and folders'
-     * tall-page answers. Reading statistics stay.
+     * tall-page answers. Reading statistics stay, as do the two [pageCounts] of books, found out only as one is downloaded.
      */
     fun clearLibraryData() {
         synchronized(LOCK) {
             val e = sp.edit()
             for (k in listOf(KEY_FAVORITES, KEY_HISTORY, KEY_BOOKMARKS) + ID_LIST_KEYS) e.putString(k, "[]")
-            for (k in BOOK_OBJECT_KEYS + FOLDER_KEYS) e.putString(k, "{}")
+            for (k in BOOK_OBJECT_KEYS + FOLDER_KEYS - KEY_PAGE_COUNTS) e.putString(k, "{}")
+            val counts = readObject(KEY_PAGE_COUNTS)
+            val bare = JSONObject()
+            counts.keys().forEach { k -> counts.optJSONObject(k)?.let(PageCounts::of)?.let { bare.put(k, it.writeTo(JSONObject())) } }
+            e.putString(KEY_PAGE_COUNTS, bare.toString())
             e.apply()
             publishNameCharsets()
             generation++
@@ -1539,17 +1547,33 @@ class Library(context: Context) {
     /**
      * Replaces the stored documents with those in [data]. Only known keys of the
      * right JSON type are taken, and of those only rows of a book with a valid ID or of a
-     * folder; everything else (as upstream's backups keep books by path) is ignored.
+     * folder; everything else (as upstream's backups keep books by path) is ignored. The two
+     * [pageCounts] of a book [data] has none for stay: they are found out only as it is downloaded.
      */
     fun importAll(data: JSONObject) {
         synchronized(LOCK) {
             val e = sp.edit()
             for (k in ARRAY_KEYS) data.optJSONArray(k)?.let { e.putString(k, sanitizeArray(k, it).toString()) }
-            for (k in OBJECT_KEYS) data.optJSONObject(k)?.let { e.putString(k, sanitizeObject(k, it).toString()) }
+            for (k in OBJECT_KEYS - KEY_PAGE_COUNTS) data.optJSONObject(k)?.let { e.putString(k, sanitizeObject(k, it).toString()) }
             e.apply()
+            // By the history and hidden pages just stored.
+            sp.edit().putString(KEY_PAGE_COUNTS, joinedCounts(data.optJSONObject(KEY_PAGE_COUNTS)).toString()).apply()
             publishNameCharsets()
             generation++
         }
+    }
+
+    /** The page counts of books in [restored], and those noted here of the others. */
+    private fun joinedCounts(restored: JSONObject?): JSONObject {
+        val out = restored?.let { sanitizeObject(KEY_PAGE_COUNTS, it) } ?: JSONObject()
+        val here = readObject(KEY_PAGE_COUNTS)
+        val read = history().associateBy { it.id }
+        for (k in here.keys()) {
+            if (out.optJSONObject(k)?.let(PageCounts::of) != null) continue
+            val id = BookId.parse(k) ?: continue
+            here.optJSONObject(k)?.let(PageCounts::of)?.let { out.put(k, newCounts(id, it, read[id])) }
+        }
+        return out
     }
 
     /** Drops malformed rows so a hand-edited backup cannot break the lists later. */

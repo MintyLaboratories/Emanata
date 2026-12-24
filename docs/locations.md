@@ -232,6 +232,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 - Each link opens its own book, on top of one being read. Back leads to the link's item, then to that book.
 - An item with several books, or a collection, is listed when the link names no book of it.
 - The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them. In a downloaded copy too; a page the copy leaves out leads to the next one it has.
+- Without a connection a downloaded copy opens all the same: at a PDF's page given by its place, else where you left it.
 - While the Internet Archive is not a location yet, the app asks before it adds it and contacts archive.org.
 - On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
 - Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.

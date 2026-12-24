@@ -28,6 +28,7 @@ import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileNotStored
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -162,6 +163,30 @@ class ArchiveLinkActivityTest {
         val copy = tmp.newFile("scan.pdf").apply { writeBytes(file) }
         assertEquals(id, BookIds.of(copy))
         assertEquals("page 4 of the copy, one hidden before it", copy.path to 3, follow(link)!!.book())
+    }
+
+    @Test
+    fun offlineALinkOpensTheCopyAtItsPage() {
+        val one = archive.pdf("One.pdf")
+        archive.item("item-a", "Item A", one, archive.pdf("Two.pdf"))
+        val online = CatalogShare.path("item-a", "One.pdf")
+        assertEquals(online to 2, follow("https://archive.org/details/item-a/One/page/n2")!!.book())
+        val id = CompletableFuture.supplyAsync { BookIds.of(Remotes.file(online)) }.get()
+        val copy = tmp.newFile("One.pdf").apply { writeBytes(one.bytes) }
+        assertEquals(id, BookIds.of(copy))
+        Remotes.online = { false }
+        val asked = web.asked.size
+        for ((page, at) in listOf("n2" to 2, "7" to -1)) {
+            catalog!!.pause().stop().destroy()
+            assertEquals("page $page", copy.path to at, follow("https://archive.org/details/item-a/One/page/$page")!!.book())
+        }
+        catalog!!.pause().stop().destroy()
+        assertNull("not copied", follow("https://archive.org/details/item-a/Two/page/n2"))
+        assertEquals(asked, web.asked.size)
+        // Online again, that link still leads there.
+        Remotes.online = { true }
+        screen.findViewById<View>(R.id.catalog_retry).performClick()
+        assertEquals(CatalogShare.path("item-a", "Two.pdf") to 2, followed()!!.book())
     }
 
     @Test
@@ -344,6 +369,19 @@ class ArchiveLinkActivityTest {
         assertEquals(CatalogActivity::class.java.name, next.component!!.className)
         assertEquals(emptyList<Any>(), web.asked)
         ShareStore(context).remove(ArchiveAddress.ID)
+    }
+
+    @Test
+    fun aCatalogThatCannotBeStoredIsNotOpened() {
+        Remotes.serve({ ShareStore(context).all() }) { throw AssertionError("not asked") }
+        val taker = shareLink(sent("https://archive.org/details/item-a")).get()
+        whileNotStored(context, "shares") {
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { taker.isFinishing }
+        }
+        assertNull(shadowOf(taker).nextStartedActivity)
+        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
+        assertEquals(emptyList<Any>(), ShareStore(context).all())
     }
 
     @Test

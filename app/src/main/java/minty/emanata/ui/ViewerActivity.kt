@@ -860,6 +860,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 settings.reader.collect { applySettings(settings.readerNow()) }
             }
         }
+        // A clear or restore may have to wait for earlier writes, and be made only once the reader shows again.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { AskedWrites.made.collect { followLibrary() } }
+        }
         open()
     }
 
@@ -969,6 +973,22 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         outState.putString(STATE_CHARSET, c.charset)
     }
 
+    /**
+     * Takes in what was done to the library elsewhere (Settings): restored or cleared, the book opens again at
+     * the page shown, with its own settings as stored now; favorites changed, the menu shows them so.
+     */
+    private fun followLibrary() {
+        if (Library.generation != libraryGeneration) {
+            libraryGeneration = Library.generation
+            if (source != null || openJob?.isActive == true) reopen()
+        }
+        if (source != null) {
+            val favorites = favoriteBook to favoriteFolder
+            refreshFavorites()
+            if ((favoriteBook to favoriteFolder) != favorites) invalidateOptionsMenu()
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         sessionStart = SystemClock.elapsedRealtime()
@@ -976,19 +996,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         checkStorage()
         updateShareWait()
         started = true
-        // The library was restored or cleared meanwhile (Settings): the book opens again at the
-        // page shown, with its own settings as stored now.
-        if (Library.generation != libraryGeneration) {
-            libraryGeneration = Library.generation
-            if (source != null || openJob?.isActive == true) reopen()
-        }
+        followLibrary()
         source?.let { src -> bookId?.let { library.countPages(it, HiddenPages.bookCount(src)) } }
-        // Favorites cleared meanwhile (Settings): the menu shows them as stored now.
-        if (source != null) {
-            val favorites = favoriteBook to favoriteFolder
-            refreshFavorites()
-            if ((favoriteBook to favoriteFolder) != favorites) invalidateOptionsMenu()
-        }
         watchUpright()
         // Thresholds or a fallback upscaler changed in Settings: the pages shown go through the models they call for now.
         if (readerAi.rulesMoved()) adapter?.aiChanged()

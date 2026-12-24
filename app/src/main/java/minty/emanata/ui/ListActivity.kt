@@ -4103,9 +4103,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             TAB_FAVORITES -> Triple(R.string.confirm_clear_favorites_title, R.string.confirm_clear_favorites_msg, library::clearFavorites)
             else -> return
         }
+        // History and bookmarks have no writes on their way.
+        val about = if (mode == TAB_FAVORITES) AskedWrites.Kind.FAVORITES.everywhere else emptySet()
         confirm(this, title, message, R.string.clear) {
-            clear()
-            refreshCurrent()
+            if (AskedWrites.pending(about)) {
+                toast(R.string.op_waiting)
+                markJob = lifecycleScope.launch {
+                    AskedWrites.make(about, asker) { clear() }
+                    refreshCurrent()
+                }
+            } else {
+                clear()
+                refreshCurrent()
+            }
         }
     }
 

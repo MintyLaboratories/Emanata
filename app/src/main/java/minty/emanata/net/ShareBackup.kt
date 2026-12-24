@@ -186,6 +186,7 @@ object ShareBackup {
      * [restored] as it replaces [local], the share with its id here: a password that works
      * here for the same server and user stays, so neither a backup without passwords nor
      * an older one undoes it; nor does one whose address was lost undo the address of the same server.
+     * One lost here stays lost unless the backup has one: it may open again ([ShareStore.put]).
      */
     fun merged(restored: Share, local: Share?): Share {
         val lost = restored.path as? OpdsAddress
@@ -196,9 +197,12 @@ object ShareBackup {
     }
 
     private fun withPassword(restored: Share, local: Share?): Share {
-        if (local == null || local.password.isEmpty() || local.passwordLost) return restored
-        if (local.user != restored.user || ShareForm.serverOf(local.path) != ShareForm.serverOf(restored.path)) return restored
-        return restored.copy(password = local.password, passwordLost = false)
+        if (local == null || local.user != restored.user || ShareForm.serverOf(local.path) != ShareForm.serverOf(restored.path)) return restored
+        return when {
+            local.passwordLost -> if (restored.password.isEmpty()) restored.copy(passwordLost = true) else restored
+            local.password.isEmpty() -> restored
+            else -> restored.copy(password = local.password, passwordLost = false)
+        }
     }
 
     /** What a sealed password is bound to: the share and the server and user it signs in to. */

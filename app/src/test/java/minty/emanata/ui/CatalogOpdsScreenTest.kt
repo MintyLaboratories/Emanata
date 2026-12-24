@@ -267,6 +267,69 @@ class CatalogOpdsScreenTest {
     }
 
     @Test
+    fun aListLeftBeforeItWasListedAgainIsListedOnReturn() {
+        pages("/shelf", comic(1), comic(2))
+        server.feed("", "Books", server.place("Shelf", "/shelf"))
+        server.feed("/find", "Found", comic(2))
+        server.search()
+        add()
+        launch()
+        tap("Shelf")
+        idleUntil("its second page") { titles().size == 2 }
+        settle()
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        pages("/shelf", comic(3), comic(1), comic(2))
+        val newer = web.answerOf("books.example", "/opds/shelf")
+        val gate = CountDownLatch(1)
+        web.on("books.example", "/opds/shelf") { gate.await(); newer(it) }
+        try {
+            grid.findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+            idleUntil("the list as kept") { titles() == listOf("Book 1", "Book 2") }
+            assertTrue(screen.model.top.loading)
+            screen.search("2")
+            idleUntil("the search") { titles() == listOf("Book 2") }
+        } finally {
+            gate.countDown()
+        }
+        settle()
+        screen.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+        repeat(5) { settle() }
+        assertEquals(listOf("Book 3", "Book 1", "Book 2"), titles())
+    }
+
+    @Test
+    fun aListLeftWhileItIsRefreshedIsListedOnReturn() {
+        pages("/shelf", comic(1), comic(2))
+        server.feed("", "Books", server.place("Shelf", "/shelf"))
+        server.feed("/find", "Found", comic(2))
+        server.search()
+        add()
+        launch()
+        tap("Shelf")
+        idleUntil("its second page") { titles().size == 2 }
+        settle()
+        pages("/shelf", comic(3), comic(1), comic(2))
+        val newer = web.answerOf("books.example", "/opds/shelf")
+        val gate = CountDownLatch(1)
+        web.on("books.example", "/opds/shelf") { gate.await(); newer(it) }
+        try {
+            screen.model.refresh()
+            assertTrue(screen.model.top.loading)
+            screen.search("2")
+            idleUntil("the search") { titles() == listOf("Book 2") }
+        } finally {
+            gate.countDown()
+        }
+        settle()
+        screen.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+        repeat(5) { settle() }
+        assertEquals(listOf("Book 3", "Book 1", "Book 2"), titles())
+    }
+
+    @Test
     fun aListThatNeverEndsEnds() {
         // Each page leads to another of the same books.
         web.on("books.example", "/opds") { r ->

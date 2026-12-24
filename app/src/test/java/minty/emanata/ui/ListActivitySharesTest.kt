@@ -1,5 +1,9 @@
 package minty.emanata.ui
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
 import android.Manifest
@@ -40,6 +44,8 @@ import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareSpeeds
 import minty.emanata.net.ShareStore
 import minty.emanata.net.SpeedMeter
+import minty.emanata.testing.whileNotStored
+import minty.emanata.util.AppDispatchers
 import minty.emanata.util.CacheFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -521,14 +527,14 @@ class ListActivitySharesTest {
             assertEquals(context.getString(R.string.share_remove_in_use, "Share A"), ShadowToast.getTextOfLatestToast())
             assertEquals("nothing asked", null, ShadowDialog.getLatestDialog().findViewById<View>(R.id.dialog_check))
             // Started while the question was open.
-            assertFalse(ShareRemoval.remove(context, "s1", dropLists = true))
+            assertFalse(ShareRemoval.remove(context, "s1"))
             assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
             assertEquals(1, library.history().size)
         } finally {
             go.release()
             FileWork.reset()
         }
-        assertTrue(ShareRemoval.remove(context, "s1", dropLists = false))
+        assertTrue(ShareRemoval.remove(context, "s1"))
     }
 
     @Test
@@ -537,10 +543,49 @@ class ListActivitySharesTest {
         library.setRead(loose, true)
         val activity = launch()
         removeShare(activity, forget = true)
+        idleUntil("its lists forgotten") { !AskedWrites.busy }
         assertEquals(listOf("/books/attic"), library.favorites())
         assertEquals(0, library.history().size)
         assertEquals(0, library.bookmarks().size)
         assertTrue("read marks are not named, so they stay", library.isRead(loose.id))
+    }
+
+    @Test
+    fun aShareWhoseRemovalCannotBeStoredStays() {
+        val library = fillLibrary()
+        val activity = launch()
+        tapRemove(activity)
+        val confirm = ShadowDialog.getLatestDialog() as AlertDialog
+        confirm.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.isChecked = true
+        ShadowToast.reset()
+        whileNotStored(context, "shares") {
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+        }
+        idle()
+        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
+        assertEquals(2, library.favorites().size)
+        assertEquals(1, library.history().size)
+    }
+
+    @Test
+    fun aStarStillOnItsWayAsItsShareIsRemovedIsForgottenToo() {
+        val library = fillLibrary()
+        val activity = launch()
+        val hold = CompletableDeferred<Unit>()
+        CoroutineScope(AppDispatchers.main).launch {
+            AskedWrites.make(AskedWrites.Kind.FAVORITES.at(listOf(loose.path)), read = { hold.await() }) { library.setFavorite(loose, true) }
+        }
+        try {
+            removeShare(activity, forget = true)
+        } finally {
+            hold.complete(Unit)
+        }
+        idleUntil("the star made") { !AskedWrites.busy }
+        idle()
+        assertEquals(listOf("/books/attic"), library.favorites())
+        assertEquals(0, library.history().size)
     }
 
     @Test
@@ -695,6 +740,7 @@ class ListActivitySharesTest {
 
     @Test
     fun aLostPasswordIsAskedForWithoutReplacingAFormBeingFilled() {
+        ShareStore(context, box).remove("s1")
         ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
         val activity = launch()
         openSheet(activity)

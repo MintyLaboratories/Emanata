@@ -28,8 +28,14 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
+import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.OpdsAddress
@@ -37,9 +43,12 @@ import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.awaitJob
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileOnItsWay
+import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -444,6 +453,40 @@ class SettingsBackupTest {
         idleUntil("the restore done") { work.children.none() }
         assertTrue(Prefs(context).volumeKeys)
         assertEquals(share.id, ShareStore(context).all().single().id)
+    }
+
+    private val one = BookRef(BookId(1), "/net/s1/one.cbz")
+
+    /** Does [tap] while [one] is still on its way to be marked read, up to where the screen says [told]. */
+    private fun whileMarkedRead(told: Int, tap: () -> Unit) {
+        whileOnItsWay(AskedWrites.Kind.READ, "/net/s1/one.cbz", { Library(context).setRead(one, true) }, tap)
+        assertTrue("what it waits for told", ShadowToast.showedToast(context.getString(R.string.op_waiting)))
+        idleUntil("all told") { ShadowToast.getTextOfLatestToast() == context.getString(told) }
+    }
+
+    @Test
+    fun aMarkStillOnItsWayIsReplacedByTheRestore() {
+        Library(context).clearLibraryData()
+        val backup = madeElsewhere(password = null)
+        whileMarkedRead(R.string.restore_done) { restore(backup.byteInputStream()) }
+        assertTrue(Prefs(context).volumeKeys)
+        assertFalse(Library(context).isRead(one.id))
+    }
+
+    @Test
+    fun aMarkStillOnItsWayIsInTheBackupAskedForAfterItAndAClearComesAfterBoth() {
+        Library(context).clearLibraryData()
+        tapBackup().press(DialogInterface.BUTTON_POSITIVE)
+        val out = output()
+        var clear: Job? = null
+        whileMarkedRead(R.string.backup_done) {
+            pick()
+            clear = CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(AskedWrites.EVERYTHING) { Library(context).clearLibraryData() } }
+        }
+        awaitJob("the clear", clear!!)
+        assertFalse(Library(context).isRead(one.id))
+        assertTrue(Backup.import(context, out.toString("UTF-8")))
+        assertTrue(Library(context).isRead(one.id))
     }
 
     @Test

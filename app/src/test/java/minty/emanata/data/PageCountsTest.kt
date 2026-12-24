@@ -74,6 +74,22 @@ class PageCountsTest {
     }
 
     @Test
+    fun theTwoVersionsStayKnownOnceTheLibraryIsCleared() {
+        read(5, 10)
+        library.setHiddenPages(book, setOf(0, 2), 10)
+        library.setPageCounts(book.id, counts)
+        library.countPages(book.id, 7)
+        library.clearLibraryData()
+        read(5, 10)
+        assertEquals("nothing hidden comes back", emptySet<Int>(), library.hiddenIn(book.id, online = true))
+        library.countPages(book.id, 7)
+        assertEquals(3 to 7, place())
+        library.countPages(book.id, 10)
+        assertEquals(5 to 10, place())
+        assertEquals(emptySet<Int>(), library.hiddenPages(book.id))
+    }
+
+    @Test
     fun pagesHiddenOnlineStayHiddenThere() {
         read(5, 10)
         library.setHiddenPages(book, setOf(0, 2), 10)
@@ -226,5 +242,35 @@ class PageCountsTest {
         library.carryOver(book.id, new, IntArray(7) { it }, 7)
         assertEquals(3 to 7, library.historyFor(new.id)!!.let { it.page to it.total })
         assertNull(library.pageCounts(new.id))
+    }
+
+    @Test
+    fun theTwoVersionsStayKnownOnceAnOlderBackupIsRestored() {
+        read(5, 10)
+        val older = library.exportAll()
+        library.setPageCounts(book.id, counts)
+        library.countPages(book.id, 7)
+        val newer = library.exportAll()
+        library.importAll(older)
+        library.countPages(book.id, 7)
+        assertEquals(3 to 7, place())
+        library.countPages(book.id, 10)
+        assertEquals(5 to 10, place())
+        library.importAll(newer)
+        library.countPages(book.id, 7)
+        assertEquals("the backup's own, going by the file", 3 to 7, place())
+    }
+
+    @Test
+    fun aBackupOfTheCopyReadGoesByItsPages() {
+        read(3, 7)
+        val older = library.exportAll()
+        library.setPageCounts(book.id, counts)
+        library.countPages(book.id, 10)
+        library.importAll(older)
+        library.countPages(book.id, 7)
+        assertEquals(3 to 7, place())
+        library.countPages(book.id, 10)
+        assertEquals(5 to 10, place())
     }
 }

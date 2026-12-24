@@ -8,6 +8,7 @@ import minty.emanata.catalog.ArchiveItem.Companion.fields
 import minty.emanata.catalog.ArchiveItem.Companion.readable
 import minty.emanata.net.RemoteException
 import minty.emanata.net.WebClient
+import minty.emanata.util.Formats
 import minty.emanata.util.Sax
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -207,14 +208,14 @@ class ArchiveOrg(
 
     /**
      * What [link] leads to, [folder] being its item's books as listed now: the book it names,
-     * else the only one, at the page it names. A page that cannot be told is left out. A book
-     * [copied] to the device is opened from its file, whose pages the page then counts.
+     * else the only one, at the page it names. A page that cannot be told, or not without a request
+     * unless [ask], is left out. A book [copied] to the device is opened from its file, whose pages the page then counts.
      */
-    fun find(link: ArchiveLink, folder: CatalogFolder, copied: (CatalogBook) -> Boolean = { false }): Found {
+    fun find(link: ArchiveLink, folder: CatalogFolder, ask: Boolean = true, copied: (CatalogBook) -> Boolean = { false }): Found {
         val (book, page) = link.bookIn(folder.books.map { setOf(fileOf(it, folder.key).removeSuffix(ArchiveItem.PAGES), stemOf(it, folder.key)) })
         val at = book ?: if (folder.books.size == 1) 0 else return Found(null, null)
         val chosen = folder.books[at]
-        return Found(chosen, page?.let { runCatching { indexOf(it, folder.key, chosen, copied(chosen)) }.getOrNull() })
+        return Found(chosen, page?.let { runCatching { indexOf(it, folder.key, chosen, copied(chosen), ask) }.getOrNull() })
     }
 
     /** What a link leads to: a [book], null for the item itself, at page [page] from 0, null for where it was left. */
@@ -229,24 +230,24 @@ class ArchiveOrg(
 
     /**
      * Where page [page] of the Archive's web reader is in [book] of item [id], or in its file with
-     * [inFile]. A scan's file has the leaves the web reader shows, its page images have all: its scan data
-     * is asked for only to tell the two apart, or for a leaf by number.
+     * [inFile]. A scan's PDF has the leaves the web reader shows, its page images, which are its file
+     * where it has no PDF, have all: its scan data is asked for only to tell the two apart, or for a leaf by number; null for those unless [ask].
      */
-    private fun indexOf(page: ArchiveLink.Page, id: String, book: CatalogBook, inFile: Boolean): Int? {
+    private fun indexOf(page: ArchiveLink.Page, id: String, book: CatalogBook, inFile: Boolean, ask: Boolean): Int? {
         val stem = stemOf(book, id)
         val scan = isScan(fileOf(book, id))
+        val asShown = scan && (inFile || book.pages == null) && Formats.ext(book.name) == "pdf"
+        if (page is ArchiveLink.Page.Index && (asShown || !scan)) return page.index
+        if (!ask) return null
         val leaf = when (page) {
-            is ArchiveLink.Page.Index -> {
-                if (inFile || !scan) return page.index
-                return leaves(id, stem).withIndex().filter { it.value.second }.getOrNull(page.index)?.index
-            }
+            is ArchiveLink.Page.Index -> return leaves(id, stem).withIndex().filter { it.value.second }.getOrNull(page.index)?.index
             is ArchiveLink.Page.Leaf -> page.leaf
             is ArchiveLink.Page.Label -> leafLabeled(id, stem, page.label) ?: return null
         }
         val leaves = leaves(id, stem)
         val at = leaves.indexOfFirst { it.first == leaf }.takeIf { it >= 0 } ?: return null
-        // A leaf the file leaves out leads to the next one it has.
-        return if (inFile && scan) leaves.take(at).count { it.second } else at
+        // A leaf the PDF leaves out leads to the next one it has.
+        return if (asShown) leaves.take(at).count { it.second } else at
     }
 
     /** A scan's PDF has the leaves the web reader shows, as its scan data tells: taken only where that has a leaf for each page image, and the file as many pages as leaves shown. */

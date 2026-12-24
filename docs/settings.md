@@ -494,7 +494,7 @@ The first calibration's screen also asks:
 
 ### Clear and reset
 
-Each asks first. All but Clear cache are advanced.
+Each asks first. All but Clear cache are advanced. Clear library data, Clear all favorites, Export backup and Restore backup first wait for marks and favorites still on their way to a slow share, and say so.
 
 | Action | What it clears | Notes |
 |---|---|---|

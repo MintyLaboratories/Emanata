@@ -156,16 +156,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val app = requireContext().applicationContext
         lifecycleScope.launch {
             // Sealing share passwords takes a moment; the file is written even when the screen closes meanwhile.
-            val failure = withContext(NonCancellable + AppDispatchers.io) {
+            val failure = withContext(NonCancellable) {
                 runCatching {
-                    // Made whole before the file is opened, which empties it.
-                    val backup = Backup.export(app, withPasswords, password = password).toByteArray(Charsets.UTF_8)
-                    app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) }
+                    // Made whole before the file is opened, which empties it; and before a clear asked for after it.
+                    val backup = inTurn(app, AskedWrites.EVERYTHING) { Backup.export(app, withPasswords, password = password).toByteArray(Charsets.UTF_8) }
+                    withContext(AppDispatchers.io) { app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) } }
                 }.also { password?.fill('\u0000') }.exceptionOrNull()
             }
             if (failure == null) return@launch toast(R.string.backup_done)
             Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
         }
+    }
+
+    /** Runs [write], [about] these, once those asked for before it are made ([AskedWrites]), and says so while there are any. */
+    private suspend fun <R> inTurn(app: Context, about: Set<Any>, write: () -> R): R {
+        if (AskedWrites.pending(about)) Toast.makeText(app, R.string.op_waiting, Toast.LENGTH_LONG).show()
+        return AskedWrites.make(about, write = write)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -420,7 +426,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
-        val done = AskedWrites.make {
+        val done = inTurn(app, AskedWrites.EVERYTHING) {
             runCatching {
                 Backup.restore(app, content, unlocked = unlocked)
                 applyNetwork(app, Prefs(app))
@@ -652,8 +658,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("pref_clear_favorites")?.setOnPreferenceClickListener {
             confirm(requireContext(), R.string.confirm_clear_favorites_title, R.string.confirm_clear_favorites_msg, R.string.clear) {
-                library.clearFavorites()
-                toast(R.string.pref_cleared)
+                val app = requireContext().applicationContext
+                lifecycleScope.launch {
+                    inTurn(app, AskedWrites.Kind.FAVORITES.everywhere) { library.clearFavorites() }
+                    toast(R.string.pref_cleared)
+                }
             }
             true
         }
@@ -828,7 +837,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .setPositiveButton(R.string.clear) { _, _ ->
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    AskedWrites.make { LibraryData.clear(app, library) }
+                    inTurn(app, AskedWrites.EVERYTHING) { LibraryData.clear(app, library) }
                     toast(R.string.pref_cleared_library)
                 }
             }

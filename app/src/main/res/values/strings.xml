@@ -104,6 +104,9 @@
     <string name="share_password_lost">The saved password can no longer be read; enter it again</string>
     <string name="share_password_clear">Clear password</string>
     <string name="share_password_cleared">The saved password is removed when you save</string>
+    <!-- A switch in an SMB share's form: everything sent to and from its server is encrypted. -->
+    <string name="share_encrypt">Always encrypt</string>
+    <string name="share_encrypt_hint">Slower. A server that can\'t encrypt is refused.</string>
     <string name="share_password_none">No password is saved</string>
     <string name="share_thumbnails">Load covers</string>
     <string name="share_thumbnails_hint">Turn off for slow drives. Covers already made still show.</string>
@@ -142,6 +145,8 @@
     <string name="share_problem_name_webdav">Folder names can\'t be . or .., or hold / or \\</string>
     <string name="share_problem_insecure">Use https://; plain http:// reaches only private addresses (such as 192.168.x.x or nas.local)</string>
     <string name="share_problem_password_again">Enter the password again for the new server</string>
+    <!-- "Always encrypt" is a switch in the same form: share_encrypt. -->
+    <string name="share_problem_encrypt_user">Always encrypt needs a user name</string>
     <string name="share_edit">Edit…</string>
     <string name="share_remove">Remove</string>
     <!-- The folder a library (the device or a share) opens at. -->
@@ -169,11 +174,15 @@
     <string name="share_denied">Sign-in failed</string>
     <string name="share_missing">Share not found</string>
     <string name="share_no_guest">Guests not allowed</string>
+    <!-- Of a share's server. -->
+    <string name="share_no_encryption">Can\'t encrypt</string>
     <!-- Here and in the four below, %1$s: a share. -->
     <string name="share_unreachable_named">%1$s isn\'t reachable</string>
     <string name="share_denied_named">%1$s didn\'t accept the user name or password</string>
     <string name="share_no_guest_named">%1$s doesn\'t allow guests: add a user name</string>
     <string name="share_missing_named">%1$s wasn\'t found on its server: check its path</string>
+    <!-- %1$s: a share. "Always encrypt" is a switch in its form: share_encrypt. -->
+    <string name="share_no_encryption_named">%1$s can\'t encrypt the connection: turn off Always encrypt to use it anyway</string>
     <!-- The site's own name. -->
     <string name="catalog_archive" translatable="false">Internet Archive</string>
     <!-- OPDS is the name of the format such catalogs are served in. -->

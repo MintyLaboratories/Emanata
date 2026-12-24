@@ -24,6 +24,15 @@ class ShareBackupTest {
         assertEquals(listOf(smb, dav, open), ShareBackup.import(json, "device-1"))
     }
 
+    @Test
+    fun alwaysEncryptingComesBackForSmbAlone() {
+        val json = ShareBackup.export(listOf(smb.copy(encrypt = true), open), "device-1", withPasswords = true)
+        assertEquals(listOf(true, false), ShareBackup.import(json, "device-2").map { it.encrypt })
+        val web = ShareBackup.export(listOf(dav), "device-1", withPasswords = true)
+        web.getJSONArray("list").getJSONObject(0).put("encrypt", true)
+        assertFalse(ShareBackup.import(web, "device-1").single().encrypt)
+    }
+
     private val opds = Share("ab12cd", "Books", OpdsAddress(true, "books.example", 443, "/api/opds/personal-key-1"), "", "", speed = ShareSpeed.FAST)
     private val archive = Share(ArchiveAddress.ID, "Internet Archive", ArchiveAddress, "", "", speed = ShareSpeed.FAST)
 

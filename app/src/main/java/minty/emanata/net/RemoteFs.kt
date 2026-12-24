@@ -232,6 +232,9 @@ class RemoteException(
         /** The host answered, but lets no guest or anonymous user in: signing in needs a user name. */
         NO_GUEST,
 
+        /** The share is to be reached encrypted only ([Share.encrypt]), and the host cannot encrypt. */
+        NO_ENCRYPTION,
+
         /** The share named is not on the host. */
         NO_SHARE,
 

@@ -88,10 +88,16 @@ A refused sign-in is never retried unasked.
 |---|---|---|
 | Path | `host/share/folder`; `\\host\share` and `smb://` work too | `https://host/folder`; `davs://` or a bare `host/folder` work too |
 | Sign-in | User `DOMAIN\user`, or blank for a guest (see below) | Basic over HTTPS |
-| Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server or share requires | HTTPS needs a certificate Android trusts, so self-signed ones fail |
+| Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server or share requires, or always encrypted (see below) | HTTPS needs a certificate Android trusts, so self-signed ones fail |
 | Icon in the sheet | A server | A cloud |
 
 SMB with a blank user tries, in order: anonymous, then the user "Guest", then anonymous over SMB 2. The last covers Samba servers that refuse "Guest" (`map to guest = Never`, Samba's default) over SMB 3: Samba does not mark anonymous SMB 3 sessions as anonymous, and the SMB library cannot use them unmarked. It also covers servers that require signing (`server signing = mandatory`): an anonymous session has no key to sign with, so it is used unsigned, as Samba allows; the library refuses a guest session there. Once that works, the share's later connections go straight to SMB 2, until a refusal sends them back to SMB 3.
+
+**Always encrypt** (SMB, off by default) encrypts everything after the sign-in, which makes reading slower:
+
+- A server that can't encrypt (SMB 2, or encryption turned off) is refused before the sign-in: "Can't encrypt". Nothing is sent unencrypted instead.
+- It needs a user name: a guest has no key to encrypt with. A user the server only takes as a guest is refused too.
+- Turned off, a share still encrypts where its server or the share requires it: access denied over SMB 3 is tried once more encrypted.
 
 WebDAV notes:
 

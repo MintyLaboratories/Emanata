@@ -11,6 +11,7 @@ package minty.emanata.net
  * entered again. Without [thumbnails], covers of its books are not made (for slow drives).
  * [speed] says whether it counts as slow ([ShareSpeeds]). [writeBack] is Convert's
  * "Write back to share" as last confirmed for its books ([WriteBack]); off for a new share.
+ * With [encrypt], an SMB share is reached encrypted or not at all ([SmbFs]).
  */
 data class Share(
     val id: String,
@@ -21,7 +22,8 @@ data class Share(
     val passwordLost: Boolean = false,
     val thumbnails: Boolean = true,
     val speed: ShareSpeed = ShareSpeed.AUTO,
-    val writeBack: Boolean = false
+    val writeBack: Boolean = false,
+    val encrypt: Boolean = false
 ) {
     val kind: ShareKind get() = when (path) {
         is DavUrl -> ShareKind.WEBDAV

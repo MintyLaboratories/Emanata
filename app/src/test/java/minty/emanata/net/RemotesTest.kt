@@ -261,6 +261,16 @@ class RemotesTest {
     }
 
     @Test
+    fun aShareToEncryptFromNowOnConnectsAnew() {
+        var shares = listOf(FakeRemoteFs.share())
+        Remotes.serve({ shares }) { fake }
+        Remotes.list("/net/s1/Series")
+        shares = listOf(FakeRemoteFs.share().copy(encrypt = true))
+        Remotes.changed("s1")
+        assertTrue(fake.closed)
+    }
+
+    @Test
     fun aShareRenamedKeepsItsConnectionAndListings() {
         var shares = listOf(FakeRemoteFs.share())
         Remotes.serve({ shares }) { fake }

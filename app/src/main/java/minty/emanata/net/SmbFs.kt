@@ -43,7 +43,8 @@ import com.hierynomus.smbj.share.File as SmbFile
 
 /**
  * A [Share] over SMB 2 or 3 (SMBJ): the dialect is negotiated, never SMB1; signing
- * and encryption are used as the server requires; NTLM signs in, without a user
+ * and encryption are used as the server requires, or everything encrypted or nothing sent
+ * with [Share.encrypt]; NTLM signs in, without a user
  * name anonymously, else as a guest, else anonymously over SMB 2 ([open]). One
  * connection per share, its own even beside another share on the same host, made on
  * first use and made again silently when it drops. Kept signed in while unused, echoed
@@ -533,9 +534,14 @@ class SmbFs(private val share: Share) : RemoteFs {
      * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
      * next connection back to SMB 3. A user whose password was not what was turned down is
      * tried once more encrypting everything, as a host or share requiring it answers the
-     * same way as one denying access; not offered at first, as reading is slower so.
+     * same way as one denying access; not offered at first, as reading is slower so. With
+     * [Share.encrypt] there is one way only, encrypted, which a guest has no key for.
      */
     private fun open(wait: Long, span: String): Parts {
+        if (share.encrypt) {
+            if (share.account.isEmpty()) throw RemoteException(RemoteException.Reason.NO_ENCRYPTION, "A guest cannot encrypt")
+            return attempt(wait, span, smb2 = false, encrypt = true)
+        }
         if (!overSmb2) {
             try {
                 return attempt(wait, span, smb2 = false, encrypt = encrypted)
@@ -575,6 +581,10 @@ class SmbFs(private val share: Share) : RemoteFs {
                     throw RemoteException(RemoteException.Reason.NO_GUEST, "SMB 2 refused (${e.status})")
                 }
             }
+            // Before signing in: nothing of the user goes to a host that cannot encrypt.
+            if (share.encrypt && !c.connectionContext.supportsEncryption()) {
+                throw RemoteException(RemoteException.Reason.NO_ENCRYPTION, "No encryption over ${c.negotiatedProtocol.dialect}")
+            }
             val ways = if (smb2) listOf(AuthenticationContext.anonymous()) else authentications(share)
             val (s, d) = Timing.span("smb sign-in") { signIn(c, ways) }
             return Parts(d, s, c, own)
@@ -603,8 +613,14 @@ class SmbFs(private val share: Share) : RemoteFs {
                 s = c.authenticate(auth)
                 val context = s.sessionContext
                 if (auth.isAnonymous && context.isSigningRequired && context.signingKey == null) context.isSigningRequired = false
+                if (share.encrypt) {
+                    // None for a user the host took as a guest.
+                    if (context.encryptionKey == null) throw RemoteException(RemoteException.Reason.NO_ENCRYPTION, "No key to encrypt with")
+                    // From here on SMBJ sends encrypted or fails.
+                    context.isEncryptData = true
+                }
                 val d = s.connectShare(where.share) as? DiskShare ?: throw RemoteException(RemoteException.Reason.NO_SHARE)
-                Timing.mark("smb signed in: ${wayName(auth)} over ${runCatching { c.negotiatedProtocol.dialect }.getOrNull()}")
+                Timing.mark("smb signed in: ${wayName(auth)} over $dialect${if (s.shouldEncryptData()) ", encrypted" else ""}")
                 return s to d
             } catch (e: Exception) {
                 runCatching { s?.close() }
@@ -619,7 +635,7 @@ class SmbFs(private val share: Share) : RemoteFs {
         throw when (afterRefusals(named, smb3, failures.map { it.first })) {
             Then.NO_SHARE -> RemoteException(RemoteException.Reason.NO_SHARE, summary)
             Then.DENIED ->
-                if (dialect?.isSmb3x == true && failures.all { (it.second as? SMBApiException)?.status == NtStatus.STATUS_ACCESS_DENIED }) MaybeEncrypted(summary)
+                if (smb3 && !share.encrypt && failures.all { (it.second as? SMBApiException)?.status == NtStatus.STATUS_ACCESS_DENIED }) MaybeEncrypted(summary)
                 else RemoteException(RemoteException.Reason.DENIED, summary)
             Then.NO_GUEST -> RemoteException(RemoteException.Reason.NO_GUEST, summary)
             Then.ANONYMOUS_OVER_SMB2 -> AnonymousOverSmb2(summary)
@@ -1247,7 +1263,8 @@ class SmbFs(private val share: Share) : RemoteFs {
         )
 
         /** Failures to connect that are kept until [retry]: trying again would meet the same refusal. */
-        private val REFUSED_REASONS = setOf(RemoteException.Reason.DENIED, RemoteException.Reason.NO_GUEST, RemoteException.Reason.NO_SHARE)
+        private val REFUSED_REASONS =
+            setOf(RemoteException.Reason.DENIED, RemoteException.Reason.NO_GUEST, RemoteException.Reason.NO_ENCRYPTION, RemoteException.Reason.NO_SHARE)
 
         /** What a server answers for a path where nothing is. */
         private val MISSING_STATUSES = setOf(

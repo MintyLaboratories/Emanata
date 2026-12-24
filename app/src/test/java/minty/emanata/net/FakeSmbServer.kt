@@ -23,7 +23,8 @@ import kotlin.concurrent.thread
  * says, connects [share] for the users [trees] lets in, and serves [files], or answers every
  * file open "not found" without them. It negotiates with [securityMode] (1 signing enabled, 3 required), yet
  * nothing is signed or checked: it tells how a client gets through sign-in, not whether
- * its keys are right. [events] lists what happened, in order. [hangUp] ends connections as a
+ * its keys are right. With [canEncrypt] it offers to encrypt over SMB 3.0.2, but reads nothing
+ * encrypted: it drops the connection at the first such request. [events] lists what happened, in order. [hangUp] ends connections as a
  * server going away does behind a link that hides it.
  */
 internal class FakeSmbServer(
@@ -32,7 +33,8 @@ internal class FakeSmbServer(
     private val sessions: (String) -> Answer,
     private val trees: (String) -> Boolean = { true },
     private val securityMode: Int = 1,
-    private val files: FakeSmbFiles? = null
+    private val files: FakeSmbFiles? = null,
+    private val canEncrypt: Boolean = false
 ) : AutoCloseable {
 
     /** How a session setup ends: [status] (0 success, [DROP] to close the connection), with [flags] (1 guest, 2 anonymous) on success. */
@@ -119,6 +121,10 @@ internal class FakeSmbServer(
 
     /** The answer to request [r]; null to drop the connection. */
     private fun answer(r: ByteBuffer): ByteArray? {
+        if (r.get(0) == TRANSFORMED) {
+            events += "encrypted"
+            return null
+        }
         val command = r.getShort(12).toInt()
         val messageId = r.getLong(24)
         val sessionId = r.getLong(40)
@@ -155,7 +161,7 @@ internal class FakeSmbServer(
         return packet(0, NEGOTIATE, messageId, 0) {
             putShort(65).putShort(securityMode).putShort(dialect).putShort(if (smb311) 1 else 0)
             put(ByteArray(16) { 7 }) // ServerGuid
-            putInt(0) // Capabilities
+            putInt(if (canEncrypt) CAP_ENCRYPTION else 0) // Capabilities
             putInt(1 shl 20).putInt(1 shl 20).putInt(1 shl 20)
             putLong(0).putLong(0)
             putShort(128).putShort(0) // no security buffer: NTLM is chosen
@@ -292,6 +298,9 @@ internal class FakeSmbServer(
         private const val STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034L
 
         private const val CAP_ENCRYPTION = 0x40
+
+        /** What an encrypted request starts with, instead of 0xFE. */
+        private const val TRANSFORMED = 0xFD.toByte()
         private const val NEGOTIATE = 0
         private const val SESSION_SETUP = 1
         private const val LOGOFF = 2

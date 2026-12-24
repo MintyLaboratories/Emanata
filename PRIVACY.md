@@ -23,8 +23,8 @@ Metered connections have their own limits: Settings → Network. They do not cov
 ### Encryption
 
 - Outside your own network, WebDAV, catalogs, icons and downloads use HTTPS only.
-- Within it, WebDAV shares and OPDS catalogs may use plain HTTP, after a warning, and search sites' icons may too.
-- SMB is encrypted where the server or share requires it.
+- Within it, WebDAV shares and OPDS catalogs may use plain HTTP, after a warning that anyone on the same network can read the password, and search sites' icons may too.
+- SMB is encrypted where the server or share requires it, and always with a share's **Always encrypt** on.
 
 ## What other apps get
 

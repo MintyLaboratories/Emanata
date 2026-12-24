@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
  * The form that adds a network share, or edits one: SMB or WebDAV, name, path
  * (`host/share/folder`, or an `https://` address for WebDAV, plain `http://` to a
  * private address with a warning), user and password (an edit can clear a stored one),
- * whether covers of its books are made, and its speed (Auto, measured from its reads; Fast;
+ * over SMB whether to always encrypt, whether covers of its books are made, and its speed (Auto, measured from its reads; Fast;
  * Slow), with what the chosen one does and, editing, what the share measured; everything
  * else defaulted. A folder from another app ([ShareKind.DOCUMENTS]) edits only its name,
  * covers and speed: its folder is changed by picking it again. Saving checks
@@ -76,6 +76,7 @@ class ShareDialog : DialogFragment() {
             field(R.id.share_name).setText(previous.name)
             field(R.id.share_path).setText(previous.path.toString())
             field(R.id.share_user).setText(previous.user)
+            form.findViewById<CompoundButton>(R.id.share_encrypt).isChecked = previous.encrypt
             form.findViewById<CompoundButton>(R.id.share_thumbnails).isChecked = previous.thumbnails
             form.findViewById<MaterialButtonToggleGroup>(R.id.share_speed).check(speedButton(previous.speed))
         }
@@ -160,7 +161,7 @@ class ShareDialog : DialogFragment() {
         else -> ShareKind.SMB
     }
 
-    /** Labels the path and user for the chosen [kind]. */
+    /** Labels the path and user for the chosen [kind], and offers encryption over SMB: WebDAV has https. */
     private fun showKind() {
         val webDav = kind() == ShareKind.WEBDAV
         form.findViewById<TextInputLayout>(R.id.share_path_layout).apply {
@@ -168,8 +169,13 @@ class ShareDialog : DialogFragment() {
             error = null
         }
         showPathHint()
-        form.findViewById<TextInputLayout>(R.id.share_user_layout).helperText =
-            getString(if (webDav) R.string.share_user_hint_webdav else R.string.share_user_hint)
+        form.findViewById<TextInputLayout>(R.id.share_user_layout).apply {
+            helperText = getString(if (webDav) R.string.share_user_hint_webdav else R.string.share_user_hint)
+            error = null
+        }
+        for (id in intArrayOf(R.id.share_encrypt, R.id.share_encrypt_hint)) {
+            form.findViewById<View>(id).visibility = if (kind() == ShareKind.SMB) View.VISIBLE else View.GONE
+        }
     }
 
     /** The path's example, or a warning for a WebDAV address over plain http. */
@@ -197,22 +203,28 @@ class ShareDialog : DialogFragment() {
     private fun save(store: ShareStore, button: View) {
         val previous = arguments?.getString(ARG_ID)?.let { store.get(it) }
         val pathLayout = form.findViewById<TextInputLayout>(R.id.share_path_layout)
+        val userLayout = form.findViewById<TextInputLayout>(R.id.share_user_layout)
         val passwordLayout = form.findViewById<TextInputLayout>(R.id.share_password_layout)
         val kind = kind()
+        val encrypt = form.findViewById<CompoundButton>(R.id.share_encrypt).isChecked
         val thumbnails = form.findViewById<CompoundButton>(R.id.share_thumbnails).isChecked
         val speed = speedOf(form.findViewById<MaterialButtonToggleGroup>(R.id.share_speed).checkedButtonId)
         val result = ShareForm.build(
             text(R.id.share_name), text(R.id.share_path), text(R.id.share_user), text(R.id.share_password), previous, kind,
-            thumbnails = thumbnails, speed = speed, clearPassword = clearing
+            thumbnails = thumbnails, speed = speed, clearPassword = clearing, encrypt = encrypt
         )
         when (result) {
             is ShareForm.Result.Invalid -> {
-                val onPassword = result.problem == SharePath.Problem.PASSWORD_AGAIN
-                pathLayout.error = if (onPassword) null else getString(problemText(result.problem, kind))
-                passwordLayout.error = if (onPassword) getString(problemText(result.problem, kind)) else null
+                val at = when (result.problem) {
+                    SharePath.Problem.PASSWORD_AGAIN -> passwordLayout
+                    SharePath.Problem.USER_TO_ENCRYPT -> userLayout
+                    else -> pathLayout
+                }
+                for (layout in listOf(pathLayout, userLayout, passwordLayout)) layout.error = if (layout === at) getString(problemText(result.problem, kind)) else null
             }
             is ShareForm.Result.Ok -> {
                 pathLayout.error = null
+                userLayout.error = null
                 passwordLayout.error = null
                 button.isEnabled = false
                 lifecycleScope.launch {
@@ -286,6 +298,7 @@ class ShareDialog : DialogFragment() {
             SharePath.Problem.WEB_ADDRESS -> R.string.share_problem_web
             SharePath.Problem.INSECURE -> R.string.share_problem_insecure
             SharePath.Problem.PASSWORD_AGAIN -> R.string.share_problem_password_again
+            SharePath.Problem.USER_TO_ENCRYPT -> R.string.share_problem_encrypt_user
         }
     }
 }

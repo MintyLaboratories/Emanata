@@ -33,11 +33,12 @@ internal class LiveServer(val name: String, private val address: URI?) {
         return Share(share, share, path, user, password)
     }
 
-    /** Runs docker's [command] on the server's container, `emanata-live-<name>`, with [arguments], and waits for it. */
-    fun docker(command: String, vararg arguments: String) {
+    /** Runs docker's [command] on the server's container, `emanata-live-<name>`, with [arguments], and waits for it; what it printed. */
+    fun docker(command: String, vararg arguments: String): String {
         val run = ProcessBuilder("docker", command, "emanata-live-$name", *arguments).redirectErrorStream(true).start()
         val said = run.inputStream.readBytes().decodeToString()
         check(run.waitFor(60, TimeUnit.SECONDS) && run.exitValue() == 0) { "docker $command: $said" }
+        return said
     }
 
     override fun toString() = name

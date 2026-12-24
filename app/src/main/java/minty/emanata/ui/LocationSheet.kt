@@ -433,6 +433,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                 }
                 RemoteException.Reason.BUSY -> R.string.catalog_busy
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
+                RemoteException.Reason.NO_ENCRYPTION -> R.string.share_no_encryption
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing else R.string.share_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
                 else -> R.string.share_unreachable
@@ -455,6 +456,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                 RemoteException.Reason.BUSY -> R.string.catalog_busy_named
                 RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted_named
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest_named
+                RemoteException.Reason.NO_ENCRYPTION -> R.string.share_no_encryption_named
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing_named else R.string.share_missing_named
                 RemoteException.Reason.METERED -> R.string.share_metered_named
                 else -> R.string.share_unreachable_named

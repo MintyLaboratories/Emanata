@@ -222,7 +222,7 @@ object Remotes {
     /**
      * Forgets what was held for share [id] (every share when null): its connection,
      * findings, failures and listings. A share changed in nothing that reaching it takes
-     * (its address, user and password), or not at all, keeps all but its failures. What share
+     * (its address, user, password and whether to encrypt), or not at all, keeps all but its failures. What share
      * [id]'s reads measured ([ShareSpeeds]) holds only while it is known to be reached the same
      * way: not after an edit made while the shares were not loaded. Tells [NetPolicy] in the end:
      * a share's speed setting may have changed.
@@ -269,9 +269,9 @@ object Remotes {
         if (forget && id != null) listings.forget(id)
     }
 
-    /** True when [b] is reached as [a] is: the same address, user and password. */
+    /** True when [b] is reached as [a] is: the same address, user and password, encrypted or not alike. */
     private fun sameWay(a: Share, b: Share?): Boolean =
-        b != null && a.path == b.path && a.user == b.user && a.password == b.password && a.passwordLost == b.passwordLost
+        b != null && a.path == b.path && a.user == b.user && a.password == b.password && a.passwordLost == b.passwordLost && a.encrypt == b.encrypt
 
     /**
      * True while share [id] counts as unreachable: offline (not a folder another app

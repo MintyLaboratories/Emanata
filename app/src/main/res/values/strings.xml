@@ -86,7 +86,8 @@
     <string name="location_free">%1$s free of %2$s</string>
     <!-- %1$s: a card, drive or share. -->
     <string name="location_removed">%1$s was removed</string>
-    <string name="location_add_library">Add library…</string>
+    <!-- A row of the Locations list, and the title of the choice it opens: a network share, a folder from another app or an online catalog. -->
+    <string name="location_add">Add location…</string>
     <!-- Share, in these texts: a folder another computer shares on the network. Never the action of sending something. -->
     <string name="share_add">Network share…</string>
     <string name="share_add_title">Add network share</string>
@@ -151,7 +152,7 @@
     <string name="share_problem_encrypt_user">Always encrypt needs a user name</string>
     <string name="share_edit">Edit…</string>
     <string name="share_remove">Remove</string>
-    <!-- The folder a library (the device or a share) opens at. -->
+    <!-- In a location's menu: the folder the location (the device or a share) opens at. -->
     <string name="location_start_folder">Location…</string>
     <string name="location_start_folder_set">Location: %1$s</string>
     <string name="location_rename">Rename…</string>
@@ -274,7 +275,7 @@
     <string name="archive_link_none">Not an Internet Archive link</string>
     <string name="archive_link_blocked">Link not opened: blocked on a metered connection. See Settings › Network.</string>
     <string name="archive_link_title">Open from the Internet Archive?</string>
-    <string name="archive_link_msg">This adds the Internet Archive to your libraries, then asks archive.org for what the link names</string>
+    <string name="archive_link_msg">This adds the Internet Archive to your locations, then asks archive.org for what the link names</string>
     <string name="catalog_following">Opening the link…</string>
     <string name="share_metered">Blocked on a metered connection</string>
     <!-- %1$s: a share. -->
@@ -341,8 +342,8 @@
     <string name="thumb_fit_fill">Fill</string>
     <string name="thumb_fit_fit">Fit</string>
     <string name="thumb_fit_auto">Auto</string>
-    <!-- Which part of a thumbnail stays when it is cropped: its top or its center. -->
-    <string name="pref_crop_anchor">Crop anchor</string>
+    <!-- A setting's title, with the choices Top and Center: which part of a thumbnail stays when it is cropped. -->
+    <string name="pref_crop_anchor">Keep when cropping</string>
     <string name="pref_thumb_spacing">Thumbnail spacing</string>
     <string name="pref_toolbar_buttons">Toolbar buttons</string>
     <string name="toolbar_buttons_none">None</string>
@@ -698,7 +699,7 @@
     <string name="view_ring_smaller">Smaller</string>
     <string name="view_ring_larger">Larger</string>
     <string name="view_ring_details">Details</string>
-    <!-- Whether favorites are grouped, as Group favorites in Settings. A narrow label. -->
+    <!-- Whether favorites stand under headings; Settings calls it Sections in Favorites. A narrow label. -->
     <string name="view_ring_sections">Sections</string>
     <string name="view_ring_on">On</string>
     <string name="view_ring_off">Off</string>
@@ -2205,8 +2206,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="two_page_on">On</string>
     <string name="two_page_landscape">Landscape only</string>
     <string name="menu_first_alone">First page alone (this book)</string>
-    <!-- Seams: the facing edges of two pages, where one picture runs on. Opposite of Join spreads by their edges, for one book. -->
-    <string name="menu_ignore_seams">Ignore seams in this book</string>
+    <!-- A switch: turns the setting Join spreads by their edges off for one book. -->
+    <string name="menu_ignore_seams">Don\'t join spreads in this book</string>
     <string name="menu_spreads">Spreads</string>
     <!-- Actions: a wide page holding two shows as two, or as one. -->
     <string name="spreads_split">Split</string>
@@ -2306,7 +2307,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_startup_resume">Resume reading at startup</string>
     <string name="startup_resume_title">Resume reading?</string>
     <string name="pref_startup_custom">Startup folder</string>
-    <!-- The folder a library opens at. %1$s: the library's name, as "Device". -->
+    <!-- The folder a location opens at. %1$s: the location's name, as "Device". -->
     <string name="library_location">%1$s\'s Location</string>
     <!-- ^1: "Device's Location"; ^2: the folder. -->
     <string name="startup_device_summary">^1: ^2</string>
@@ -2336,9 +2337,10 @@ Built into the app; nothing to download. %2$s</string>
     <string name="picker_new">New</string>
     <!-- Said by accessibility services. %1$s: a folder that seems to hold comics. -->
     <string name="picker_suggested">%1$s, suggested</string>
-    <string name="pref_group_favorites">Group favorites</string>
+    <!-- A switch: shows the favorites under the three headings below. "Favorites" is the tab. -->
+    <string name="pref_group_favorites">Sections in Favorites</string>
     <string name="pref_group_favorites_desc">Show favorites under Libraries, Sets and Comics</string>
-    <!-- Groups of favorites: whole locations, folders, books. -->
+    <!-- The headings, also named in the text above: whole locations and folders that hold sets; folders that hold books; single books. -->
     <string name="section_libraries">Libraries</string>
     <string name="section_sets">Sets</string>
     <string name="section_comics">Comics</string>

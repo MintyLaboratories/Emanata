@@ -33,13 +33,13 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 - Plugging one in opens the sheet with the drive highlighted: at once in the library, otherwise on returning to it.
 - Pulling one out while a book on it is open closes the book and says why.
 
-### Libraries
+### Adding and naming
 
-The device is one library, and so is each share and each folder from another app.
+The device is one location, and so is each card, drive, share, folder from another app and online catalog.
 
-- **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
+- **Location:** the folder a location opens at, its top by default. Long-press the location in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
 - **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
-- **Add library…** adds a **Network share**, a folder **From another app**, the [**Internet Archive**](#online-catalogs) or an [**OPDS catalog**](#opds-catalogs).
+- **Add location…** adds a **Network share**, a folder **From another app**, the [**Internet Archive**](#online-catalogs) or an [**OPDS catalog**](#opds-catalogs).
 
 ### Output location
 
@@ -52,7 +52,7 @@ The device is one library, and so is each share and each folder from another app
 
 ### Folder picker
 
-Picking a folder (a library's Location, or "Other folder…" of Startup location and Output location) opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a Location starts at the folder set now.
+Picking a folder (a location's Location, or "Other folder…" of Startup location and Output location) opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a Location starts at the folder set now.
 
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
@@ -60,7 +60,7 @@ Picking a folder (a library's Location, or "Other folder…" of Startup location
 - Online catalogs are never offered: they are no place to start in or keep files.
 - Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
 - **OK** picks the folder shown; **Cancel** closes.
-- **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a library's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
+- **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a location's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
 - Suggested folders are shown in the theme's color: folders named like comics ("Comics", "Manga", "BD"…), and folders holding CBZ or CBR books, in themselves or one folder down. Only folders on the device, SD cards and USB drives are looked into, at most 400 folders each time; shares are not.
 - A folder slow to read keeps the current list until it arrives, with a thin bar after 0.3 s. A newer tap wins over a slower earlier one.
 - A share that cannot be read shows its folder empty, saying why.
@@ -82,7 +82,7 @@ A refused sign-in is never retried unasked.
 
 ### Adding a share
 
-**Add library…** → **Network share…** in the Locations sheet asks SMB or WebDAV, then takes a name, a path, a user and a password. Everything else is defaulted.
+**Add location…** → **Network share…** in the Locations sheet asks SMB or WebDAV, then takes a name, a path, a user and a password. Everything else is defaulted.
 
 | | SMB | WebDAV |
 |---|---|---|
@@ -199,7 +199,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ## Folders from other apps
 
-**Add library…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
+**Add location…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
 
 - It is browsed and read like a share: crumbs, favorites, history, bookmarks, thumbnails and the reader work the same.
 - It is read-only: rename, delete, move, copy and New folder say so.
@@ -211,7 +211,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ## Online catalogs
 
-An online catalog is browsed on its own screen, and its books open in the reader without being downloaded. There are two kinds, both under **Add library…** in the Locations sheet: the **Internet Archive**, and any server with an **OPDS catalog** ([below](#opds-catalogs)). Nothing is asked of either before you open it.
+An online catalog is browsed on its own screen, and its books open in the reader without being downloaded. There are two kinds, both under **Add location…** in the Locations sheet: the **Internet Archive**, and any server with an **OPDS catalog** ([below](#opds-catalogs)). Nothing is asked of either before you open it.
 
 ### Browsing the Internet Archive
 
@@ -232,7 +232,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 - Each link opens its own book, on top of one being read. Back leads to the link's item, then to that book.
 - An item with several books, or a collection, is listed when the link names no book of it.
 - The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them. In a downloaded copy too; a page the copy leaves out leads to the next one it has.
-- While the Internet Archive is not a library yet, the app asks before it adds it and contacts archive.org.
+- While the Internet Archive is not a location yet, the app asks before it adds it and contacts archive.org.
 - On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
 - Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.
 
@@ -251,7 +251,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 
 ### OPDS catalogs
 
-OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
+OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add location…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
 - The part of the address after the server may hold a personal key (Kavita's), so it is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. The server is not sealed. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
 - HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with the same warning as for shares, or, without a password, that anyone on the same network can read a key in the address.
@@ -283,7 +283,7 @@ Browsing goes by the catalog's own lists.
 
 Long-press a book → **Download** puts the server's own file on the device: the CBZ, CBR or PDF as uploaded, not the page images it is read from online. An item of one book has it too; one of several opens its list to pick from.
 
-- Books go to `!Downloaded` in the device's [Location](#libraries), shown as **Downloaded**. A book of several that belong together goes to a folder there named after its item.
+- Books go to `!Downloaded` in the device's [Location](#adding-and-naming), shown as **Downloaded**. A book of several that belong together goes to a folder there named after its item.
 - Characters that SD cards and drives refuse in names become `_`.
 - It is queued like a [copy](file-operations.md#operation-stack), with the same notification and Cancel, and goes on with the screen closed. A name already there asks: Replace, Keep both or Skip.
 - A download cut off or canceled leaves nothing behind.

@@ -409,9 +409,9 @@ Good to know:
 - **Show hidden files** (advanced, off).
 - **Show thumbnails** (on) in lists and grids. Off, icons show.
 - [Suggest repacking solid archives](file-operations.md#solid-archives) (advanced, on).
-- [Thumbnail shape, Thumbnail fit, Crop anchor (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
+- [Thumbnail shape, Thumbnail fit, Keep when cropping (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
-- [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
+- [Sections in Favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 
 ### Search sites
 
@@ -460,7 +460,7 @@ The first calibration's screen also asks:
 
 | Question | Choices | Later |
 |---|---|---|
-| **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#libraries) | Long-press the device in the Locations sheet |
+| **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#adding-and-naming) | Long-press the device in the Locations sheet |
 | **Model downloads** | Ask before each download (default) / Never ask | Settings → Image processing |
 | **Background network use on metered connections** | None / Limited (default) / Full, and whether to ask before large books and models (on by default; off allows them) | Settings → Network |
 

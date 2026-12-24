@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Books' own pairing settings in the library: "First page alone (this book)" and Ignore seams. */
+/** Books' own pairing settings in the library: "First page alone (this book)" and "Don't join spreads in this book". */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class LibraryPairingTest {

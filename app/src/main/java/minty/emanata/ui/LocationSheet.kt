@@ -48,7 +48,7 @@ import minty.emanata.util.AppDispatchers
 /**
  * The location picker the app icon crumb opens: every storage root with its icon (a
  * cloud for a WebDAV share, a grid for a folder another app serves), name and free
- * space, the current one highlighted (or a drive just plugged in), then "Add library…":
+ * space, the current one highlighted (or a drive just plugged in), then "Add location…":
  * a network share, a folder from another app (the system's folder picker, [DocTrees]), the
  * Internet Archive, which can only be removed, or an OPDS catalog ([CatalogDialog]).
  * A share says "Not reachable" (or why it failed) instead of its free space; tapping it
@@ -212,26 +212,26 @@ class LocationSheet : BottomSheetDialogFragment() {
         detail.visibility = View.VISIBLE
     }
 
-    /** The "Add library…" row. */
+    /** The "Add location…" row. */
     private fun addRow(inflater: LayoutInflater, container: LinearLayout): View {
         val row = inflater.inflate(R.layout.item_location, container, false)
         row.findViewById<ImageView>(R.id.location_icon).setImageResource(R.drawable.ic_add)
-        row.findViewById<TextView>(R.id.location_name).setText(R.string.location_add_library)
+        row.findViewById<TextView>(R.id.location_name).setText(R.string.location_add)
         row.findViewById<View>(R.id.location_detail).visibility = View.GONE
         row.id = R.id.location_add
-        row.setOnClickListener { addLibrary() }
+        row.setOnClickListener { addLocation() }
         return row
     }
 
     /** Asks what to add: a network share, a folder from another app, the Internet Archive while it is not there, or an OPDS catalog. */
-    private fun addLibrary() {
+    private fun addLocation() {
         val choices = ArrayList<Pair<Int, () -> Unit>>()
         choices += R.string.share_add to { activity?.let { ShareDialog.show(it, null) } }
         choices += R.string.docs_add to ::pickFromApp
         if (Remotes.share(ArchiveAddress.ID) == null) choices += R.string.catalog_archive to ::addArchive
         choices += R.string.opds_add to { activity?.let { CatalogDialog.show(it, null) } }
         AlertDialog.Builder(requireContext())
-            .setTitle(R.string.location_add_library)
+            .setTitle(R.string.location_add)
             .setItems(choices.map { getString(it.first) }.toTypedArray()) { _, which -> choices[which].second() }
             .show()
     }

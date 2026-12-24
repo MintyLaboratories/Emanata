@@ -123,7 +123,7 @@ class ListActivityDocsTest {
         }
     }
 
-    /** Taps "Add library…" and picks [kind] from what it offers. */
+    /** Taps "Add location…" and picks [kind] from what it offers. */
     private fun addLibrary(kind: Int) {
         sheetList().findViewById<View>(R.id.location_add).performClick()
         idle()
@@ -260,7 +260,7 @@ class ListActivityDocsTest {
         idle()
     }
 
-    /** Opens "Add library…" and closes it: it offers [labels]. */
+    /** Opens "Add location…" and closes it: it offers [labels]. */
     private fun addLibraryOffers(labels: List<String>) {
         sheetList().findViewById<View>(R.id.location_add).performClick()
         idle()

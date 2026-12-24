@@ -149,7 +149,7 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 - In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **First page alone (this book)** for the first page).
 - Its gutter is never cropped.
 - **Join spreads by their edges** (on by default, also in the reader sheet) turns this off.
-- **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no pairing or joining, and no seam checks but those hiding [inserted pages](#covers-and-inserted-pages) needs.
+- **Don't join spreads in this book** (reader sheet, two-page or Merge) turns it off for one book: no pairing or joining, and no seam checks but those hiding [inserted pages](#covers-and-inserted-pages) needs.
 
 #### How seams are matched
 

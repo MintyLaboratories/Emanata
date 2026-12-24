@@ -299,7 +299,7 @@ class ListActivitySharesTest {
         assertFalse(menu.findItem(R.id.menu_large).isVisible)
     }
 
-    /** Taps "Add library…" and picks [kind] from what it offers. */
+    /** Taps "Add location…" and picks [kind] from what it offers. */
     private fun addLibrary(kind: Int) {
         sheetList().findViewById<View>(R.id.location_add).performClick()
         idle()

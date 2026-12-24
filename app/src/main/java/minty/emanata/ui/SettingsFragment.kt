@@ -643,8 +643,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>("pref_clear_favorites")?.setOnPreferenceClickListener {
             confirm(requireContext(), R.string.confirm_clear_favorites_title, R.string.confirm_clear_favorites_msg, R.string.clear) {
-                library.clearFavorites()
-                toast(R.string.pref_cleared)
+                val app = requireContext().applicationContext
+                lifecycleScope.launch {
+                    inTurn(app, AskedWrites.Kind.FAVORITES.everywhere) { library.clearFavorites() }
+                    toast(R.string.pref_cleared)
+                }
             }
             true
         }

@@ -150,4 +150,29 @@ class AskedWritesTest {
         for (job in listOf(mixed, device)) awaitJob("each", job)
         assertEquals(listOf("mixed", "device"), done.filter { !it.endsWith("told") })
     }
+
+    @Test
+    fun aWriteOfAKindEverywhereWaitsForThatKindAloneAndHoldsUpLaterOnesOfIt() {
+        val holds = listOf(hold(), hold(), hold())
+        val favorites = AskedWrites.Kind.FAVORITES
+        val share = ask("share", "/net/s1/a.cbz", kind = favorites, hold = holds[0])
+        val device = ask("device", "/books/b.cbz", kind = favorites, hold = holds[1])
+        val other = ask("read", "/net/s1/a.cbz", hold = holds[2])
+        assertTrue(AskedWrites.pending(favorites.everywhere))
+        assertFalse(AskedWrites.pending(AskedWrites.Kind.DROPPED.everywhere))
+        val all = screen.launch { AskedWrites.make(favorites.everywhere, "all") { done += "all" } }
+        awaitUntil("it asked for") { AskedWrites.pending(favorites.at(listOf("/net/s2/c.cbz"))) }
+        val after = ask("after", "/net/s2/c.cbz", kind = favorites)
+        holds[0].complete(Unit)
+        awaitJob("the share's", share)
+        assertNull("made before an earlier one", runBlocking { withTimeoutOrNull(300) { all.join() } })
+        assertFalse(after.isCompleted)
+        holds[1].complete(Unit)
+        for (job in listOf(device, all, after)) awaitJob("each", job)
+        assertFalse("another kind is not waited for", other.isCompleted)
+        holds[2].complete(Unit)
+        awaitJob("the read mark", other)
+        assertEquals(listOf("share", "device", "all", "after", "read"), done.filter { !it.endsWith("told") })
+        assertFalse(AskedWrites.pending(AskedWrites.EVERYTHING))
+    }
 }

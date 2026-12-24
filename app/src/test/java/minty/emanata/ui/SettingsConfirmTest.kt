@@ -105,6 +105,7 @@ class SettingsConfirmTest {
         tap("pref_clear_favorites").press(DialogInterface.BUTTON_NEGATIVE)
         assertEquals(2, library.favoriteItems().size)
         tap("pref_clear_favorites").press(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("the favorites cleared and said so") { ShadowToast.getTextOfLatestToast() == context.getString(R.string.pref_cleared) }
         assertTrue(library.favoriteItems().isEmpty())
     }
 
@@ -189,6 +190,15 @@ class SettingsConfirmTest {
             asked.press(DialogInterface.BUTTON_POSITIVE)
         }
         assertFalse(library.isRead(one.id))
+    }
+
+    @Test
+    fun aStarStillOnItsWayIsClearedWithTheFavorites() {
+        library.toggleFavoriteFolder("/books/attic")
+        whileOnItsWay(AskedWrites.Kind.FAVORITES, "/net/s1/one.cbz", { library.setFavorite(one, true) }) {
+            tap("pref_clear_favorites").press(DialogInterface.BUTTON_POSITIVE)
+        }
+        assertTrue(library.favoriteItems().isEmpty())
     }
 
     @Test

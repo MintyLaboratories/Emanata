@@ -17,6 +17,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
 import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
 import minty.emanata.data.MoreActions
@@ -33,6 +34,7 @@ import minty.emanata.testing.bookId
 import minty.emanata.testing.close
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileOnItsWay
 import minty.emanata.testing.withHeldWrite
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -283,5 +285,20 @@ class ListActivityAskedWritesTest {
         controller.closeRightAfter { ok().performClick() }
         awaitLeftoverWork()
         assertTrue(File(shelf, "Fresh").isDirectory)
+    }
+
+    @Test
+    fun aStarStillOnItsWayIsClearedWithTheFavorites() {
+        library.toggleFavoriteFolder(shelf.absolutePath)
+        prefs.startupTab = Prefs.TAB_FAVORITES
+        val activity = launch()
+        activity.invalidateOptionsMenu()
+        whileOnItsWay(AskedWrites.Kind.FAVORITES, "/net/s1/far.cbz", { library.setFavorite(BookRef(BookId(1), "/net/s1/far.cbz"), true) }) {
+            shadowOf(activity).clickMenuItem(R.id.menu_clear_all)
+            shadowOf(Looper.getMainLooper()).idle()
+            ok().performClick()
+        }
+        idle()
+        assertEquals(emptyList<String>(), library.favorites())
     }
 }

@@ -26,8 +26,14 @@ object AskedWrites {
          * the device, or on each share. Not path by path, as marking a folder marks its books
          * and a book may have copies. One about several of them holds up later ones about any.
          */
-        fun at(paths: Collection<String>): Set<Any> = paths.mapTo(HashSet()) { this to Remotes.idOf(it) }
+        fun at(paths: Collection<String>): Set<Any> = paths.mapTo(HashSet()) { Place(this, Remotes.idOf(it)) }
+
+        /** What a write of this kind to all there are is about, on the device and every share. */
+        val everywhere: Set<Any> get() = setOf(this)
     }
+
+    /** Writes of [kind] on share [share], or on the device (null). */
+    private data class Place(val kind: Kind, val share: String?)
 
     /**
      * What a write that replaces the whole library is about: it waits for every write about
@@ -55,8 +61,15 @@ object AskedWrites {
     /** True while any write asked for is not made yet; tests wait for none. */
     internal val busy: Boolean get() = synchronized(last) { waiting.isNotEmpty() }
 
-    /** True while a write [about] any of the same things is not made yet. */
-    fun pending(about: Set<Any>): Boolean = synchronized(last) { whole != null || about.any { it in last } }
+    /** True while a write [about] any of the same things is not made yet: one asked for now would wait. */
+    fun pending(about: Set<Any>): Boolean = synchronized(last) { earlier(about).isNotEmpty() }
+
+    /** The writes about any of the same things as one [about] these. Called under [last]. */
+    private fun earlier(about: Set<Any>): List<Job> = when {
+        about.isEmpty() -> emptyList()
+        about == EVERYTHING -> listOfNotNull(whole) + last.values
+        else -> listOfNotNull(whole) + last.filterKeys { l -> about.any { it == l || (it as? Place)?.kind == l || (l as? Place)?.kind == it } }.values
+    }
 
     /**
      * Runs [read], waits for the writes [about] the same things asked for before, then runs
@@ -67,12 +80,13 @@ object AskedWrites {
         val own = Job()
         val before = synchronized(last) {
             waiting += own
-            val earlier = listOfNotNull(whole.takeIf { about.isNotEmpty() })
-            if (about == EVERYTHING) {
-                whole = own
-                (earlier + last.values).also { last.clear() }
-            } else {
-                earlier + about.mapNotNull { last.put(it, own) }
+            earlier(about).also {
+                if (about == EVERYTHING) {
+                    whole = own
+                    last.clear()
+                } else {
+                    for (key in about) last[key] = own
+                }
             }
         }
         val result = withContext(NonCancellable + AppDispatchers.io) {

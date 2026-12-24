@@ -553,6 +553,26 @@ class CompactorTest {
     }
 
     @Test
+    fun jpeg2000PagesTheLibraryCannotTakeWholeStayAndAreListed() {
+        val pages = PageWork(FakeJxl(), FakeImages())
+        val each = 1 to 1
+        fun stream(vararg steps: Pair<Int, Int>) = Jp2Streams.codestream(30, 20, steps.map { 8 }, steps = steps.toList())
+        // Transparency of half the resolution, and colors of a resolution the library does not make up for.
+        val alpha = stream(each, each, each, 2 to 2)
+        val colors = stream(each, each, 2 to 2)
+        val source = zip("Scans3.cbz", listOf("1.jp2" to stream(each, 2 to 2, 2 to 2), "2.j2k" to alpha, "3.j2k" to colors))
+        val result = Compactor(scratch, 2).run(
+            Compactor.Request(source, pages::compatible, inPlace = false, suffix = "compatible", smallerOnly = false, cost = pages::memoryFor, mustConvert = { PageWork.needsCompatible(it) }),
+            { ArchiveReader.open(source, "UTF-8")!! }, alive
+        ) as Compactor.Result.Rebuilt
+        assertEquals(listOf("2.j2k", "3.j2k"), result.failed)
+        val out = entries(result.file)
+        assertEquals(listOf("1.webp", "2.j2k", "3.j2k"), out.map { it.first })
+        assertArrayEquals(alpha, out[1].second)
+        assertArrayEquals(colors, out[2].second)
+    }
+
+    @Test
     fun aFileReadDamagedStopsTheRebuild() {
         // Noise: deflating stores it as it is, so it can be found in the archive.
         val random = java.util.Random(3)

@@ -151,12 +151,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -2878,29 +2880,38 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /** Drops [books] as [choice] says; Search runs for [one] book only. */
+    /** Drops [books] as [choice] says; Search runs for [one] book only, once they are marked. */
     private fun drop(books: List<BookEntry>, choice: DropChoice, one: BookEntry?) {
         val site = one?.let { choice.siteIn(prefs.searchSites) }
-        lifecycleScope.launch {
+        markJob = lifecycleScope.launch {
             val deleting = choice.does == DropDoes.DELETE
+            if (!deleting) {
+                tellDone(R.string.marked_dropped, markDropped(books, true), books.size)
+                refreshCurrent()
+            }
             val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting) }
             val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
-            if (deleting) return@launch fileActions.delete(itemsOf(books)) { search() }
-            val refs = refsOf(books)
-            if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, true) }
-            tellDone(R.string.marked_dropped, refs.size, books.size)
-            refreshCurrent()
-            search()
+            if (deleting) fileActions.delete(itemsOf(books)) { search() } else search()
         }
+    }
+
+    /**
+     * Marks [books] Dropped, or not, and gives how many could be: those whose ID could be read.
+     * Once started it is done even when the screen closes meanwhile; the caller then ends.
+     */
+    private suspend fun markDropped(books: List<BookEntry>, dropped: Boolean): Int {
+        val refs = withContext(NonCancellable) {
+            refsOf(books).also { withContext(AppDispatchers.io) { library.setDropped(it, dropped) } }
+        }
+        currentCoroutineContext().ensureActive()
+        return refs.size
     }
 
     /** Selection ⋮ "Undrop": takes the Dropped mark off the books among [entries]; all else kept for them is as it was. */
     private fun undropBooks(entries: List<BookEntry>) {
         val dropped = entries.filter { !it.isDir && it.dropped }
-        lifecycleScope.launch {
-            val refs = refsOf(dropped)
-            if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, false) }
-            tellDone(R.string.marked_undropped, refs.size, dropped.size)
+        markJob = lifecycleScope.launch {
+            tellDone(R.string.marked_undropped, markDropped(dropped, false), dropped.size)
             refreshCurrent()
         }
     }
@@ -3514,7 +3525,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun markFolderNow(dir: File, read: Boolean) = markFolderNow(listOf(dir), read)
 
-    /** The last marking of folders read or unread ([markFolderNow]); tests wait for it. */
+    /** The last marking of folders read or unread ([markFolderNow]) or of books Dropped or not; tests wait for it. */
     internal var markJob: Job? = null
         private set
 

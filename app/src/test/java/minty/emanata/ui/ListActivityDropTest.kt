@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.DialogInterface
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.widget.CheckBox
 import android.widget.RadioButton
@@ -36,6 +37,7 @@ import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
+import minty.emanata.testing.withIoBusy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +57,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import javax.crypto.spec.SecretKeySpec
 
 /** Selection ⋮ Drop… and Undrop: what Drop does, how dropped books look and filter, and Undrop restoring what was kept. */
@@ -119,7 +122,7 @@ class ListActivityDropTest {
     private val launched = ArrayList<ActivityController<ListActivity>>()
 
     private fun ListActivity.quiet() =
-        listJob?.isCompleted == true && listOf(classifyJob, factsJob, presenceJob, moreLook).none { it?.isCompleted == false }
+        listJob?.isCompleted == true && listOf(classifyJob, factsJob, presenceJob, moreLook, markJob).none { it?.isCompleted == false }
 
     private fun quiet() = launched.lastOrNull()?.get()?.quiet() != false
 
@@ -383,8 +386,37 @@ class ListActivityDropTest {
         assertNull("only dropping noted where it was seen", library.pathOf(id))
     }
 
+    /** Closes the last library screen before anything it hands to the main thread later runs. */
+    private fun close() {
+        shadowOf(Looper.getMainLooper()).idle()
+        launched.last().pause().stop().destroy()
+    }
+
     @Test
-    fun aBookOnAShareDropsAndUndropsAsKept() {
+    fun dropAndUndropAreMadeThoughTheLibraryClosesAtOnce() {
+        val dialog = launch().dropDialog(one.absolutePath)
+        withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            close()
+        }
+        awaitLeftoverWork()
+        assertTrue(library.isDropped(bookId(one)))
+
+        val activity = launch()
+        activity.awaitDropped(one.absolutePath)
+        activity.select(one.absolutePath)
+        assertTrue(MoreAction.UNDROP in activity.moreItems())
+        val menu = activity.moreMenu!!
+        withIoBusy {
+            (0 until menu.childCount).map { menu.getChildAt(it) }.single { it.tag == MoreAction.UNDROP }.performClick()
+            close()
+        }
+        awaitLeftoverWork()
+        assertFalse(library.isDropped(bookId(one)))
+    }
+
+    /** Opens the library at a share holding "far.cbz". */
+    private fun share(): FakeRemoteFs {
         val shareDir = tmp.newFolder("share")
         Fixtures.zip(File(shareDir, "far.cbz"), "01.png" to TestImages.png(9, 6))
         ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
@@ -393,6 +425,26 @@ class ListActivityDropTest {
         val fake = FakeRemoteFs(shareDir)
         Remotes.connector = { fake }
         prefs.lastPath = "/net/s1"
+        return fake
+    }
+
+    @Test
+    fun aBookOnASlowShareIsDroppedThoughTheLibraryClosesMeanwhile() {
+        val fake = share()
+        val dialog = launch().dropDialog("/net/s1/far.cbz")
+        val slow = CountDownLatch(1)
+        fake.slow = slow
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the share asked for the book's ID") { fake.held.get() > 0 }
+        close()
+        slow.countDown()
+        awaitLeftoverWork()
+        assertEquals("/net/s1/far.cbz", library.pathOf(library.droppedSet().single()))
+    }
+
+    @Test
+    fun aBookOnAShareDropsAndUndropsAsKept() {
+        share()
         val before = stored()
         val activity = launch()
         activity.dropDialog("/net/s1/far.cbz").drop()

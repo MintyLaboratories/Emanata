@@ -22,6 +22,7 @@ object ModelNames {
         for (x in 2..4) put("opencomic-ai-upscale-${x}x-compact-v2", "OpenComic $x×")
         for (x in 2..4) put("realesr-animevideov3-x$x", "Real-ESRGAN $x×")
         put("4x-lsdir-compact-c3", "LSDIR 4×")
+        put("2x-nomosuni-compact-multijpg", "NomosUni 2×")
     }
 
     /** [m]'s short name for the user, a level picked by the app said in the app's language. */

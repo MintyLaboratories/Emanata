@@ -102,6 +102,7 @@ enum class ModelBlurb {
     WAIFU2X_ART,
     WAIFU2X_ART_AUTO,
     LSDIR,
+    NOMOSUNI,
     CUNNY,
     ARTCNN,
     ANIME4K_A,
@@ -364,6 +365,15 @@ object ModelCatalog {
             file("upscale/models/opencomic-ai-upscale-4x-compact-v2.bin", 1247368, "43c7baba3229c34e101e95e4d46c577a90ab4aba00287291f1e16f63edc57f23"),
             pageMs = 8_500,
             blurb = ModelBlurb.OPENCOMIC_UPSCALE
+        ),
+        // pageMs estimated until timed on the reference tablet: that of OpenComic AI's 2x, a network of the same size, times their ratio on a PC's GPU (1.27 to 1.30).
+        CatalogModel(
+            "2x-nomosuni-compact-multijpg", "NomosUni Compact Multijpg 2×", AiStep.UPSCALE, 2, ModelSource.HELAMAN,
+            hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.param", 3940, "c9b75cf63a91cc29d4f374924d450705d11194eee948b4d846e1ed66d4c844d6"),
+            hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.bin", 1205752, "ef613b0ed1b9d003e7f8ac46df75fbc97e5b118d5771b1bfd85e2f45ff29268b"),
+            pageMs = 7_100,
+            blurb = ModelBlurb.NOMOSUNI,
+            repository = HOSTED_REPOSITORY
         ),
         artcnn(
             "C4F16",

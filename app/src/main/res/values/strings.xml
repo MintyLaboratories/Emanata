@@ -2179,6 +2179,7 @@
     <string name="ai_blurb_artifact_removal">For blocky, heavily compressed pages; no visible effect on clean ones</string>
     <string name="ai_blurb_artifact_removal_v3">For compressed pages; keeps background detail; a page in one go where memory allows</string>
     <string name="ai_blurb_lsdir">Best for restoring heavily artifacted or blurry art; slow, may reimagine detail</string>
+    <string name="ai_blurb_nomosuni">Removes JPEG artifacts while keeping colors and most detail; slower than waifu2x, less sharp than LSDIR or Real-ESRGAN</string>
     <string name="ai_blurb_cunny">For soft or lightly compressed pages, cleaner than ArtCNN; less faithful than waifu2x</string>
     <string name="ai_blurb_artcnn">For soft or lightly compressed pages, sharper than CuNNy; less faithful than waifu2x</string>
     <string name="ai_blurb_anime4k_a">For clean art that needs sharper lines; sharpens compression artifacts too</string>

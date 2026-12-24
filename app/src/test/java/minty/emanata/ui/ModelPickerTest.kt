@@ -85,7 +85,7 @@ class ModelPickerTest {
         assertEquals(
             listOf(
                 "None", "Anime4K Upscale 2×", "Anime4K Upscale + Denoise 2×", "Anime4K C (balanced) 2×", "Anime4K A (sharp) 2×", "Anime4K B (clean) 2×",
-                "xBRZ 2×", "CuNNy 2×", "xBRZ 4×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×",
+                "xBRZ 2×", "CuNNy 2×", "xBRZ 4×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "NomosUni 2×", "OpenComic 3×", "OpenComic 4×",
                 "Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×"
             ),
             upscale
@@ -309,6 +309,30 @@ class ModelPickerTest {
         // A rating screen readers hear with what it means.
         val crisp = lsdir.findViewById<TableLayout>(R.id.ai_model_ratings).children.filterIsInstance<TableRow>().first { (it.getChildAt(0) as TextView).text == "Crisp" }
         assertEquals("Crisp: 4 of 5 stars. Makes blurry or artifacted art crisp.", crisp.contentDescription.toString())
+    }
+
+    @Test
+    fun nomosUniShowsItsFullNameStarsAndDescription() {
+        val row = rowOf(picker(AiStep.UPSCALE), "NomosUni 2×")
+        info(row).performClick()
+        val m = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        assertEquals("NomosUni Compact Multijpg 2× · ${ModelText.size(context, m.bytes)}", row.findViewById<TextView>(R.id.ai_model_full_name).text.toString())
+        assertEquals(
+            listOf("Speed" to ModelRatings.speed(m.pageMs)!!, "Crisp" to 7, "Color" to 10, "Detail" to 7, "Desharp" to 5, "Lines" to 5),
+            ratings(row)
+        )
+        assertEquals(ModelText.description(context, m), row.findViewById<TextView>(R.id.ai_model_description).text.toString())
+    }
+
+    @Test
+    fun aTimeLearnedHereMovesNomosUniFromItsEstimatedPlace() {
+        val m = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        val openComic = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        PageTimes.of(app).keep(openComic, openComic.pageMs)
+        PageTimes.of(app).keep(m, 5_000)
+        assertEquals(5_000L, PageTimes.of(app).estimate(m))
+        val names = rows(picker(AiStep.UPSCALE)).map(::name)
+        assertEquals(names.indexOf("OpenComic 2×") - 1, names.indexOf("NomosUni 2×"))
     }
 
     @Test

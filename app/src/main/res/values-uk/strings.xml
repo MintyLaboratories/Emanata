@@ -1845,6 +1845,7 @@
     <string name="ai_blurb_artifact_removal">Для сильно стиснених сторінок із помітними блоками; на чистих нічого помітно не змінює</string>
     <string name="ai_blurb_artifact_removal_v3">Для стиснених сторінок; зберігає деталі тла; обробляє сторінку за один раз, якщо вистачає пам\'яті</string>
     <string name="ai_blurb_lsdir">Найкраще відновлює розмиті малюнки й сильні артефакти; повільна, може домислювати деталі</string>
+    <string name="ai_blurb_nomosuni">Прибирає артефакти JPEG, зберігаючи кольори й більшість деталей; повільніша за waifu2x, менш різка за LSDIR і Real-ESRGAN</string>
     <string name="ai_blurb_cunny">Для м\'яких або трохи стиснених сторінок, чистіша за ArtCNN; менш точна за waifu2x</string>
     <string name="ai_blurb_artcnn">Для м\'яких або трохи стиснених сторінок, різкіша за CuNNy; менш точна за waifu2x</string>
     <string name="ai_blurb_anime4k_a">Для чистих малюнків, яким бракує різкості ліній; робить різкішими й артефакти стиснення</string>

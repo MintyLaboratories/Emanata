@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
@@ -24,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /** What pickers say about each model: what it does, which is the default, and how slow the slow ones are. */
 @RunWith(RobolectricTestRunner::class)
@@ -58,6 +60,10 @@ class ModelTextTest {
         assertEquals("For soft or lightly compressed pages, cleaner than ArtCNN; less faithful than waifu2x", blurb("cunny-8x32-ds-rp"))
         assertEquals("For soft or lightly compressed pages, sharper than CuNNy; less faithful than waifu2x", blurb("artcnn-c4f32-ds"))
         assertEquals("Best for restoring heavily artifacted or blurry art; slow, may reimagine detail\nSlow (~14 s per page)", blurb("4x-lsdir-compact-c3"))
+        assertEquals(
+            "Removes JPEG artifacts while keeping colors and most detail; slower than waifu2x, less sharp than LSDIR or Real-ESRGAN",
+            blurb("2x-nomosuni-compact-multijpg")
+        )
     }
 
     @Test
@@ -78,6 +84,11 @@ class ModelTextTest {
         val waifu2x = ModelCatalog.byId("waifu2x-upconv7-2x")!!.let { ModelText.attribution(context, it, it.source) }
         assertTrue(waifu2x, waifu2x.endsWith("Downloaded unchanged from: ${ModelCatalog.REPOSITORY}"))
         assertTrue(waifu2x, waifu2x.contains("By nagadomi; ncnn conversion by nihui, under the MIT License."))
+        // Two models of one author, each with the repository it comes from.
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!.let { ModelText.attribution(context, it, it.source) }
+        assertTrue(nomosUni, nomosUni.contains("By Philip Hofmann (Helaman), under the CC BY 4.0.") && nomosUni.endsWith("Downloaded unchanged from: ${ModelCatalog.HOSTED_REPOSITORY}"))
+        val lsdir = ModelCatalog.byId("4x-lsdir-compact-c3")!!.let { ModelText.attribution(context, it, it.source) }
+        assertTrue(lsdir, lsdir.endsWith("Downloaded unchanged from: ${ModelCatalog.REPOSITORY}"))
         // Each says where the conversion scripts are, as the licenses ask.
         for (s in ModelSource.entries) s.conversion?.let { assertTrue(s.name, context.getString(it).contains("conversion script")) }
     }
@@ -119,6 +130,26 @@ class ModelTextTest {
         // The one that enlarges twice is a fallback for large pages too.
         val fallbacks = ModelText.fallbacks(context, keepSimple = true, current = null).second
         assertTrue(BuiltInModels.XBRZ_2X.id in fallbacks && BuiltInModels.XBRZ_4X.id !in fallbacks)
+    }
+
+    @Test
+    fun nomosUniIsOfferedAsAFallbackLikeEveryTwoTimesUpscaler() {
+        val (names, ids) = ModelText.fallbacks(context, keepSimple = true, current = null)
+        assertEquals("NomosUni 2×", names[ids.indexOf("2x-nomosuni-compact-multijpg")].toString())
+        assertEquals(Models.offered(AiStep.UPSCALE, true, null).filter { it.scale == 2 }.map { it.id }.toSet(), ids.drop(2).toSet())
+    }
+
+    @Test
+    fun nomosUniIsDescribedInEveryLanguage() {
+        val m = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        val english = ModelText.description(context, m)!!
+        val texts = listOf("de", "es", "fr", "ja", "ko", "pl", "uk", "zh-CN").associateWith { tag ->
+            val own = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) })
+            ModelText.description(own, m)!!
+        }
+        assertEquals(texts.size, (texts.values.toSet() - english).size)
+        // Names stay as they are.
+        for ((tag, text) in texts) for (name in listOf("JPEG", "waifu2x", "LSDIR", "Real-ESRGAN")) assertTrue("$tag: $text", name in text)
     }
 
     @Test

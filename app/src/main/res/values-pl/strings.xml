@@ -1844,6 +1844,7 @@
     <string name="ai_blurb_artifact_removal">Do mocno skompresowanych stron z widocznymi blokami; na czystych bez widocznego efektu</string>
     <string name="ai_blurb_artifact_removal_v3">Do skompresowanych stron; zachowuje szczegóły tła; jeśli pamięć pozwala, przetwarza całą stronę naraz</string>
     <string name="ai_blurb_lsdir">Najlepszy do odtwarzania rysunków rozmytych lub z silnymi artefaktami; wolny, może wymyślać szczegóły</string>
+    <string name="ai_blurb_nomosuni">Usuwa artefakty JPEG, zachowując kolory i większość szczegółów; wolniejszy niż waifu2x, mniej ostry niż LSDIR i Real-ESRGAN</string>
     <string name="ai_blurb_cunny">Do miękkich lub lekko skompresowanych stron, czystszy niż ArtCNN; mniej wierny niż waifu2x</string>
     <string name="ai_blurb_artcnn">Do miękkich lub lekko skompresowanych stron, ostrzejszy niż CuNNy; mniej wierny niż waifu2x</string>
     <string name="ai_blurb_anime4k_a">Do czystych rysunków, którym brakuje ostrości linii; wyostrza też artefakty kompresji</string>

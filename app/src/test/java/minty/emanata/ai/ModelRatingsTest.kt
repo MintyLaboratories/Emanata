@@ -18,6 +18,7 @@ class ModelRatingsTest {
         )
         assertEquals(listOf(4, 10, 4, 6, 8), of("waifu2x-upconv7-2x-denoise3").values.toList())
         assertEquals(listOf(8, 8, 5, 4, 5), of("4x-lsdir-compact-c3").values.toList())
+        assertEquals(listOf(7, 10, 7, 5, 5), of("2x-nomosuni-compact-multijpg").values.toList())
         assertEquals(listOf(10, 6, 2, 10, 10), of("realesr-animevideov3-x4").values.toList())
         assertEquals(of("opencomic-ai-upscale-2x-compact-v2"), of("opencomic-ai-upscale-4x-compact-v2"))
         // Makes it worse.

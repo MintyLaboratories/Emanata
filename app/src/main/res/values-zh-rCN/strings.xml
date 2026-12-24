@@ -1506,6 +1506,7 @@
     <string name="ai_blurb_artifact_removal">适合有块状伪影、压缩严重的页面；对干净的页面没有明显效果</string>
     <string name="ai_blurb_artifact_removal_v3">适合经过压缩的页面；保留背景细节；内存允许时一次处理整页</string>
     <string name="ai_blurb_lsdir">最适合修复伪影严重或模糊的画面；速度慢，可能会自行重绘细节</string>
+    <string name="ai_blurb_nomosuni">去除 JPEG 伪影，同时保留色彩和大部分细节；比 waifu2x 慢，锐利度不如 LSDIR 和 Real-ESRGAN</string>
     <string name="ai_blurb_cunny">适合略显模糊或轻度压缩的页面，比 ArtCNN 更干净；忠实度不如 waifu2x</string>
     <string name="ai_blurb_artcnn">适合略显模糊或轻度压缩的页面，比 CuNNy 更锐利；忠实度不如 waifu2x</string>
     <string name="ai_blurb_anime4k_a">适合需要更锐利线条的干净画面；也会锐化压缩伪影</string>

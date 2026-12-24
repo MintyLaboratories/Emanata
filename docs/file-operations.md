@@ -420,8 +420,8 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 
 | Answer | Result |
 | --- | --- |
-| Yes | Packs them as files (dot-folders under their own paths), never as pages |
-| No | Leaves them out, and they are deleted with the folder |
+| Pack them | Packs them as files (dot-folders under their own paths), never as pages |
+| Leave them out | Leaves them out, and they are deleted with the folder |
 | Cancel | Packs nothing |
 
 ### A book of that name already there

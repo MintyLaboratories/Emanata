@@ -362,14 +362,45 @@ class PageAdapter(
 
     /** Keeps the list as far down the page at its top, as a share of it, through the item heights about to change. */
     private fun keepPlace() {
-        val list = recycler?.takeIf { !it.hasPendingAdapterUpdates() } ?: return
+        val list = recycler?.takeIf { !it.hasPendingAdapterUpdates() } ?: return keepSent()
         val lm = list.layoutManager as? LinearLayoutManager ?: return
-        val position = lm.findFirstVisibleItemPosition()
-        val item = lm.findViewByPosition(position) ?: return
+        val sent = sentTo
+        val position = sent?.get(0) ?: lm.findFirstVisibleItemPosition()
+        val item = lm.findViewByPosition(position) ?: return keepSent()
         val page = strip.slots(position).first()
-        if (item.top >= 0 || item.height <= 0 || page == NO_PAGE) return
+        val top = sent?.get(1) ?: item.top
+        if (top >= 0 || item.height <= 0 || page == NO_PAGE) return keepSent()
         val height = longStripHeight(page)
-        if (height != item.height) lm.scrollToPositionWithOffset(position, (item.top.toLong() * height / item.height).toInt())
+        val moved = (top.toLong() * height / item.height).toInt()
+        if (sent != null) sendTo(position, moved)
+        else if (height != item.height) lm.scrollToPositionWithOffset(position, moved)
+    }
+
+    /**
+     * The item a column was sent to ([sendTo]) and where its top belongs: held there while the heights
+     * of the items around it are learned, until the column scrolls or is sent elsewhere; null for none.
+     */
+    private var sentTo: IntArray? = null
+
+    /** Shows item [position] of a column with its [top] there, or as near as the column's end lets it. */
+    fun sendTo(position: Int, top: Int = 0) {
+        if (mode != Mode.CONTINUOUS) return
+        sentTo = intArrayOf(position, top)
+        keepSent()
+    }
+
+    /** Scrolls a column no further than it takes to show item [position], in view. */
+    fun bringIn(position: Int) {
+        if (mode != Mode.CONTINUOUS) return
+        sentTo = null
+        recycler?.scrollToPosition(position)
+    }
+
+    /** Puts the item the column was sent to back in its place, as heights around it change. */
+    private fun keepSent() {
+        val (position, top) = sentTo ?: return
+        val list = recycler?.takeIf { !it.isComputingLayout } ?: return
+        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, top)
     }
 
     /** How long the last [resize] took to show, and to show exactly. */
@@ -749,6 +780,7 @@ class PageAdapter(
     /** As a continuous column scrolls, lets its images render their bands around what shows, and notes the items whose top shows. */
     private val bandScroll = object : RecyclerView.OnScrollListener() {
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+            if (dy != 0) sentTo = null
             for (image in images) if (image.isAttachedToWindow) image.updateBands()
             for (i in 0 until recyclerView.childCount) {
                 val item = recyclerView.getChildAt(i)
@@ -1104,6 +1136,7 @@ class PageAdapter(
         prefetchFrom = removal.moved(prefetchFrom)
         readingAt = removal.moved(readingAt)
         sampleItem = removal.moved(sampleItem)
+        sentTo = sentTo?.let { (item, top) -> removal.moved(item).takeIf { it >= 0 }?.let { intArrayOf(it, top) } }
         notifyItemRangeRemoved(removal.position, removal.count)
     }
 
@@ -2368,8 +2401,8 @@ class PageAdapter(
         if (mode != Mode.CONTINUOUS || bitmap.width <= 0) return
         if (pageIndex == 0) learnedAspect = bitmap.height.toFloat() / bitmap.width.toFloat()
         val height = longStripHeight(pageIndex)
-        keepEnd(holder, height)
-        applyHeight(holder.container, height)
+        if (sentTo == null) keepEnd(holder, height)
+        if (applyHeight(holder.container, height)) keepSent()
     }
 
     /**
@@ -2386,14 +2419,13 @@ class PageAdapter(
         (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom - height)
     }
 
-    private fun applyHeight(container: View, height: Int) {
-        val lp = container.layoutParams
-        if (lp == null) {
-            container.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height)
-        } else if (lp.height != height) {
-            lp.height = height
-            container.layoutParams = lp
-        }
+    /** Gives [container] [height]; true when it had another. */
+    private fun applyHeight(container: View, height: Int): Boolean {
+        val lp = container.layoutParams ?: RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0)
+        if (lp.height == height) return false
+        lp.height = height
+        container.layoutParams = lp
+        return true
     }
 
     private fun longStripHeight(page: Int): Int {
@@ -2415,6 +2447,7 @@ class PageAdapter(
                 learnedAspect = size[1].toFloat() / size[0].toFloat()
                 aspects.putIfAbsent(0, learnedAspect)
                 notifyItemRangeChanged(0, itemCount)
+                keepSent()
             }
         }
     }

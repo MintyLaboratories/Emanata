@@ -543,4 +543,39 @@ class ViewerActivityKeepsPlaceTest {
         viewer.drag(260f, 60f)
         assertEquals(next.absolutePath, viewer.opened())
     }
+
+    @Test
+    fun aStripOpenedAtItsLastPageShowsThatPageFromItsTop() {
+        strips()
+        for ((i, shape) in listOf(3 to 800, 8 to 800, 12 to 250).withIndex()) {
+            val (count, height) = shape
+            for (page in listOf(count - 1, Int.MAX_VALUE)) {
+                val viewer = launch(book("last $i $page.cbz", List(count) { height }), page)
+                assertEquals("$count pages: ${viewer.placed()}", 0 to height * 320 / 100, viewer.placed()[count - 1])
+                assertEquals("$count / $count", viewer.indicator())
+                assertNull(viewer.placed()[count - 2])
+            }
+        }
+    }
+
+    @Test
+    fun aStripOpenedAtAShortLastPageShowsItWholeAtTheBottom() {
+        strips()
+        val viewer = launch(book("a.cbz", List(4) { 90 }), page = 3)
+        assertEquals(470 - 288 to 288, viewer.placed()[3])
+        assertEquals("4 / 4", viewer.indicator())
+    }
+
+    @Test
+    fun aStripScrolledSinceItOpenedStaysThere() {
+        strips()
+        val viewer = launch(book("a.cbz", List(4) { 800 }), page = 3)
+        viewer.strip().scrollBy(0, -100)
+        idle()
+        assertEquals(100, viewer.placed()[3]?.first)
+        // Its heights learned anew, as with a wider gap.
+        viewer.pageAdapter!!.notifyItemRangeChanged(0, 4)
+        viewer.settle()
+        assertEquals(100, viewer.placed()[3]?.first)
+    }
 }

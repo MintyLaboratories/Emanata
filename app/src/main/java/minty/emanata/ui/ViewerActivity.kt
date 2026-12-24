@@ -3214,8 +3214,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             pager.visibility = View.GONE
             vertical.visibility = View.VISIBLE
             vertical.adapter = a
-            if (place != null) (vertical.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(place[0], place[1])
-            else vertical.scrollToPosition(item)
+            if (place != null) a.sendTo(place[0], place[1]) else a.sendTo(item)
         }
         // The slider stays scoped to this chapter even while the strip holds more:
         // seeking past its end would roll on, which the slider should not do by itself.
@@ -3605,9 +3604,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      */
     private fun showInStrip(position: Int) {
         val lm = vertical.layoutManager as LinearLayoutManager
-        if (lm.findViewByPosition(position) != null) return vertical.scrollToPosition(position)
+        val a = adapter ?: return
+        if (lm.findViewByPosition(position) != null) return a.bringIn(position)
         vertical.stopScroll()
-        lm.scrollToPositionWithOffset(position, 0)
+        a.sendTo(position)
     }
 
     /** Shows [item]; before the first or past the last it acts as [goTo] does there. [back]: turned back to. */
@@ -3651,7 +3651,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (mode != MODE_PAGED && stripAhead != null) {
             commitStripChapter()
             trimStrip(stripBase)
-            vertical.scrollToPosition(0)
+            adapter?.sendTo(0)
         } else {
             openChapter(next)
         }

@@ -55,6 +55,7 @@ import minty.emanata.reader.HiddenPages
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Locales
 import java.io.File
+import java.util.UUID
 
 /**
  * Browses an online catalog ([Remotes.isCatalog]): a grid of covers, its tops to switch
@@ -582,9 +583,13 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         /** Opens the catalog of [path], a folder in it or its top, showing the book at [highlight]. */
         fun open(context: Context, path: String, highlight: String? = null) = context.startActivity(intentOf(context, path, highlight))
 
-        /** What follows [link] in the Internet Archive, added as a library. */
+        /**
+         * What follows [link] in the Internet Archive, added as a library. Each is unlike any other by its
+         * data: Android only shows a task again when asked to start what the task began with.
+         */
         fun intentOf(context: Context, link: ArchiveLink): Intent =
-            Intent(context, CatalogActivity::class.java).putExtra(EXTRA_SHARE, ArchiveAddress.ID).putExtra(EXTRA_LINK, link.packed())
+            Intent(context, CatalogActivity::class.java).setData(Uri.fromParts("link", UUID.randomUUID().toString(), null))
+                .putExtra(EXTRA_SHARE, ArchiveAddress.ID).putExtra(EXTRA_LINK, link.packed())
 
         /** What [open] starts. */
         fun intentOf(context: Context, path: String, highlight: String? = null): Intent {

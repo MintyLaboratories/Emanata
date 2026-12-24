@@ -216,6 +216,83 @@ class ArchiveLinkActivityTest {
         catalog = Robolectric.buildActivity(CatalogActivity::class.java, intent).setup(saved)
         assertEquals(CatalogShare.path("item-a", "One.pdf") to 2, followed()!!.book())
     }
+    /**
+     * The app's task as Android keeps it: what starting an activity in it does when asked with
+     * `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_SINGLE_TOP` (ActivityStarter.complyActivityFlags, Task.isSameIntentFilter).
+     */
+    private class AppTask(private val root: Intent, vararg above: Intent) {
+        private val stack = mutableListOf(root, *above)
+
+        /** How [intent] reaches the app; null when the task is only shown again, as it is. */
+        fun start(intent: Intent): String? {
+            assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP, intent.flags)
+            return when {
+                stack.last().component == intent.component -> "delivered"
+                root.component == intent.component && root.filterEquals(intent) -> null
+                else -> "started".also { stack += intent }
+            }
+        }
+
+        fun show(intent: Intent) {
+            stack += intent
+        }
+    }
+
+    private fun linkStart(text: String): Intent = shadowOf(shareLink(sent(text)).get()).nextStartedActivity
+
+    @Test
+    fun eachLinkOpensItsBookWhateverTheAppShows() {
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
+        archive.item("item-b", "Item B", archive.pdf("Two.pdf"))
+        val first = "https://archive.org/details/item-a/One/page/n2"
+        val second = "https://archive.org/details/item-b/Two/page/n1"
+        // The app started by a link, by its icon and by its icon with the catalog open: a book is read each time.
+        val list = Intent(context, ListActivity::class.java)
+        val browsing = CatalogActivity.intentOf(context, "/net/${CatalogShare.ID}")
+        for (begin in listOf(linkStart(first), list, browsing)) {
+            val task = AppTask(begin)
+            task.show(Intent(context, ViewerActivity::class.java))
+            for ((text, book) in listOf(second to ("item-b/Two.pdf" to 1), first to ("item-a/One.pdf" to 2), first to ("item-a/One.pdf" to 2))) {
+                val link = linkStart(text)
+                assertEquals("$text over $begin", "started", task.start(link))
+                val opened = Robolectric.buildActivity(CatalogActivity::class.java, link).setup()
+                catalog = opened
+                val reader = followed()!!
+                assertEquals(CatalogShare.path(book.first.substringBefore('/'), book.first.substringAfter('/')) to book.second, reader.book())
+                task.show(reader)
+                idleUntil("the screen's leftover work") { opened.get().model.top.job?.isActive != true }
+                opened.pause().stop().destroy()
+                catalog = null
+            }
+        }
+        // On the catalog's own screen the link is followed in place.
+        assertEquals("delivered", AppTask(linkStart(first)).start(linkStart(second)))
+    }
+
+    @Test
+    fun theLinkTakerIsInNoTaskOfTheApps() {
+        fun affinity(of: Class<*>) = context.packageManager.getActivityInfo(ComponentName(context, of), 0).taskAffinity
+        assertTrue(affinity(ArchiveLinkActivity::class.java).isNullOrEmpty())
+        assertEquals(affinity(ListActivity::class.java), affinity(CatalogActivity::class.java))
+    }
+
+    @Test
+    fun aLinkSharedWhileTheQuestionWaitsTakesItsPlace() {
+        Remotes.serve({ ShareStore(context).all() }) { throw AssertionError("not asked") }
+        val taker = shareLink(sent("https://archive.org/details/item-a"))
+        val question = ShadowDialog.getLatestDialog()
+        taker.newIntent(sent("https://archive.org/details/item-b"))
+        assertFalse(question.isShowing)
+        assertFalse(taker.get().isFinishing)
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the library added") { taker.get().isFinishing }
+        val started = shadowOf(taker.get()).nextStartedActivity
+        assertEquals("item-b", started.getStringArrayExtra(CatalogActivity.EXTRA_LINK)!!.first())
+        assertNull(shadowOf(taker.get()).nextStartedActivity)
+        assertEquals(emptyList<Any>(), web.asked)
+        ShareStore(context).remove(ArchiveAddress.ID)
+    }
+
 
     @Test
     fun notAddedYetItAsksBeforeAnyRequest() {

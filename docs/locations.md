@@ -212,6 +212,7 @@ An online catalog is browsed on its own screen, and its books open in the reader
 Share an archive.org link from a browser or any other app to **Open Internet Archive link** (Emanata's entry in the share sheet).
 
 - The book the link names opens at the link's page, or where you left it when the link has no page.
+- Each link opens its own book, on top of one being read. Back leads to the link's item, then to that book.
 - An item with several books, or a collection, is listed when the link names no book of it.
 - The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them.
 - While the Internet Archive is not a library yet, the app asks before it adds it and contacts archive.org.

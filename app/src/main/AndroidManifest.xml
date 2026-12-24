@@ -109,12 +109,14 @@
             android:name=".ui.CatalogActivity"
             android:label="@string/catalog_whole" />
 
-        <!-- Takes shared text; only an archive.org address in it opens anything. -->
+        <!-- Takes shared text; only an archive.org address in it opens anything. In no task of the app's: as a task's first screen it would be shown again instead of taking the next link. -->
         <activity
             android:name=".ui.ArchiveLinkActivity"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/archive_link_label"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
             android:theme="@style/Theme.Emanata.Clear">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

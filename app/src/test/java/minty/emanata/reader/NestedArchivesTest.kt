@@ -1,9 +1,11 @@
 package minty.emanata.reader
 
+import minty.emanata.net.RemoteException
 import minty.emanata.reader.Fixtures.entry
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -57,6 +59,19 @@ class NestedArchivesTest {
         entry("Set/@eaDir/Issue 3.cbz"),
         entry("Set/notes.txt")
     )
+
+    /** Every read of an entry fails as its share does. */
+    private class Lost(private val inner: ArchiveReader) : ArchiveReader by inner {
+        override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = throw RemoteException(RemoteException.Reason.UNREACHABLE)
+    }
+
+    @Test
+    fun aShareFailingAtAnInnerArchiveFailsTheBookRatherThanLeavingItsPagesOut() {
+        val file = omnibus()
+        assertThrows(RemoteException::class.java) { ArchiveSource(Lost(ZipReader(file, "UTF-8")), NestedArchives.keyOf(file), nested()) }
+        assertEquals(emptyList<File>(), cached())
+        open(file).use { assertEquals(5, it.pageCount) }
+    }
 
     @Test
     fun innerArchivePagesInNaturalOrder() {

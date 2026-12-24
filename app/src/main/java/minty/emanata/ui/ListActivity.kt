@@ -362,6 +362,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The startup folder's share being waited for ([openStartDirectory]), kept across a recreate. */
     private val startupWait: StartupWait by viewModels()
 
+    /** The document another app handed in being copied ([openSharedContent]), kept across a recreate. */
+    private val incoming: IncomingCopy by viewModels()
+
     /** The startup offer ([offerResume]) while it waits for an answer; asked again after a recreate. */
     private var resumeOffer: AlertDialog? = null
 
@@ -667,6 +670,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (intent.data != null) startTab = TAB_BROWSE
             appStart = intent.data == null && !intent.hasExtra(EXTRA_DROP_DELETE)
             handleDropDelete(intent)
+        } else {
+            openIncoming()
         }
 
         if (!hasStorageAccess()) {
@@ -3483,48 +3488,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * its book's history says (the copy has the book's ID).
      */
     private fun openSharedContent(uri: Uri) {
-        showProgress(true)
-        lifecycleScope.launch {
-            val copy = withContext(AppDispatchers.io) { copyToCache(uri) }
-            progress.visibility = View.GONE
-            if (copy != null) openViewer(copy, -1) else toast(R.string.error_open)
-        }
+        val app = applicationContext
+        incoming.start { copyToCache(app, uri) }
+        openIncoming()
     }
 
-    private fun copyToCache(uri: Uri): File? {
-        val name = runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                if (it.moveToFirst()) it.getString(0) else null
-            }
-        }.getOrNull() ?: uri.lastPathSegment
-        val safe = name?.let { File(it).name }
-        if (safe == null || !FileUtils.isSafeName(safe) || !Formats.isOpenable(safe)) return null
-
-        val dir = File(cacheDir, INCOMING_DIR)
-        FileUtils.deleteTree(dir) // keep only the file being read
-        if (!dir.mkdirs()) return null
-        val out = File(dir, safe)
-        return try {
-            val input = contentResolver.openInputStream(uri) ?: return null
-            input.use { source ->
-                out.outputStream().use { sink ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = source.read(buffer)
-                        if (n < 0) break
-                        total += n
-                        if (total > MAX_INCOMING_BYTES) throw java.io.IOException("File is too large")
-                        sink.write(buffer, 0, n)
-                    }
-                }
-            }
-            out
-        } catch (e: Exception) {
-            // Not only I/O: the other app may have given no access, and its provider may throw anything.
-            Log.w(TAG, "a document handed in cannot be read", e)
-            out.delete()
-            null
+    /** Opens the copy being made of a document handed in ([openSharedContent]), if any, once it is there. */
+    private fun openIncoming() {
+        val copying = incoming.copy ?: return
+        showProgress(true)
+        lifecycleScope.launch {
+            val copy = copying.await()
+            if (!incoming.take(copying)) return@launch
+            progress.visibility = View.GONE
+            if (copy != null) openViewer(copy, -1) else toast(R.string.error_open)
         }
     }
 
@@ -4272,6 +4249,45 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     companion object {
         /** Lists share folder [dir]. Blocking; holds no screen, so a wait kept across a recreate ([StartupWait]) leaks none. */
         private fun listShare(dir: RemoteFile): Result<List<RemoteFile>> = runCatching { dir.entries() }
+
+        /** Copies the document at [uri] into the cache, in place of the one before; null when it cannot be read. Blocking; holds no screen, so a copy kept across a recreate ([IncomingCopy]) leaks none. */
+        private fun copyToCache(app: Context, uri: Uri): File? {
+            val resolver = app.contentResolver
+            val name = runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                }
+            }.getOrNull() ?: uri.lastPathSegment
+            val safe = name?.let { File(it).name }
+            if (safe == null || !FileUtils.isSafeName(safe) || !Formats.isOpenable(safe)) return null
+
+            val dir = File(app.cacheDir, INCOMING_DIR)
+            FileUtils.deleteTree(dir) // keep only the file being read
+            if (!dir.mkdirs()) return null
+            val out = File(dir, safe)
+            return try {
+                val input = resolver.openInputStream(uri) ?: return null
+                input.use { source ->
+                    out.outputStream().use { sink ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val n = source.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_INCOMING_BYTES) throw java.io.IOException("File is too large")
+                            sink.write(buffer, 0, n)
+                        }
+                    }
+                }
+                out
+            } catch (e: Exception) {
+                // Not only I/O: the other app may have given no access, and its provider may throw anything.
+                Log.w(TAG, "a document handed in cannot be read", e)
+                out.delete()
+                null
+            }
+        }
 
         private const val TAG = "ListActivity"
 

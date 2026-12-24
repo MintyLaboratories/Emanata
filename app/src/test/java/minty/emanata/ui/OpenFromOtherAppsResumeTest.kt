@@ -7,6 +7,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.widget.SeekBar
 import androidx.preference.PreferenceManager
@@ -34,6 +35,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -119,6 +122,30 @@ class OpenFromOtherAppsResumeTest {
         val list = Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, uri)).setup().get()
         idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() == context.getString(R.string.error_open) }
         assertNull(shadowOf(list).nextStartedActivity)
+    }
+
+    @Test
+    fun aBookStillBeingCopiedAsTheScreenIsMadeAnewOpensOnce() {
+        val uri = Uri.parse("content://elsewhere.documents/document/copy.cbz")
+        val go = CountDownLatch(1)
+        val asked = AtomicInteger()
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) {
+            asked.incrementAndGet()
+            go.await()
+            bytes.inputStream()
+        }
+        val screen = Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, uri)).setup()
+        idleUntil("the copy begun") { asked.get() > 0 }
+        screen.recreate()
+        go.countDown()
+        var started: Intent? = null
+        idleUntil("the reader started") { started = shadowOf(screen.get()).nextStartedActivity; started != null }
+        assertEquals(ViewerActivity::class.java.name, started!!.component?.className)
+        assertEquals(PAGES, read(started!!).let { it.get().findViewById<SeekBar>(R.id.viewer_seek).max + 1 })
+        assertEquals("read once", 1, asked.get())
+        screen.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull("opened once", shadowOf(screen.get()).nextStartedActivity)
     }
 
     @Test

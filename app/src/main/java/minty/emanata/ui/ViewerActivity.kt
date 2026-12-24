@@ -4076,6 +4076,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         root.findViewById<View>(R.id.adjust_reset).setOnClickListener {
             val reset = { resetAdjustments(); show() }
             if (ownAdjustments) {
+                stopAutoScroll()
                 confirm(this, R.string.confirm_reset_adjust_title, R.string.confirm_reset_adjust_msg, R.string.reset) { reset() }
             } else {
                 reset()
@@ -5657,6 +5658,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val readChapters = if (read.isEmpty()) emptySet() else chapters.filter { f -> BookIds.last(f.absolutePath)?.let { it in read } == true }.mapTo(HashSet()) { it.absolutePath }
         val rows = ChapterDrawer.rows(bookChapters, currentIndex, chapters, file?.absolutePath, readChapters)
         if (rows.isEmpty()) return
+        stopAutoScroll()
         val view = layoutInflater.inflate(R.layout.sheet_chapters, null)
         val dialog = SideSheetDialog(this)
         val width = minOf(
@@ -5699,6 +5701,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (bookInfoJob?.isActive == true) return
         val f = file ?: return
         val src = source ?: return
+        stopAutoScroll()
         val pages = src.pageCount
         val hidden = hiddenCount()
         val siblings = chapters
@@ -6132,6 +6135,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun showJumpDialog() {
         val count = source?.pageCount ?: return
+        stopAutoScroll()
         val input = EditText(this)
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         input.hint = getString(R.string.jump_hint)

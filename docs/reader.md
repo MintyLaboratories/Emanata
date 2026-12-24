@@ -312,7 +312,8 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
 - In paged mode a tall page scrolls to its bottom first, most of a screen each time.
 - At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
-- A swipe stops it. So do the Page menu, the bookmark list and the lists of pages to hide or show again.
+- A swipe, a volume key, the page previews, or a change between paged and continuous stops it.
+- So does a menu or question about the open book: the Page menu, **Go to page…**, **Chapters**, **Bookmarks**, **Book info**, the lists of pages to hide or show again, and the question before its adjustments are reset.
 - Leaving the reader stops it, also while the next book opens.
 
 ### Bookmarks and favorites

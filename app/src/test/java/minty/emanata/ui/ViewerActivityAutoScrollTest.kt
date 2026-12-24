@@ -19,6 +19,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.TwoPage
+import minty.emanata.reader.Adjustments
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
@@ -204,9 +205,15 @@ class ViewerActivityAutoScrollTest {
             "page menu" to { it.showPageActions(1) },
             "bookmarks" to { v -> shadowOf(v).clickMenuItem(R.id.menu_bookmark); shadowOf(v).clickMenuItem(R.id.menu_bookmark_list) },
             "which page to hide" to { shadowOf(it).clickMenuItem(R.id.menu_hide_page) },
+            "go to page" to { shadowOf(it).clickMenuItem(R.id.menu_jump) },
+            "chapters" to { shadowOf(it).clickMenuItem(R.id.menu_chapters) },
+            "book info" to { it.bookInfo() },
+            "reset adjustments" to { ReaderSheet(it).tap(R.id.adjust_reset) },
             // Page 1, hidden below.
             "hidden pages" to { shadowOf(it).clickMenuItem(R.id.menu_unhide_pages) }
         )
+        Library(context).setAdjustments(BookRef(bookId(book), book.path), Adjustments(contrast = 10))
+        val wentOn = ArrayList<String>()
         for ((name, open) in menus) {
             if (name == "hidden pages") Library(context).setHiddenPages(BookRef(bookId(book), book.path), setOf(0), 3)
             val viewer = launch()
@@ -217,9 +224,10 @@ class ViewerActivityAutoScrollTest {
             open(viewer)
             assertNotSame(name, before, ShadowDialog.getLatestDialog())
             pass(4 * AutoScroll.pageMs(45f))
-            assertNull(name, shadowOf(viewer).nextStartedActivity)
+            if (shadowOf(viewer).nextStartedActivity != null) wentOn += name
             viewer.finish()
         }
+        assertEquals(emptyList<String>(), wentOn)
     }
 
     @Test

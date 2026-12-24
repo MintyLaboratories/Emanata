@@ -391,7 +391,7 @@ Good to know:
 - Tap zone layout (or off), width (5 to 33% of the screen, 15% by default; grayed while off) and right-to-left mirroring.
 - **Use volume keys to turn pages** (off).
 - **Swipe vertically to change brightness** (on).
-- **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
+- **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in the tap zones wait for a possible second tap, which zooms.
 - **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
 ## Library

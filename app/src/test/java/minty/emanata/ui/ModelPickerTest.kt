@@ -318,7 +318,7 @@ class ModelPickerTest {
         info(row).performClick()
         val table = row.findViewById<TableLayout>(R.id.ai_model_ratings)
         val head = table.children.first { it !is TableRow } as TextView
-        assertEquals("Offers up to, at UL:", head.text.toString())
+        assertEquals("Ratings of the largest size, UL:", head.text.toString())
         assertEquals(1, table.indexOfChild(head))
         val desharp = table.children.filterIsInstance<TableRow>().first { (it.getChildAt(0) as TextView).text == "Desharp" }
         assertEquals(ModelRatings.WORSE, ((desharp.getChildAt(1) as ViewGroup).getChildAt(0) as StarsView).halves)

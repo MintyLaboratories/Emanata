@@ -36,7 +36,7 @@ internal object TimeText {
 
     /**
      * How long work of [seconds] with the app in front takes ([takes]), and [away] seconds
-     * with it away when that reads otherwise: "Takes about 12 min, about 40 min with the app away".
+     * with it away when that reads otherwise: "Takes about 12 min, about 40 min in the background".
      */
     fun takes(context: Context, seconds: Double, away: Double): String {
         val front = takes(context, seconds)

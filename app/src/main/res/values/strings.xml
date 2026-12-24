@@ -100,8 +100,8 @@
     <string name="share_password_keep">Blank keeps the saved one</string>
     <string name="share_password_lost">The saved password can no longer be read; enter it again</string>
     <string name="share_password_clear">Clear password</string>
-    <string name="share_password_cleared">Saving removes the stored password</string>
-    <string name="share_password_none">No password is stored</string>
+    <string name="share_password_cleared">The saved password is removed when you save</string>
+    <string name="share_password_none">No password is saved</string>
     <string name="share_thumbnails">Load covers</string>
     <string name="share_thumbnails_hint">Turn off for slow drives. Covers already made still show.</string>
     <string name="share_speed">Speed</string>
@@ -117,7 +117,7 @@
     <string name="share_speed_measured_fast">Measured %1$s: fast</string>
     <string name="share_speed_measured_slow">Measured %1$s: slow</string>
     <string name="share_speed_unmeasured">Not measured yet: open a book from it to measure it</string>
-    <string name="share_speed_hint_auto">Auto counts a share slow below 2 MB/s or over 1 s to the first byte</string>
+    <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
     <string name="share_speed_hint_slow">Slow shares skip what Settings › Network › Skip on slow shares lists</string>
     <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
@@ -159,7 +159,7 @@
     <string name="share_open">Open</string>
     <string name="share_remove_title">Remove network share?</string>
     <!-- %1$s: a share. -->
-    <string name="share_remove_msg">%1$s leaves the locations</string>
+    <string name="share_remove_msg">%1$s is removed from Locations; its files stay</string>
     <string name="share_remove_library">Also forget its favorites, history and bookmarks</string>
     <string name="share_connecting">Connecting…</string>
     <string name="share_unreachable">Not reachable</string>
@@ -277,7 +277,7 @@
     <string name="pref_network_timeout">Network timeout</string>
     <string name="pref_similar_shares">Find duplicate files on network shares</string>
     <string name="pref_similar_shares_desc">Reads the books there one at a time, unless that\'s skipped on metered connections or slow shares. Nothing can be deleted there.</string>
-    <string name="pref_network_cache_desc">Space for PDFs and images fetched from network shares, and pages unpacked from solid archives there; the least recently read go first</string>
+    <string name="pref_network_cache_desc">Space for PDFs and images fetched from network shares, and pages unpacked from solid archives there; those read longest ago are deleted first</string>
     <!-- %1$d: percent fetched so far. -->
     <string name="share_fetching">Fetching from the share… %1$d%%</string>
     <string name="network_waiting">Waiting for network location…</string>
@@ -468,13 +468,13 @@
     </plurals>
     <!-- %1$s: the locations, as a list. -->
     <string name="missing_skipped">Not reached: %1$s. Books last seen there are kept.</string>
-    <string name="missing_maybe_moved">Not ticked: it may have moved to a location not reached</string>
-    <string name="missing_changed">Not ticked: another file is at this path now, maybe this book edited</string>
+    <string name="missing_maybe_moved">Not selected: it may have moved to a location not reached</string>
+    <string name="missing_changed">Not selected: another file is at this path now, maybe this book edited</string>
     <!-- The location (a network share or memory card) could be listed, but holds no book at all; a server lists a drive it has not mounted as empty. -->
-    <string name="missing_bare">Not ticked: no books at its location now, maybe a drive is missing</string>
+    <string name="missing_bare">Not selected: no books at its location now, maybe a drive is missing</string>
     <!-- %1$s: a code that tells the book apart. -->
     <string name="missing_unknown_title">Unknown book %1$s</string>
-    <string name="missing_unknown_place">Not ticked: where it was isn\'t known</string>
+    <string name="missing_unknown_place">Not selected: where it was isn\'t known</string>
     <string name="missing_forget">Forget selected</string>
     <!-- A button. %1$d: how many books. -->
     <string name="missing_forget_n">Forget %1$d</string>
@@ -766,7 +766,7 @@
     <string name="paste_named">Paste %1$s</string>
     <string name="paste_hint">Tap to paste here, hold to cancel</string>
     <string name="paste_dropped">Nothing to paste</string>
-    <string name="paste_canceled">Operation canceled</string>
+    <string name="paste_canceled">Paste canceled</string>
     <string name="paste_into_itself">A folder can\'t go inside itself</string>
     <string name="paste_already_here">It\'s already in this folder</string>
     <string name="paste_gone">%1$s is no longer there</string>
@@ -969,7 +969,7 @@
         <item quantity="one">Upscale %1$d book?</item>
         <item quantity="other">Upscale %1$d books?</item>
     </plurals>
-    <string name="upscale_warning">Pages are redrawn by AI and can\'t be turned back</string>
+    <string name="upscale_warning">Pages are redrawn by AI; this can\'t be reversed</string>
     <string name="upscale_checking">Checking page sizes…</string>
     <!-- Sizes: of the new files, then of the books as they are. -->
     <string name="upscale_size">New size about %1$s, from %2$s</string>
@@ -1015,7 +1015,7 @@
     <string name="unenlarged_title">Pages not enlarged</string>
     <string name="unenlarged_message">These pages were kept as they were: too large, animated, see-through or unreadable:</string>
     <string name="unenlarged_broken">These pages failed and were kept as they were. The original is still there: upscale it again, or with another model, to try them once more:</string>
-    <string name="upscale_stopped_title">Upscale didn\'t finish</string>
+    <string name="upscale_stopped_title">Upscaling didn\'t finish</string>
     <!-- %1$s: the book. -->
     <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model.</string>
     <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
@@ -1067,10 +1067,10 @@
     <string name="convert_saved_in">New files of books on shares go to %1$s; the books there stay as they are</string>
     <!-- %1$s: a folder on the device. -->
     <string name="convert_saved_in_packed">CBZs of folders on shares go to %1$s; the folders there stay as they are</string>
-    <string name="convert_blocked">Convert blocked on a metered connection. See Settings › Network.</string>
-    <string name="convert_large_title">Large convert on a metered connection</string>
+    <string name="convert_blocked">Conversion blocked on a metered connection. See Settings › Network.</string>
+    <string name="convert_large_title">Large conversion on a metered connection</string>
     <!-- %1$s: a size. -->
-    <string name="convert_large_msg">Fetching these items and writing back what goes to a share may use %1$s of this metered connection</string>
+    <string name="convert_large_msg">Converting these items may use %1$s of data on this metered connection, uploads included</string>
     <string name="convert_large_go">Convert anyway</string>
     <!-- To embed: to write facts about a book into its own file. -->
     <string name="embed_metadata">Embed metadata</string>
@@ -1087,7 +1087,7 @@
     <string name="embed_direction_none">Don\'t embed a direction</string>
     <!-- %1$s: a direction_from_… text, as "the cover". In parentheses after a direction: "Right to left (detected from the cover)". -->
     <string name="embed_source_detected">detected from %1$s</string>
-    <string name="embed_source_parent">set for the folder it is in</string>
+    <string name="embed_source_parent">set for its folder</string>
     <string name="embed_source_none">No direction set or detected</string>
     <!-- %1$d: a page's number. -->
     <string name="embed_cover">Thumbnail: page %1$d</string>
@@ -1243,7 +1243,7 @@
     <string name="takes_hours">Takes about %1$d h</string>
     <string name="takes_hours_minutes">Takes about %1$d h %2$d min</string>
     <!-- %1$s: "Takes about 12 min"; %2$s: a span_… text, as "about 40 min", for the time with the app in the background. -->
-    <string name="takes_away">%1$s, %2$s with the app away</string>
+    <string name="takes_away">%1$s, %2$s in the background</string>
     <!-- How long, within a sentence. -->
     <string name="span_under_minute">under a minute</string>
     <string name="span_minutes">about %1$d min</string>
@@ -1812,7 +1812,7 @@
     <string name="pref_keep_on">Keep the screen on while reading</string>
     <string name="pref_reading_dir">Default reading direction</string>
     <string name="pref_detect_direction">Detect reading direction</string>
-    <string name="pref_detect_direction_desc">Read webtoon slices top to bottom from their shape and seams, and manga right to left from ComicInfo, the cover or the publisher, unless the folder has its own direction</string>
+    <string name="pref_detect_direction_desc">Reads webtoon slices top to bottom and manga right to left, going by page shapes and seams, ComicInfo, the cover or the publisher. A folder\'s own direction comes first.</string>
     <!-- %1$s: a reading direction; %2$s: a direction_from_… text, as "the cover". -->
     <string name="direction_detected">%1$s (from %2$s)</string>
     <!-- Stands before "(from the cover)". -->
@@ -2005,8 +2005,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_rating_worse_stars">%1$s: makes it worse</string>
     <!-- Said by accessibility services. %1$s: ai_rating_stars or ai_rating_worse_stars; %2$s: what the rating means, as "Keeps the original colors.". -->
     <string name="ai_rating_explained">%1$s. %2$s</string>
-    <!-- Above the ratings. %1$s: the strongest level's name. -->
-    <string name="ai_ratings_up_to">Offers up to, at %1$s:</string>
+    <!-- Above the ratings. %1$s: the largest size's name, as "UL". -->
+    <string name="ai_ratings_up_to">Ratings of the largest size, %1$s:</string>
     <!-- Here and below, %1$s: an AI model. -->
     <string name="ai_model_more_info">More information about %1$s</string>
     <string name="ai_model_less_info">Hide information about %1$s</string>
@@ -2166,7 +2166,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="tall_strip_yes">Yes</string>
     <string name="tall_strip_no">No</string>
     <string name="pref_join_spreads">Join spreads by their edges</string>
-    <string name="pref_join_spreads_desc">Show or pair two pages as one picture when their facing edges run on</string>
+    <string name="pref_join_spreads_desc">Joins two pages when one picture runs across their facing edges</string>
     <string name="pref_wide_pages">Wide pages in portrait</string>
     <string name="wide_pages_nothing">Do nothing</string>
     <string name="wide_pages_orientation">Change orientation</string>
@@ -2189,11 +2189,11 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_volume_keys">Use volume keys to turn pages</string>
     <string name="pref_brightness_gesture">Swipe vertically to change brightness</string>
     <string name="pref_double_tap">Double-tap to zoom</string>
-    <string name="pref_double_tap_desc">In the middle of the page; taps where they turn the page act at once</string>
-    <string name="pref_double_tap_anywhere_on_desc">Anywhere on the page; taps where they turn the page wait to rule out a second tap</string>
+    <string name="pref_double_tap_desc">In the middle of the page; taps in the tap zones turn the page at once</string>
+    <string name="pref_double_tap_anywhere_on_desc">Anywhere on the page; taps in the tap zones wait to rule out a second tap</string>
     <string name="pref_double_tap_zones_off_desc">Anywhere on the page, since tap zones are off</string>
     <string name="pref_double_tap_anywhere">Double-tap to zoom anywhere</string>
-    <string name="pref_double_tap_anywhere_desc">Taps where they turn the page wait to rule out a double tap, so turning takes longer</string>
+    <string name="pref_double_tap_anywhere_desc">Taps in the tap zones wait to rule out a double tap, so pages turn a little later</string>
     <string name="pref_fling">Momentum scrolling</string>
     <string name="pref_fling_desc">Zoomed pages keep gliding after a flick</string>
 
@@ -2284,9 +2284,9 @@ Built into the app; nothing to download. %2$s</string>
     <string name="backup_done">Backup saved</string>
     <!-- Alone, or followed by why: "Couldn't save the backup: Not enough free space". -->
     <string name="backup_failed">Couldn\'t save the backup</string>
-    <string name="backup_passwords_msg">Share passwords are sealed for this device: restored here they work at once; restored on another device, each share asks for its password when opened</string>
+    <string name="backup_passwords_msg">Share passwords in the backup work only on this device. Restored on another one, each share asks for its password when opened.</string>
     <string name="backup_without_passwords">Without passwords</string>
-    <string name="backup_passwords_unsealable">This device gives no ID to seal share passwords with, so the backup leaves them out: each share asks for its password when opened after a restore</string>
+    <string name="backup_passwords_unsealable">This device can\'t protect share passwords in a backup, so they\'re left out. After a restore, each share asks for its password when opened.</string>
     <string name="backup_export">Export</string>
     <string name="restore_done">Backup restored</string>
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
@@ -2301,9 +2301,9 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_clear_library_desc">Everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages and layouts</string>
     <string name="pref_clear_stats">Clear reading statistics</string>
     <string name="pref_forget_missing">Forget missing books</string>
-    <string name="pref_forget_missing_desc">Find books kept in your library that no location holds any more, and choose which to forget</string>
+    <string name="pref_forget_missing_desc">Find books kept in your library that no location holds anymore, and choose which to forget</string>
     <string name="pref_reset">Reset all settings</string>
-    <string name="pref_reset_done">Settings were reset</string>
+    <string name="pref_reset_done">Settings reset</string>
     <string name="pref_cleared">Done</string>
     <string name="pref_cleared_cache">Cache cleared</string>
     <string name="pref_cleared_library">Library data cleared</string>
@@ -2887,11 +2887,11 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_name">Name</string>
     <!-- The name offered for a copy. %1$s: the theme. -->
     <string name="theme_copy_name">%1$s copy</string>
-    <string name="theme_name_taken">You have a theme of that name</string>
-    <string name="theme_name_empty">Give it a name</string>
+    <string name="theme_name_taken">Another theme has this name</string>
+    <string name="theme_name_empty">Enter a name</string>
     <string name="theme_imported_name">Imported theme</string>
     <string name="theme_delete_title">Delete theme “%1$s”?</string>
-    <string name="theme_delete_msg">Your theme goes for good. If it was chosen, Infinity is used; your other themes stay.</string>
+    <string name="theme_delete_msg">This can\'t be undone. If this theme is in use, Infinity takes its place.</string>
     <string name="theme_import_failed">That file isn\'t an Emanata theme</string>
     <string name="theme_apply_failed">Couldn\'t apply this theme; Infinity is shown</string>
     <string name="theme_exported">Theme exported</string>

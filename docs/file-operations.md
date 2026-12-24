@@ -745,7 +745,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 ## Time estimates
 
-Every Convert action's dialog, and the reader's repack offer, says how long it takes with the app open and, when that reads otherwise, with it away: "Takes about 12 min, about 42 min with the app away".
+Every Convert action's dialog, and the reader's repack offer, says how long it takes with the app open and, when that reads otherwise, with it away: "Takes about 12 min, about 42 min in the background".
 
 While it runs, its bubble's card, its description and its notification show the time left ("About 5 min left") at the pace of the moment.
 

@@ -865,4 +865,29 @@ class ViewerActivitySpreadsTest {
         viewer.previous()
         assertEquals("6 / 7", viewer.indicator())
     }
+
+    @Test
+    fun aReaderMadeAnewOrOpenedAgainKeepsTheHalfShown() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        val intent = Intent(context, ViewerActivity::class.java)
+            .putExtra(ViewerActivity.EXTRA_PATH, book(numbered(1, 6), setOf("Tale 001-003")).absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        fun open() = idleUntil("the book open") {
+            controller.get().let { it.findViewById<ViewPager2>(R.id.viewer_pager).adapter != null && it.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        }
+        open()
+        for (shown in listOf("3 / 7", "4 / 7")) {
+            assertEquals(shown, controller.get().indicator())
+            controller.recreate()
+            open()
+            assertEquals("made anew", shown, controller.get().indicator())
+            val before = controller.get().pageAdapter
+            prefs.hideScannerTags = !prefs.hideScannerTags
+            idleUntil("the book open again") { controller.get().pageAdapter.let { it != null && it !== before } }
+            open()
+            assertEquals("opened again", shown, controller.get().indicator())
+            controller.get().next()
+        }
+        assertEquals("5 / 7", controller.get().indicator())
+    }
 }

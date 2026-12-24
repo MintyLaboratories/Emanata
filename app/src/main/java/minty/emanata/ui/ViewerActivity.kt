@@ -560,8 +560,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The file name charset the open book was read in ([NameCharset.forBook]); null before it opens. */
     private var openedCharset: String? = null
 
-    /** Book page [page] of [path], read in [charset], for the next open of [path] to land on ([reopen], [onCreate]). */
-    private class Carry(val path: String, val page: Int, val charset: String?)
+    /** Book page [page] of [path], by its [second] half where split in two, read in [charset], for the next open of [path] to land on ([reopen], [onCreate]). */
+    private class Carry(val path: String, val page: Int, val charset: String?, val second: Boolean)
 
     /** Where [reopen] or a recreated reader asked the book to open again, until an open of it lands there. */
     private var carry: Carry? = null
@@ -734,7 +734,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         savedInstanceState?.getString(STATE_PATH)?.let {
             intent.putExtra(EXTRA_PATH, it)
             if (savedInstanceState.containsKey(STATE_START)) intent.putExtra(EXTRA_PAGE, savedInstanceState.getInt(STATE_START))
-            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET))
+            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET), savedInstanceState.getBoolean(STATE_SECOND_HALF))
         }
 
         setSupportActionBar(toolbar)
@@ -898,9 +898,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun reopen() {
         val src = source
         val path = file?.absolutePath
-        if (src != null && path != null) {
-            carry = Carry(path, HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)), openedCharset)
-        }
+        if (src != null && path != null) carry = placeIn(src, path)
         stopAutoScroll()
         flushStats()
         openJob?.cancel()
@@ -969,7 +967,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         outState.putString(STATE_PATH, path)
         // The book page shown, or while the book opens again, the one it was asked to land on.
         val c = if (src != null) {
-            Carry(path, HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)), openedCharset)
+            placeIn(src, path)
         } else {
             carry?.takeIf { it.path == path }
         }
@@ -980,6 +978,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         outState.putInt(STATE_BOOK_PAGE, c.page)
         outState.putString(STATE_CHARSET, c.charset)
+        outState.putBoolean(STATE_SECOND_HALF, c.second)
+    }
+
+    /** The place on screen in the open book [src] at [path], for it to open at again. */
+    private fun placeIn(src: PageSource, path: String): Carry {
+        val second = secondHalfOf == currentIndex || mode == MODE_PAGED && currentItem > pageToItem(currentIndex)
+        return Carry(path, HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)), openedCharset, second)
     }
 
     /**
@@ -1754,9 +1759,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 carry = null
                 landing?.let { intent.putExtra(EXTRA_PAGE, it) }
             }
+            var second = carried?.second == true && landing != null
             if (pickedPage >= 0) {
                 intent.putExtra(EXTRA_PAGE, pickedPage)
                 pickedPage = -1
+                second = false
             }
             if (progressHolds == 0) progress.visibility = View.GONE
             fetched.visibility = View.GONE
@@ -1795,7 +1802,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             aiBooks()
             readMarked(src, spreads = known?.marks == null)
             known?.let { showPages(it) }
-            setup(src)
+            setup(src, second)
             updateShareWait()
             noteDetection()
             if (contents != null) detectLater(target, src, contents)
@@ -2293,7 +2300,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return if (openable.any { it.absolutePath == f.absolutePath }) openable else openable + f
     }
 
-    private fun setup(src: PageSource) {
+    /** Shows the opened book [src] at the page asked for, by its [second] half where split in two. */
+    private fun setup(src: PageSource, second: Boolean) {
         val requested = intent.getIntExtra(EXTRA_PAGE, -1)
         val start = startOf(src.pageCount, bookId)
         // Used once: a later reopen sets it again, and anything else starts from history.
@@ -2306,7 +2314,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             landedAtEnd = true
         }
         // A page split in halves ends on its second one.
-        secondHalfOf = if (requested == LAST_PAGE) currentIndex else -1
+        secondHalfOf = if (second || requested == LAST_PAGE) currentIndex else -1
         pairedPage = -1
         bookChapters = chaptersOf(src)
         seenPages.clear()
@@ -6390,6 +6398,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_PATH = "state_path"
         private const val STATE_BOOK_PAGE = "state_book_page"
         private const val STATE_CHARSET = "state_charset"
+        private const val STATE_SECOND_HALF = "state_second_half"
         private const val STATE_START = "state_start"
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"

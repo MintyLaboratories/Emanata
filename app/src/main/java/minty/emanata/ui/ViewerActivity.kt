@@ -3291,6 +3291,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         persistAdjustments()
         file = nextFile
         bookId = stripAheadId
+        openedCharset = NameCharset.forBook(bookId, prefs.charset)
         takeKeptLayout()
         // Its spreads are read on the next paged layout; its shape for AI waits for its own pages.
         sizesJob?.cancel()

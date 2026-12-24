@@ -29,6 +29,8 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
 import minty.emanata.reader.Fixtures
+import minty.emanata.reader.NameCharset
+import minty.emanata.reader.PageSources
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
@@ -50,6 +52,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.nio.charset.Charset
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -362,6 +365,35 @@ class ViewerActivityRollOnTest {
         library.setBookLayout(ref(first), FolderLayout.Direction("ttb"))
         library.setBookLayout(ref(second), FolderLayout.Direction("ttb"))
         rollOn()
+    }
+
+    @Test
+    fun aChapterRolledIntoWithItsOwnNameCharsetOpensAgainAtItsPage() {
+        val names = listOf("表紙.png", "目次.png", "第一話.png", "第二話.png", "あとがき.png", "奥付.png", "裏表紙.png", "001.png")
+        ZipOutputStream(second.outputStream(), Charset.forName("Shift_JIS")).use { zip ->
+            names.forEachIndexed { i, n ->
+                zip.putNextEntry(ZipEntry(n))
+                zip.write(TestImages.png(20 + i, 200))
+                zip.closeEntry()
+            }
+        }
+        val auto = PageSources.pageKeys(second, NameCharset.AUTO, context.cacheDir)!!
+        val own = PageSources.pageKeys(second, "windows-1251", context.cacheDir)!!
+        // The first page the two charsets give another place.
+        val page = auto.indices.first { auto[it] != own[it] }
+        library.setNameCharset(ref(second), "windows-1251")
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 3 + names.size }
+        viewer.scrollUntil("the second book open") { viewer.openPath() == second.absolutePath }
+        val seek = viewer.findViewById<SeekBar>(R.id.viewer_seek)
+        shadowOf(seek).onSeekBarChangeListener.onProgressChanged(seek, page, true)
+        idle()
+        assertEquals(page, seek.progress)
+        // Opens the book again at the page shown.
+        val adapter = viewer.pageAdapter
+        Prefs(context).hideScannerTags = true
+        idleUntil("the book open again") { viewer.pageAdapter.let { it != null && it !== adapter } && viewer.openSettled() }
+        assertEquals(page, seek.progress)
     }
 
     @Test

@@ -100,4 +100,36 @@ class AskedWritesTest {
         awaitJob("the next", ask("next", "/books/a.cbz"))
         awaitUntil("none left") { !AskedWrites.busy }
     }
+
+    @Test
+    fun aWriteAfterOneWhoseReadFailedStillWaitsForTheFirst() {
+        val hold = hold()
+        val first = ask("first", "/books/a.cbz", hold = hold)
+        val failing = CompletableDeferred<Unit>()
+        val failed = screen.launch {
+            runCatching {
+                AskedWrites.make(read.at(listOf("/books/a.cbz")), read = {
+                    failing.complete(Unit)
+                    error("gone")
+                }) {}
+            }
+        }
+        runBlocking { failing.await() }
+        val third = ask("third", "/books/a.cbz")
+        assertNull("made before the first", runBlocking { withTimeoutOrNull(300) { third.join() } })
+        hold.complete(Unit)
+        for (job in listOf(first, failed, third)) awaitJob("each", job)
+        assertEquals(listOf("first", "third"), done.filter { !it.endsWith("told") })
+    }
+
+    @Test
+    fun aWriteAboutTwoPlacesHoldsUpLaterOnesAboutEither() {
+        val hold = hold()
+        val mixed = ask("mixed", "/net/s1/a.cbz", "/books/b.cbz", hold = hold)
+        val device = ask("device", "/books/other.cbz")
+        assertNull("made before the one asked for earlier", runBlocking { withTimeoutOrNull(300) { device.join() } })
+        hold.complete(Unit)
+        for (job in listOf(mixed, device)) awaitJob("each", job)
+        assertEquals(listOf("mixed", "device"), done.filter { !it.endsWith("told") })
+    }
 }

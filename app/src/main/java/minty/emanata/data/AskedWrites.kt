@@ -24,7 +24,7 @@ object AskedWrites {
         /**
          * What a write of this kind to the books and folders at [paths] is about: this kind on
          * the device, or on each share. Not path by path, as marking a folder marks its books
-         * and a book may have copies.
+         * and a book may have copies. One about several of them holds up later ones about any.
          */
         fun at(paths: Collection<String>): Set<Any> = paths.mapTo(HashSet()) { this to Remotes.idOf(it) }
     }
@@ -62,8 +62,12 @@ object AskedWrites {
         }
         val result = withContext(NonCancellable + AppDispatchers.io) {
             try {
-                val found = read()
-                before.joinAll()
+                // One whose read fails keeps its turn too: those after it wait only for it.
+                val found = try {
+                    read()
+                } finally {
+                    before.joinAll()
+                }
                 write(found).also { _made.value = Made(by) }
             } finally {
                 synchronized(last) {

@@ -71,7 +71,7 @@ class CrumbBar @JvmOverloads constructor(
         visibility = View.GONE
         setOnClickListener {
             whole = true
-            scroll.scrollTo(0, 0)
+            scroll.scrollTo(if (mirrored) row.width else 0, 0)
             requestLayout()
         }
     }
@@ -162,16 +162,20 @@ class CrumbBar @JvmOverloads constructor(
     private fun natural(view: TextView): Int =
         maxOf(ceil(Layout.getDesiredWidth(view.text, view.paint)).toInt() + view.paddingLeft + view.paddingRight, view.minimumWidth)
 
+    /** The crumbs run from the right to the left. */
+    private val mirrored: Boolean get() = layoutDirection == LAYOUT_DIRECTION_RTL
+
     /** Scrolls the current crumb, and a little of any forward crumbs, into view. */
     private fun scrollToEnd() {
         if (whole) return
         val view = currentView
-        if (view == null || currentIndex == crumbs.lastIndex) {
-            // Clamped to the scroll range.
-            scroll.scrollTo(row.width, 0)
-            return
+        // Clamped to the scroll range.
+        val x = when {
+            view == null || currentIndex == crumbs.lastIndex -> if (mirrored) 0 else row.width
+            mirrored -> view.left - dp(FORWARD_PEEK_DP)
+            else -> view.right + dp(FORWARD_PEEK_DP) - scroll.width
         }
-        scroll.scrollTo((view.right + dp(FORWARD_PEEK_DP) - scroll.width).coerceAtLeast(0), 0)
+        scroll.scrollTo(x.coerceAtLeast(0), 0)
     }
 
     /**

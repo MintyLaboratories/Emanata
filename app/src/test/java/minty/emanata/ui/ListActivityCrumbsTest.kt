@@ -179,6 +179,35 @@ class ListActivityCrumbsTest {
         assertEquals(root.absolutePath, controller.get().findViewById<CrumbBar>(R.id.pathbar).let { it.crumbs[it.currentIndex].path })
     }
 
+    /** The current folder, and a little of what is past it, in view of a path wider than its bar, either way the language runs. */
+    private fun currentCrumbInView() {
+        val deep = File(root, (1..20).joinToString("/") { "Shelf $it" }).apply { mkdirs() }
+        Prefs(ApplicationProvider.getApplicationContext()).lastPath = deep.absolutePath
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        val bar = activity.findViewById<CrumbBar>(R.id.pathbar)
+        fun check(what: String) {
+            val scroll = bar.row().parent as HorizontalScrollView
+            idleUntil("the crumbs laid out") { bar.row().width > scroll.width && scroll.width > 0 }
+            val current = bar.row().children.first { (it as TextView).text == bar.crumbs[bar.currentIndex].label }
+            val left = current.left - scroll.scrollX
+            assertTrue("$what at $left, ${current.width} of ${scroll.width}", left >= 0 && left + current.width <= scroll.width)
+        }
+        check("the last")
+        bar.onCrumbClick!!(bar.crumbs[8])
+        activity.settle()
+        assertEquals(8, bar.currentIndex)
+        check("one in the middle")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h960dp")
+    fun theCurrentFolderShowsInALongPath() = currentCrumbInView()
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w600dp-h960dp")
+    fun theCurrentFolderShowsInALongPathRightToLeft() = currentCrumbInView()
+
     @Test
     fun forwardCrumbsReopenAndDropOnAnotherFolder() {
         File(root, "attic/Other").mkdirs()

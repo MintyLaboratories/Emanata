@@ -194,6 +194,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
     - On another device each share asks for its password, and each OPDS catalog for its address, when opened. So do they after a factory reset, or in an Emanata signed with another key: both change the ID.
     - A device that gives no ID leaves the passwords and addresses out.
 - "Without passwords" in the export leaves them out.
+- A password or address Android can't open is left out too, and the message says so.
 - Both keys are made with PBKDF2-HMAC-SHA256 and a random salt, and seal with AES-256-GCM. A typed password takes 600,000 iterations, the device ID (64 random bits) 120,000. The file states the number; a restore accepts at most 1,000,000.
 - A restore never replaces a password that works with one left out or older.
 

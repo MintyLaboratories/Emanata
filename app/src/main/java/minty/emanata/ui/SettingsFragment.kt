@@ -155,15 +155,16 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun export(uri: Uri, withPasswords: Boolean, password: CharArray?) {
         val app = requireContext().applicationContext
         lifecycleScope.launch {
+            var unopened = false
             // Sealing share passwords takes a moment; the file is written even when the screen closes meanwhile.
             val failure = withContext(NonCancellable) {
                 runCatching {
                     // Made whole before the file is opened, which empties it; and before a clear asked for after it.
-                    val backup = inTurn(app, AskedWrites.EVERYTHING) { Backup.export(app, withPasswords, password = password).toByteArray(Charsets.UTF_8) }
+                    val backup = inTurn(app, AskedWrites.EVERYTHING) { Backup.export(app, withPasswords, password = password) { unopened = true }.toByteArray(Charsets.UTF_8) }
                     withContext(AppDispatchers.io) { app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) } }
                 }.also { password?.fill('\u0000') }.exceptionOrNull()
             }
-            if (failure == null) return@launch toast(R.string.backup_done)
+            if (failure == null) return@launch if (unopened) toast(R.string.backup_partly, Toast.LENGTH_LONG) else toast(R.string.backup_done)
             Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
         }
     }
@@ -426,13 +427,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
-        val done = inTurn(app, AskedWrites.EVERYTHING) {
-            runCatching {
-                Backup.restore(app, content, unlocked = unlocked)
-                applyNetwork(app, Prefs(app))
-            }.isSuccess
+        val whole = inTurn(app, AskedWrites.EVERYTHING) {
+            runCatching { Backup.restore(app, content, unlocked = unlocked).also { applyNetwork(app, Prefs(app)) } }.getOrNull()
         }
-        if (done) {
+        if (whole != null) {
             // Theme and language come from the restored settings.
             val restored = Prefs(app)
             LiveTheme.reload(app, remakeShown = !screen.isActive)
@@ -440,8 +438,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
             Locales.apply(app, restored.localeTag)
         }
         if (!screen.isActive) return
-        toast(if (done) R.string.restore_done else R.string.restore_failed)
-        if (done) activity?.recreate()
+        when (whole) {
+            true -> toast(R.string.restore_done)
+            false -> toast(R.string.restore_partly, Toast.LENGTH_LONG)
+            null -> toast(R.string.restore_failed)
+        }
+        if (whole != null) activity?.recreate()
     }
 
     /** Puts the network cache's limit and the network timeout stored in [prefs] in force. */
@@ -1277,9 +1279,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    private fun toast(res: Int) {
+    private fun toast(res: Int, length: Int = Toast.LENGTH_SHORT) {
         val context = context ?: return
-        Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, res, length).show()
     }
 
     private companion object {

@@ -1884,6 +1884,7 @@
     <string name="pref_restore">Sicherung wiederherstellen</string>
     <string name="pref_restore_desc">Ersetzt deine Bibliotheksdaten und Einstellungen durch die aus einer Sicherungsdatei</string>
     <string name="backup_done">Sicherung gespeichert</string>
+    <string name="backup_partly">Sicherung ohne einige Passwörter gespeichert: Sie waren nicht lesbar</string>
     <string name="backup_failed">Die Sicherung konnte nicht gespeichert werden</string>
     <string name="backup_readable">Wer die Datei hat, kann deinen Verlauf, Buchnamen, Ordner, Server und Nutzernamen lesen</string>
     <string name="backup_password">Passwort für die Sicherung (optional)</string>
@@ -1893,6 +1894,7 @@
     <string name="backup_without_passwords_hint">Nach dem Wiederherstellen fragen Freigaben beim Öffnen nach ihrem Passwort und OPDS-Kataloge nach ihrer Adresse</string>
     <string name="backup_export">Exportieren</string>
     <string name="restore_done">Sicherung wiederhergestellt</string>
+    <string name="restore_partly">Sicherung nur teils wiederhergestellt; prüfe den freien Speicherplatz</string>
     <string name="restore_failed">Diese Datei ist keine Emanata-Sicherung</string>
     <string name="restore_confirm">Favoriten, Verlauf, Lesezeichen, Gelesen-Markierungen, Statistik und Einstellungen durch die aus einer Sicherungsdatei ersetzen? Ihre Netzwerkfreigaben und Onlinekataloge werden hinzugefügt.</string>
     <string name="restore_choose">Datei auswählen…</string>

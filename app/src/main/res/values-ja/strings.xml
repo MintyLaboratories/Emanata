@@ -1769,6 +1769,7 @@
     <string name="pref_restore">バックアップを復元</string>
     <string name="pref_restore_desc">ライブラリのデータと設定を、バックアップファイルの内容に置き換えます</string>
     <string name="backup_done">バックアップを保存しました</string>
+    <string name="backup_partly">読み取れなかった一部のパスワードを除き、バックアップを保存しました</string>
     <string name="backup_failed">バックアップを保存できませんでした</string>
     <string name="backup_readable">このファイルを入手した人は誰でも、履歴、本の名前、フォルダ、サーバー、ユーザー名を読み取れます</string>
     <string name="backup_password">バックアップのパスワード（省略可）</string>
@@ -1778,6 +1779,7 @@
     <string name="backup_without_passwords_hint">復元後は、共有フォルダを開くときにパスワードを、OPDSカタログを開くときにアドレスを入力する必要があります</string>
     <string name="backup_export">エクスポート</string>
     <string name="restore_done">バックアップを復元しました</string>
+    <string name="restore_partly">バックアップは一部のみ復元されました。空き容量を確認してください</string>
     <string name="restore_failed">そのファイルはEmanataのバックアップではありません</string>
     <string name="restore_confirm">お気に入り、履歴、しおり、既読マーク、統計、設定を、バックアップファイルの内容に置き換えますか？バックアップに含まれるネットワーク共有フォルダとオンラインカタログは追加されます。</string>
     <string name="restore_choose">ファイルを選択…</string>

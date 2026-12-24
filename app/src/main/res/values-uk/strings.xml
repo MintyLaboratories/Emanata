@@ -2112,6 +2112,7 @@
     <string name="pref_restore">Відновити з резервної копії</string>
     <string name="pref_restore_desc">Замінює дані бібліотеки й налаштування тими, що у файлі резервної копії</string>
     <string name="backup_done">Резервну копію збережено</string>
+    <string name="backup_partly">Копію збережено без деяких паролів: їх не вдалося прочитати</string>
     <string name="backup_failed">Не вдалося зберегти резервну копію</string>
     <string name="backup_readable">Кожен, хто має цей файл, може прочитати вашу історію, назви книг, папки, сервери й імена користувачів</string>
     <string name="backup_password">Пароль резервної копії (необов\'язково)</string>
@@ -2121,6 +2122,7 @@
     <string name="backup_without_passwords_hint">Після відновлення мережеві папки питатимуть пароль, а каталоги OPDS — адресу, коли ви їх відкриєте</string>
     <string name="backup_export">Експортувати</string>
     <string name="restore_done">Дані відновлено з резервної копії</string>
+    <string name="restore_partly">Резервну копію відновлено лише частково; перевірте вільне місце</string>
     <string name="restore_failed">Цей файл не є резервною копією Emanata</string>
     <string name="restore_confirm">Замінити улюблене, історію, закладки, позначки про прочитання, статистику й налаштування тими, що у файлі резервної копії? Мережеві папки й онлайн-каталоги з неї буде додано.</string>
     <string name="restore_choose">Вибрати файл…</string>

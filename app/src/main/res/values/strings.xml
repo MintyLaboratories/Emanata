@@ -2532,6 +2532,8 @@
     <string name="pref_restore">Restore backup</string>
     <string name="pref_restore_desc">Replaces your library data and settings with those in a backup file</string>
     <string name="backup_done">Backup saved</string>
+    <!-- A passing note: "they", the passwords saved in the app, couldn't be opened by Android. Two short lines at most. -->
+    <string name="backup_partly">Backup saved without some passwords: they couldn\'t be read</string>
     <!-- Alone, or followed by why: "Couldn't save the backup: Not enough free space". -->
     <string name="backup_failed">Couldn\'t save the backup</string>
     <!-- Shown before a backup is exported. "The file" is the backup. -->
@@ -2548,6 +2550,9 @@
     <string name="backup_without_passwords_hint">After a restore, shares ask for their password and OPDS catalogs for their address when opened</string>
     <string name="backup_export">Export</string>
     <string name="restore_done">Backup restored</string>
+    <!-- A passing note: there was no room to store the backup's network shares and online catalogs. Two short lines at most. -->
+    <string name="restore_partly">Backup only partly restored; check the free space</string>
+    <!-- After a file was picked to restore. -->
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
     <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
     <!-- The button beside it: picks the backup to restore. -->

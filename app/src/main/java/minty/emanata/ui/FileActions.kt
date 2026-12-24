@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.content.Context
 import android.text.InputType
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -824,10 +825,7 @@ internal class FileActions(
     /** Tells [text], and which operation it is [about], if told, in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */
     private fun tellWhole(text: String, about: String? = null) {
         val line = named(text, about)
-        val metrics = activity.resources.displayMetrics
-        val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
-        val lines = StaticLayout.Builder.obtain(line, 0, line.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount
-        if (lines <= TOAST_LINES) toast(line, long = true) else tellIn(OutcomeText.Note(about, text))
+        if (fitsToast(activity, line)) toast(line, long = true) else tellIn(OutcomeText.Note(about, text))
     }
 
     private fun tellIn(note: OutcomeText.Note) = OutcomeDialog.show(activity, note.title, note.text)
@@ -839,6 +837,13 @@ internal class FileActions(
         private const val TOAST_LINES = 2
         private const val TOAST_WIDTH_DP = 240
         private const val TOAST_TEXT_SP = 14f
+
+        /** True when a toast shows all of [text]. */
+        internal fun fitsToast(context: Context, text: String): Boolean {
+            val metrics = context.resources.displayMetrics
+            val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
+            return StaticLayout.Builder.obtain(text, 0, text.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount <= TOAST_LINES
+        }
 
         /**
          * The options of a Convert sheet under its [message]: when [inPlace] In place, as last chosen; when

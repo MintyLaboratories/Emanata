@@ -21,6 +21,7 @@ import minty.emanata.net.ShareBackup
 import minty.emanata.net.SecretBox
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.whileNotStored
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -290,6 +291,40 @@ class BackupTest {
             assertEquals(listOf(share.copy(password = "pw-new")), ShareStore(context).all())
             assertTrue(Backup.import(context, sealed, deviceId = "device-1"))
             assertEquals(listOf(share.copy(password = "pw-new")), ShareStore(context).all())
+        } finally {
+            ShareStore.defaultBox = before
+        }
+    }
+
+    @Test
+    fun aRestoreTellsThatThereWasNoRoomForAShareAndKeepsTheRest() {
+        val before = ShareStore.defaultBox
+        val box = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        ShareStore.defaultBox = box
+        try {
+            val shares = context.getSharedPreferences("shares", Context.MODE_PRIVATE)
+            shares.edit().clear().commit()
+            val a = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+            val b = Share("b2c3d4", "Share B", SharePath("nas.local", 445, "comics", ""), "", "")
+            for (s in listOf(a, b)) ShareStore(context).put(s)
+            Prefs(context).volumeKeys = true
+            val content = Backup.read(Backup.export(context, deviceId = "device-1"))!!
+            fun restored(): Boolean {
+                shares.edit().clear().commit()
+                Prefs(context).volumeKeys = false
+                return Backup.restore(context, content, deviceId = "device-1").also { assertTrue(Prefs(context).volumeKeys) }
+            }
+            assertTrue(restored())
+            assertEquals(listOf(a, b), ShareStore(context).all())
+            shares.edit().clear().commit()
+            assertFalse(whileNotStored(context, "shares", ::restored))
+            assertEquals(emptyList<Share>(), ShareStore(context).all())
+            // Free space has nothing to do with a password that cannot be sealed here.
+            ShareStore.defaultBox = object : SecretBox by box {
+                override fun seal(plain: ByteArray): ByteArray = error("busy")
+            }
+            assertTrue(restored())
+            assertEquals(listOf(b), ShareStore(context).all())
         } finally {
             ShareStore.defaultBox = before
         }

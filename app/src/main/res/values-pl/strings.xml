@@ -2111,6 +2111,7 @@
     <string name="pref_restore">Przywróć kopię zapasową</string>
     <string name="pref_restore_desc">Zastępuje dane biblioteki i ustawienia danymi z pliku kopii zapasowej</string>
     <string name="backup_done">Zapisano kopię zapasową</string>
+    <string name="backup_partly">Zapisano kopię bez niektórych haseł: nie udało się ich odczytać</string>
     <string name="backup_failed">Nie udało się zapisać kopii zapasowej</string>
     <string name="backup_readable">Każdy, kto ma ten plik, może odczytać Twoją historię, nazwy komiksów, foldery, serwery i nazwy użytkowników</string>
     <string name="backup_password">Hasło kopii zapasowej (opcjonalne)</string>
@@ -2120,6 +2121,7 @@
     <string name="backup_without_passwords_hint">Po przywróceniu udziały zapytają przy otwieraniu o hasło, a katalogi OPDS o adres</string>
     <string name="backup_export">Eksportuj</string>
     <string name="restore_done">Przywrócono kopię zapasową</string>
+    <string name="restore_partly">Kopię zapasową przywrócono tylko częściowo; sprawdź wolne miejsce</string>
     <string name="restore_failed">Ten plik nie jest kopią zapasową aplikacji Emanata</string>
     <string name="restore_confirm">Zastąpić ulubione, historię, zakładki, oznaczenia przeczytania, statystyki i ustawienia danymi z pliku kopii zapasowej? Zapisane w niej udziały sieciowe i katalogi online zostaną dodane.</string>
     <string name="restore_choose">Wybierz plik…</string>

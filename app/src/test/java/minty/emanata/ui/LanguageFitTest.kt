@@ -141,6 +141,19 @@ class LanguageFitTest : WholeTextsCase() {
         activity.finish()
     }
 
+    /** In every language shipped, at normal text size: a toast has two lines at most. */
+    @Test
+    fun whatABackupLacksFitsAToast() {
+        val cut = Languages.shipped.flatMap { language ->
+            val look = look(language.tag, PHONE, 1f)
+            RuntimeEnvironment.setQualifiers(look.qualifiers)
+            RuntimeEnvironment.setFontScale(look.scale)
+            listOf(R.string.backup_partly, R.string.restore_partly).map { "${look.name}: ${context.getString(it)}" to FileActions.fitsToast(context, context.getString(it)) }
+        }
+        assertEquals(2 * Languages.shipped.size, cut.distinct().size)
+        assertEquals(emptyList<String>(), cut.filterNot { it.second }.map { it.first })
+    }
+
     // ------------------------------------------------------------------ menus
 
     /** The rows [menu] opens with, all its items visible and no wider than a menu gets. Phones and tablets have different ones. */

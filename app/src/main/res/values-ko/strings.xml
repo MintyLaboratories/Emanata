@@ -1770,6 +1770,7 @@
     <string name="pref_restore">백업 복원</string>
     <string name="pref_restore_desc">서재 데이터와 설정을 백업 파일의 내용으로 바꿉니다</string>
     <string name="backup_done">백업 저장됨</string>
+    <string name="backup_partly">읽지 못한 일부 비밀번호를 제외하고 백업을 저장했습니다</string>
     <string name="backup_failed">백업을 저장하지 못했습니다</string>
     <string name="backup_readable">이 파일이 있으면 누구나 내 기록, 책 이름, 폴더, 서버, 사용자 이름을 볼 수 있습니다</string>
     <string name="backup_password">백업 비밀번호(선택사항)</string>
@@ -1779,6 +1780,7 @@
     <string name="backup_without_passwords_hint">복원한 후 공유 폴더를 열 때는 비밀번호를, OPDS 카탈로그를 열 때는 주소를 입력해야 합니다</string>
     <string name="backup_export">내보내기</string>
     <string name="restore_done">백업 복원됨</string>
+    <string name="restore_partly">백업이 일부만 복원되었습니다. 여유 공간을 확인하세요.</string>
     <string name="restore_failed">Emanata 백업 파일이 아닙니다</string>
     <string name="restore_confirm">즐겨찾기, 기록, 북마크, 읽음 표시, 통계, 설정을 백업 파일의 내용으로 바꿀까요? 백업에 있는 네트워크 공유 폴더와 온라인 카탈로그는 추가됩니다.</string>
     <string name="restore_choose">파일 선택…</string>

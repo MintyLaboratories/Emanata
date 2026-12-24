@@ -1999,6 +1999,7 @@
     <string name="pref_restore">Restaurer une sauvegarde</string>
     <string name="pref_restore_desc">Remplace les données de la bibliothèque et les paramètres par ceux d\'un fichier de sauvegarde</string>
     <string name="backup_done">Sauvegarde enregistrée</string>
+    <string name="backup_partly">Sauvegarde enregistrée sans certains mots de passe : impossible de les lire</string>
     <string name="backup_failed">Impossible d\'enregistrer la sauvegarde</string>
     <string name="backup_readable">Toute personne disposant du fichier peut lire votre historique, les noms de vos livres, dossiers et serveurs, et les noms d\'utilisateur</string>
     <string name="backup_password">Mot de passe de la sauvegarde (facultatif)</string>
@@ -2008,6 +2009,7 @@
     <string name="backup_without_passwords_hint">Après une restauration, à l\'ouverture, les partages demanderont leur mot de passe et les catalogues OPDS leur adresse</string>
     <string name="backup_export">Exporter</string>
     <string name="restore_done">Sauvegarde restaurée</string>
+    <string name="restore_partly">Sauvegarde restaurée en partie seulement ; vérifiez l\'espace libre</string>
     <string name="restore_failed">Ce fichier n\'est pas une sauvegarde d\'Emanata</string>
     <string name="restore_confirm">Remplacer vos favoris, votre historique, vos signets, vos marques de lecture, vos statistiques et vos paramètres par ceux d\'un fichier de sauvegarde ? Ses partages réseau et ses catalogues en ligne sont ajoutés.</string>
     <string name="restore_choose">Choisir un fichier…</string>

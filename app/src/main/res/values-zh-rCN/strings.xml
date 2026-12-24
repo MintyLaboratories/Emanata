@@ -1770,6 +1770,7 @@
     <string name="pref_restore">恢复备份</string>
     <string name="pref_restore_desc">用备份文件中的内容替换您的书库数据和设置</string>
     <string name="backup_done">已保存备份</string>
+    <string name="backup_partly">已保存备份，但不含部分无法读取的密码</string>
     <string name="backup_failed">无法保存备份</string>
     <string name="backup_readable">任何拥有此文件的人都能看到您的历史记录、书名、文件夹、服务器和用户名</string>
     <string name="backup_password">备份密码（可选）</string>
@@ -1779,6 +1780,7 @@
     <string name="backup_without_passwords_hint">恢复后，打开共享时需要输入密码，打开 OPDS 目录时需要输入地址</string>
     <string name="backup_export">导出</string>
     <string name="restore_done">已恢复备份</string>
+    <string name="restore_partly">备份仅部分恢复，请检查可用空间</string>
     <string name="restore_failed">该文件不是 Emanata 备份</string>
     <string name="restore_confirm">要用备份文件中的内容替换您的收藏、历史记录、书签、已读标记、统计数据和设置吗？其中的网络共享和在线目录会添加到现有内容中。</string>
     <string name="restore_choose">选择文件…</string>

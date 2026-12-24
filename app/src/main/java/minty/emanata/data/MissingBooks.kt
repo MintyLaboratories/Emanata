@@ -76,6 +76,9 @@ class MissingBooks(
     private var folders = 0
     private var books = 0
 
+    /** When the scan began, by [Remotes.clock]: what a share told until then may be out of date. */
+    private var began = 0L
+
     fun run(): Result? {
         val kept = library.kept()
         if (kept.isEmpty()) return Result(emptyList(), emptyList(), 0)
@@ -88,6 +91,7 @@ class MissingBooks(
         val bare = HashSet<String>()
         val failed = ArrayList<Location>()
         BookIds.load()
+        began = Remotes.clock()
 
         for (location in locations) {
             if (!alive()) return null
@@ -225,9 +229,12 @@ class MissingBooks(
         return AtPath(false, null)
     }
 
-    /** The stat of [file] as its folder was last listed with it, else asked for now; null when nothing is there. */
-    private fun asked(file: RemoteFile): RemoteStat? =
-        Remotes.cachedStat(file.path)?.takeIf { file.name in Remotes.cachedNames(file.path.substringBeforeLast('/')).orEmpty() } ?: file.fresh()
+    /** The stat of [file] as its folder was listed with it since the scan [began], else asked for now; null when nothing is there. */
+    private fun asked(file: RemoteFile): RemoteStat? {
+        val folder = file.path.substringBeforeLast('/')
+        val listed = Remotes.listedAt(folder)?.let { it > began } == true && file.name in Remotes.cachedNames(folder).orEmpty()
+        return (if (listed) Remotes.cachedStat(file.path) else null) ?: file.fresh()
+    }
 
     /**
      * Every archive and PDF below [location]'s root, its folders listed [lanes] at a time, level

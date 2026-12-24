@@ -282,6 +282,28 @@ class MissingBooksTest {
         assertEquals("/net/s1/A/tale 1.cbz", library.pathOf(moved.id))
     }
 
+    /** Renamed or deleted by something else, a folder's listing from before still names its books. */
+    @Test
+    fun aBookOfAShareFolderRenamedOrDeletedSinceItWasListedIsNotTakenToBeThere() = onShare { dir, fs, locations ->
+        File(dir, "Other").mkdirs()
+        File(dir, "Other/c.cbz").writeBytes(ByteArray(700) { 1 })
+        File(dir, "Series").mkdirs()
+        File(dir, "Series/a.cbz").writeBytes(ByteArray(900) { (it * 3).toByte() })
+        val book = BookRef(BookIds.of(Remotes.list("/net/s1/Series").single()), "/net/s1/Series/a.cbz")
+        library.setRead(book, true)
+
+        assertTrue(File(dir, "Series").renameTo(File(dir, "Series 2")))
+        assertTrue(MissingBooks(library, locations).run()!!.missing.isEmpty())
+        assertEquals("/net/s1/Series 2/a.cbz", library.pathOf(book.id))
+
+        Remotes.list("/net/s1/Series 2")
+        assertEquals(0, fs.openFiles.get())
+        assertTrue(File(dir, "Series 2").deleteRecursively())
+        val result = MissingBooks(library, locations).run()!!
+        assertEquals(listOf(book.id), result.missing.map { it.id })
+        assertTrue(result.ticked(result.missing.single()))
+    }
+
     /** A server lists the folder of a drive it has not mounted as an empty one. */
     @Test
     fun booksOfAShareThatHoldsNoneAnyMoreAreLeftUnticked() {

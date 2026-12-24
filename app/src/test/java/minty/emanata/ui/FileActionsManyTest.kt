@@ -235,6 +235,34 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aQueuedOperationUsesTheSharesItsItemsAndFolderAreOn() {
+        val (_, dir) = share()
+        File(dir, "s.cbz").writeBytes(ByteArray(10))
+        File(dir, "Dest").mkdirs()
+        val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
+        val go = holdQueue()
+        fun queued() = FileWork.operations.value.lastOrNull { it.waiting }
+        actions.pickUp(listOf(item(a)), move = false)
+        actions.paste(tmp.newFolder("Dest"))
+        idleUntil("the paste on the device queued") { queued() != null }
+        assertFalse(FileWork.usesShare("s1"))
+        FileWork.cancel(queued()!!.id)
+        actions.delete(listOf(item(a), FileClipboard.Item("/net/s1/s.cbz", false)))
+        answer(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("the delete queued") { queued() != null }
+        assertTrue(FileWork.usesShare("s1"))
+        FileWork.cancel(queued()!!.id)
+        assertFalse(FileWork.usesShare("s1"))
+        actions.pickUp(listOf(item(a)), move = false)
+        actions.paste(Remotes.file("/net/s1/Dest"))
+        idleUntil("the paste to the share queued") { queued() != null }
+        assertTrue(FileWork.usesShare("s1"))
+        go.release()
+        settle()
+        assertFalse(FileWork.usesShare("s1"))
+    }
+
+    @Test
     fun twoQueuedPastesOfOneNameKeepBoth() {
         val go = holdQueue()
         val one = File(tmp.newFolder("One"), "x.cbz").apply { writeBytes(ByteArray(10)) }

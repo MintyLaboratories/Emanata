@@ -149,7 +149,7 @@ internal class FileActions(
     private fun renameTo(path: String, name: String) {
         val jobs = this.jobs
         val chosen = jobs.look(listOf(path))
-        start(FileWork.Kind.RENAME, File(path).name, 1) { jobs.rename(path, name, chosen) }
+        start(FileWork.Kind.RENAME, File(path).name, listOf(path)) { jobs.rename(path, name, chosen) }
     }
 
     // ------------------------------------------------------------------ delete
@@ -177,7 +177,7 @@ internal class FileActions(
             onConfirmed()
             val jobs = this.jobs
             val chosen = jobs.look(items.map { it.path })
-            start(FileWork.Kind.DELETE, first.name, items.size) { p -> jobs.delete(items, chosen, p) }
+            start(FileWork.Kind.DELETE, first.name, items.map { it.path }) { p -> jobs.delete(items, chosen, p) }
         }
     }
 
@@ -375,7 +375,7 @@ internal class FileActions(
             val largeOk = embedding.largeOk
             val queued = embedding.zips.filter { it in confirmed || it in fixed }
             val chosen = jobs.look(queued)
-            start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p, fixed, largeOk) }
+            start(FileWork.Kind.EMBED, File(queued.first()).name, queued) { p -> jobs.embedInPlace(queued, confirmed, chosen, p, fixed, largeOk) }
         }
         pointToRepack(embedding.others, onConfirmed)
     }
@@ -522,7 +522,7 @@ internal class FileActions(
         val first = plans.firstOrNull() ?: return
         val jobs = this.jobs
         val chosen = jobs.look(plans.map { it.folder })
-        start(FileWork.Kind.PACK, File(first.folder).name, plans.size) { p -> jobs.pack(plans, compacted, chosen, p, embed, back, largeOk) }
+        start(FileWork.Kind.PACK, File(first.folder).name, plans.map { it.folder }) { p -> jobs.pack(plans, compacted, chosen, p, embed, back, largeOk) }
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */
@@ -673,7 +673,7 @@ internal class FileActions(
         val move = clip.move
         val kind = if (move) FileWork.Kind.MOVE else FileWork.Kind.COPY
         val jobs = this.jobs
-        start(kind, plans.first().item.name, plans.size, folderNameOf(targetDir), { jobs.giveBack(clip, plans.map { it.item }) }) { p ->
+        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }) }) { p ->
             jobs.transfer(clip, targetDir, plans, p, largeOk)
         }
     }
@@ -726,7 +726,7 @@ internal class FileActions(
             CatalogDownloads.end(path)
             0
         }
-        start(FileWork.Kind.COPY, plan.name, 1, folderNameOf(dir.absolutePath), unrun) { p ->
+        start(FileWork.Kind.COPY, plan.name, listOf(path), dir.absolutePath, unrun) { p ->
             try {
                 jobs.download(plan, dir.absolutePath, p, largeOk)
             } finally {
@@ -737,16 +737,16 @@ internal class FileActions(
 
     // ------------------------------------------------------------------ queue
 
-    /** Queues [work]; see [FileWork.start]. */
+    /** Queues [work] on the items at [paths], putting them into folder [into] if anywhere; see [FileWork.start]. */
     private fun start(
         kind: FileWork.Kind,
         name: String,
-        count: Int,
+        paths: List<String>,
         into: String? = null,
         unrun: () -> Int = { 0 },
         work: (FileWork.Progress) -> FileWork.Outcome
     ) {
-        FileWork.start(kind, name, count, into, unrun, work = work)
+        FileWork.start(kind, name, paths.size, into?.let(folderNameOf), unrun, paths = paths + listOfNotNull(into), work = work)
         // Asked once, as the first operation starts: operations show their progress there while the app is away.
         notificationAsk.once()
     }
@@ -869,7 +869,7 @@ internal class FileActions(
         ) {
             val first = paths.firstOrNull() ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+            FileWork.start(how.kind, File(first).name, paths.size, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
         }
 
         /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */

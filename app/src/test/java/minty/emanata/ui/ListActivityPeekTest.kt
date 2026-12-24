@@ -14,10 +14,12 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.EntryType
 import minty.emanata.data.HistoryItem
@@ -28,6 +30,8 @@ import minty.emanata.data.MoreAction
 import minty.emanata.data.MoreActions
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
+import minty.emanata.data.Thumbs
+import minty.emanata.data.Xxh3
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
@@ -47,6 +51,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w900dp-h1400dp")
@@ -106,9 +112,11 @@ class ListActivityPeekTest {
         return (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<PeekOverlay>().single()
     }
 
-    private fun ListActivity.longPress(file: File) {
+    private fun ListActivity.longPress(file: File) = longPress(file.absolutePath)
+
+    private fun ListActivity.longPress(path: String) {
         val recycler = findViewById<RecyclerView>(R.id.recycler)
-        val position = (recycler.adapter as BookAdapter).positionOf(file.absolutePath)
+        val position = (recycler.adapter as BookAdapter).positionOf(path)
         recycler.findViewHolderForAdapterPosition(position)!!.itemView.performLongClick()
     }
 
@@ -426,6 +434,47 @@ class ListActivityPeekTest {
         val covers = (0 until grid.childCount).map { grid.getChildAt(it).findViewById<android.widget.ImageView>(R.id.peek_cover).drawable }
         assertEquals(listOf(true, false, false), covers.map { it != null })
         adapter.release()
+    }
+
+    /** Peeks into [path] from the selection's menu with [hold] stopping what it loads, and returns once it is [held]. */
+    private fun ListActivity.peekHeld(path: String, hold: () -> Unit, held: () -> Boolean): PeekOverlay {
+        longPress(path)
+        idle()
+        findViewById<View>(R.id.selection_more).performClick()
+        idle()
+        // Only the peek is stopped, not the list's own covers.
+        awaitLeftoverWork()
+        hold()
+        val menu = moreMenu!!
+        (0 until menu.childCount).map { menu.getChildAt(it) }.single { it.tag == MoreAction.PEEK }.performClick()
+        idleUntil("the peek held", step = { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }, done = held)
+        return peek()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aClosedFolderPeekMakesNoMoreCovers() {
+        val extras = extrasWithBooks()
+        val activity = launch()
+        val release = CountDownLatch(1)
+        val held = AtomicInteger()
+        // Covers start with their book's ID.
+        val peek = activity.peekHeld(extras.absolutePath, {
+            BookIds.hasher = Xxh3 { data, length ->
+                held.incrementAndGet()
+                release.await()
+                Xxh3Port.hash(data, length)
+            }
+        }) { held.get() > 0 }
+        val grid = peek.grid()
+        val entries = (grid.adapter as CoverPeekAdapter).let { a -> (0 until a.itemCount).map { a.entryAt(it) } }.filter { BookIds.known(it.file) == null }
+        val box = grid.getChildAt(0).findViewById<View>(R.id.peek_box).layoutParams
+        peek.hide()
+        assertTrue("a cover told to stop still runs", peek.busy)
+        release.countDown()
+        awaitLeftoverWork()
+        assertFalse(peek.busy)
+        assertEquals(emptyList<String>(), entries.filter { Thumbs.cached(activity, it, box.width, box.height, Prefs(activity).coverStyle) != null }.map { it.name })
     }
 
     @Test

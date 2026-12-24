@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -33,7 +34,7 @@ import minty.emanata.util.AppDispatchers
  * [GENERATORS] at a time, those nearest the middle of the view first ([NearestFirst]).
  * Without [showCovers] (the library's covers setting off) cells show type icons only;
  * without [makeCovers] (a share whose thumbnails are off) only covers already made show.
- * Covers load within [parent], if any.
+ * Covers load within [parent], if any; once [release]d, one being made stops at its next step.
  */
 class CoverPeekAdapter(
     context: Context,
@@ -144,7 +145,7 @@ class CoverPeekAdapter(
                         val entry = entries[position]
                         val made = try {
                             withContext(AppDispatchers.io) {
-                                runCatching { Thumbs.load(appContext, entry, charset, coverWidth, coverHeight, style) }.getOrNull()
+                                runCatching { Thumbs.load(appContext, entry, charset, coverWidth, coverHeight, style) { !isActive } }.getOrNull()
                             }
                         } finally {
                             making -= position

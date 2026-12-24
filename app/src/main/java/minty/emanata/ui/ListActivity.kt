@@ -3516,7 +3516,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun openSharedContent(uri: Uri) {
         val app = applicationContext
-        incoming.start { copyToCache(app, uri) }
+        incoming.start { copyToCache(app, uri, it) }
         openIncoming()
     }
 
@@ -3528,6 +3528,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val copy = copying.await()
             if (!incoming.take(copying)) return@launch
             progress.visibility = View.GONE
+            if (incoming.replaced) return@launch
             if (copy != null) openViewer(copy, -1) else toast(R.string.error_open)
         }
     }
@@ -4281,8 +4282,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         /** Lists share folder [dir]. Blocking; holds no screen, so a wait kept across a recreate ([StartupWait]) leaks none. */
         private fun listShare(dir: RemoteFile): Result<List<RemoteFile>> = runCatching { dir.entries() }
 
-        /** Copies the document at [uri] into the cache, in place of the one before; null when it cannot be read. Blocking; holds no screen, so a copy kept across a recreate ([IncomingCopy]) leaks none. */
-        private fun copyToCache(app: Context, uri: Uri): File? {
+        /** Copies the document at [uri] into the cache, in place of the one before; null when it cannot be read, or its [turn] is over. Blocking; holds no screen, so a copy kept across a recreate ([IncomingCopy]) leaks none. */
+        private fun copyToCache(app: Context, uri: Uri, turn: IncomingCopy.Turn): File? {
             val resolver = app.contentResolver
             val name = runCatching {
                 resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
@@ -4293,16 +4294,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (safe == null || !FileUtils.isSafeName(safe) || !Formats.isOpenable(safe)) return null
 
             val dir = File(app.cacheDir, INCOMING_DIR)
-            FileUtils.deleteTree(dir) // keep only the file being read
-            if (!dir.mkdirs()) return null
             val out = File(dir, safe)
             return try {
                 val input = resolver.openInputStream(uri) ?: return null
                 input.use { source ->
-                    out.outputStream().use { sink ->
+                    val file = turn.ifLatest {
+                        FileUtils.deleteTree(dir) // keep only the file being read
+                        dir.mkdirs()
+                        out.outputStream()
+                    } ?: return null
+                    file.use { sink ->
                         val buffer = ByteArray(64 * 1024)
                         var total = 0L
-                        while (true) {
+                        while (turn.isLatest) {
                             val n = source.read(buffer)
                             if (n < 0) break
                             total += n
@@ -4315,7 +4319,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             } catch (e: Exception) {
                 // Not only I/O: the other app may have given no access, and its provider may throw anything.
                 Log.w(TAG, "a document handed in cannot be read", e)
-                out.delete()
+                turn.ifLatest { out.delete() }
                 null
             }
         }

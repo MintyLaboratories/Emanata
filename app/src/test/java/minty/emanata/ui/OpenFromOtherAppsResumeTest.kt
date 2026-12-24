@@ -4,10 +4,15 @@ import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import android.Manifest
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Environment
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.view.View
 import android.widget.SeekBar
 import androidx.preference.PreferenceManager
@@ -21,6 +26,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import org.json.JSONArray
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -32,7 +38,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
 import org.robolectric.shadows.ShadowToast
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -191,6 +199,69 @@ class OpenFromOtherAppsResumeTest {
         assertEquals(book.name, storedName("history", id))
         assertEquals(book.absolutePath, library.historyFor(id)!!.path)
         reader.destroy()
+    }
+
+    /** Another app slow to name its document does not take the place of one handed in after it, on the same screen or another. */
+    @Test
+    fun aBookHandedInBeforeAnotherButNamedAfterItLeavesTheOtherAlone() {
+        for (sameScreen in listOf(true, false)) {
+            val names = SlowNames("first$sameScreen.cbz")
+            ShadowContentResolver.registerProviderInternal(SlowNames.AUTHORITY, names)
+            fun uri(name: String) = Uri.parse("content://${SlowNames.AUTHORITY}/document/$name")
+            val (first, second) = uri(names.slow) to uri("second.cbz")
+            val closed = CountDownLatch(1)
+            shadowOf(context.contentResolver).registerInputStreamSupplier(first) {
+                object : ByteArrayInputStream(bytes) {
+                    override fun close() = closed.countDown()
+                }
+            }
+            shadowOf(context.contentResolver).registerInputStreamSupplier(second) { bytes.inputStream() }
+            val screen = Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, first)).setup()
+            idleUntil("the first one's name asked") { names.asked.count == 0L }
+            val next = if (sameScreen) screen.newIntent(Intent(Intent.ACTION_VIEW, second))
+            else Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, second)).setup()
+            var opened: Intent? = null
+            idleUntil("the second one opened") { opened = shadowOf(next.get()).nextStartedActivity; opened != null }
+            val copy = File(opened!!.getStringExtra(ViewerActivity.EXTRA_PATH)!!)
+            assertEquals("second.cbz", copy.name)
+            ShadowToast.reset()
+            names.go.countDown()
+            idleUntil("the first one given up") { closed.count == 0L }
+            repeat(10) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertTrue("same screen $sameScreen", copy.isFile)
+            assertArrayEquals(bytes, copy.readBytes())
+            assertNull(shadowOf(screen.get()).nextStartedActivity)
+            assertNull(ShadowToast.getTextOfLatestToast())
+            assertEquals(View.GONE, screen.get().findViewById<View>(R.id.progress).visibility)
+        }
+    }
+
+    /** Another app's documents, each named as its URI ends; it takes until [go] to name [slow]. */
+    private class SlowNames(val slow: String) : ContentProvider() {
+        val asked = CountDownLatch(1)
+        val go = CountDownLatch(1)
+
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
+            val name = uri.lastPathSegment!!
+            if (name == slow) {
+                asked.countDown()
+                go.await()
+            }
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
+        }
+
+        override fun onCreate() = true
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+
+        companion object {
+            const val AUTHORITY = "elsewhere.slow"
+        }
     }
 
     @Test

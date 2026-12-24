@@ -1,0 +1,226 @@
+package minty.emanata.ui
+
+import android.app.Activity
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.view.menu.ListMenuItemView
+import androidx.appcompat.view.menu.MenuBuilder
+import androidx.appcompat.view.menu.MenuItemImpl
+import androidx.core.graphics.Insets
+import androidx.core.view.children
+import androidx.preference.ListPreference
+import androidx.preference.PreferenceFragmentCompat
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import minty.emanata.R
+import minty.emanata.data.DetailDisplay
+import minty.emanata.data.ListDensity
+import minty.emanata.data.Prefs
+import minty.emanata.data.RingOption
+import minty.emanata.data.RingOptions
+import minty.emanata.data.SearchSites
+import minty.emanata.data.SortKey
+import minty.emanata.data.SortLevel
+import minty.emanata.data.TitleDisplay
+import minty.emanata.testing.FakeCalibration
+import minty.emanata.util.Languages
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/**
+ * The languages shipped, on a phone and a tablet, at normal and at the largest text size. In every test run each
+ * place is laid out in the languages longest there; with ALL_LANGUAGES set in the environment, in all of them.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LanguageFitTest : WholeTextsCase() {
+    private val all = System.getenv("ALL_LANGUAGES") != null
+
+    override fun looks(place: Place): List<Look> =
+        if (all) Languages.shipped.flatMap { language -> listOf(PHONE, TABLET).flatMap { screen -> listOf(1f, LARGEST).map { look(language.tag, screen, it) } } }
+        else LONGEST.getValue(place).flatMap { tag -> (if (place == Place.RING) listOf(1f, LARGEST) else listOf(LARGEST)).map { look(tag, PHONE, it) } }
+
+    private fun look(tag: String, screen: String, scale: Float) =
+        Look("$tag, ${if (screen == PHONE) "phone" else "tablet"} at $scale", "${if (tag == "en-Qaaa") "b+en+Qaaa" else tag.replace("-", "-r")}-$screen", scale)
+
+    /** Book names and addresses are the user's. */
+    override fun fromApp(text: CharSequence) = text.isNotBlank() && "://" !in text && "Harbor" !in text && "Book 01" !in text && "external-cache" !in text && SearchSites.PRESETS.all.none { it.name in text }
+
+    /** The bar leaves its names out where one is too long, which none should be; a name on two lines breaks between words or at a hyphen. */
+    override fun wrongInSelection(list: Activity): List<String> {
+        val names = list.findViewById<ViewGroup>(R.id.selection_actions).children.map { it.findViewById<TextView>(R.id.bar_action_label) }.toList()
+        if (names.any { !it.isShown }) return listOf("no names: ${names.joinToString { it.text }}")
+        return names.filter { name ->
+            val end = name.layout.getLineEnd(0)
+            name.layout.lineCount > 1 && name.text[end - 1].let { it != ' ' && it != '\u00AD' && it.code < 0x2E80 }
+        }.map { "\"${it.text}\" breaks inside a word" }
+    }
+
+    // ------------------------------------------------------------------ dialogs
+
+    /** The names of the texts [call]s in the code are given. */
+    private fun given(call: String): List<String> {
+        val use = Regex("""(?:$call)\(\s*(?:if \([^\n]*\) )?(?:[\w.]*(?:getString|getQuantityString)\()?R\.(?:string|plurals)\.(\w+)""")
+        return File("src/main/java").walk().filter { it.extension == "kt" }.flatMap { use.findAll(it.readText()) }.map { it.groupValues[1] }.distinct().sorted().toList()
+    }
+
+    /** The text [name], its placeholders filled with a short name and a number. */
+    private fun sample(context: Context, name: String): String {
+        val text = context.resources.getIdentifier(name, "string", context.packageName)
+        val plural = context.resources.getIdentifier(name, "plurals", context.packageName)
+        val raw = if (text != 0) context.getText(text).toString() else context.resources.getQuantityText(plural, COUNT).toString()
+        return PLACEHOLDER.replace(raw) { if (it.value.endsWith("s")) NAME else "$COUNT" }.replace("%%", "%")
+    }
+
+    @Test
+    fun everyDialogsTitleAndButtonsShowWhole() {
+        val titles = given("[sS]etTitle") + R.string::class.java.fields.map { it.name }.filter { it.endsWith("_title") || it.endsWith("_title_one") }
+        val buttons = given("set(?:Positive|Negative|Neutral)Button")
+        check(titles.size > 60 && buttons.size > 25) { "${titles.size} titles, ${buttons.size} buttons" }
+        everywhere(Place.DIALOGS) { found ->
+            val activity = open(AboutActivity::class.java)
+            fun dialog(title: String, button: String) =
+                AlertDialog.Builder(activity).setTitle(title).setMessage(R.string.about_tagline).setPositiveButton(button, null).setNegativeButton(R.string.cancel, null).show().also { idle() }
+            // One line of a title or button is as wide as half the message's room at most: those need no look.
+            val short = dialog("x", "x")
+            val title = short.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.paint
+            val button = short.getButton(AlertDialog.BUTTON_POSITIVE).paint
+            val room = short.findViewById<TextView>(android.R.id.message)!!.width / 2f
+            for (name in titles.distinct()) sample(activity, name).takeIf { title.measureText(it) > room }?.let { dialog(it, "x").look("title $name", found) }
+            for (name in buttons) sample(activity, name).takeIf { button.measureText(it) > room }?.let { dialog("x", it).look("button $name", found) }
+            activity.finish()
+        }
+    }
+
+    @Test
+    fun everyListSettingsDialogShowsWhole() = everywhere(Place.DIALOGS) { found ->
+        val activity = open(SettingsActivity::class.java)
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+        val screen = fragment.preferenceScreen
+        val lists = (0 until screen.preferenceCount).map(screen::getPreference).filterIsInstance<androidx.preference.PreferenceGroup>()
+            .flatMap { group -> (0 until group.preferenceCount).map(group::getPreference) }.filterIsInstance<ListPreference>()
+        check(lists.size > 30) { lists.size }
+        for (list in lists) {
+            fragment.onDisplayPreferenceDialog(list)
+            idle()
+            for (dialog in dialogs()) dialog.look(list.key, found)
+        }
+        activity.finish()
+    }
+
+    // ------------------------------------------------------------------ menus
+
+    /** The menus behind ⋮, no wider than a menu gets. */
+    @Test
+    fun everyMenuItemShowsWhole() = everywhere(Place.DIALOGS) { found ->
+        val activity = open(AboutActivity::class.java)
+        val metrics = activity.resources.displayMetrics
+        val widest = maxOf(metrics.widthPixels / 2, activity.resources.getDimensionPixelSize(androidx.appcompat.R.dimen.abc_config_prefDialogWidth))
+        for (id in listOf(R.menu.menu_list, R.menu.menu_viewer, R.menu.menu_settings, R.menu.menu_catalog)) {
+            val menu = MenuBuilder(activity).also { activity.menuInflater.inflate(id, it) }
+            for (item in (0 until menu.size()).map { menu.getItem(it) as MenuItemImpl }.flatMap { listOf(it) + (it.subMenu?.children?.map { sub -> sub as MenuItemImpl }.orEmpty()) }) {
+                val row = activity.layoutInflater.inflate(androidx.appcompat.R.layout.abc_popup_menu_item_layout, FrameLayout(activity), false) as ListMenuItemView
+                row.initialize(item, 0)
+                row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+                layOut(row, minOf(row.measuredWidth, widest))
+                cut(row).mapTo(found) { "menu: $it" }
+            }
+        }
+        activity.finish()
+    }
+
+    // ------------------------------------------------------------------ first launch
+
+    @Test
+    fun theOnboardingShowsWhole() = everywhere(Place.SCREENS) { found ->
+        prefs.onboarded = false
+        CalibrationScreenActivity.control = FakeCalibration(calibrated = false)
+        val activity = open(CalibrationScreenActivity::class.java)
+        cut(activity.window.decorView).mapTo(found) { "onboarding: $it" }
+        activity.finish()
+        idle()
+    }
+
+    // ------------------------------------------------------------------ the view ring
+
+    @Test
+    @Config(sdk = [29])
+    fun theViewRingShowsWhole() {
+        shelf()
+        prefs.setGrid(Prefs.TAB_BROWSE, false)
+        prefs.setDensity(Prefs.TAB_BROWSE, ListDensity.EXTRA_LARGE)
+        prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.COMFORTABLE)
+        prefs.ringOptions = RingOptions.DEFAULT.with(RingOption.SECTIONS, false).with(RingOption.TITLE_LINES, true)
+        everywhere(Place.RING) { found ->
+            for ((i, key) in SortKey.entries.withIndex()) {
+                prefs.setSort(Prefs.TAB_BROWSE, prefs.sort(Prefs.TAB_BROWSE).copy(by = SortLevel(key)))
+                prefs.titleDisplay = TitleDisplay.entries[i % TitleDisplay.entries.size]
+                val list = open(ListActivity::class.java)
+                ring(list).mapTo(found) { "ring by $key: $it" }
+                list.finish()
+                idle()
+            }
+        }
+    }
+
+    /** What is wrong with the labels of [list]'s ring: cut, off the screen, or over a button or each other. */
+    private fun ring(list: ListActivity): List<String> {
+        val density = list.resources.displayMetrics.density
+        val bars = Insets.of((24 * density).toInt(), (32 * density).toInt(), (24 * density).toInt(), 0)
+        list.viewRing.barInsets = { bars }
+        list.findViewById<FloatingActionButton>(R.id.fab).performLongClick()
+        settle()
+        val out = ArrayList<String>()
+        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
+        val screen = box(list.window.decorView).let { RingGeometry.Box(it.left + bars.left, it.top + bars.top, it.right - bars.right, it.bottom - bars.bottom) }
+        val round = options.map { list.viewRing.button(it)!! } + list.viewRing.hub()!!
+        val labels = options.map { it to list.viewRing.label(it)!! }
+        for ((option, label) in labels) {
+            val text = label.text.toString().replace("\n", ": ")
+            val at = box(label)
+            val layout = label.layout
+            if ((0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 }) out += "\"$text\" ends in …"
+            if (layout.lineCount > 3) out += "\"$text\" has ${layout.lineCount} lines"
+            if (!at.within(screen)) out += "\"$text\" leaves the screen"
+            for (button in round) box(button).let { if (at.overlap((it.left + it.right) / 2, (it.top + it.bottom) / 2, button.width / 2f) > 0f) out += "\"$text\" is on a button" }
+            for ((other, beside) in labels) if (other != option && at.overlap(box(beside)) > 0f) out += "\"$text\" is on $other"
+        }
+        list.viewRing.close(animate = false)
+        return out
+    }
+
+    private fun settle() = repeat(3) {
+        idle()
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+    }
+
+    private fun box(v: View): RingGeometry.Box {
+        val at = IntArray(2).also { v.getLocationInWindow(it) }
+        return RingGeometry.Box(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat())
+    }
+
+    private companion object {
+        /** The languages with the longest texts in each place. */
+        val LONGEST = mapOf(
+            Place.LAYOUTS to listOf("uk", "ja"), Place.SETTINGS to listOf("uk", "fr"), Place.DIALOGS to listOf("fr", "ja"), Place.SCREENS to listOf("de", "ja"),
+            Place.LIBRARY to listOf("de", "uk"), Place.RING to listOf("es", "pl"), Place.READER to listOf("fr", "uk")
+        )
+
+        /** The largest text size Android's settings offer. */
+        const val LARGEST = 2f
+
+        const val NAME = "Comics 1"
+        const val COUNT = 12
+        val PLACEHOLDER = Regex("%\\d\\$[ds]|\\^\\d")
+    }
+}

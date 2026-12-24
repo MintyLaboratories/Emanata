@@ -141,7 +141,7 @@ object Decoders {
                         }
                     }
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
-                        decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels, kind) { bytes }
+                        decodeOther(bytes, kind, sampled.capPixels)
                     }
                     else -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) { decodeLegacy(bytes, sampled.capPixels) }
                 }
@@ -202,6 +202,7 @@ object Decoders {
         if (kind == ImageKind.JXL || kind == ImageKind.AVIF || kind == ImageKind.JP2 || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return file.inputStream().use { decode(it, target) }
         }
+        if (kind == ImageKind.PNG && PngPages.takes(sampled.capPixels) { size(file) }) return file.inputStream().use { decode(it, target) }
         return reported(kind) {
             val full = Traces.section({ "decode ${kind?.name ?: "unknown"} file ${file.length() / 1024} KB" }) {
                 PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
@@ -1091,6 +1092,33 @@ object Decoders {
 
     /** The start of a file that says how a very large image is stored: past its metadata in all but odd files. */
     private const val LIMIT_HEAD_BYTES = 1 shl 20
+
+    /**
+     * [bytes] of a [kind] without a decoder of the app's own, decoded under [capPixels]: by the
+     * platform, or a PNG by the candidate decoder where that is on and takes it ([PngPages]).
+     */
+    @RequiresApi(Build.VERSION_CODES.P)
+    internal fun decodeOther(bytes: ByteArray, kind: ImageKind?, capPixels: Long): Bitmap {
+        if (kind == ImageKind.PNG && PngPages.takes(capPixels) { ImageHeaders.pngSize(bytes) }) PngPages.decode(bytes)?.let { return it }
+        return decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), capPixels, kind) { bytes }
+    }
+
+    /** The color space the platform decodes [bytes] in, from its header pass; null when it reads none. */
+    @RequiresApi(Build.VERSION_CODES.P)
+    internal fun platformColorSpace(bytes: ByteArray): ColorSpace? {
+        var space: ColorSpace? = null
+        try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { _, info, _ ->
+                space = info.colorSpace
+                throw HeaderRead
+            }
+        } catch (e: HeaderRead) {
+            // Expected: the pixels were never wanted.
+        } catch (e: IOException) {
+            return null
+        }
+        return space
+    }
 
     /** [source] decoded under [capPixels]; one of [kind] over [PixelLimits], for which [head] gives its first bytes, is refused once its header is read. */
     @RequiresApi(Build.VERSION_CODES.P)

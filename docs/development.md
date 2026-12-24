@@ -78,7 +78,7 @@ Requirements:
 - The Android SDK (platform 37, build-tools 36.0.0; the build installs both once the SDK licenses are accepted), with NDK 30.0.16248370 and CMake 4.1.2.
 - Memory: up to 3 GB for Gradle and 5 GB for the Kotlin compiler (`gradle.properties`), 2 GB for each test JVM.
 
-The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
+The first build downloads the pinned libavif, dav1d, xxHash, libdeflate, libspng, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
 - libarchive comes from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4, at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests below build the same commit. `PatchLibarchive.cmake` there mends it: stored entries are checked too, as compressed ones are, a solid RAR 5 may begin with stored entries, and an entry in a RAR 5 volume that ends early fails.
 - ncnn adds 8.6 MB to the APK for arm64-v8a and 7.5 MB for x86_64 (native libraries are stored uncompressed).

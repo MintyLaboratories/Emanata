@@ -92,6 +92,15 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - In the reader these decodes, for pages shown or read ahead, run with their thread pinned to the large cores (`PlatformPages`). Left to the system, such a decode often starts on a little core and stays slower there.
 - Thumbnails, previews and scans stay with the system.
 
+### PNG candidate decoder
+
+`PngPages` decodes PNG pages with libdeflate and libspng (`src/main/cpp/png_page.c`). It is off in every build; debug and bench builds can turn it on to compare it with the platform's ([PNG check](development.md#png-check)).
+
+- libdeflate inflates the image at once, at the end of the page's own bitmap; libspng undoes the row filters, and pixels are written from the bitmap's start. Beside the bitmap an 8-bit page takes only its compressed bytes. Interlaced images take a buffer for the inflated image besides.
+- It inflates in one go because libdeflate cannot stop halfway. So a decode stops before inflating or between rows, not during it.
+- Pixels, alpha and color space are the platform's: premultiplied, palette indices past the end the last color, 16-bit gray cut to its high byte. An image with gAMA or cHRM of its own gets its color space from the platform's header pass.
+- The platform decodes what it refuses: damaged and cut files, images with an ICC profile, CICP, EXIF, animation or unknown chunks, 16-bit color (the platform rounds it through color math of its own), and every image decoded sampled down, which the platform reads a row at a time.
+
 ### JPEG XL
 
 - Pages decode straight into the bitmap that shows them, as 8-bit RGBA from libjxl's own output stage (`JxlPages`, `src/main/cpp/jxl_page.c`).

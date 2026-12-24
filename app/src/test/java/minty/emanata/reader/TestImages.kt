@@ -16,12 +16,17 @@ object TestImages {
             raw.write(0) // filter: none
             raw.write(ByteArray(width * bytesPerPixel) { 0x80.toByte() })
         }
-        val ihdr = be32(width.toLong()) + be32(height.toLong()) + byteArrayOf(bitDepth.toByte(), 6, 0, 0, 0)
+        return pngOf(width, height, bitDepth, 6, raw.toByteArray(), extra)
+    }
+
+    /** A [width] x [height] PNG of [color] type holding [rows], each after its filter byte; [extra] chunks go before IDAT. */
+    fun pngOf(width: Int, height: Int, bitDepth: Int, color: Int, rows: ByteArray, extra: List<Pair<String, ByteArray>> = emptyList()): ByteArray {
+        val ihdr = be32(width.toLong()) + be32(height.toLong()) + byteArrayOf(bitDepth.toByte(), color.toByte(), 0, 0, 0)
         val out = ByteArrayOutputStream()
         out.write(PNG_SIG)
         chunk(out, "IHDR", ihdr)
         for ((type, data) in extra) chunk(out, type, data)
-        chunk(out, "IDAT", deflate(raw.toByteArray()))
+        chunk(out, "IDAT", deflate(rows))
         chunk(out, "IEND", ByteArray(0))
         return out.toByteArray()
     }

@@ -254,9 +254,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The sheet of a missing item while it shows ([showMissing]). */
     internal var missingSheet: BottomSheetDialog? = null
 
-    /** Lists the tab again on return from "Forget missing books". */
-    private var relistOnResume = false
-
     private lateinit var filterChip: Chip
     private lateinit var calibration: CalibrationBanner
     private lateinit var peek: PeekOverlay
@@ -465,11 +462,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Compact or Make compatible finding the books in selected folders; taps wait for it, and ending the selection stops it. */
     private var rebuildWalk: Job? = null
 
-    /** Keeps the "Recent" row on the book opened last, as the reader records it, and notes [listsChangedAway]. */
+    /** Keeps the "Recent" row on the book opened last, as the reader records it. */
     private var listWatch: AutoCloseable? = null
-
-    /** True when the favorites, history or bookmarks were written while out of sight (Settings, the reader): Favorites, History and Bookmarks list again on return. */
-    private var listsChangedAway = false
 
     /** Tells the writes asked for here ([AskedWrites]), which list again themselves, from those asked for elsewhere. */
     private val asker = Any()
@@ -519,7 +513,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         factsCache = BookFactsCache(this)
         listWatch = library.watchLists { list ->
             if (list == LibraryList.HISTORY && started && mode == TAB_BROWSE) updateRecentHeader()
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) listsChangedAway = true
         }
         factsLoad = lifecycleScope.launch {
             withContext(AppDispatchers.io) { factsCache.load() }
@@ -722,13 +715,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (!started) startUp()
             return
         }
-        val madeElsewhere = madeElsewhere()
+        madeListed = AskedWrites.made.value
         // Refresh so files added/removed outside the app (or from the viewer)
-        // appear immediately.
-        if (mode == TAB_BROWSE) currentDir?.let { loadDirectory(it) }
-        else if (relistOnResume || listsChangedAway || madeElsewhere) refreshCurrent()
-        relistOnResume = false
-        listsChangedAway = false
+        // appear immediately, and what the lists hold changes with them.
+        if (mode != TAB_BROWSE || currentDir != null) refreshCurrent()
     }
 
     /** True when a write asked for elsewhere was made since this was last asked. */
@@ -798,10 +788,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (roots == before) return false
         StorageRoot.added(before, roots)?.let { pluggedDrive = it.path }
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showPluggedDrive()
-        // Whether the items of the other tabs can be reached, and their labels, follow the roots.
-        if (started && mode != TAB_BROWSE) {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshCurrent() else relistOnResume = true
-        }
+        // Whether the items of the other tabs can be reached, and their labels, follow the roots; on resume they are listed again anyway.
+        if (started && mode != TAB_BROWSE && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshCurrent()
         val dir = currentDir ?: return false
         val gone = StorageRoot.removed(dir.absolutePath, before, roots)
         if (gone != null) {
@@ -1212,9 +1200,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val listed = listedWith ?: return
         if (listed.mode != mode) return
         if (listed != listingNow()) {
-            // Out of sight, Browse lists again on resume anyway; the other tabs are told to.
+            // Out of sight, the list is made again on resume anyway.
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshCurrent()
-            else if (mode != TAB_BROWSE) relistOnResume = true
             return
         }
         val sorted = sortedWith ?: return
@@ -2193,10 +2180,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Opens [entry]: a folder is browsed, a book read where the reader picks up ([ResumeMode]), a bookmark at its page. */
     private fun openEntry(entry: BookEntry) {
+        val presence = if (mode == TAB_BROWSE) entry.presence else presenceNow(entry)
         when {
-            mode != TAB_BROWSE && entry.presence == Presence.MISSING -> showMissing(entry)
+            mode != TAB_BROWSE && presence == Presence.MISSING -> showMissing(entry)
             // Storage not mounted: nothing to try.
-            mode != TAB_BROWSE && entry.presence == Presence.UNREACHABLE && !Remotes.isRemote(entry.path) -> toast(R.string.share_unreachable)
+            mode != TAB_BROWSE && presence == Presence.UNREACHABLE && !Remotes.isRemote(entry.path) -> toast(R.string.share_unreachable)
             entry.isDir -> loadDirectory(entry.file)
             mode == TAB_HISTORY -> {
                 // The reader decides where to start (ResumeMode.start).
@@ -2213,6 +2201,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             else -> toast(R.string.error_open)
         }
+    }
+
+    /** The presence of [entry], in Favorites, History or Bookmarks: as listed, unless its file on the device went since, which shows then. */
+    private fun presenceNow(entry: BookEntry): Presence {
+        if (entry.presence != Presence.PRESENT || Remotes.isRemote(entry.path) || entry.file.exists()) return entry.presence
+        val found = presenceCheck.quick(entry.path)
+        showPresence(mapOf(entry.path to found))
+        return found.presence
     }
 
     // ------------------------------------------------------------------ selection
@@ -2651,7 +2647,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Opens "Forget missing books", which also finds books moved; the tab lists again on return. */
     private fun forgetMissing() {
-        relistOnResume = true
         startActivity(Intent(this, MissingBooksActivity::class.java))
     }
 

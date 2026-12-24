@@ -239,4 +239,26 @@ class ListActivitySortFilterTest {
             assertEquals("tab $tab", listOf("a (2001).cbz"), activity.shown())
         }
     }
+
+    /** The default direction changed in Settings over the library. */
+    @Test
+    fun theOtherTabsFollowTheDefaultDirectionChangedWhileAway() {
+        val library = Library(ApplicationProvider.getApplicationContext())
+        val file = File(dir, "b (2010).cbz").apply { writeText(name) }
+        library.addBookmark(Bookmark(file.absolutePath, file.name, 0, "", 1000L, bookId(file)))
+        library.addHistory(HistoryItem(file.absolutePath, file.name, 1, 3, 1000L, bookId(file)))
+        for (tab in listOf(Prefs.TAB_BOOKMARKS, Prefs.TAB_HISTORY)) {
+            prefs.readingDir = "ltr"
+            prefs.startupTab = tab
+            prefs.setFilter(tab, LibraryFilter(direction = ReadingDirection.RTL))
+            val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+            controller.get().settle()
+            assertEquals("tab $tab", emptyList<String>(), controller.get().shown())
+            controller.pause().stop()
+            prefs.readingDir = "rtl"
+            controller.start().resume()
+            controller.get().settle()
+            assertEquals("tab $tab", listOf(file.name), controller.get().shown())
+        }
+    }
 }

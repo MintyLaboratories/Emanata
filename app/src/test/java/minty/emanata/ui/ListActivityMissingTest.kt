@@ -216,6 +216,43 @@ class ListActivityMissingTest {
         }
     }
 
+    /** [here] in Favorites, History and Bookmarks. */
+    private fun fillEveryList() {
+        library.setFavorite(minty.emanata.data.BookRef(bookId(here), here.absolutePath), true)
+        history(here)
+        library.addBookmark(Bookmark(here.absolutePath, here.name, 2, "", 1L, bookId(here)))
+    }
+
+    @Test
+    fun aBookDeletedWhileTheLibraryIsAwayShowsMissingOnReturn() {
+        fillEveryList()
+        for (tab in 1..3) {
+            here.writeText("here")
+            val controller = start(tab)
+            assertEquals(1f, shown.laidOut().row("here.cbz").body().alpha, 0.001f)
+            controller.pause().stop()
+            here.delete()
+            controller.start().resume()
+            idle()
+            assertEquals("tab $tab", 0.38f, shown.laidOut().row("here.cbz").body().alpha, 0.001f)
+        }
+    }
+
+    @Test
+    fun aBookDeletedWhileItsListShowsOffersToRemoveItOnceTapped() {
+        fillEveryList()
+        for (tab in 1..3) {
+            here.writeText("here")
+            val (activity, recycler) = launch(tab)
+            here.delete()
+            recycler.row("here.cbz").performClick()
+            idle()
+            assertTrue("tab $tab", activity.missingSheet?.isShowing == true)
+            assertEquals("tab $tab", 0.38f, activity.laidOut().row("here.cbz").body().alpha, 0.001f)
+            assertNull(shadowOf(activity).nextStartedActivity)
+        }
+    }
+
     @Test
     fun missingRowsAreFaintAndSaySoUnreachableOnesShowTheOfflineIcon() {
         fillHistory()

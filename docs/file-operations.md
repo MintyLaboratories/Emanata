@@ -98,17 +98,17 @@ File operations work on the device and on shares: SMB through smbj, WebDAV throu
 
 ## View ring
 
-A long press on the grid/list button fans round buttons on a quarter arc, from the button toward the screen's inside (mirrored when left-handed). Each is labeled with its setting and what a tap does, as "current→next", the current part muted.
+A long press on the grid/list button opens a quarter ring of sections around it, toward the screen's inside (mirrored when left-handed). The sections show icons only; one hint above the ring names the option under your finger and what letting go does, as "Comfortable→**Dense**".
 
 ### Options
 
 | Option | A tap | Shown |
 | --- | --- | --- |
-| Smaller, Larger | Grid columns, and rows when set; list density. At the end it is grayed, showing the size alone | By default |
+| Smaller, Larger | Grid columns, and rows when set; list density. At the end it is gray, hints the size alone and does nothing | By default |
 | Details | Hidden, Comfortable, Dense in turn | By default |
-| Sort | Flips the first level's direction; a long press opens the Sort popup | By default |
-| Folders first | | By default, Browse only |
-| Sections | | By default, Favorites only |
+| Sort | Flips the first level's direction; holding it opens the Sort popup. Its arrow points up in the usual order, down when reversed | By default |
+| Folders first | On or off; filled when on, outlined when off | By default, Browse only |
+| Sections | On or off; filled when on, outlined when off | By default, Favorites only |
 | Layout | Grid or list | On request |
 | Title display | Each choice in turn | On request |
 
@@ -116,26 +116,36 @@ Settings → **View ring options** picks them and their order, 3 to 6 in each ta
 
 ### Using it
 
-- A tap applies at once and the ring stays open.
-- The X in the button's place, a tap outside or Back closes it.
-- Or keep the finger down and drag:
-  - The button the finger points toward lights up, at any distance, with a tick.
-  - Lifting there applies it and closes the ring.
-  - Lifting back on the X cancels.
-  - Resting on Sort opens the Sort popup.
-- TalkBack reads each button's setting, value and what a tap makes it, in full words.
+Tap:
 
-### Labels and spacing
+- Pressing a section shows its hint, letting go does it. The new value then shows for 1.5 seconds, and the ring stays open.
+- Sliding off cancels. Sliding on to another section takes that one.
+- Holding Sort for about a second opens the Sort popup.
+- The X in the button's place, a tap outside or Back closes the ring.
 
-- A label wraps onto two lines or takes a shorter form ("Dir. LTR→RTL") where the full one does not fit; "…" only as a last resort.
-- The buttons sit 75 dp apart center to center (closer on a tight screen), at least 91 dp from the X.
-- The ring grows only where even the shortest labels cannot clear each other.
+Or keep the finger down after the long press and drag:
 
-Where growing does not clear them at a large font size, the ring falls back in steps:
+- The section the finger points toward lights up with its hint, at any distance, with a tick for each new one.
+- Lifting there applies it and closes the ring.
+- Lifting back on the X, or on a gray section, only closes it.
+- Resting on Sort opens the Sort popup.
 
-1. The ring keeps its size and the label text shrinks just enough, down to its size at 130% font scale.
-2. Where even that text does not clear them, the labels take whichever sides of their buttons clear them.
-3. On very narrow windows, where none do, the text shrinks further, down to its size at normal font scale.
+With a keyboard, Tab and the arrows move along the sections, and Enter does what a tap does. The hint follows.
+
+TalkBack finds each section as a button that says its setting, value and what a tap makes it, in full words.
+
+### The hint
+
+- It keeps one place, above the ring at the edge your hand is at, and one width, whichever section you touch.
+- It moves up ahead of a finger dragged toward it, as far as the top of the screen.
+- In a window too low for that, as on a phone on its side, it stands beside the ring.
+- Long values take a shorter form ("Dir. LTR→RTL") or a second line.
+- Where large text does not fit, the text shrinks, down to its normal size. In very small windows the ring shrinks too.
+
+### Colors
+
+- The sections run from the theme's primary container to its secondary container. The lit one and its hint take the primary color.
+- Icons and text keep a contrast of at least 4.5:1 in every theme; only the icon of a gray section is fainter.
 
 ## Share
 

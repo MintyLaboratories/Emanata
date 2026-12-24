@@ -6,9 +6,11 @@ import android.os.Environment
 import android.os.Looper
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.Insets
@@ -52,8 +54,9 @@ import java.time.Duration
 import kotlin.math.hypot
 
 /**
- * A long press on the grid/list button fans out the view ring: quick view options for the
- * tab, each showing its value and applying on a tap; the hub, a tap outside or Back close it.
+ * A long press on the grid/list button opens the view ring: quick view options for the tab,
+ * icons only, the one under the finger hinting its value and what letting go makes it; the
+ * hub, a tap outside or Back close it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w800dp-h1280dp")
@@ -115,13 +118,31 @@ class ListActivityViewRingTest {
         assertTrue(viewRing.isOpen)
     }
 
+    /** Puts a finger down on [option]'s section. */
+    private fun ListActivity.press(option: RingOption): Finger = viewRing.centerOf(option).let { (x, y) -> Finger(this, x, y) }
+
     private fun ListActivity.tap(option: RingOption) {
-        viewRing.button(option)!!.performClick()
+        press(option).lift()
         settle()
     }
 
-    /** [option]'s label as read, without the break the value may take after its arrow. */
-    private fun ListActivity.labelOf(option: RingOption) = viewRing.label(option)!!.text.toString().replace("\u200B", "")
+    /** Whether [option]'s section is the lit one. */
+    private fun ListActivity.lit(option: RingOption) = viewRing.ring()!!.lit == viewRing.section(option)
+
+    /** What pressing [option] hints, sliding off after: "Name", then "now→next". */
+    private fun ListActivity.hintOf(option: RingOption): String {
+        val finger = press(option)
+        val said = viewRing.hint()!!.text
+        val (hx, hy) = center(viewRing.hub()!!)
+        finger.moveTo(hx, hy)
+        finger.lift()
+        assertTrue(viewRing.isOpen)
+        return said
+    }
+
+    /** [option]'s section as services find it. */
+    private fun ListActivity.nodeOf(option: RingOption): AccessibilityNodeInfo =
+        viewRing.ring()!!.accessibilityNodeProvider.createAccessibilityNodeInfo(viewRing.section(option))!!
 
     private fun center(v: View): Pair<Float, Float> {
         val at = IntArray(2).also { v.getLocationInWindow(it) }
@@ -133,103 +154,43 @@ class ListActivityViewRingTest {
     fun awaitLeftovers() = awaitLeftoverWork()
 
     @Test
-    fun aLongPressFansTheTabsOptionsOutTowardTheInside() {
+    fun aLongPressOpensTheTabsOptionsTowardTheInside() {
         val list = launch()
         list.openRing()
         val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
         val (fx, fy) = center(list.fab())
         for (o in options) {
-            val b = list.viewRing.button(o)
-            assertNotNull("$o", b)
-            val (bx, by) = center(b!!)
-            // Right-handed: up and to the left of the button, never past it.
-            assertTrue("$o x", bx <= fx + 1)
-            assertTrue("$o y", by <= fy + 1)
-            assertTrue("$o reachable", b.width >= 48 * list.resources.displayMetrics.density)
-            assertTrue("$o described", b.contentDescription.isNotEmpty())
+            val (x, y) = list.viewRing.centerOf(o)
+            // Right-handed: up and to the left of the button, no more than an edge past it.
+            assertTrue("$o x", x < fx + 34)
+            assertTrue("$o y", y < fy + 34)
         }
         // The hub stands where the button is.
         val (hx, hy) = center(list.viewRing.hub()!!)
         assertEquals(fx, hx, 1f)
         assertEquals(fy, hy, 1f)
-        assertEquals("Layout\nGrid→List", list.labelOf(RingOption.LAYOUT))
-        assertEquals("Folders first\nOn→Off", list.labelOf(RingOption.FOLDERS_FIRST))
-        assertNull(list.viewRing.button(RingOption.SECTIONS))
-    }
-
-    private fun box(v: View): RingGeometry.Box {
-        val at = IntArray(2).also { v.getLocationInWindow(it) }
-        return RingGeometry.Box(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat())
-    }
-
-    /** Every label shows whole on screen inside the bars, clear of every round button, the hub and each other. */
-    private fun ListActivity.assertLabelsClear(tab: String) {
-        val screen = box(window.decorView).let { RingGeometry.Box(it.left + bars.left, it.top + bars.top, it.right - bars.right, it.bottom - bars.bottom) }
-        val round = (ViewRing.options(tab, prefs.ringOptions).map { viewRing.button(it)!! } + viewRing.hub()!!).map { b ->
-            center(b).let { (x, y) -> Triple(x, y, b.width / 2f) }
-        }
-        val labels = ViewRing.options(tab, prefs.ringOptions).map { it to box(viewRing.label(it)!!) }
-        for ((o, l) in labels) {
-            assertTrue("$o $l on $screen", l.within(screen))
-            for ((x, y, r) in round) assertEquals("$o $l on $x, $y", 0f, l.overlap(x, y, r), 0f)
-            for ((p, other) in labels) if (p != o) assertEquals("$o on $p", 0f, l.overlap(other), 0f)
-        }
+        // Icons only, till a section is touched.
+        assertEquals("", list.viewRing.hint()!!.text)
+        assertEquals(View.INVISIBLE, list.viewRing.hint()!!.visibility)
+        assertEquals("Layout\nGrid→List", list.hintOf(RingOption.LAYOUT))
+        assertEquals("Folders first\nOn→Off", list.hintOf(RingOption.FOLDERS_FIRST))
+        assertEquals(-1, list.viewRing.section(RingOption.SECTIONS))
     }
 
     @Test
     @Config(qualifiers = "w400dp-h800dp")
-    fun labelsStayClearInANarrowWindow() {
-        val list = launch()
-        list.openRing()
-        val full = RingGeometry.radius(ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions).size, 112f, 136f)
-        val (fx, fy) = center(list.fab())
-        val (lx, ly) = center(list.viewRing.button(RingOption.FOLDERS_FIRST)!!)
-        // The ring shrank to fit its labels.
-        assertTrue(hypot(fx - lx, fy - ly) < full * list.resources.displayMetrics.density)
-        list.assertLabelsClear(Prefs.TAB_BROWSE)
-        // Values that change width keep clear too.
-        list.tap(RingOption.LAYOUT)
-        list.tap(RingOption.SORT)
-        list.assertLabelsClear(Prefs.TAB_BROWSE)
-    }
-
-    @Test
-    @Config(qualifiers = "w400dp-h800dp")
-    fun leftHandedLabelsStayClearInANarrowWindow() {
+    fun leftHandedOpensToTheRightWithTheHintAtTheLeft() {
         prefs.leftHanded = true
         val list = launch()
         settle()
         list.openRing()
         val (fx, _) = center(list.fab())
-        for (o in ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)) assertTrue("$o", center(list.viewRing.button(o)!!).first >= fx - 1)
-        list.assertLabelsClear(Prefs.TAB_BROWSE)
-    }
-
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun aRoomyWindowKeepsEveryLabelOutward() {
-        val list = launch()
-        list.openRing()
-        list.assertLabelsClear(Prefs.TAB_BROWSE)
-        val (fx, fy) = center(list.fab())
-        for (o in ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)) {
-            val (bx, by) = center(list.viewRing.button(o)!!)
-            val (lx, ly) = center(list.viewRing.label(o)!!)
-            // Outward: farther from the hub than its button.
-            assertTrue("$o", hypot(lx - fx, ly - fy) > hypot(bx - fx, by - fy))
-        }
-    }
-
-    @Test
-    fun leftHandedFansToTheRight() {
-        prefs.leftHanded = true
-        val list = launch()
-        settle()
-        list.openRing()
-        val (fx, _) = center(list.fab())
-        for (o in ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)) {
-            assertTrue("$o", center(list.viewRing.button(o)!!).first >= fx - 1)
-        }
+        for (o in ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)) assertTrue("$o", list.viewRing.centerOf(o).first > fx - 34)
+        list.press(RingOption.DETAIL)
+        val hint = list.viewRing.hint()!!
+        val at = IntArray(2).also { hint.getLocationInWindow(it) }
+        assertEquals(8f + list.bars.left, at[0].toFloat(), 1f)
+        assertTrue(at[1] + hint.height < list.viewRing.centerOf(RingOption.LAYOUT).second)
     }
 
     @Test
@@ -239,21 +200,21 @@ class ListActivityViewRingTest {
         list.tap(RingOption.LAYOUT)
         assertFalse(prefs.view(Prefs.TAB_BROWSE).grid)
         assertFalse(list.recycler().layoutManager is GridLayoutManager)
-        assertEquals("Layout\nList→Grid", list.labelOf(RingOption.LAYOUT))
-        assertEquals("Larger\nNormal→Large", list.labelOf(RingOption.LARGER))
+        assertEquals("Layout\nList→Grid", list.hintOf(RingOption.LAYOUT))
+        assertEquals("Larger\nNormal→Large", list.hintOf(RingOption.LARGER))
 
         list.tap(RingOption.LARGER)
         assertEquals(ListDensity.LARGE, prefs.view(Prefs.TAB_BROWSE).density)
-        assertEquals("Smaller\nLarge→Normal", list.labelOf(RingOption.SMALLER))
+        assertEquals("Smaller\nLarge→Normal", list.hintOf(RingOption.SMALLER))
 
         list.tap(RingOption.DETAIL)
         assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
-        assertEquals("Details\nDense→Hidden", list.labelOf(RingOption.DETAIL))
+        assertEquals("Details\nDense→Hidden", list.hintOf(RingOption.DETAIL))
 
         list.tap(RingOption.SORT)
         assertTrue(prefs.sort(Prefs.TAB_BROWSE).by.flipped)
         assertEquals(SortKey.NAME, prefs.sort(Prefs.TAB_BROWSE).by.key)
-        assertEquals("Sort\nName ↓→Name ↑", list.labelOf(RingOption.SORT))
+        assertEquals("Sort\nName ↓→Name ↑", list.hintOf(RingOption.SORT))
 
         list.tap(RingOption.FOLDERS_FIRST)
         assertFalse(prefs.sort(Prefs.TAB_BROWSE).foldersFirst)
@@ -261,21 +222,42 @@ class ListActivityViewRingTest {
     }
 
     @Test
+    fun theIconsTellSortsDirectionAndWhatIsOn() {
+        prefs.ringOptions = RingOptions.DEFAULT
+        val labels = RingLabels(context)
+        fun icon(option: RingOption) = labels.item(option, prefs, Prefs.TAB_BROWSE, prefs.view(Prefs.TAB_BROWSE), 3).icon
+        assertEquals(R.drawable.ic_sort_up, icon(RingOption.SORT))
+        assertEquals(R.drawable.ic_folder, icon(RingOption.FOLDERS_FIRST))
+        assertEquals(R.drawable.ic_view_agenda, icon(RingOption.SECTIONS))
+        prefs.sort(Prefs.TAB_BROWSE).let { prefs.setSort(Prefs.TAB_BROWSE, it.copy(by = it.by.flip(), foldersFirst = false)) }
+        prefs.groupFavorites = false
+        assertEquals(R.drawable.ic_sort_down, icon(RingOption.SORT))
+        assertEquals(R.drawable.ic_folder_open, icon(RingOption.FOLDERS_FIRST))
+        assertEquals(R.drawable.ic_view_agenda_outline, icon(RingOption.SECTIONS))
+    }
+
+    @Test
     fun gridSizeStepsAndGraysAtItsEnd() {
         prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
         val list = launch()
         list.openRing()
-        assertEquals("Smaller\n5 columns→6 columns", list.labelOf(RingOption.SMALLER))
+        assertEquals("Smaller\n5→6 columns", list.hintOf(RingOption.SMALLER))
         list.tap(RingOption.SMALLER)
         assertEquals(6, prefs.view(Prefs.TAB_BROWSE).columns)
         assertEquals(6, (list.recycler().layoutManager as GridLayoutManager).spanCount)
-        assertFalse(list.viewRing.button(RingOption.SMALLER)!!.isEnabled)
-        // At its end: the size alone.
-        assertEquals("Smaller\n6 columns", list.labelOf(RingOption.SMALLER))
-        assertEquals("Larger\n6 columns→5 columns", list.labelOf(RingOption.LARGER))
+        // At its end: pressing hints the size alone and lights nothing, letting go does nothing.
+        val finger = list.press(RingOption.SMALLER)
+        assertEquals("Smaller\n6 columns", list.viewRing.hint()!!.text)
+        assertEquals(-1, list.viewRing.ring()!!.lit)
+        finger.lift()
+        settle()
+        assertEquals("", list.viewRing.hint()!!.text)
+        assertEquals(6, prefs.view(Prefs.TAB_BROWSE).columns)
+        assertTrue(list.viewRing.isOpen)
+        assertEquals("Larger\n6→5 columns", list.hintOf(RingOption.LARGER))
         list.tap(RingOption.LARGER)
         assertEquals(5, prefs.view(Prefs.TAB_BROWSE).columns)
-        assertTrue(list.viewRing.button(RingOption.SMALLER)!!.isEnabled)
+        assertEquals("Smaller\n5→6 columns", list.hintOf(RingOption.SMALLER))
     }
 
     @Test
@@ -283,11 +265,113 @@ class ListActivityViewRingTest {
         prefs.ringOptions = RingOptions.DEFAULT
         val list = launch(tab = 1)
         list.openRing()
-        assertEquals("Sections\nOn→Off", list.labelOf(RingOption.SECTIONS))
+        assertEquals("Sections\nOn→Off", list.hintOf(RingOption.SECTIONS))
         list.tap(RingOption.SECTIONS)
         assertFalse(prefs.groupFavorites)
-        assertEquals("Sections\nOff→On", list.labelOf(RingOption.SECTIONS))
-        assertNull(list.viewRing.button(RingOption.FOLDERS_FIRST))
+        assertEquals("Sections\nOff→On", list.hintOf(RingOption.SECTIONS))
+        assertEquals(-1, list.viewRing.section(RingOption.FOLDERS_FIRST))
+    }
+
+    // ------------------------------------------------------------------ pressing, sliding, letting go
+
+    private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test
+    fun pressingHintsAndLettingGoRunsItThenTheNewValueShowsForAMoment() {
+        val list = launch()
+        list.openRing()
+        val finger = list.press(RingOption.DETAIL)
+        // Pressing alone changes nothing.
+        assertEquals("Details\nComfortable→Dense", list.viewRing.hint()!!.text)
+        assertTrue(list.lit(RingOption.DETAIL))
+        idleFor(3000)
+        assertEquals(DetailDisplay.COMFORTABLE, prefs.view(Prefs.TAB_BROWSE).detail)
+        assertEquals("Details\nComfortable→Dense", list.viewRing.hint()!!.text)
+        finger.lift()
+        assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+        assertEquals("Details\nDense", list.viewRing.hint()!!.text)
+        assertEquals(-1, list.viewRing.ring()!!.lit)
+        idleFor(ViewRingOverlay.DONE_MS - 100)
+        assertEquals("Details\nDense", list.viewRing.hint()!!.text)
+        idleFor(200)
+        assertEquals("", list.viewRing.hint()!!.text)
+        assertTrue(list.viewRing.isOpen)
+    }
+
+    @Test
+    fun anotherPressTakesOverTheNewValuesMoment() {
+        val list = launch()
+        list.openRing()
+        list.press(RingOption.DETAIL).lift()
+        idleFor(1000)
+        val finger = list.press(RingOption.DETAIL)
+        assertEquals("Details\nDense→Hidden", list.viewRing.hint()!!.text)
+        // The first tap's moment ends without hiding what the finger is on.
+        idleFor(1000)
+        assertEquals("Details\nDense→Hidden", list.viewRing.hint()!!.text)
+        finger.lift()
+        idleFor(1000)
+        assertEquals("Details\nHidden", list.viewRing.hint()!!.text)
+        idleFor(600)
+        assertEquals("", list.viewRing.hint()!!.text)
+    }
+
+    @Test
+    fun slidingOffCancelsAndSlidingOnTakesTheOtherSection() {
+        for (left in listOf(false, true)) {
+            prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.COMFORTABLE)
+            val list = launchHanded(left)
+            list.openRing()
+            val finger = list.press(RingOption.LAYOUT)
+            assertTrue(list.lit(RingOption.LAYOUT))
+            // Off the ring, past its outer edge.
+            val (hx, hy) = center(list.fab())
+            val (x, y) = list.viewRing.centerOf(RingOption.LAYOUT)
+            finger.moveTo(hx + (x - hx) * 2, hy + (y - hy) * 2)
+            assertEquals("", list.viewRing.hint()!!.text)
+            assertEquals(-1, list.viewRing.ring()!!.lit)
+            finger.lift()
+            settle()
+            assertTrue(prefs.view(Prefs.TAB_BROWSE).grid)
+            assertTrue(list.viewRing.isOpen)
+
+            val other = list.press(RingOption.LAYOUT)
+            list.viewRing.centerOf(RingOption.DETAIL).let { (dx, dy) -> other.moveTo(dx, dy) }
+            assertTrue(list.lit(RingOption.DETAIL))
+            assertEquals("Details\nComfortable→Dense", list.viewRing.hint()!!.text)
+            other.lift()
+            settle()
+            assertTrue(prefs.view(Prefs.TAB_BROWSE).grid)
+            assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+            list.viewRing.close(animate = false)
+        }
+    }
+
+    @Test
+    fun aPressTheSystemTakesAwayRunsNothing() {
+        val list = launch()
+        list.openRing()
+        list.press(RingOption.LAYOUT).cancel()
+        settle()
+        assertTrue(prefs.view(Prefs.TAB_BROWSE).grid)
+        assertEquals("", list.viewRing.hint()!!.text)
+        assertTrue(list.viewRing.isOpen)
+    }
+
+    @Test
+    fun aTouchOnTheHintDoesNothing() {
+        val list = launch()
+        list.openRing()
+        list.press(RingOption.DETAIL).lift()
+        val (x, y) = center(list.viewRing.hint()!!)
+        list.tapAt(x, y)
+        assertTrue(list.viewRing.isOpen)
+        assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+        // Once it is gone, that place is outside the ring.
+        idleFor(ViewRingOverlay.DONE_MS)
+        list.tapAt(x, y)
+        settle()
+        assertFalse(list.viewRing.isOpen)
     }
 
     @Test
@@ -306,10 +390,17 @@ class ListActivityViewRingTest {
 
         list.openRing()
         val scrim = list.viewRing.scrim()!!
-        scrim.performClick()
+        // Outside the ring, and between it and the hub.
+        val (hx, hy) = center(list.fab())
+        list.tapAt(hx - 300, hy - 300)
+        settle()
         assertFalse(list.viewRing.isOpen)
         settle(300)
         assertNull(scrim.parent)
+        list.openRing()
+        list.tapAt(hx - 40, hy - 40)
+        settle()
+        assertFalse(list.viewRing.isOpen)
     }
 
     /** Taps the window at [x], [y] as a finger would. */
@@ -344,22 +435,43 @@ class ListActivityViewRingTest {
     }
 
     @Test
-    fun aTapWhileOpeningLeavesTheLabelsAsTheirButtons() {
+    fun aTapWhileTheRingStillGrowsRunsAtOnce() {
         prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
         val list = launch()
         assertTrue(list.fab().performLongClick())
-        // Tapped before the labels have faded in.
-        list.viewRing.button(RingOption.SMALLER)!!.performClick()
+        settle()
+        list.tap(RingOption.SMALLER)
+        assertEquals(6, prefs.view(Prefs.TAB_BROWSE).columns)
         settle(300)
-        assertFalse(list.viewRing.button(RingOption.SMALLER)!!.isEnabled)
-        assertEquals(list.viewRing.button(RingOption.SMALLER)!!.alpha, list.viewRing.label(RingOption.SMALLER)!!.alpha, 0.01f)
-        assertTrue(list.viewRing.label(RingOption.SMALLER)!!.alpha < 0.5f)
-        assertEquals(1f, list.viewRing.label(RingOption.LARGER)!!.alpha, 0.01f)
+        assertEquals(1f, list.viewRing.ring()!!.scaleX, 0.01f)
+        assertEquals("Smaller\n6 columns", list.hintOf(RingOption.SMALLER))
+    }
+
+    @Test
+    fun aRotatedOrRestyledScreenStartsWithoutTheRing() {
+        val list = launch()
+        val children = list.findViewById<ViewGroup>(android.R.id.content).childCount
+        list.openRing()
+        val finger = list.press(RingOption.DETAIL)
+        controller.recreate()
+        val again = controller.get()
+        again.awaitListing()
+        finger.lift()
+        assertFalse(list.viewRing.isOpen)
+        assertFalse(again.viewRing.isOpen)
+        assertEquals(DetailDisplay.COMFORTABLE, prefs.view(Prefs.TAB_BROWSE).detail)
+        // Nothing of the list stays hidden from services, and the ring opens as before.
+        val host = again.findViewById<ViewGroup>(android.R.id.content)
+        assertEquals(children, host.childCount)
+        assertTrue(again.recycler().isImportantForAccessibility)
+        again.openRing()
+        again.tap(RingOption.DETAIL)
+        assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
     }
 
     // ------------------------------------------------------------------ chosen in Settings
 
-    private fun ListActivity.ringShows(): List<RingOption> = RingOption.entries.filter { viewRing.button(it) != null }
+    private fun ListActivity.ringShows(): List<RingOption> = RingOption.entries.filter { viewRing.section(it) >= 0 }
 
     @Test
     fun byDefaultTheRingLeavesLayoutToTheButton() {
@@ -379,8 +491,8 @@ class ListActivityViewRingTest {
         val list = launch()
         list.openRing()
         assertEquals(setOf(RingOption.SORT, RingOption.SMALLER, RingOption.DETAIL), list.ringShows().toSet())
-        // In order from the top of the arc inward: the first highest.
-        val tops = listOf(RingOption.SORT, RingOption.SMALLER, RingOption.DETAIL).map { center(list.viewRing.button(it)!!).second }
+        // In order from the top inward: the first highest.
+        val tops = listOf(RingOption.SORT, RingOption.SMALLER, RingOption.DETAIL).map { list.viewRing.centerOf(it).second }
         assertEquals(tops.sorted(), tops)
         list.viewRing.close(animate = false)
 
@@ -389,11 +501,10 @@ class ListActivityViewRingTest {
         val favorites = launch(tab = 1)
         favorites.openRing()
         assertEquals(6, favorites.ringShows().size)
-        assertEquals("Title display\n2 lines→Bounce", favorites.labelOf(RingOption.TITLE_LINES))
+        assertEquals("Title display\n2 lines→Bounce", favorites.hintOf(RingOption.TITLE_LINES))
         favorites.tap(RingOption.TITLE_LINES)
         assertEquals(TitleDisplay.BOUNCE, prefs.titleDisplay)
-        assertEquals("Title display\nBounce→Marquee", favorites.labelOf(RingOption.TITLE_LINES))
-        favorites.assertLabelsClear(Prefs.TAB_FAVORITES)
+        assertEquals("Title display\nBounce→Marquee", favorites.hintOf(RingOption.TITLE_LINES))
     }
 
     @Test
@@ -441,53 +552,16 @@ class ListActivityViewRingTest {
         assertTrue(prefs.view(Prefs.TAB_HISTORY).grid)
     }
 
-    /** The open ring's radius against the first ring's, in dp, and its buttons' spacing. */
-    private fun ListActivity.assertSmallerRing(tab: String) {
-        val density = resources.displayMetrics.density
-        val options = ViewRing.options(tab, prefs.ringOptions)
-        val first = RingGeometry.radius(options.size, 112f, 136f)
-        val radius = viewRing.ringRadius / density
-        assertTrue("radius $radius of $first", radius <= first * 0.7f)
-        val centers = options.map { center(viewRing.button(it)!!) }
-        for ((a, b) in centers.zipWithNext()) assertTrue("buttons ${hypot(a.first - b.first, a.second - b.second) / density} dp apart", hypot(a.first - b.first, a.second - b.second) >= 56 * density)
-        for (o in options) assertTrue("$o reachable", viewRing.button(o)!!.width >= 48 * density)
-        assertLabelsClear(tab)
-    }
-
-    @Test
-    fun theRingIsTwoThirdsTheFirstAtFullWidth() {
-        for (left in listOf(false, true)) {
-            prefs.leftHanded = left
-            val list = launch()
-            settle()
-            list.openRing()
-            val n = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions).size
-            assertEquals(RingGeometry.radius(n, 75f, 91f), list.viewRing.ringRadius / list.resources.displayMetrics.density, 1f)
-            list.assertSmallerRing(Prefs.TAB_BROWSE)
-            list.viewRing.close(animate = false)
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "w400dp-h800dp")
-    fun theSmallerRingFitsA400dpWindowForBothHands() {
-        for (left in listOf(false, true)) {
-            prefs.leftHanded = left
-            val list = launch()
-            settle()
-            list.openRing()
-            list.assertSmallerRing(Prefs.TAB_BROWSE)
-            list.viewRing.close(animate = false)
-        }
-    }
-
     @Test
     fun keysReachOnlyTheRingWhileItShows() {
         val list = launch(touch = false)
         val rows = list.recycler()
         val item = rows.getChildAt(rows.childCount - 1)
         list.openRing()
-        assertSame(list.viewRing.button(RingOption.LAYOUT), list.window.decorView.findFocus())
+        assertSame(list.viewRing.ring(), list.window.decorView.findFocus())
+        // The focused section hints as under a finger.
+        assertTrue(list.lit(RingOption.LAYOUT))
+        assertEquals("Layout\nGrid→List", list.viewRing.hint()!!.text)
         assertFalse(item.requestFocus())
         assertFalse(rows.hasFocus())
         list.viewRing.close(animate = false)
@@ -495,15 +569,140 @@ class ListActivityViewRingTest {
         assertTrue(item.requestFocus())
     }
 
+    private fun ListActivity.key(code: Int, meta: Int = 0, action: Int? = null) {
+        val t = SystemClock.uptimeMillis()
+        for (a in action?.let(::listOf) ?: listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) window.decorView.dispatchKeyEvent(KeyEvent(t, t, a, code, 0, meta))
+    }
+
     @Test
-    fun aLongPressOnSortOpensTheSortPopup() {
+    fun keysMoveAlongTheRingAndRunItsOptions() {
+        prefs.setGridSize(Prefs.TAB_BROWSE, 6, 0)
+        for (left in listOf(false, true)) {
+            prefs.leftHanded = left
+            prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.COMFORTABLE)
+            val list = launch(touch = false)
+            settle()
+            list.openRing()
+            val inward = if (left) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            val outward = if (left) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+            // Past Smaller, which is at its end.
+            list.key(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertTrue(list.lit(RingOption.LARGER))
+            list.key(inward)
+            assertTrue(list.lit(RingOption.DETAIL))
+            list.key(outward)
+            assertTrue(list.lit(RingOption.LARGER))
+            list.key(KeyEvent.KEYCODE_TAB)
+            assertTrue(list.lit(RingOption.DETAIL))
+            list.key(KeyEvent.KEYCODE_ENTER)
+            assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+            assertEquals("Details\nDense", list.viewRing.hint()!!.text)
+            idleFor(ViewRingOverlay.DONE_MS + 100)
+            assertEquals("Details\nDense→Hidden", list.viewRing.hint()!!.text)
+            // On past the end to the hub, and back.
+            repeat(3) { list.key(KeyEvent.KEYCODE_TAB) }
+            assertTrue(list.viewRing.hub()!!.isFocused)
+            assertEquals("", list.viewRing.hint()!!.text)
+            list.key(inward)
+            assertTrue(list.lit(RingOption.FOLDERS_FIRST))
+            list.key(KeyEvent.KEYCODE_TAB)
+            list.key(KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue(list.lit(RingOption.LAYOUT))
+            list.key(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON)
+            assertTrue(list.viewRing.hub()!!.isFocused)
+            list.key(KeyEvent.KEYCODE_ENTER)
+            assertFalse(list.viewRing.isOpen)
+            settle(300)
+        }
+    }
+
+    @Test
+    fun holdingEnterOnSortOpensTheSortPopup() {
+        val list = launch(touch = false)
+        list.openRing()
+        repeat(5) { if (!list.lit(RingOption.SORT)) list.key(KeyEvent.KEYCODE_TAB) }
+        assertTrue(list.lit(RingOption.SORT))
+        list.key(KeyEvent.KEYCODE_ENTER, action = KeyEvent.ACTION_DOWN)
+        idleFor(hold)
+        assertFalse(list.viewRing.isOpen)
+        list.key(KeyEvent.KEYCODE_ENTER, action = KeyEvent.ACTION_UP)
+        settle()
+        assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
+        assertFalse(prefs.sort(Prefs.TAB_BROWSE).by.flipped)
+    }
+
+    /** How long Sort is held for its popup. */
+    private val hold get() = ViewRingOverlay.holdMs()
+
+    @Test
+    fun holdingSortOpensTheSortPopupAfterASecondLongEnoughToReadItsHint() {
+        assertTrue("$hold ms", hold in 1000..1100)
         val list = launch()
         list.openRing()
-        assertTrue(list.viewRing.button(RingOption.SORT)!!.performLongClick())
+        val finger = list.press(RingOption.SORT)
+        idleFor(hold - 100)
+        assertTrue(list.viewRing.isOpen)
+        assertEquals("Sort\nName ↑→Name ↓", list.viewRing.hint()!!.text)
+        idleFor(200)
+        assertFalse(list.viewRing.isOpen)
+        assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
+        finger.lift()
+        settle()
+        assertFalse(prefs.sort(Prefs.TAB_BROWSE).by.flipped)
+    }
+
+    @Test
+    fun lettingGoOfSortBeforeThatFlipsIt() {
+        val list = launch()
+        list.openRing()
+        val finger = list.press(RingOption.SORT)
+        idleFor(hold - 100)
+        finger.lift()
+        idleFor(hold)
+        assertTrue(prefs.sort(Prefs.TAB_BROWSE).by.flipped)
+        assertTrue(list.viewRing.isOpen)
+        assertNull(ShadowDialog.getLatestDialog())
+        // Slid onto from another section, it is held from then on.
+        val other = list.press(RingOption.DETAIL)
+        idleFor(hold)
+        list.viewRing.centerOf(RingOption.SORT).let { (x, y) -> other.moveTo(x, y) }
+        idleFor(hold - 100)
+        assertTrue(list.viewRing.isOpen)
+        idleFor(200)
+        assertFalse(list.viewRing.isOpen)
+    }
+
+    @Test
+    fun servicesFindEachSectionAsAButtonInOrder() {
+        prefs.setGridSize(Prefs.TAB_BROWSE, 6, 0)
+        val list = launch()
+        list.openRing()
+        val ring = list.viewRing.ring()!!
+        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
+        val host = ring.accessibilityNodeProvider.createAccessibilityNodeInfo(View.NO_ID)!!
+        assertEquals(options.size, host.childCount)
+        assertEquals(options.indices.toList(), options.map(list.viewRing::section))
+        for (o in options) assertEquals("android.widget.Button", list.nodeOf(o).className)
+        assertEquals("Layout: Grid, tap for List", list.nodeOf(RingOption.LAYOUT).contentDescription)
+        assertEquals("Larger: 6 columns, tap for 5 columns", list.nodeOf(RingOption.LARGER).contentDescription)
+        assertEquals("Smaller: 6 columns", list.nodeOf(RingOption.SMALLER).contentDescription)
+        assertFalse(list.nodeOf(RingOption.SMALLER).isEnabled)
+        assertFalse(list.nodeOf(RingOption.SMALLER).isClickable)
+        // Sort says what its long press does; the hint says nothing of its own.
+        val long = list.nodeOf(RingOption.SORT).actionList.first { it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }
+        assertEquals(context.getString(R.string.view_ring_sort_more), long.label.toString())
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, list.viewRing.hint()!!.importantForAccessibility)
+
+        val provider = ring.accessibilityNodeProvider
+        assertTrue(provider.performAction(list.viewRing.section(RingOption.LARGER), AccessibilityNodeInfo.ACTION_CLICK, null))
+        settle()
+        assertEquals(5, prefs.view(Prefs.TAB_BROWSE).columns)
+        assertEquals("Smaller: 5 columns, tap for 6 columns", list.nodeOf(RingOption.SMALLER).contentDescription)
+        assertTrue(list.viewRing.isOpen)
+        assertTrue(provider.performAction(list.viewRing.section(RingOption.SORT), AccessibilityNodeInfo.ACTION_LONG_CLICK, null))
         settle()
         assertFalse(list.viewRing.isOpen)
-        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-        assertTrue(dialog.isShowing)
+        assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
     }
 
     @Test
@@ -560,7 +759,7 @@ class ListActivityViewRingTest {
         fun cancel() = send(MotionEvent.ACTION_CANCEL)
     }
 
-    private fun Finger.moveTo(v: View) = center(v).let { (cx, cy) -> moveTo(cx, cy) }
+    private fun Finger.moveTo(option: RingOption) = list.viewRing.centerOf(option).let { (cx, cy) -> moveTo(cx, cy) }
 
     private val longPress get() = ViewConfiguration.getLongPressTimeout().toLong()
 
@@ -594,8 +793,8 @@ class ListActivityViewRingTest {
         assertFalse(prefs.view(Prefs.TAB_BROWSE).grid)
         assertTrue(list.viewRing.isOpen)
         // A long press on Sort still opens the Sort popup.
-        assertTrue(list.viewRing.button(RingOption.SORT)!!.performLongClick())
-        settle()
+        list.press(RingOption.SORT)
+        idleFor(hold)
         assertFalse(list.viewRing.isOpen)
         assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
         assertFalse(prefs.sort(Prefs.TAB_BROWSE).by.flipped)
@@ -623,11 +822,11 @@ class ListActivityViewRingTest {
         val list = launchHanded(left)
         val columns = prefs.view(Prefs.TAB_BROWSE).columns
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.LARGER)!!)
-        assertTrue(list.viewRing.button(RingOption.LARGER)!!.isPressed)
-        finger.moveTo(list.viewRing.button(RingOption.DETAIL)!!)
-        assertTrue(list.viewRing.button(RingOption.DETAIL)!!.isPressed)
-        assertFalse(list.viewRing.button(RingOption.LARGER)!!.isPressed)
+        finger.moveTo(RingOption.LARGER)
+        assertTrue(list.lit(RingOption.LARGER))
+        finger.moveTo(RingOption.DETAIL)
+        assertTrue(list.lit(RingOption.DETAIL))
+        assertFalse(list.lit(RingOption.LARGER))
         finger.lift()
         settle()
         assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
@@ -647,10 +846,10 @@ class ListActivityViewRingTest {
         val list = launchHanded(left)
         val finger = list.pressAndHold()
         val (hx, hy) = center(list.fab())
-        finger.moveTo(list.viewRing.button(RingOption.LAYOUT)!!)
-        assertTrue(list.viewRing.button(RingOption.LAYOUT)!!.isPressed)
+        finger.moveTo(RingOption.LAYOUT)
+        assertTrue(list.lit(RingOption.LAYOUT))
         finger.moveTo(hx + 2, hy - 2)
-        assertFalse(list.viewRing.button(RingOption.LAYOUT)!!.isPressed)
+        assertFalse(list.lit(RingOption.LAYOUT))
         finger.lift()
         settle()
         assertTrue(prefs.view(Prefs.TAB_BROWSE).grid)
@@ -668,10 +867,10 @@ class ListActivityViewRingTest {
         val shown = list.columnsShown()
         val finger = list.pressAndHold()
         val (hx, hy) = center(list.fab())
-        val (bx, by) = center(list.viewRing.button(RingOption.LARGER)!!)
+        val (bx, by) = list.viewRing.centerOf(RingOption.LARGER)
         // Three times as far out as the button, along its direction: off the screen.
         finger.moveTo(hx + (bx - hx) * 3, hy + (by - hy) * 3)
-        assertTrue(list.viewRing.button(RingOption.LARGER)!!.isPressed)
+        assertTrue(list.lit(RingOption.LARGER))
         finger.lift()
         settle()
         assertFalse(list.viewRing.isOpen)
@@ -685,13 +884,13 @@ class ListActivityViewRingTest {
     fun farOutsideTheRingPicksByAngleLeftHanded() = farOutsideTheRingPicksByAngle(left = true)
 
     @Test
-    fun aGrayedButtonIsNeitherLitNorRun() {
+    fun aGraySectionOnlySaysItsValue() {
         prefs.setGridSize(Prefs.TAB_BROWSE, 6, 0)
         val list = launch()
         val finger = list.pressAndHold()
-        assertFalse(list.viewRing.button(RingOption.SMALLER)!!.isEnabled)
-        finger.moveTo(list.viewRing.button(RingOption.SMALLER)!!)
-        assertFalse(list.viewRing.button(RingOption.SMALLER)!!.isPressed)
+        finger.moveTo(RingOption.SMALLER)
+        assertEquals(-1, list.viewRing.ring()!!.lit)
+        assertEquals("Smaller\n6 columns", list.viewRing.hint()!!.text)
         finger.lift()
         settle()
         assertEquals(6, prefs.view(Prefs.TAB_BROWSE).columns)
@@ -702,7 +901,7 @@ class ListActivityViewRingTest {
     fun liftingOnSortFlipsItsDirection() {
         val list = launch()
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.SORT)!!)
+        finger.moveTo(RingOption.SORT)
         finger.lift()
         settle()
         assertTrue(prefs.sort(Prefs.TAB_BROWSE).by.flipped)
@@ -714,8 +913,8 @@ class ListActivityViewRingTest {
     fun lingeringOnSortOpensTheSortPopup() {
         val list = launch()
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.SORT)!!)
-        settle(longPress)
+        finger.moveTo(RingOption.SORT)
+        settle(hold)
         assertFalse(list.viewRing.isOpen)
         assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
         // Moving on and lifting afterward change nothing.
@@ -729,12 +928,12 @@ class ListActivityViewRingTest {
     fun passingOverSortWithoutLingeringOpensNothing() {
         val list = launch()
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.SORT)!!)
+        finger.moveTo(RingOption.SORT)
         // Less than the linger, with no idling that runs animations to their end.
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(longPress / 2))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(hold / 2))
         assertTrue(list.viewRing.isOpen)
-        finger.moveTo(list.viewRing.button(RingOption.DETAIL)!!)
-        settle(longPress)
+        finger.moveTo(RingOption.DETAIL)
+        settle(hold)
         assertTrue(list.viewRing.isOpen)
         assertNull(ShadowDialog.getLatestDialog())
         finger.lift()
@@ -748,12 +947,12 @@ class ListActivityViewRingTest {
         val list = launch()
         val finger = list.pressAndHold()
         val (hx, hy) = center(list.fab())
-        val (sx, sy) = center(list.viewRing.button(RingOption.SORT)!!)
+        val (sx, sy) = list.viewRing.centerOf(RingOption.SORT)
         finger.moveTo(sx, sy)
         val slop = ViewConfiguration.get(list).scaledTouchSlop
         val step = 2f * slop / hypot(sx - hx, sy - hy)
         // Outward along Sort's direction, past the slop every tenth of a second, for twice the linger.
-        for (i in 1..(2 * longPress / 100).toInt()) {
+        for (i in 1..(2 * hold / 100).toInt()) {
             finger.moveTo(hx + (sx - hx) * (1 + i * step), hy + (sy - hy) * (1 + i * step), steps = 1)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
         }
@@ -761,7 +960,7 @@ class ListActivityViewRingTest {
         assertNull(ShadowDialog.getLatestDialog())
         // Within the slop, it lingers.
         finger.moveTo(finger.x + slop / 2f, finger.y, steps = 1)
-        settle(longPress)
+        settle(hold)
         assertFalse(list.viewRing.isOpen)
         assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
     }
@@ -770,7 +969,7 @@ class ListActivityViewRingTest {
     fun aCancelWhileDraggingClosesWithoutRunning() {
         val list = launch()
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.LAYOUT)!!)
+        finger.moveTo(RingOption.LAYOUT)
         finger.cancel()
         settle()
         assertFalse(list.viewRing.isOpen)
@@ -789,10 +988,10 @@ class ListActivityViewRingTest {
     fun stoppingMidDragOnSortOpensNoPopupLater() {
         val list = launch()
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.SORT)!!)
+        finger.moveTo(RingOption.SORT)
         controller.pause().stop()
         assertFalse(list.viewRing.isOpen)
-        settle(longPress)
+        settle(hold)
         assertNull(ShadowDialog.getLatestDialog())
         finger.lift()
         settle()
@@ -804,12 +1003,12 @@ class ListActivityViewRingTest {
     fun layingTheRingOutAgainLetsGoOfTheFinger() {
         val list = launch()
         val finger = list.pressAndHold()
-        finger.moveTo(list.viewRing.button(RingOption.LAYOUT)!!)
-        val others = ViewRing.options(Prefs.TAB_FAVORITES).map { ViewRingOverlay.Item(it, R.drawable.ic_sort, "Name", listOf(RingValue("Value", null))) }
+        finger.moveTo(RingOption.LAYOUT)
+        val others = ViewRing.options(Prefs.TAB_FAVORITES).map { ViewRingOverlay.Item(it, R.drawable.ic_sort, "Name", listOf("Value"), listOf("Other")) }
         list.viewRing.refresh(others)
         assertFalse(list.viewRing.following)
-        for (o in ViewRing.options(Prefs.TAB_FAVORITES)) assertFalse("$o", list.viewRing.button(o)!!.isPressed)
-        finger.moveTo(list.viewRing.button(RingOption.SECTIONS)!!)
+        assertEquals(-1, list.viewRing.ring()!!.lit)
+        finger.moveTo(RingOption.SECTIONS)
         finger.lift()
         settle()
         // Neither the ring nor the grid/list button took the lift.
@@ -823,7 +1022,7 @@ class ListActivityViewRingTest {
         val list = launch()
         val finger = list.pressAndHold()
         val (hx, hy) = center(list.fab())
-        finger.moveTo(list.viewRing.button(RingOption.DETAIL)!!)
+        finger.moveTo(RingOption.DETAIL)
         finger.moveTo(hx, hy)
         finger.lift()
         settle()
@@ -835,24 +1034,69 @@ class ListActivityViewRingTest {
     }
 
     @Test
-    fun lightingAButtonTicksWithinTheSystemSetting() {
+    fun everyChangeOfSectionTicksWithinTheSystemSetting() {
         val list = launch()
         val finger = list.pressAndHold()
         val hub = shadowOf(list.viewRing.hub()!!)
         assertEquals(-1, hub.lastHapticFeedbackPerformed())
-        finger.moveTo(list.viewRing.button(RingOption.LARGER)!!)
+        finger.moveTo(RingOption.LARGER)
         // Robolectric records only the call without flags, the one the system setting governs.
         assertEquals(HapticFeedbackConstants.CLOCK_TICK, hub.lastHapticFeedbackPerformed())
-        finger.moveTo(list.viewRing.button(RingOption.SORT)!!)
-        settle(longPress)
+        finger.moveTo(RingOption.SORT)
+        settle(hold)
         assertEquals(HapticFeedbackConstants.LONG_PRESS, hub.lastHapticFeedbackPerformed())
     }
 
-    /** Where [v] stands once it has flown out of the hub. */
-    private fun home(v: View) = center(v).let { (x, y) -> (x - v.translationX) to (y - v.translationY) }
+    @Test
+    fun aDragFarTowardTheHintPushesItAheadToTheTop() {
+        val list = launch()
+        val finger = list.pressAndHold()
+        val hint = list.viewRing.hint()!!
+        val plan = list.viewRing.plan()!!
+        val (hx, hy) = center(list.fab())
+        finger.moveTo(RingOption.LAYOUT)
+        assertEquals(0f, hint.translationY, 0.01f)
+        val (lx, _) = list.viewRing.centerOf(RingOption.LAYOUT)
+        val bottom = hy + plan.hint.box.bottom
+        finger.moveTo(lx, bottom)
+        assertEquals(-RingPlan.CLEAR_DP, hint.translationY, 1f)
+        finger.moveTo(lx, list.bars.top.toFloat())
+        assertEquals("Layout\nGrid→List", hint.text)
+        val top = IntArray(2).also { hint.getLocationInWindow(it) }[1] + plan.hint.box.height - 56
+        assertTrue("$top", top >= 0)
+        finger.moveTo(hx, hy)
+        assertEquals("", hint.text)
+        assertEquals(0f, hint.translationY, 0.01f)
+        finger.lift()
+    }
 
     @Test
-    fun aButtonLitWhileFlyingOutLandsAsItGrows() {
+    fun aSecondFingerOnTheRingDoesNothingWhileTheFirstDrags() {
+        val list = launch()
+        val finger = list.pressAndHold()
+        finger.moveTo(RingOption.DETAIL)
+        val (x, y) = plainCenter(list, RingOption.LAYOUT)
+        val t = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(t, t, action, x, y, 0).let {
+            assertTrue(list.viewRing.ring()!!.dispatchTouchEvent(it))
+            it.recycle()
+        }
+        assertTrue(prefs.view(Prefs.TAB_BROWSE).grid)
+        assertTrue(list.lit(RingOption.DETAIL))
+        finger.lift()
+        settle()
+        assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+    }
+
+    /** The middle of [option]'s section in the ring's own view. */
+    private fun plainCenter(list: ListActivity, option: RingOption): Pair<Float, Float> {
+        val ring = list.viewRing.ring()!!
+        val (x, y) = list.viewRing.plan()!!.shape.center(list.viewRing.section(option))
+        return (ring.width / 2f + x) to (ring.height / 2f + y)
+    }
+
+    @Test
+    fun aSectionLitWhileTheRingGrowsStaysLit() {
         val list = launch()
         // Frames only as the clock moves, so animations show their middle.
         ShadowChoreographer.setPaused(true)
@@ -865,16 +1109,13 @@ class ListActivityViewRingTest {
             waited += 10
         }
         assertTrue(list.viewRing.isOpen)
-        val larger = list.viewRing.button(RingOption.LARGER)!!
-        assertTrue(hypot(larger.translationX, larger.translationY) > 0f)
-        val (tx, ty) = home(larger)
-        finger.moveTo(tx, ty, steps = 2)
-        assertTrue(larger.isPressed)
-        // Landed and grown with the growth, ahead of the fly-out's own end; one frame per idle.
-        repeat(9) { looper.idleFor(Duration.ofMillis(16)) }
-        assertEquals(0f, larger.translationX, 0.5f)
-        assertEquals(0f, larger.translationY, 0.5f)
-        assertEquals(1.15f, larger.scaleX, 0.01f)
+        val ring = list.viewRing.ring()!!
+        assertTrue("${ring.scaleX}", ring.scaleX < 1f)
+        finger.moveTo(RingOption.LARGER)
+        assertTrue(list.lit(RingOption.LARGER))
+        repeat(20) { looper.idleFor(Duration.ofMillis(16)) }
+        assertEquals(1f, ring.scaleX, 0.01f)
+        assertTrue(list.lit(RingOption.LARGER))
         finger.lift()
     }
 }

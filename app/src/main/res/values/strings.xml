@@ -122,7 +122,7 @@
     <string name="share_speed_unmeasured">Not measured yet: open a book from it to measure it</string>
     <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
-    <string name="share_speed_hint_slow">Slow shares skip what Settings › Network › Skip on slow shares lists</string>
+    <string name="share_speed_hint_slow">Slow shares skip what\'s chosen in Settings › Network › Skip on slow shares</string>
     <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
     <string name="share_save_failed">The password couldn\'t be stored securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
@@ -156,9 +156,9 @@
     <string name="network_open_device">Open device</string>
     <!-- %1$s: a share. -->
     <string name="share_answering">%1$s is answering now</string>
-    <!-- Sorting needed facts found only inside the books. -->
-    <string name="facts_metered">The order may be incomplete: books on shares aren\'t read on a metered connection</string>
-    <string name="facts_slow">The order may be incomplete: books on slow shares aren\'t read for it</string>
+    <!-- Sorting or filtering needed facts found only inside the books. "Them": Sort and Filter. -->
+    <string name="facts_metered">Sort and filter may be incomplete: books on shares aren\'t read for them on a metered connection</string>
+    <string name="facts_slow">Sort and filter may be incomplete: books on slow shares aren\'t read for them</string>
     <string name="share_open">Open</string>
     <string name="share_remove_title">Remove network share?</string>
     <!-- %1$s: a share. -->
@@ -1758,9 +1758,9 @@
     <string name="metered_use_full">Full: nothing is skipped</string>
     <string name="metered_use_custom">Custom: as chosen under Skip on metered connections</string>
     <string name="pref_metered_start">Actions I start on metered connections</string>
-    <string name="metered_start_block">Block: opening books on shares, Download, Paste, Convert and Compare don\'t run</string>
-    <string name="metered_start_ask">Ask: opening books on shares, Download, Paste and Convert ask first above the large book size</string>
-    <string name="metered_start_allow">Allow: opening books on shares, Download, Paste, Convert and Compare always run</string>
+    <string name="metered_start_block">Block: opening books on shares, downloads, Paste, Convert and Compare don\'t run</string>
+    <string name="metered_start_ask">Ask: opening books on shares, downloads, Paste and Convert ask first above the large book size</string>
+    <string name="metered_start_allow">Allow: opening books on shares, downloads, Paste, Convert and Compare always run</string>
     <string name="metered_start_none">Blocked: background network use is None</string>
     <string name="pref_metered_warn_mb">Large book size</string>
     <!-- %1$s: a size. Ask is the choice's name, metered_start_entry_ask. -->
@@ -2339,7 +2339,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_clear_favorites_msg">Removes every favorite book and folder. The files stay, as do history, bookmarks and read marks.</string>
     <string name="confirm_clear_cache_title">Clear cache?</string>
     <!-- %1$s: the size freed. -->
-    <string name="confirm_clear_cache_msg">Frees %1$s: covers, page previews, AI-processed pages, copies from the network and facts read from books. All are made again as needed, reading books again, on shares too.</string>
+    <string name="confirm_clear_cache_msg">Frees %1$s: covers, page previews, AI-processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
     <string name="confirm_clear_library_title">Clear library data?</string>
     <string name="confirm_clear_library_msg">Deletes everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages, every book\'s and folder\'s own settings, and the links of books you shared. This can\'t be undone: export a backup first to keep them. Reading statistics, settings and network shares stay.</string>
     <string name="confirm_clear_library_check">Delete them for good</string>

@@ -4244,8 +4244,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val left = refreshRoots()
         // It may name what was renamed.
         if (started && mode == TAB_BROWSE) updateRecentHeader()
-        // The share browsed may be another one now, or answer where it refused before.
-        if (!left && mode == TAB_BROWSE && currentDir is RemoteFile) refreshCurrent()
+        // The share browsed, or one the other tabs list items of, may be another one now, or answer where it refused before.
+        if (!left && started && (mode != TAB_BROWSE || currentDir is RemoteFile)) refreshCurrent()
         // Covers follow a share's "Load thumbnails".
         adapter.notifyDataSetChanged()
     }

@@ -201,6 +201,18 @@ class RarReaderTest {
     }
 
     @Test
+    fun aSolidRar5OfStoredEntriesReadsWhateverIsAskedForFirst() {
+        for (solidFirst in listOf(false, true)) {
+            val f = file(Fixtures.rar5Bytes(*big, solid = true, solidFirst = solidFirst))
+            for (i in big.indices) RarReader(f).use { r ->
+                assertArrayEquals("first entry $i", big[i].second, r.bytes(i))
+                assertArrayEquals("then the last", big.last().second, r.bytes(big.lastIndex))
+                assertArrayEquals("then the first", big[0].second, r.bytes(0))
+            }
+        }
+    }
+
+    @Test
     fun anArchiveWhoseMainHeaderIsNotReadIsReadForward() {
         // An empty RAR 4 block of another type before the main header: the solid flag is unknown.
         val block = byteArrayOf(0x7A, 0, 0, 7, 0)

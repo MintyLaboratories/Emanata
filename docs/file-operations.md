@@ -250,6 +250,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
 - A name too long for the side name to fit is cut short in it. Should the app stop while such an item is set aside for another, it comes back under the cut name.
+- Changing only the case of a name renames the item twice. Should the app stop in between, the item comes back under its old name when its folder is next listed, or beside an item that took that name (on a share, a day later).
 - What a copy cut off part way (the app closed) left behind is put right when its folder is next listed. On a share, another device may still be writing the copy, so it is deleted only once a day old.
 - Within one share the server copies itself (SMB server-side copy, WebDAV COPY) where it can.
 

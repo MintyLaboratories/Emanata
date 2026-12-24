@@ -23,6 +23,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.text.Normalizer
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 
@@ -669,8 +670,8 @@ class TransferTest {
         assertTrue(Transfer.sweep(DeviceSpace, dir.path, names(dir)))
     }
 
-    /** Files in memory by `/` paths, where names differ in case only unless [ignoreCase]. */
-    private class Memory(private val ignoreCase: Boolean) : FileSpace {
+    /** Files in memory by `/` paths, where names differ in case only unless [ignoreCase]; each kept under the name [kept] makes of its own. */
+    private class Memory(private val ignoreCase: Boolean, private val kept: (String) -> String = { it }) : FileSpace {
         val files = LinkedHashMap<String, String>()
 
         private fun key(path: String) = if (ignoreCase) path.lowercase() else path
@@ -701,7 +702,7 @@ class TransferTest {
                 files[key(from)] = stored
                 throw IOException("Already there: $to")
             }
-            files[key(to)] = to
+            files[key(to)] = kept(to)
             return true
         }
 
@@ -742,6 +743,144 @@ class TransferTest {
         strict.files.remove("/net/s1/Shelf/sample.cbz")
         assertEquals("/net/s1/Shelf/SAMPLE.cbz", Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/Sample.cbz", "SAMPLE.cbz"))
         assertEquals(listOf("/net/s1/Shelf/SAMPLE.cbz"), strict.paths())
+        // A third case of the name is free beside another one, and still taken once there.
+        strict.add("/net/s1/Shelf/Sample.cbz")
+        assertEquals("/net/s1/Shelf/sample.cbz", Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/SAMPLE.cbz", "sample.cbz"))
+        assertEquals(listOf("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/sample.cbz"), strict.paths())
+        assertThrows(FileWork.NameTaken::class.java) { Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/sample.cbz", "Sample.cbz") }
+        assertEquals(listOf("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/sample.cbz"), strict.paths())
+    }
+
+    /** An item cut off between the two renames of a change of case, its old name taken since, shows beside what took it. */
+    @Test
+    fun aChangeOfCaseCutOffIsNeverSweptAway() {
+        val now = 10_000_000_000L
+        val stamp = (now - Transfer.SWEEP_AGE_MS).toString(36)
+        /** [DeviceSpace] or a share, the app stopped before the second rename. */
+        class Stopping(private val inner: FileSpace) : FileSpace by inner {
+            override fun renameByListing(from: String, to: String): Boolean = throw IOException("stopped")
+        }
+        fun cutOff(space: FileSpace, path: String, name: String) {
+            assertThrows(IOException::class.java) { Transfer(spaceOf = { Stopping(space) }, stamp = { stamp }).rename(path, name) }
+        }
+        val book = write(File(device, "Shelf/a.cbz"), 10)
+        val inside = write(File(device, "Shelf/Vol. 1/001.cbz"), 11)
+        cutOff(DeviceSpace, p("Shelf/a.cbz"), "A.cbz")
+        cutOff(DeviceSpace, p("Shelf/Vol. 1"), "VOL. 1")
+        val shelf = File(device, "Shelf")
+        assertTrue("${names(shelf)}", names(shelf).size == 2 && names(shelf).all(Transfer::isSideName))
+        val taking = write(File(shelf, "a.cbz"), 12)
+        write(File(shelf, "Vol. 1/002.cbz"), 13)
+        assertTrue(Transfer.sweep(DeviceSpace, shelf.path, names(shelf), now))
+        assertEquals(listOf("Vol. 1", "Vol. 1 (2)", "a (2).cbz", "a.cbz"), names(shelf))
+        assertArrayEquals(book, File(shelf, "a (2).cbz").readBytes())
+        assertArrayEquals(inside, File(shelf, "Vol. 1 (2)/001.cbz").readBytes())
+        assertArrayEquals(taking, File(shelf, "a.cbz").readBytes())
+
+        // On a share another device may be renaming it: a day later.
+        val shared = write(File(shareDir, "b.cbz"), 14)
+        cutOff(ShareSpace("s1"), "/net/s1/b.cbz", "B.cbz")
+        write(File(shareDir, "b.cbz"), 15)
+        assertFalse(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now))
+        assertTrue(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now + Transfer.SHARE_COPY_AGE_MS))
+        assertEquals(listOf("b (2).cbz", "b.cbz"), names(shareDir))
+        assertArrayEquals(shared, File(shareDir, "b (2).cbz").readBytes())
+    }
+
+    /**
+     * [inner] as the device's shared storage answers: a name once looked up goes on finding the
+     * item it found then, wherever that went, and renaming to such a name does nothing.
+     */
+    private class Remembering(private val inner: Memory) : FileSpace by inner {
+        private val found = HashMap<String, Node>()
+
+        override fun stat(path: String): Node? = inner.stat(path)?.also { found[path] = it } ?: found[path]
+
+        override fun rename(from: String, to: String): Boolean {
+            if (stat(to) != null) throw FileWork.NameTaken(to.substringAfterLast('/'))
+            return inner.rename(from, to).also { found -= from }
+        }
+
+        override fun renameByListing(from: String, to: String): Boolean {
+            if (to !in found) inner.rename(from, to)
+            return inner.list(to.substringBeforeLast('/')).any { it.name == to.substringAfterLast('/') }
+        }
+    }
+
+    @Test
+    fun aChangeOfCaseGoesByTheListingWhereLookupsAnswerForWhatMovedAway() {
+        val held = Memory(ignoreCase = true).apply { add("/net/s1/Shelf/Sample.cbz") }
+        val storage = Remembering(held)
+        val transfer = Transfer(spaceOf = { storage })
+        // Looked up as it was chosen.
+        storage.stat("/net/s1/Shelf/Sample.cbz")
+        assertEquals("/net/s1/Shelf/sample.cbz", transfer.rename("/net/s1/Shelf/Sample.cbz", "sample.cbz"))
+        assertEquals(listOf("/net/s1/Shelf/sample.cbz"), held.paths())
+        // The new name looked up before: the storage does nothing and says it did. The old name comes back.
+        storage.stat("/net/s1/Shelf/SAMPLE.cbz")
+        val e = assertThrows(FileProblem::class.java) { transfer.rename("/net/s1/Shelf/sample.cbz", "SAMPLE.cbz") }
+        assertEquals(FileProblem.Kind.NOT_RENAMED to "sample.cbz", e.kind to e.name)
+        assertEquals(listOf("/net/s1/Shelf/sample.cbz"), held.paths())
+        // Another name found is still another item.
+        held.add("/net/s1/Shelf/Other.cbz")
+        assertThrows(FileWork.NameTaken::class.java) { transfer.rename("/net/s1/Shelf/sample.cbz", "OTHER.cbz") }
+        assertEquals(listOf("/net/s1/Shelf/Other.cbz", "/net/s1/Shelf/sample.cbz"), held.paths())
+    }
+
+    @Test
+    fun aChangeOfCaseOnAShareGoesByItsListing() {
+        write(File(shareDir, "Shelf/a.cbz"), 10)
+        write(File(shareDir, "Series/001.cbz"), 10)
+        val asked = ArrayList<String>()
+        val heard = object : FileSpace by ShareSpace("s1") {
+            override fun stat(path: String) = ShareSpace("s1").stat(path).also { asked += Transfer.nameOf(path) }
+        }
+        val transfer = Transfer(spaceOf = { heard })
+        assertEquals("/net/s1/Shelf/A.cbz", transfer.rename("/net/s1/Shelf/a.cbz", "A.cbz"))
+        assertEquals("/net/s1/SERIES", transfer.rename("/net/s1/Series", "SERIES"))
+        assertEquals(listOf("A.cbz"), names(File(shareDir, "Shelf")))
+        assertEquals(listOf("SERIES", "Shelf"), names(shareDir))
+        assertEquals(listOf("001.cbz"), names(File(shareDir, "SERIES")))
+        // Only side names are looked up.
+        assertTrue("$asked", asked.isNotEmpty() && asked.all(Transfer::isSideName))
+        // A server that keeps names in small letters: not renamed, and said.
+        val small = Memory(ignoreCase = true, kept = { it.lowercase() }).apply { add("/net/s1/a.cbz") }
+        val e = assertThrows(FileProblem::class.java) { Transfer(spaceOf = { small }).rename("/net/s1/a.cbz", "A.cbz") }
+        assertEquals(FileProblem.Kind.NOT_RENAMED to "a.cbz", e.kind to e.name)
+        assertEquals(listOf("/net/s1/a.cbz"), small.paths())
+    }
+
+    /** Some servers list a letter's accent as a character of its own. */
+    @Test
+    fun aChangeOfCaseHoldsWhereAccentsAreListedApart() {
+        val apart = Memory(ignoreCase = true, kept = { Normalizer.normalize(it, Normalizer.Form.NFD) }).apply { add("/net/s1/caf\u00e9.cbz") }
+        assertEquals("/net/s1/Caf\u00e9.cbz", Transfer(spaceOf = { apart }).rename("/net/s1/caf\u00e9.cbz", "Caf\u00e9.cbz"))
+        assertEquals(listOf("/net/s1/Cafe\u0301.cbz"), apart.paths())
+    }
+
+    @Test
+    fun aFolderOnTheDeviceChangesCaseWithWhatItHolds() {
+        val book = write(File(device, "Shelf/Series/001.cbz"), 10)
+        assertEquals(p("Shelf/SERIES"), Transfer().rename(p("Shelf/Series"), "SERIES"))
+        assertEquals(p("Shelf/Series"), Transfer().rename(p("Shelf/SERIES"), "Series"))
+        assertEquals(listOf("Series"), names(File(device, "Shelf")))
+        assertArrayEquals(book, File(device, "Shelf/Series/001.cbz").readBytes())
+    }
+
+    @Test
+    fun aBookSetAsideIsNotSweptAwayWhileItsNameIsOnlyRemembered() {
+        val now = 10_000_000_000L
+        val aside = ".Sample.cbz.${(now - Transfer.SWEEP_AGE_MS).toString(36)}.emanata-old"
+        val held = Memory(ignoreCase = true).apply { add("/net/s1/Shelf/Sample.cbz") }
+        val storage = Remembering(held)
+        storage.stat("/net/s1/Shelf/sample.cbz")
+        storage.stat("/net/s1/Shelf/Sample.cbz")
+        held.rename("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/$aside")
+        assertFalse(Transfer.sweep(storage, "/net/s1/Shelf", listOf(aside), now))
+        assertEquals(listOf("/net/s1/Shelf/$aside"), held.paths())
+        // The storage forgot: back under its name.
+        assertTrue(Transfer.sweep(Remembering(held), "/net/s1/Shelf", listOf(aside), now))
+        assertEquals(listOf("/net/s1/Shelf/Sample.cbz"), held.paths())
     }
 
     @Test

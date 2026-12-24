@@ -1,7 +1,7 @@
 # Host unit tests of native logic that needs no Android: the JPEG XL parallel runner
 # (jxl_runner.c), the GPU resampler's chunk order (resample_chunks.c), RCAS's plain C
 # path (rcas.c) and libarchive's RAR readers, as the app builds them, on the CC0 RAR test files
-# (rar4_solid_test.c); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
+# (rar4_solid_test.c, rar5_solid_test.c); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
 # Linux (or WSL) with a C compiler and zlib:
 #
 #     cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -70,7 +70,7 @@ FetchContent_Declare(
     libarchive
     URL "${LIBARCHIVE_URL}"
     URL_HASH SHA256=${LIBARCHIVE_SHA256}
-    PATCH_COMMAND ${CMAKE_COMMAND} -P "${MAIN}/PatchLibarchive.cmake"
+    PATCH_COMMAND ${LIBARCHIVE_PATCH_COMMAND}
 )
 FetchContent_MakeAvailable(libarchive)
 find_package(ZLIB REQUIRED)
@@ -80,3 +80,9 @@ target_include_directories(rar4_solid_test PRIVATE "${libarchive_SOURCE_DIR}/lib
 target_compile_options(rar4_solid_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(rar4_solid_test PRIVATE archive_static ZLIB::ZLIB)
 add_test(NAME rar4_solid COMMAND rar4_solid_test "${CMAKE_CURRENT_LIST_DIR}/../resources/rar")
+
+add_executable(rar5_solid_test rar5_solid_test.c)
+target_include_directories(rar5_solid_test PRIVATE "${libarchive_SOURCE_DIR}/libarchive")
+target_compile_options(rar5_solid_test PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(rar5_solid_test PRIVATE archive_static ZLIB::ZLIB)
+add_test(NAME rar5_solid COMMAND rar5_solid_test "${CMAKE_CURRENT_LIST_DIR}/../resources/rar")

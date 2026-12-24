@@ -119,8 +119,7 @@ class Transfer(
 
     /**
      * Renames [path] to [name] in its folder; where the item ended up. A change of case only
-     * goes through a side name, as storage that ignores case finds the new name taken by
-     * the item itself; another item by that name fails it.
+     * goes through a side name ([changeCase]); another item by that name fails it.
      */
     fun rename(path: String, name: String): String = try {
         renameInPlace(path, name)
@@ -133,23 +132,41 @@ class Transfer(
         val dir = parentOf(path)
         val target = child(dir, name)
         val old = path.substring(dir.length + 1)
-        if (space.stat(target) == null) {
-            space.checkName(target)
-            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        if (name.equals(old, ignoreCase = true)) {
+            changeCase(space, path, dir, old, name)
             return target
         }
-        if (!name.equals(old, ignoreCase = true)) throw FileWork.NameTaken(name)
-        val side = sideName(space, dir, old, OLD)
+        if (space.stat(target) != null) throw FileWork.NameTaken(name)
+        space.checkName(target)
+        if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        return target
+    }
+
+    /**
+     * Renames [path], the item [old] in [dir], to [name], which differs from it in case only.
+     * Storage that ignores case finds the item itself by the new name, so only the folder's
+     * listing tells whether another has it ([FileSpace.renameByListing]). Where the item does not
+     * end up under the new name, it gets its old one back; under its side name it is the only
+     * copy, so [sweep] never deletes it.
+     */
+    private fun changeCase(space: FileSpace, path: String, dir: String, old: String, name: String) {
+        val target = child(dir, name)
+        val names = space.list(dir).map { it.name }
+        val alike = names.filter { it != old && it.equals(name, ignoreCase = true) }
+        if (name in alike) throw FileWork.NameTaken(name)
+        // Another beside it that differs in case only: this storage tells case apart, and the name is free.
+        if (alike.isNotEmpty() && old in names) {
+            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            return
+        }
+        val side = sideName(space, dir, old, KEPT)
         if (!space.rename(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
-            // Still there: another item, on storage that tells case apart.
-            if (space.stat(target) != null) throw FileWork.NameTaken(name)
-            if (!space.rename(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameByListing(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
-            runCatching { space.rename(side, path) }
+            runCatching { space.renameByListing(side, path) }
             throw e
         }
-        return target
     }
 
     /** Deletes what was copied to [target] from the source, deepest first, each file only while it is as it was, each folder once emptied. */
@@ -367,7 +384,7 @@ class Transfer(
         private const val PART = "emanata-new"
         private const val OLD = "emanata-old"
 
-        /** The ending of a book set aside by [ShareUpload]: only the device that set it aside deletes it. */
+        /** The ending of a book set aside by [ShareUpload], which only the device that set it aside deletes, and of an item whose name changes case. */
         internal const val KEPT = "emanata-kept"
 
         /** The size a file on a share is looked at again from after a plain copy: books, not their pages. */
@@ -429,20 +446,22 @@ class Transfer(
         /**
          * Puts right what transfers that never finished (the app was stopped) left in folder
          * [dir], listed as [names]: a copy under way is deleted; an item set aside goes back
-         * under its name (a long one as cut short) when nothing took it, else is deleted, or, set aside by [ShareUpload],
-         * gets a free name once [SHARE_COPY_AGE_MS] old. Side names in use, or made in the last
+         * under its name (a long one as cut short) when nothing took it, else is deleted, or, a [KEPT] one,
+         * gets a free name, on a share once [SHARE_COPY_AGE_MS] old. Side names in use, or made in the last
          * [SWEEP_AGE_MS] ([SHARE_COPY_AGE_MS] for a copy under way on a share), stay. True when
          * anything changed. Blocking I/O.
          */
         fun sweep(space: FileSpace, dir: String, names: Collection<String>, now: Long = System.currentTimeMillis()): Boolean {
             class Side(val path: String, val name: String, val made: Long, val kind: String)
             val busy = synchronized(inUse) { inUse.toSet() }
+            // Another device may be at work on a share.
+            val longest = if (Remotes.isRemote(dir)) SHARE_COPY_AGE_MS else SWEEP_AGE_MS
             val left = names.mapNotNull { n ->
                 val m = SIDE.matchEntire(n) ?: return@mapNotNull null
                 val made = m.groupValues[2].toLongOrNull(36) ?: return@mapNotNull null
                 val path = child(dir, n)
                 val kind = m.groupValues[3]
-                val age = if (kind == PART && Remotes.isRemote(dir)) SHARE_COPY_AGE_MS else SWEEP_AGE_MS
+                val age = if (kind == PART) longest else SWEEP_AGE_MS
                 if (now - made < age || path in busy) return@mapNotNull null
                 Side(path, m.groupValues[1], made, kind)
             }
@@ -452,18 +471,20 @@ class Transfer(
                 val name = names.firstOrNull { FileUtils.aside(it) == aside } ?: aside
                 val target = child(dir, name)
                 // Unknown whether the name is free: all stay, for a later sweep.
-                val free = runCatching { space.stat(target) == null }.getOrNull() ?: continue
+                val found = runCatching { space.stat(target) != null }.getOrNull() ?: continue
+                // Storage that ignores case may find what moved away: only what is listed too took the name.
+                val free = !found || names.none { it.equals(name, ignoreCase = true) }
                 val newest = set.maxBy { it.made }
                 if (free) {
-                    if (!attempt { check(space.rename(newest.path, target)) }) continue
+                    if (!attempt { check(if (found) space.renameByListing(newest.path, target) else space.rename(newest.path, target)) }) continue
                     changed = true
                 }
                 for (side in set) {
                     if (free && side === newest) continue
                     changed = attempt {
                         if (side.kind != KEPT) return@attempt space.delete(side.path)
-                        check(now - side.made >= SHARE_COPY_AGE_MS)
-                        setBeside(space, side.path, dir, name)
+                        check(now - side.made >= longest)
+                        setBeside(space, side.path, dir, name, isDir = space.stat(side.path)?.isDirectory == true)
                     } || changed
                 }
             }
@@ -471,8 +492,8 @@ class Transfer(
         }
 
         /** Gives [path], set aside in [dir], a free name beside [name] ([keepBothName]). */
-        internal fun setBeside(space: FileSpace, path: String, dir: String, name: String) {
-            val free = keepBothName(name, isDir = false) { space.stat(child(dir, it)) != null }
+        internal fun setBeside(space: FileSpace, path: String, dir: String, name: String, isDir: Boolean = false) {
+            val free = keepBothName(name, isDir) { space.stat(child(dir, it)) != null }
             check(space.rename(path, child(dir, free)))
         }
 

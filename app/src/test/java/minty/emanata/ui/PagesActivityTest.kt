@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
+import androidx.core.view.marginBottom
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +21,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -83,6 +85,33 @@ class PagesActivityTest {
         val controller = build().setup(state)
         controller.get().awaitPages()
         assertTrue("${controller.get().first()}, $state", controller.get().first() in 30..60)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp")
+    fun turningToOtherColumnsAndBackKeepsTheFirstPageInView() {
+        val controller = build().setup()
+        val upright = controller.get()
+        upright.awaitPages()
+        val layout = upright.grid().layoutManager as GridLayoutManager
+        // One row on: the row scrolled past stays laid out, hidden above the first one in view.
+        upright.grid().scrollBy(0, layout.findViewByPosition(60)!!.let { layout.getDecoratedBottom(it) + it.marginBottom } - upright.grid().paddingTop)
+        val page = upright.first()
+        assertEquals(60 + layout.spanCount, page)
+        assertTrue(layout.getPosition(layout.getChildAt(0)!!) < page)
+        RuntimeEnvironment.setQualifiers("w800dp-h400dp")
+        controller.recreate()
+        val turned = controller.get()
+        turned.awaitPages()
+        val columns = (turned.grid().layoutManager as GridLayoutManager).spanCount
+        assertTrue("$columns columns", columns > layout.spanCount)
+        assertTrue("$page, then ${turned.first()} of $columns columns", page in turned.first() until turned.first() + columns)
+        RuntimeEnvironment.setQualifiers("w400dp-h800dp")
+        controller.recreate()
+        val back = controller.get()
+        back.awaitPages()
+        assertEquals(page, back.first())
         controller.pause().stop().destroy()
     }
 

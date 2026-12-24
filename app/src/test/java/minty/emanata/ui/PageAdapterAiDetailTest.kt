@@ -22,6 +22,7 @@ import minty.emanata.reader.ProcessedDetail
 import minty.emanata.reader.Region
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.Target
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -392,6 +393,33 @@ class PageAdapterAiDetailTest {
         val asks = enhancer.asked.size
         assertTrue(near(tileColor(image), processed))
         assertEquals(asks, enhancer.asked.size)
+        adapter.release()
+    }
+
+    @Test
+    fun aZoomBeforeTheEndOfThePagesNewDecodeIsHandledHasItProcessedOnce() {
+        val source = Source(40)
+        // Each page is done at once, before anything queued on the main thread runs.
+        val enhancer = Enhancer(processed, worker = Dispatchers.Unconfined)
+        val (adapter, rv) = reader(source, enhancer, preload = 0)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        adapter.trimMemory()
+        val asks = enhancer.asked.size
+        fun bind(item: Int) = adapter.onBindViewHolder(adapter.onCreateViewHolder(rv, adapter.getItemViewType(item)), item)
+        fun cached(page: Int) = adapter.decoded(source).keys.any { it.page == page }
+        // Page 0 leaves the smallest cache for others and is decoded again, the main thread not yet told.
+        adapter.heapBytes = 1
+        for (item in 2 until 40) bind(item)
+        awaitUntil("the others decoded") { adapter.running == 0 }
+        assertFalse("page 0 out of the cache", cached(0))
+        bind(0)
+        awaitUntil("page 0 decoded again") { adapter.running == 0 }
+        assertTrue("page 0 cached, its decode's end not handled", cached(0) && adapter.decoding)
+        image(rv, 0)!!.detailSource!!.prepare()
+        idleUntil("the decodes handled") { !adapter.decoding }
+        assertEquals(listOf(Ask(0, remake = false, detailBytes = budget)), enhancer.asked.drop(asks))
         adapter.release()
     }
 

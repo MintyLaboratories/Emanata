@@ -2203,8 +2203,9 @@ class PageAdapter(
         }
         // A zoomed page's processed detail made again goes first; the page read ahead under way stops for it, to run again after.
         // A remake skipped waits like any skipped page (AiQueue.tried), the zoom keeping the plain detail.
+        // None for a page whose decode's end is not handled yet: that end has it processed again.
         if (read != null && remakes.isNotEmpty()) {
-            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && ai?.tried(it) != true }
+            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && it !in pending && ai?.tried(it) != true }
             if (urgent.isNotEmpty()) {
                 keys.removeAll(urgent.toSet())
                 ai?.current?.let { if (it !in urgent && strip.positionOf(it.part) != readingAt) keys.remove(it) }

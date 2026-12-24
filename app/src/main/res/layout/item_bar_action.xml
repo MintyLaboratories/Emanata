@@ -23,6 +23,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_1"
+        android:breakStrategy="balanced"
+        android:gravity="center_horizontal"
+        android:hyphenationFrequency="normal"
         android:maxLines="1"
         android:textAppearance="?attr/textAppearanceLabelSmall"
         android:textColor="?attr/colorOnSurfaceVariant" />

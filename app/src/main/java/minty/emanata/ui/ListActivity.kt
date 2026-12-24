@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.icu.text.BreakIterator
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Build
@@ -146,6 +147,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
 import minty.emanata.util.HiddenNames
+import minty.emanata.util.Locales
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.Timing
 import kotlinx.coroutines.CompletableDeferred
@@ -2267,11 +2269,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         fitBar()
     }
 
-    /** Sizes the bar's buttons so that all of them, ⋮ too, fit the window with their names whole ([BarFit]). */
+    /** Sizes the bar's buttons so that all of them, ⋮ too, fit the window with their names whole ([BarFit]), on two lines where one hides them. */
     private fun fitBar() {
         val density = resources.displayMetrics.density
         val names = barViews.values.map { it.findViewById<TextView>(R.id.bar_action_label) }
-        if (barNameSize == 0f) {
+        val first = barNameSize == 0f
+        if (first) {
             barNameSize = names.first().textSize
             selectionActions.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             barFullHeight = selectionActions.measuredHeight
@@ -2279,12 +2282,24 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val styled = barNameSize
         val paint = TextPaint(names.first().paint).apply { textSize = styled }
         val room = (resources.configuration.screenWidthDp * density).toInt() - selectionActions.paddingLeft - selectionActions.paddingRight - 2 * resources.getDimensionPixelSize(R.dimen.space_1)
-        val fit = BarFit.of(names.size, room, resources.getDimensionPixelSize(R.dimen.bar_action_width), names.maxOf { paint.measureText(it.text.toString()) }, resources.getDimensionPixelSize(R.dimen.space_1), Compact.textScale(resources))
+        fun fit(name: Float) = BarFit.of(names.size, room, resources.getDimensionPixelSize(R.dimen.bar_action_width), name, resources.getDimensionPixelSize(R.dimen.space_1), Compact.textScale(resources))
+        // Both names of the favorite button count: the bar keeps its lines as one takes the other's place.
+        val all = names.map { it.text.toString() } + getString(R.string.toolbar_button_favorite) + getString(R.string.selection_unfavorite)
+        val oneLine = fit(all.maxOf(paint::measureText)).scale > 0f
+        val fit = fit(if (oneLine) names.maxOf { paint.measureText(it.text.toString()) } else all.maxOf { BarFit.twoLines(it, lineBreaks(it), paint::measureText) })
+        if (first && !oneLine && fit.scale > 0f) barFullHeight += names.first().lineHeight
         for ((view, name) in barViews.values.zip(names)) {
             view.updateLayoutParams { width = fit.width }
+            name.maxLines = if (oneLine) 1 else 2
             name.visibility = if (fit.scale > 0f) View.VISIBLE else View.GONE
             if (fit.scale > 0f) name.setTextSize(TypedValue.COMPLEX_UNIT_PX, styled * fit.scale)
         }
+    }
+
+    /** Where a line of [text] may break. */
+    private fun lineBreaks(text: String): List<Int> {
+        val breaks = BreakIterator.getLineInstance(Locales.of(resources)).apply { setText(text) }
+        return generateSequence { breaks.next().takeIf { it != BreakIterator.DONE } }.filter { it < text.length }.toList()
     }
 
     private fun barIdOf(bar: SelectionActions.Bar): Int = when (bar) {

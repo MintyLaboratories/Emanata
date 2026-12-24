@@ -833,6 +833,24 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun turningTheScreenThereAndBackKeepsTheHalfRead() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-004")), 3)
+        viewer.sizesRead()
+        assertEquals("4 / 9", viewer.indicator())
+        for (shown in listOf("4 / 9", "5 / 9")) {
+            assertEquals(shown, viewer.indicator())
+            viewer.turn("land")
+            viewer.turn("port")
+            assertEquals("turned there and back", shown, viewer.indicator())
+            viewer.next()
+        }
+        assertEquals("6 / 9", viewer.indicator())
+    }
+
+    @Test
     fun comingBackToASplitLastPageShowsItsSecondHalf() {
         prefs.spreads = SpreadDisplay.SPLIT
         prefs.autoNext = false

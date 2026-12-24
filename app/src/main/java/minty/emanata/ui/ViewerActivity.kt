@@ -3530,6 +3530,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         super.onConfigurationChanged(newConfig)
         if (source != null && useSpread() != spread) {
             if (pairedPage >= 0) currentIndex = pairedPage
+            // Split in two but shown whole in a spread, a page is come back to by the half read.
+            else if (mode == MODE_PAGED && currentItem > pageToItem(currentIndex)) secondHalfOf = currentIndex
             val read = currentIndex
             attach()
             pairedPage = if (spread) read else -1

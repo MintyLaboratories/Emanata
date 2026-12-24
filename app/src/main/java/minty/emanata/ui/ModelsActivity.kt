@@ -419,6 +419,9 @@ class ModelsActivity : ThemedActivity() {
     private var shownImport: ImportState? = null
     private var importDialog: AlertDialog? = null
 
+    /** What was typed and ticked for the fit model of that id as the screen was last made anew: the id, the name and the step's key. */
+    private var draft: List<String>? = null
+
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         when {
             uris.isNotEmpty() -> ModelImports.start(this, uris)
@@ -436,6 +439,7 @@ class ModelsActivity : ThemedActivity() {
         store = ModelStore.of(this)
         prefs = Prefs(this)
         savedInstanceState?.getStringArrayList(OPENED)?.let(opened::addAll)
+        draft = savedInstanceState?.getStringArrayList(DRAFT)
         findViewById<MaterialButton>(R.id.models_import).setOnClickListener { pickFiles() }
         build()
 
@@ -458,6 +462,15 @@ class ModelsActivity : ThemedActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putStringArrayList(OPENED, ArrayList(opened))
+        (draftNow() ?: draft)?.let { outState.putStringArrayList(DRAFT, ArrayList(it)) }
+    }
+
+    /** The [draft] of the model being named now; null when none is. */
+    private fun draftNow(): List<String>? {
+        val fit = shownImport as? ImportState.Fit ?: return null
+        val name = importDialog?.findViewById<TextInputEditText>(R.id.import_name) ?: return null
+        val step = importDialog?.findViewById<RadioGroup>(R.id.import_steps)?.let { it.findViewById<View>(it.checkedRadioButtonId)?.tag as? AiStep }
+        return listOf(fit.id, name.text?.toString().orEmpty(), step?.key.orEmpty())
     }
 
     override fun onDestroy() {
@@ -752,16 +765,18 @@ class ModelsActivity : ThemedActivity() {
         view.findViewById<TextView>(R.id.import_found).text =
             if (s.scale == 1) getString(R.string.ai_import_found_keeps, seconds) else getString(R.string.ai_import_found_enlarges, s.scale, seconds)
         val name = view.findViewById<TextInputEditText>(R.id.import_name)
-        name.setText(s.suggested)
+        val typed = draft?.takeIf { it[0] == s.id }
+        name.setText(typed?.get(1) ?: s.suggested)
         val group = view.findViewById<RadioGroup>(R.id.import_steps)
         val steps = ModelImports.steps(s.scale)
-        for ((i, step) in steps.withIndex()) {
+        val ticked = steps.firstOrNull { it.key == typed?.get(2) } ?: steps.first()
+        for (step in steps) {
             group.addView(MaterialRadioButton(this).apply {
                 id = View.generateViewId()
                 tag = step
                 text = ModelText.step(this@ModelsActivity, step)
                 minHeight = (48 * resources.displayMetrics.density).toInt()
-                isChecked = i == 0
+                isChecked = step == ticked
             })
         }
         val dialog = AlertDialog.Builder(this)
@@ -797,5 +812,8 @@ class ModelsActivity : ThemedActivity() {
     private companion object {
         /** The saved state's ids of the rows showing what is known of their models. */
         const val OPENED = "opened"
+
+        /** The saved state's [draft]. */
+        const val DRAFT = "draft"
     }
 }

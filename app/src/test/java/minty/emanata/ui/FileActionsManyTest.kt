@@ -412,6 +412,20 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun whatWentSinceItWasPickedUpIsSaidAsTheRestIsPasted() {
+        val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
+        val b = File(tmp.root, "b.cbz").apply { writeBytes(ByteArray(10)) }
+        val dest = tmp.newFolder("Dest")
+        actions.pickUp(listOf(item(a), item(b)), move = false)
+        assertTrue(a.delete())
+        pasteInto(dest)
+        assertEquals(listOf("b.cbz"), dest.list()!!.toList())
+        val failed = finished.single() as FileWork.Outcome.Failed
+        assertEquals(1 to 2, failed.done to failed.count)
+        assertEquals(context.getString(R.string.file_gone, "a.cbz"), FileProblemText.of(context, failed.error))
+    }
+
+    @Test
     fun cancelBetweenDeletesSaysHowManyWereDone() {
         val (fake, dir) = share()
         File(dir, "s.cbz").writeBytes(ByteArray(10))

@@ -625,17 +625,17 @@ internal class FileActions(
                     if (there.size == 1) activity.getString(R.string.paste_large_msg, there.keys.first().name, size)
                     else activity.resources.getQuantityString(R.plurals.paste_large_many_msg, there.size, there.size, size)
                 )
-                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, names, largeOk = true) }
+                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, items - there.keys, names, largeOk = true) }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
-        settle(clip, targetDir, there, names, largeOk = false)
+        settle(clip, targetDir, there, items - there.keys, names, largeOk = false)
     }
 
-    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, asking first about the [names] taken there; [largeOk] when the user agreed to their size. */
-    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, names: Set<String>, largeOk: Boolean) {
-        fun paste(plans: List<FileJobs.Plan>) = transfer(clip, targetDir, plans, largeOk)
+    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, and those [gone], which then fail and are told, asking first about the [names] taken there; [largeOk] when the user agreed to their size. */
+    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, gone: List<FileClipboard.Item>, names: Set<String>, largeOk: Boolean) {
+        fun paste(plans: List<FileJobs.Plan>) = transfer(clip, targetDir, plans + gone.map { FileJobs.Plan(it, it.name) }, largeOk)
         // Canceled while asked about.
         if (FileClipboard[clip.id] == null) return
         val plans = ArrayList<FileJobs.Plan>()

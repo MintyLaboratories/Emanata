@@ -141,6 +141,17 @@ class ViewerActivityDropTest {
     }
 
     @Test
+    fun aSiteThatListsSeriesOnlyIsSearchedWithoutTheNumber() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Alpha", "https://a.example/s?q={q}", seriesOnly = true)))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Alpha")
+        val viewer = launch()
+        viewer.click(R.id.menu_drop)
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("dropped and searched") { library.isDropped(bookId(book)) && shadowOf(viewer).peekNextStartedActivity() != null }
+        assertEquals("https://a.example/s?q=Zorp%20Tales", shadowOf(viewer).nextStartedActivity.data.toString())
+    }
+
+    @Test
     fun deleteClosesTheBookAndHandsItToTheLibrary() {
         library.addHistory(HistoryItem(book.absolutePath, book.name, 0, 3, 1L, bookId(book)))
         prefs.dropChoice = DropChoice(DropDoes.DELETE)

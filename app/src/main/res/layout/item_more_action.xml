@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One item of the selection's ⋮ menu: an icon in the theme's primary color, then its gray name, and why it is off when it is. -->
+<!-- One item of the selection's ⋮ menu: an icon in the theme's primary color, then its gray name, and a note under it where there is one. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
@@ -33,7 +33,7 @@
             android:textAppearance="?attr/textAppearanceBodyLarge"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <!-- Why the item is off, under its name; gone while it is on. -->
+        <!-- Why the item is off, or what a site is searched for; gone without either. -->
         <TextView
             android:id="@+id/more_action_reason"
             android:layout_width="wrap_content"

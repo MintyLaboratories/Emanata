@@ -45,6 +45,7 @@ class SearchSitesTest {
         )
         assertEquals("https://leagueofcomicgeeks.com/search?keyword={q}", sites.all[0].template)
         assertEquals(listOf("Internet Archive", "DuckDuckGo"), sites.all.filter { !it.enabled }.map { it.name })
+        assertEquals(listOf("MangaUpdates", "AniList"), sites.all.filter { it.seriesOnly }.map { it.name })
         assertTrue(sites.all.none { "google" in it.template.lowercase() })
         assertTrue(sites.all.all { SearchSites.templateProblem(it.template) == null })
     }
@@ -171,6 +172,28 @@ class SearchSitesTest {
     }
 
     @Test
+    fun theSeriesOnlyMarkFollowsItsSite() {
+        val s = SearchSite("S", "https://s.example/{q}", seriesOnly = true)
+        val sites = SearchSites(listOf(a, s, b))
+        assertEquals(listOf(s, a, b), sites.moved(1, 0).all)
+        assertEquals(s.copy(enabled = false), sites.withEnabled(1, false).all[1])
+        assertTrue(sites.enabled("s")!!.seriesOnly)
+        Prefs(context).searchSites = sites
+        assertEquals(sites, Prefs(context).searchSites)
+        val json = """[{"name":"A","url":"https://a.example/?q={q}"},{"name":"S","url":"https://s.example/{q}","series":"yes"}]"""
+        assertEquals("off unless stored as on", listOf(false, false), SearchSites.decode(json).all.map { it.seriesOnly })
+    }
+
+    @Test
+    fun aResetBringsThePresetsMarksBack() {
+        val prefs = Prefs(context)
+        prefs.searchSites = SearchSites(prefs.searchSites.all.map { it.copy(seriesOnly = !it.seriesOnly) })
+        assertFalse(prefs.searchSites.enabled("AniList")!!.seriesOnly)
+        prefs.reset()
+        assertEquals(SearchSites.PRESETS, prefs.searchSites)
+    }
+
+    @Test
     fun storedSitesRoundTripAndEmptyStaysEmpty() {
         val prefs = Prefs(context)
         val sites = SearchSites(listOf(c, b))
@@ -196,7 +219,7 @@ class SearchSitesTest {
 
     @Test
     fun aBackupCarriesTheSites() {
-        val sites = SearchSites(listOf(b, a, c))
+        val sites = SearchSites(listOf(b, a.copy(seriesOnly = true), c))
         Prefs(context).searchSites = sites
         val json = Backup.export(context, withPasswords = false, deviceId = null)
         setUp()

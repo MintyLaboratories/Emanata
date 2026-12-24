@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
@@ -57,11 +58,13 @@ object SearchSitesDialog {
         val urlLayout = view.findViewById<TextInputLayout>(R.id.search_site_url_layout)
         val name = view.findViewById<TextInputEditText>(R.id.search_site_name_input)
         val url = view.findViewById<TextInputEditText>(R.id.search_site_url_input)
+        val seriesOnly = view.findViewById<MaterialSwitch>(R.id.search_site_series_only)
         val at = index?.takeIf { it in prefs.searchSites.all.indices }
         val old = at?.let { prefs.searchSites.all[it] }
         if (old != null) {
             name.setText(old.name)
             url.setText(old.template)
+            seriesOnly.isChecked = old.seriesOnly
             urlLayout.error = urlError(context, SearchSites.templateProblem(old.template))
         } else {
             url.setText("https://")
@@ -90,7 +93,8 @@ object SearchSitesDialog {
             }
             urlLayout.error = urlError(context, problem)
             if (problem != null) return@setOnClickListener
-            prefs.searchSites = if (at != null && old != null) sites.replaced(at, SearchSite(n, u, old.enabled)) else sites.added(SearchSite(n, u))
+            val site = SearchSite(n, u, old?.enabled ?: true, seriesOnly.isChecked)
+            prefs.searchSites = if (at != null && old != null) sites.replaced(at, site) else sites.added(site)
             changed()
             dialog.dismiss()
         }

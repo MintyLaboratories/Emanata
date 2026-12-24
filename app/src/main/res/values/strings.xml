@@ -362,6 +362,9 @@
     <string name="search_site_url">URL</string>
     <!-- {q} stays as it is. -->
     <string name="search_site_url_hint">{q} is replaced by what you search for</string>
+    <!-- A switch: the site has pages for series, none for single issues or volumes. -->
+    <string name="search_site_series_only">Lists series only</string>
+    <string name="search_site_series_only_hint">Books are searched without their number</string>
     <string name="search_site_no_name">Enter a name</string>
     <string name="search_site_same_name">Another site has this name</string>
     <string name="search_site_not_web">Enter an http or https address</string>
@@ -380,6 +383,8 @@
     <string name="search_site_hint">Search %1$s…</string>
     <!-- The label of a field holding the text to search for. -->
     <string name="search_item_query">Search for</string>
+    <!-- Under a search site: what it is searched for, where that is not what the field shows. %1$s: a series. -->
+    <string name="search_item_sent">Searches for “%1$s”</string>
     <string name="more_search">Search…</string>
     <string name="search_item_empty">Enter what to search for</string>
     <string name="search_no_browser">No app here opens web pages</string>

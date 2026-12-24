@@ -232,6 +232,7 @@ class PseudoLocaleTest {
         PageActionsDialog.show(activity, prefs).look("page actions", found)
         RingOptionsDialog.show(activity, prefs).look("ring options", found)
         SearchSitesDialog.show(activity, prefs).look("search sites", found)
+        SearchSitesDialog.editor(activity, prefs, null) {}.look("search site", found)
         DropDialog.showDefault(activity, prefs).look("drop", found)
         ShareDialog.show(activity, null)
         idle()

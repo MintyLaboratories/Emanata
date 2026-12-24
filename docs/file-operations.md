@@ -47,6 +47,11 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 
 - The query: a folder's name; a book's ComicInfo series and number, else its file name up to the first year in parentheses (`(19xx)`, `(20xx)`), else (no year, or nothing before it) its name without the extension and tags in parentheses. Tags in square brackets or braces go either way; underscores read as spaces.
 - A book's ComicInfo is read as the menu opens (on a share only where the network settings allow) and replaces the file name's query unless you typed in it.
+- On a site that [lists series only](settings.md#search-sites), a book is searched without its number, and the site's row says so ("Searches for …"):
+  - With a ComicInfo series, by that series alone. Else by the file name's query without everything in parentheses at its end (its year, but also a subtitle: "Example Tales (Subtitle) (2019)") and without the issue, chapter or volume number then at its end, with the word or sign that marks it ("Example Tales 003", "Example Tales v02 #5", "Example Tales Chapter 12", "Example Tales Vols. 1-6", "Example Tales 1 - 6", "Example Tales 12.5").
+  - A number that may be part of the title stays: a year from 1900 on, one that is the whole name or stands elsewhere than at the end, one before the book's own number unless marked ("Example 007 #3" is searched as "Example 007"), "No. 6", "Part 2", "3 of 4", "20th", "3D", "2.0".
+  - The name can't tell everything: a title's own number at its very end goes too ("Example 13", "Example 1602"), as does a marking word that is part of the title ("The Last Chapter 3"). Type the title in the field then.
+  - Once you type in the field, every site gets exactly what it shows. A folder's name is never shortened.
 - **Files** puts the query in the library's search field and searches at once ([matching](library.md#search): the book's words find it though tags and underscores were dropped), also with the Search button hidden.
 - A site opens its results as **Open search results in** says ([Settings](settings.md#search-sites)).
 

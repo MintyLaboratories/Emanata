@@ -236,8 +236,8 @@ class ReaderAiQuickDescreenTest {
         assertEquals(1, gpu.runs.size)
     }
 
-    /** [screened] shown enlarged, so an upscaler runs after the descreen. */
-    private fun enlarged() = ai.enhance(Book(screened), 0, Target(2 * W, 2 * H), 2 * W, 2 * H) { false } as AiOutcome.Done
+    /** [page] shown enlarged, so an upscaler runs after the descreen. */
+    private fun enlarged(page: ByteArray = screened) = ai.enhance(Book(page), 0, Target(2 * W, 2 * H), 2 * W, 2 * H) { false } as AiOutcome.Done
 
     @Test
     fun aPageTheGpuFailedOnIsNotKeptWithoutItsDescreen() {
@@ -270,6 +270,17 @@ class ReaderAiQuickDescreenTest {
         fun upscaled(page: ByteArray) = ai.upscale(page, chain, { false }) { false }
         gpu.fail = true
         assertEquals(Fallback.FAILED, (upscaled(screened) as Upscaled.Failed).why)
+    @Test
+    fun aPageWithoutAScreenIsKeptAndMadeForABookWhileTheDescreenIsOff() {
+        prefs.setAiModel(AiStep.UPSCALE, BuiltInModels.XBRZ_2X.id)
+        gpu.unusableBecause = "failed 3 pages in a row"
+        assertFalse(enlarged(plain).stored)
+        assertTrue(enlarged(plain).stored)
+        val chain = UpscaleChain(listOf(BuiltInModels.QUICK_DESCREEN, BuiltInModels.XBRZ_2X))
+        assertTrue(ai.upscale(plain, chain, { false }) { false } is Upscaled.Made)
+        assertEquals(Fallback.FAILED, (ai.upscale(screened, chain, { false }) { false } as Upscaled.Failed).why)
+    }
+
         assertTrue("a page with no dot screen needs none", upscaled(plain) is Upscaled.Made)
         gpu.fail = false
         assertEquals(GRAY, Color.red((upscaled(screened) as Upscaled.Made).bitmap.getPixel(W, H)))

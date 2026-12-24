@@ -686,7 +686,7 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 
 - No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
 - A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
-- Three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts.
+- Three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts. Pages with dot screens then count as failed too; the others need none and are kept.
 - A canceled page stops within a group of 4 passes.
 
 ## xBRZ for pixel art

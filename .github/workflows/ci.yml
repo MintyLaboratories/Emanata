@@ -45,6 +45,12 @@ jobs:
           echo "$(nproc) CPUs, $mem_gb GB: $forks test forks"
           echo "TEST_FORKS=$forks" >> "$GITHUB_ENV"
 
+      # On its own, so that the Kotlin daemon's 5 GB are free for the test JVMs.
+      - name: Compile
+        run: |
+          sh ./gradlew --console=plain :app:compileDebugUnitTestKotlin :app:compileReleaseKotlin :app:compileBenchKotlin
+          pkill -f KotlinCompileDaemon || true
+
       # The tasks of a full local run; the unfiltered suite also builds and checks the bench build.
       # sh runs gradlew whether or not the checkout marks it executable.
       # The test task may take 90 minutes (default 30): a cold runner with few CPUs is slower than a workstation.

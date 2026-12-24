@@ -76,6 +76,7 @@ Requirements:
 - A JDK to run Gradle: 17 or newer (JDK 25 verified). The app and its Kotlin compile for Java 17.
 - Gradle 9.9.3 (the wrapper downloads it) and the Android Gradle plugin 9.4.1, which compiles Kotlin itself (Kotlin 2.3.21).
 - The Android SDK (platform 37, build-tools 36.0.0; the build installs both once the SDK licenses are accepted), with NDK 30.0.16248370 and CMake 4.1.2.
+- Memory: up to 3 GB for Gradle and 5 GB for the Kotlin compiler (`gradle.properties`), 2 GB for each test JVM.
 
 The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 

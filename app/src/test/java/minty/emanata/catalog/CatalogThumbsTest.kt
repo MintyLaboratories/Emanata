@@ -138,9 +138,14 @@ class CatalogThumbsTest {
     }
 
     @Test
-    fun aCoverPastItsBoundIsRefused() {
-        serve("a", png() + ByteArray(CatalogThumbs.MAX_BYTES.toInt()))
-        assertNull(load("a"))
+    fun aCoverPastItsBoundIsRefusedOnce() {
+        val large = png() + ByteArray(CatalogThumbs.MAX_BYTES.toInt())
+        serve("a", large)
+        // Without a word of its length it is read up to the bound.
+        web.on("archive.org", "/services/img/b") { MockResponse().setChunkedBody(Buffer().write(large), 64 * 1024) }
+        web.moved("archive.org", "/services/img/c", web.https("elsewhere.example", "/c.png"))
+        for (id in listOf("a", "b", "c", "a", "b", "c")) assertNull(id, load(id))
+        assertEquals(3, web.asked.size)
         assertEquals(0, CatalogThumbs.dirIn(cacheDir).list().orEmpty().size)
     }
 

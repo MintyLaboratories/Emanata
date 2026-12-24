@@ -25,8 +25,8 @@ import minty.emanata.data.SearchSites
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.testing.bookId
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
-import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -125,21 +125,14 @@ class ViewerActivityDropTest {
         assertEquals(before, library.exportAll().toString())
     }
 
-    /** Does [tap] with nothing yet able to start in the background, and closes the reader at once. */
-    private fun closeRightAfter(tap: () -> Unit) = withIoBusy {
-        tap()
-        idle()
-        controller.pause().stop().destroy()
-    }
-
     @Test
     fun dropAndUndropAreMadeThoughTheReaderClosesAtOnce() {
         launch().click(R.id.menu_drop)
-        closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         idleUntil("dropped") { library.isDropped(bookId(book)) }
 
         val viewer = launch()
-        closeRightAfter { viewer.click(R.id.menu_drop) }
+        controller.closeRightAfter { viewer.click(R.id.menu_drop) }
         idleUntil("undropped") { !library.isDropped(bookId(book)) }
     }
 

@@ -52,7 +52,7 @@ app/src/main/java/minty/emanata/
                              with checks), ShareUpload (books written to shares),
                              UpscaleJournal (Upscale runs to go on with),
                              FileWork, FileClipboard
-  ai/                        AI page processing: LibNcnn (JNI), TilePlan,
+  ai/                        Image processing: LibNcnn (JNI), TilePlan,
                              ModelProbe, TileEngine, Sessions, AiPages; models:
                              ModelCatalog, ModelStore + ModelDownloader,
                              ModelDownloads; TextDetector (wraparound
@@ -62,7 +62,7 @@ app/src/main/java/minty/emanata/
   reader/                    PageSource implementations + factory, Filters,
                              Decoders (image decoding), BitmapUtils
   ui/                        ListActivity, ViewerActivity, Settings*, AboutActivity,
-                             ModelsActivity (AI models),
+                             ModelsActivity (Models),
                              CropActivity + CropView, PagesActivity + ThumbAdapter,
                              ZoomImageView, PageAdapter, BookAdapter
   util/                      Formats, NaturalOrder, FileUtils, Languages (those
@@ -413,7 +413,7 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | Models | License | Source | Result |
 |---|---|---|---|
 | OpenComic AI Artifact Removal Fast v2; Descreen Hard Fast v2 and v3; Upscale Fast v2 2x, 3x, 4x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog |
-| OpenComic AI Artifact Removal Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog, untiled where a page fits ([AI engine](ai-engine.md#untiled-pages)): 3.0 s a page, 12.6 s in tiles |
+| OpenComic AI Artifact Removal Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog, untiled where a page fits ([How image processing runs](ai-engine.md#untiled-pages)): 3.0 s a page, 12.6 s in tiles |
 | OpenComic AI Upscale Fast v3 2x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 20.2 and 20.0 s started cool (two runs), 27.5 s warm |
 | OpenComic AI Upscale Fast v3 3x, 4x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | GPU tiles show seams in both precisions; CPU: 56 and 79 s |
 | OpenComic AI Descreen Hard Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 84 s |

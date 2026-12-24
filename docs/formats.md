@@ -124,6 +124,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
   - An alpha channel of another resolution than the colors is left out: the library gets a copy of the file whose header maps the color components alone. The page shows opaque.
   - Any other mix does not open: 4:4:0, 4:1:1, one small color component, a small black, a palette over uneven components, or channel definitions that are broken. The page shows an error before the library is called.
   - Uneven components with header boxes outside the header box do not open either, nor does any image with a second header box or a palette outside it, as the library reads those too.
+  - In 4:2:0 and 4:2:2, zoom detail starts at a color sample of the level decoded, and the pixels before the rectangle are cut off. Decoded from in between, colors are shifted, and the library can read a row past the end.
   - An image off the grid's origin with such colors skips no more levels than keep its start on a color sample. One that starts between two does not open.
 - OpenJPEG leaves colors in the file's ICC profile, so pages, previews, thumbnails and zoom detail are made sRGB after it (`IccProfile`): Android's PNG decoder converts them, handed strips of the pixels with the profile. A profile that is sRGB's within rounding costs only that check.
 - Colors are shown as sRGB where the profile can't be used: damaged, over 4 MB, for other samples than the image's (a CMYK one, say), or not one Android can apply.

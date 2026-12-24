@@ -278,6 +278,33 @@ class Jp2FitTest {
     }
 
     @Test
+    fun partsOfAPageWithLessColorDetailStartAtAColorSample() {
+        val area = intArrayOf(101, 203, 341, 503)
+        for ((steps, start) in mapOf(
+            listOf(each, half, half) to listOf(100 to 202, 100 to 200, 96 to 200),
+            listOf(each, 2 to 1, 2 to 1) to listOf(100 to 203, 100 to 203, 96 to 203),
+            rgb to List(3) { 101 to 203 }
+        )) {
+            val regions = Jp2.regions(stream(steps), 2001, 3001)!!
+            for (reduce in 0..2) {
+                val part = regions.read(area[0], area[1], area[2], area[3], 1 shl reduce)
+                assertEquals("$steps $reduce", listOf(start[reduce].first, start[reduce].second, 341, 503), calls.last().area)
+                // The rectangle asked for all the same, from its own first pixel to its last.
+                val x = Jp2.reduced(101, reduce)
+                val y = Jp2.reduced(203, reduce)
+                val w = Jp2.reduced(341, reduce) - x
+                val h = Jp2.reduced(503, reduce) - y
+                assertEquals(w to h, part.width to part.height)
+                assertEquals(at(x, y), part.getPixel(0, 0))
+                assertEquals(at(x + w - 1, y + h - 1), part.getPixel(w - 1, h - 1))
+            }
+        }
+        // Already at one: nothing more.
+        Jp2.regions(stream(listOf(each, half, half)), 2001, 3001)!!.read(8, 16, 100, 100, 4)
+        assertEquals(listOf(8, 16, 100, 100), calls.last().area)
+    }
+
+    @Test
     fun sizesOfOneComponentAloneDoNotMatterWhereAllAreAlike() {
         // Every component of half the image's resolution: decoded, but no parts, whose areas are in the image's pixels.
         val page = stream(List(3) { half })

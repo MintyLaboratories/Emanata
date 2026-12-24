@@ -242,9 +242,9 @@ object Jp2 {
     fun regions(bytes: ByteArray, w: Int, h: Int): RegionReader? {
         val header = header(bytes) ?: return null
         if (header.width != w || header.height != h || !header.atOrigin || header.depth < 8) return null
-        if (header.fit?.everyPixel != true) return null
+        val fit = header.fit?.takeIf { it.everyPixel } ?: return null
         if (!PixelLimits.allows(ImageKind.JP2, w, h) { bytes }) return null
-        return Regions(header.handed(bytes), header)
+        return Regions(header.handed(bytes), header, fit)
     }
 
     /**
@@ -252,8 +252,10 @@ object Jp2 {
      * levels as the sample's power of two, fewer where the image has fewer levels or the
      * rectangle would shrink under a pixel, more where it would exceed [heapPixels]: the
      * bitmap then differs from the size the sample asks ([RegionRead.local] scales by its size).
+     * Where colors have less detail, less than two samples more are decoded left of and above the
+     * rectangle, for it to start at one of theirs ([Jp2Fit]), and cut off after.
      */
-    private class Regions(private val bytes: ByteArray, private val header: Header) : RegionReader {
+    private class Regions(private val bytes: ByteArray, private val header: Header, private val fit: Jp2Fit) : RegionReader {
         override val width: Int get() = header.width
         override val height: Int get() = header.height
 
@@ -263,18 +265,33 @@ object Jp2 {
             val most = minOf(header.levels, 31 - Integer.numberOfLeadingZeros(minOf(w, h)))
             var reduce = Integer.numberOfTrailingZeros(sample).coerceAtMost(most)
             val heap = heapPixels()
-            fun pixels(r: Int) = reduced(w, r).toLong() * reduced(h, r)
+            fun startX(r: Int) = fit.startX(left, r)
+            fun startY(r: Int) = fit.startY(top, r)
+            fun pixels(r: Int) = reduced(right - startX(r), r).toLong() * reduced(bottom - startY(r), r)
             while (reduce < most && pixels(reduce) > heap) reduce++
             if (pixels(reduce) > heap) throw tooLarge(header)
+            val x = startX(reduce)
+            val y = startY(reduce)
             gate.acquireUninterruptibly()
             val part = try {
-                openJpeg(bytes, reduce, intArrayOf(left, top, right, bottom), header.table != null) ?: throw DecodeException("Could not decode part of this JP2 image")
+                openJpeg(bytes, reduce, intArrayOf(x, y, right, bottom), header.table != null) ?: throw DecodeException("Could not decode part of this JP2 image")
             } catch (e: LinkageError) {
                 throw DecodeException("No JP2 decoder on this device", e)
             } finally {
                 gate.release()
             }
-            return shown(part, header)
+            return shown(if (x == left && y == top) part else within(part, reduced(left, reduce) - reduced(x, reduce), reduced(top, reduce) - reduced(y, reduce)), header)
+        }
+
+        /** [part] without its [left] first columns and [top] first rows; recycles it. */
+        private fun within(part: Bitmap, left: Int, top: Int): Bitmap {
+            if (left == 0 && top == 0) return part
+            try {
+                if (part.width <= left || part.height <= top) throw DecodeException("Could not decode part of this JP2 image")
+                return Bitmap.createBitmap(part, left, top, part.width - left, part.height - top)
+            } finally {
+                part.recycle()
+            }
         }
 
         override fun close() = Unit

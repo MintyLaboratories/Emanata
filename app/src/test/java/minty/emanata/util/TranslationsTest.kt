@@ -15,8 +15,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.w3c.dom.Element
+import org.w3c.dom.Node
 import org.xmlpull.v1.XmlPullParser
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /** Every language shipped is whole ([TranslationCheck]) and offered everywhere; the English is ready to be translated. */
 @RunWith(RobolectricTestRunner::class)
@@ -28,7 +31,7 @@ class TranslationsTest {
     /** The plural categories the whole numbers of [tag] fall into, each to whether it stands for one number only. */
     private fun forms(tag: String): Map<String, Boolean> {
         val rules = PluralRules.forLocale(ULocale.forLanguageTag(tag))
-        return (0..1000).groupBy { rules.select(it.toDouble()) }.mapValues { it.value.size == 1 }
+        return ((0..1000) + listOf(1_000_000, 2_000_000)).groupBy { rules.select(it.toDouble()) }.mapValues { it.value.size == 1 }
     }
 
     private fun tagOf(folder: String) = folder.removePrefix("values-").let { if (it.startsWith("b+")) it.drop(2).replace('+', '-') else it.replace("-r", "-") }
@@ -142,6 +145,9 @@ class TranslationsTest {
     @Test
     fun theFormsAreThoseOfWholeNumbers() {
         assertEquals(mapOf("one" to true, "other" to false), forms("en-US"))
+        // Millions have a form of their own, which lint asks for too.
+        assertEquals(mapOf("one" to true, "other" to false, "many" to false), forms("es"))
+        assertEquals("0 and 1 are one", mapOf("one" to false, "other" to false, "many" to false), forms("fr"))
         assertEquals(mapOf("one" to true, "few" to false, "many" to false), forms("pl"))
         assertEquals(mapOf("one" to false, "few" to false, "many" to false), forms("uk"))
         assertEquals(mapOf("other" to false), forms("ja"))
@@ -154,6 +160,26 @@ class TranslationsTest {
     fun everyPlaceholderOfTheEnglishIsNumbered() {
         val bare = Regex("""%[-#+ 0,(]*\d*(\.\d+)?[a-zA-Z]""")
         assertEquals(emptyList<String>(), english.all.values.filter { t -> t.formatted && t.forms.values.any { bare.containsMatchIn(it.replace("%%", "")) } }.map { it.name })
+    }
+
+    /** The comment above a text says what each placeholder holds; it may stand above several texts. A plural's lone count needs none. */
+    @Test
+    fun everyPlaceholderOfTheEnglishIsExplained() {
+        val placeholder = Regex("""%\d\$[ds]|\^\d""")
+        val missing = listOf("strings.xml", "strings_color_picker.xml").flatMap { file ->
+            val nodes = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(res, "values/$file")).documentElement.childNodes
+            var comment = ""
+            (0 until nodes.length).mapNotNull { i ->
+                val node = nodes.item(i)
+                if (node.nodeType == Node.COMMENT_NODE) comment = node.nodeValue
+                (node as? Element)?.takeIf { text ->
+                    val held = placeholder.findAll(text.textContent).map { it.value }.toSet()
+                    val counts = text.tagName == "plurals" && held == setOf("%1${'$'}d")
+                    text.getAttribute("translatable") != "false" && !counts && held.any { it !in comment }
+                }?.getAttribute("name")
+            }
+        }
+        assertEquals(emptyList<String>(), missing)
     }
 
     /** A number right before a noun needs a plural; units, "of" and shortened words do not. */

@@ -531,6 +531,7 @@
     <string name="title_single_short">1줄</string>
     <string name="title_middle_short">중간 생략</string>
     <string name="title_double_short">2줄</string>
+    <string name="sort_added_short">추가</string>
     <string name="sort_accessed_short">열람</string>
     <string name="sort_length_short">분량</string>
     <string name="sort_type_short">형식</string>

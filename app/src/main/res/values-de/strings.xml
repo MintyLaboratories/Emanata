@@ -52,7 +52,7 @@
     <string name="menu_set_startup">Als Startordner festlegen</string>
     <string name="menu_open_location">Im Ordner anzeigen</string>
     <string name="location_opened">Wird im Ordner angezeigt</string>
-    <string name="menu_rename">Umbenennen</string>
+    <string name="menu_rename">Um\u00ADbenennen</string>
     <string name="menu_refresh">Aktualisieren</string>
     <string name="menu_new_folder">Neuer Ordner</string>
     <string name="root_device">Gerät</string>
@@ -313,7 +313,7 @@
     <string name="link_not_web">Kein Weblink</string>
     <string name="dropped_note">Aufgegeben</string>
     <string name="filter_dropped">Aufgegeben</string>
-    <string name="filter_hide_dropped">Aufgegebene Bücher ausblenden</string>
+    <string name="filter_hide_dropped">Ohne aufgegebene</string>
     <string name="more_drop">Aufgeben…</string>
     <string name="more_undrop">Wieder aufnehmen</string>
     <string name="drop_title_one">%1$s aufgeben?</string>
@@ -562,6 +562,7 @@
     <string name="title_single_short">1 Zeile</string>
     <string name="title_middle_short">Mitte</string>
     <string name="title_double_short">2 Zeilen</string>
+    <string name="sort_added_short">Hinzugefügt</string>
     <string name="sort_accessed_short">Geöff.</string>
     <string name="sort_length_short">Länge</string>
     <string name="sort_type_short">Typ</string>
@@ -590,7 +591,7 @@
         <item quantity="other">%1$d Lesezeichen entfernen?</item>
     </plurals>
     <string name="remove_bookmarks_msg">Die Bücher bleiben, wo sie sind</string>
-    <string name="file_op_move">Verschieben</string>
+    <string name="file_op_move">Ver\u00ADschieben</string>
     <string name="file_op_copy">Kopieren</string>
     <string name="file_op_more">Mehr</string>
     <string name="file_op_share">Teilen</string>
@@ -1168,7 +1169,7 @@
     <string name="adjust_brightness">Helligkeit</string>
     <string name="adjust_contrast">Kontrast</string>
     <string name="adjust_saturation">Sättigung</string>
-    <string name="adjust_reset">Auf Standard zurücksetzen</string>
+    <string name="adjust_reset">Zurücksetzen</string>
     <string name="menu_spread">Doppelseitenansicht</string>
     <string name="menu_crop">Seite zuschneiden</string>
     <string name="menu_auto_crop">Ränder automatisch abschneiden</string>

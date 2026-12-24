@@ -311,7 +311,7 @@
     <string name="link_not_web">ウェブのリンクではありません</string>
     <string name="dropped_note">断念</string>
     <string name="filter_dropped">断念</string>
-    <string name="filter_hide_dropped">断念した本を表示しない</string>
+    <string name="filter_hide_dropped">断念した本を隠す</string>
     <string name="more_drop">断念…</string>
     <string name="more_undrop">断念を取り消す</string>
     <string name="drop_title_one">「%1$s」の読書を断念しますか？</string>
@@ -530,6 +530,7 @@
     <string name="title_single_short">1行</string>
     <string name="title_middle_short">中略</string>
     <string name="title_double_short">2行</string>
+    <string name="sort_added_short">追加</string>
     <string name="sort_accessed_short">閲覧</string>
     <string name="sort_length_short">ページ</string>
     <string name="sort_type_short">形式</string>

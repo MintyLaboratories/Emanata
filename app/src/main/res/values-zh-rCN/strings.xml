@@ -531,6 +531,7 @@
     <string name="title_single_short">1 行</string>
     <string name="title_middle_short">中略</string>
     <string name="title_double_short">2 行</string>
+    <string name="sort_added_short">添加</string>
     <string name="sort_accessed_short">访问</string>
     <string name="sort_length_short">页数</string>
     <string name="sort_type_short">类型</string>

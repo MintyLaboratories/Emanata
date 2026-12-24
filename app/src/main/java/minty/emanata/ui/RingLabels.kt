@@ -121,6 +121,7 @@ internal class RingLabels(private val context: Context) {
     private fun arrow(level: SortLevel) = context.getString(if (level.flipped) R.string.sort_down else R.string.sort_up)
 
     private fun shortKey(key: SortKey): Int = when (key) {
+        SortKey.ADDED -> R.string.sort_added_short
         SortKey.ACCESSED -> R.string.sort_accessed_short
         SortKey.LENGTH -> R.string.sort_length_short
         SortKey.TYPE -> R.string.sort_type_short

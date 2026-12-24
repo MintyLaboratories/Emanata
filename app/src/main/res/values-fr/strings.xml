@@ -313,7 +313,7 @@
     <string name="link_not_web">Ce n\'est pas un lien Web</string>
     <string name="dropped_note">Abandonné</string>
     <string name="filter_dropped">Abandonnés</string>
-    <string name="filter_hide_dropped">Masquer les livres abandonnés</string>
+    <string name="filter_hide_dropped">Sans les abandonnés</string>
     <string name="more_drop">Abandonner…</string>
     <string name="more_undrop">Annuler l\'abandon</string>
     <string name="drop_title_one">Abandonner %1$s ?</string>
@@ -593,6 +593,7 @@
     <string name="title_single_short">1 ligne</string>
     <string name="title_middle_short">Milieu</string>
     <string name="title_double_short">2 lignes</string>
+    <string name="sort_added_short">Ajout</string>
     <string name="sort_accessed_short">Ouv.</string>
     <string name="sort_length_short">Long.</string>
     <string name="sort_type_short">Type</string>
@@ -1269,7 +1270,7 @@
     <string name="adjust_brightness">Luminosité</string>
     <string name="adjust_contrast">Contraste</string>
     <string name="adjust_saturation">Saturation</string>
-    <string name="adjust_reset">Rétablir les valeurs par défaut</string>
+    <string name="adjust_reset">Réinitialiser</string>
     <string name="menu_spread">Affichage en double page</string>
     <string name="menu_crop">Recadrer la page</string>
     <string name="menu_auto_crop">Rogner les marges automatiquement</string>

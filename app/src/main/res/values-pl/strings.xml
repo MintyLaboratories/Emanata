@@ -314,7 +314,7 @@
     <string name="link_not_web">To nie jest link do strony internetowej</string>
     <string name="dropped_note">Porzucony</string>
     <string name="filter_dropped">Porzucone</string>
-    <string name="filter_hide_dropped">Ukryj porzucone komiksy</string>
+    <string name="filter_hide_dropped">Ukryj porzucone</string>
     <string name="more_drop">Porzuć…</string>
     <string name="more_undrop">Cofnij porzucenie</string>
     <string name="drop_title_one">Porzucić %1$s?</string>
@@ -623,6 +623,7 @@
     <string name="title_single_short">1 wiersz</string>
     <string name="title_middle_short">Bez środka</string>
     <string name="title_double_short">2 wiersze</string>
+    <string name="sort_added_short">Dodano</string>
     <string name="sort_accessed_short">Otw.</string>
     <string name="sort_length_short">Dł.</string>
     <string name="sort_type_short">Typ</string>

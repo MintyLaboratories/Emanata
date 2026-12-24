@@ -52,7 +52,7 @@
     <string name="menu_set_startup">Зробити стартовою папкою</string>
     <string name="menu_open_location">Показати в папці</string>
     <string name="location_opened">Показано в папці</string>
-    <string name="menu_rename">Перейменувати</string>
+    <string name="menu_rename">Змінити назву</string>
     <string name="menu_refresh">Оновити</string>
     <string name="menu_new_folder">Нова папка</string>
     <string name="root_device">Пристрій</string>
@@ -113,7 +113,7 @@
     <string name="share_remove">Прибрати</string>
     <string name="location_start_folder">Початкова папка…</string>
     <string name="location_start_folder_set">Початкова папка: %1$s</string>
-    <string name="location_rename">Перейменувати…</string>
+    <string name="location_rename">Змінити назву…</string>
     <string name="location_start_set">Тепер тут спершу відкривається «%1$s»</string>
     <string name="network_wait_gave_up">Немає відповіді від «%1$s», тому відкрито «%2$s»</string>
     <string name="network_wait">Чекати</string>
@@ -280,7 +280,7 @@
     <string name="rebuild_why_compacted">Уже ущільнено (%1$s)</string>
     <string name="rebuild_why_compatible">Emanata вже забезпечила сумісність</string>
     <string name="rebuild_why_upscaled">Роздільність уже підвищено</string>
-    <string name="toolbar_button_favorite">До улюбленого</string>
+    <string name="toolbar_button_favorite">До улюб\u00ADленого</string>
     <string name="toolbar_button_drag">Перетягніть, щоб змінити порядок</string>
     <string name="order_move_up">Перемістити вгору</string>
     <string name="order_move_down">Перемістити вниз</string>
@@ -315,7 +315,7 @@
     <string name="link_not_web">Це не вебпосилання</string>
     <string name="dropped_note">Закинуто</string>
     <string name="filter_dropped">Закинуті</string>
-    <string name="filter_hide_dropped">Сховати закинуті книги</string>
+    <string name="filter_hide_dropped">Сховати закинуті</string>
     <string name="more_drop">Закинути…</string>
     <string name="more_undrop">Повернути до читання</string>
     <string name="drop_title_one">Закинути «%1$s»?</string>
@@ -624,6 +624,7 @@
     <string name="title_single_short">1 рядок</string>
     <string name="title_middle_short">Без серед.</string>
     <string name="title_double_short">2 рядки</string>
+    <string name="sort_added_short">Додано</string>
     <string name="sort_accessed_short">Відкр.</string>
     <string name="sort_length_short">Довж.</string>
     <string name="sort_type_short">Тип</string>
@@ -645,7 +646,7 @@
     <string name="view_ring_folders_first_tab">Спершу папки (Огляд)</string>
     <string name="view_ring_sections_tab">Групи (Улюблене)</string>
     <string name="select_all">Вибрати все</string>
-    <string name="selection_unfavorite">З улюбленого</string>
+    <string name="selection_unfavorite">З улюб\u00ADленого</string>
     <string name="selection_remove">Прибрати</string>
     <plurals name="remove_bookmarks_title">
         <item quantity="one">Прибрати %1$d закладку?</item>
@@ -654,10 +655,10 @@
         <item quantity="other">Прибрати %1$d закладки?</item>
     </plurals>
     <string name="remove_bookmarks_msg">Книги залишаться на місці</string>
-    <string name="file_op_move">Перемістити</string>
+    <string name="file_op_move">Переміс\u00ADтити</string>
     <string name="file_op_copy">Копіювати</string>
     <string name="file_op_more">Ще</string>
-    <string name="file_op_share">Поділитися</string>
+    <string name="file_op_share">Поділи\u00ADтися</string>
     <string name="share_include_title">Надіслати назву</string>
     <string name="share_include_cover">Надіслати обкладинку</string>
     <string name="share_include_file">Надіслати файл</string>
@@ -2302,7 +2303,7 @@
     <string name="theme_read_only">Кольори вбудованих тем незмінні: «Зберегти як…» створює вашу копію, яку можна змінювати</string>
     <string name="theme_unsupported">Для всіх тем, крім «Безмежжя», потрібен Android 11 або новіший</string>
     <string name="theme_save_as">Зберегти як…</string>
-    <string name="theme_rename">Перейменувати…</string>
+    <string name="theme_rename">Змінити назву…</string>
     <string name="theme_delete">Видалити</string>
     <string name="theme_export">Експортувати…</string>
     <string name="theme_import">Імпортувати…</string>

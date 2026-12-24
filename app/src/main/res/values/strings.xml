@@ -401,7 +401,7 @@
     <string name="rebuild_why_compacted">Already compacted by %1$s</string>
     <string name="rebuild_why_compatible">Already made compatible by Emanata</string>
     <string name="rebuild_why_upscaled">Already upscaled</string>
-    <!-- A verb: adds what is shown to the favorites, or removes it. Also a button under a selection, where one long name shrinks or hides the names of all: Move, Copy, Delete, Share, Rename, Favorite, More. -->
+    <!-- A verb: adds what is shown to the favorites, or removes it. Also a button under a selection, where a name may take two lines, and one long word shrinks or hides the names of all: Move, Copy, Delete, Share, Rename, Favorite, More. -->
     <string name="toolbar_button_favorite">Favorite</string>
     <string name="toolbar_button_drag">Drag to reorder</string>
     <string name="order_move_up">Move up</string>
@@ -770,6 +770,8 @@
     <string name="title_middle_short">Middle</string>
     <!-- title_double, shortened. -->
     <string name="title_double_short">2 lines</string>
+    <!-- Added, shortened: when a book came to the device. -->
+    <string name="sort_added_short">Added</string>
     <!-- Accessed, shortened. -->
     <string name="sort_accessed_short">Acc.</string>
     <!-- Length (pages), shortened. -->
@@ -803,7 +805,7 @@
     <string name="view_ring_folders_first_tab">Folders first (Browse)</string>
     <string name="view_ring_sections_tab">Sections (Favorites)</string>
     <string name="select_all">Select all</string>
-    <!-- Buttons under a selection, verbs: take the items out of the favorites; take them off the list shown, leaving the files. No wider than Unfavorite: on a phone, one long name hides the names of all the buttons. -->
+    <!-- Buttons under a selection, verbs: take the items out of the favorites; take them off the list shown, leaving the files. A name stands on two lines on a phone; one long word hides the names of all the buttons. -->
     <string name="selection_unfavorite">Unfavorite</string>
     <string name="selection_remove">Remove</string>
     <!-- A dialog's title and message. -->

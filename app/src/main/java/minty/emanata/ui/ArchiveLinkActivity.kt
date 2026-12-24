@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
@@ -75,8 +76,11 @@ class ArchiveLinkActivity : ThemedActivity() {
 
     private fun addAndOpen() {
         lifecycleScope.launch {
-            withContext(NonCancellable + AppDispatchers.io) { ShareStore(applicationContext).put(Catalogs.archive(applicationContext)) }
-            if (!isFinishing) link?.let(::open)
+            val added = withContext(NonCancellable + AppDispatchers.io) { runCatching { ShareStore(applicationContext).put(Catalogs.archive(applicationContext)) } }
+            added.onSuccess { if (!isFinishing) link?.let(::open) }.onFailure {
+                Log.w(TAG, "Adding the catalog failed", it)
+                end(R.string.file_not_done)
+            }
         }
     }
 
@@ -92,6 +96,8 @@ class ArchiveLinkActivity : ThemedActivity() {
     }
 
     companion object {
+        private const val TAG = "ArchiveLink"
+
         /** The longest text looked through. */
         const val MAX_TEXT = 8 * 1024
 

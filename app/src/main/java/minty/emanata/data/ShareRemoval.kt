@@ -13,7 +13,7 @@ object ShareRemoval {
      * Removes share [id] with its Location, listings and the links of its books shared to other
      * apps. False, changing nothing, while a file operation works on it ([FileWork.usesShare]).
      * [forgetLists], when asked for, and [clearCaches] are to follow.
-     * Blocking: closing the share's connection may wait on the network.
+     * Throws, changing nothing, when that cannot be stored. Blocking: closing the share's connection may wait on the network.
      */
     fun remove(context: Context, id: String): Boolean {
         if (FileWork.usesShare(id)) return false

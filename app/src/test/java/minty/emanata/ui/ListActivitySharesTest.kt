@@ -44,6 +44,7 @@ import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareSpeeds
 import minty.emanata.net.ShareStore
 import minty.emanata.net.SpeedMeter
+import minty.emanata.testing.whileNotStored
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.CacheFiles
 import org.junit.After
@@ -547,6 +548,25 @@ class ListActivitySharesTest {
         assertEquals(0, library.history().size)
         assertEquals(0, library.bookmarks().size)
         assertTrue("read marks are not named, so they stay", library.isRead(loose.id))
+    }
+
+    @Test
+    fun aShareWhoseRemovalCannotBeStoredStays() {
+        val library = fillLibrary()
+        val activity = launch()
+        tapRemove(activity)
+        val confirm = ShadowDialog.getLatestDialog() as AlertDialog
+        confirm.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.isChecked = true
+        ShadowToast.reset()
+        whileNotStored(context, "shares") {
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+        }
+        idle()
+        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
+        assertEquals(2, library.favorites().size)
+        assertEquals(1, library.history().size)
     }
 
     @Test

@@ -28,6 +28,7 @@ import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileNotStored
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -370,6 +371,19 @@ class ArchiveLinkActivityTest {
         assertNull(follow("https://archive.org/details/item-a/One/page/n2"))
         idleUntil("the question") { screen.supportFragmentManager.fragments.any { it is LargeBookWarning.Ask } }
     }
+    @Test
+    fun aCatalogThatCannotBeStoredIsNotOpened() {
+        Remotes.serve({ ShareStore(context).all() }) { throw AssertionError("not asked") }
+        val taker = shareLink(sent("https://archive.org/details/item-a")).get()
+        whileNotStored(context, "shares") {
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { taker.isFinishing }
+        }
+        assertNull(shadowOf(taker).nextStartedActivity)
+        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
+        assertEquals(emptyList<Any>(), ShareStore(context).all())
+    }
+
 
     @Test
     fun anythingElseStartsNothing() {

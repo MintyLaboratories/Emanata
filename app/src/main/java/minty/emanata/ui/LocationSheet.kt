@@ -242,8 +242,11 @@ class LocationSheet : BottomSheetDialogFragment() {
         val share = Catalogs.archive(owner)
         val app = owner.applicationContext
         owner.lifecycleScope.launch {
-            withContext(NonCancellable + AppDispatchers.io) { ShareStore(app).put(share) }
-            (owner as? Host)?.onSharesChanged()
+            val added = withContext(NonCancellable + AppDispatchers.io) { runCatching { ShareStore(app).put(share) } }
+            added.onSuccess { (owner as? Host)?.onSharesChanged() }.onFailure {
+                Log.w(TAG, "Adding a catalog failed", it)
+                Toast.makeText(owner, R.string.file_not_done, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -378,7 +381,11 @@ class LocationSheet : BottomSheetDialogFragment() {
                 owner.lifecycleScope.launch {
                     // Finishes even when the screen closes meanwhile.
                     withContext(NonCancellable) {
-                        val removed = withContext(AppDispatchers.io) { ShareRemoval.remove(app, id) }
+                        val removed = withContext(AppDispatchers.io) { runCatching { ShareRemoval.remove(app, id) } }.getOrElse {
+                            Log.w(TAG, "Removing a location failed", it)
+                            Toast.makeText(app, R.string.file_not_done, Toast.LENGTH_SHORT).show()
+                            return@withContext
+                        }
                         when {
                             owner.isDestroyed -> Unit
                             removed -> (owner as? Host)?.onSharesChanged()

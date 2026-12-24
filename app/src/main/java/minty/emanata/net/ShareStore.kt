@@ -7,6 +7,7 @@ import minty.emanata.data.BookIds
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -59,19 +60,24 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     fun get(id: String): Share? = all().firstOrNull { it.id == id }
 
-    /** Adds [share], or replaces the one with its id in place; the others stay as stored, also while their secrets cannot be opened. What is kept of a catalog's books goes when it becomes another one ([another]). */
+    /**
+     * Adds [share], or replaces the one with its id in place; the others stay as stored, also while their
+     * secrets cannot be opened. What is kept of a catalog's
+     * books goes when it becomes another one ([another]). Throws, changing nothing, when it cannot be stored.
+     */
     fun put(share: Share) {
         synchronized(LOCK) {
             val list = rows().toMutableList()
             val at = list.indexOfFirst { idOf(it) == share.id }
             val row = rowOf(share)
-            if (at >= 0 && shareOf(list[at])?.let { another(it.path, share.path) } == true) {
+            val before = list.getOrNull(at)?.let(::shareOf)
+            if (at >= 0) list[at] = row else list.add(row)
+            write(list)
+            if (before != null && another(before.path, share.path)) {
                 dropBooks(share.id)
                 // Another server's books may have the same paths.
                 BookIds.removed(Remotes.rootOf(share.id))
             }
-            if (at >= 0) list[at] = row else list.add(row)
-            write(list)
         }
         Remotes.changed(share.id)
     }
@@ -87,6 +93,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         return ShareForm.serverOf(was) != ShareForm.serverOf(now) && was.feed != null && now.feed != null && was.feed != now.feed
     }
 
+    /** Removes share [id]. Throws, changing nothing, when that cannot be stored. */
     fun remove(id: String) {
         synchronized(LOCK) { write(rows().filterNot { idOf(it) == id }) }
         dropBooks(id)
@@ -117,8 +124,13 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         .apply { if (s.writeBack) put(KEY_WRITE_BACK, true) }
         .apply { if (s.encrypt) put(KEY_ENCRYPT, true) }
 
+    /** Stores [rows] on disk; throws when that fails, as with no space left, the list staying as it was. */
     private fun write(rows: List<JSONObject>) {
-        sp.edit().putString(KEY_LIST, JSONArray(rows).toString()).commit()
+        val before = sp.getString(KEY_LIST, null)
+        if (sp.edit().putString(KEY_LIST, JSONArray(rows).toString()).commit()) return
+        // A failed commit still changes what is read until the app ends.
+        sp.edit().putString(KEY_LIST, before).apply()
+        throw IOException("The shares could not be stored")
     }
 
     private fun seal(password: String): String =

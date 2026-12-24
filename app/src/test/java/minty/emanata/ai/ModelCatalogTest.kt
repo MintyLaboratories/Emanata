@@ -38,7 +38,7 @@ class ModelCatalogTest {
             assertTrue(m.param.name, m.param.name.endsWith(".param"))
             assertTrue(m.bin.name, m.bin.name.endsWith(".bin"))
             assertEquals(m.param.url.removeSuffix(".param"), m.bin.url.removeSuffix(".bin"))
-            val base = if (m.source.repository == ModelCatalog.HOSTED_REPOSITORY) ModelCatalog.HOSTED_BASE else ModelCatalog.BASE
+            val base = if (m.repository == ModelCatalog.HOSTED_REPOSITORY) ModelCatalog.HOSTED_BASE else ModelCatalog.BASE
             for (f in m.files) {
                 assertTrue(f.url, f.url.startsWith(base) && f.url.endsWith("/" + f.name))
                 assertTrue(f.sha256, f.sha256.matches(Regex("[0-9a-f]{64}")))

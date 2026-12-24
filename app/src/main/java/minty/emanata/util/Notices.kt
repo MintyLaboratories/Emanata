@@ -254,7 +254,7 @@ object Notices {
      * for the app is; in [context]'s language.
      */
     fun models(context: Context): List<Notice> = ModelSource.entries.filter { it.models.isNotEmpty() }.map { s ->
-        val note = context.getString(R.string.about_models_note, s.credits(context), modelNames(context, s), s.repository)
+        val note = context.getString(R.string.about_models_note, s.credits(context), modelNames(context, s), s.repositories.listed(context))
         Notice(s.title, s.license, s.url, s.texts, note = s.conversion?.let { context.getString(R.string.two_sentences, note, context.getString(it)) } ?: note)
     }
 

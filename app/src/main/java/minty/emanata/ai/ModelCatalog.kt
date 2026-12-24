@@ -19,8 +19,9 @@ enum class AiStep(val key: String) {
 /**
  * Whose models these are and the terms they are used under, as shown in About: [title], by
  * [author], their ncnn files by [converter] where that is told, under [license], from [url]; [texts] are the license files under
- * `assets/licenses/`. Their files download from [repository]; [conversion], where set, says
- * (a text) the files are a conversion made for the app and where its source is.
+ * `assets/licenses/`. Their files download from [repository], but for models that name another
+ * ([CatalogModel.repository]); [conversion], where set, says (a text) the files are a conversion
+ * made for the app and where its source is.
  */
 enum class ModelSource(
     val title: String,
@@ -70,6 +71,12 @@ enum class ModelSource(
 
     /** Who made them, and who their ncnn files where that is told, for the user. */
     fun credits(context: Context): String = converter?.let { context.getString(R.string.ai_author_converted, author, it) } ?: author
+
+    /** The repository [m], a model from this source, downloads from. */
+    fun repositoryOf(m: AiModel): String = (m as? CatalogModel)?.repository ?: repository
+
+    /** Every repository its models download from, in catalog order. */
+    val repositories: List<String> get() = models.map(::repositoryOf).distinct()
 
     /** The catalog's models from this source, sets in levels and shader chains included. */
     val models: List<AiModel>
@@ -136,7 +143,8 @@ interface FileSet {
  * empty: [TileSizing.DEFAULT_MAX] at most, or for an [untiled] model the largest of
  * [TileSizing.SIZES] that fits.
  * [level]: its size in a family of one network's sizes; null for a model in one size.
- * [untiled]: run untiled where a page fits; null for tiles always.
+ * [untiled]: run untiled where a page fits; null for tiles always. [repository]: where its
+ * files download from.
  */
 data class CatalogModel(
     override val id: String,
@@ -150,7 +158,8 @@ data class CatalogModel(
     val blurb: ModelBlurb? = null,
     val tiles: List<Int> = TileSizing.CANDIDATES,
     override val level: ModelLevel? = null,
-    val untiled: Untiled? = null
+    val untiled: Untiled? = null,
+    val repository: String = source.repository
 ) : AiModel, FileSet {
     override val files: List<ModelFile> get() = listOf(param, bin)
 
@@ -175,10 +184,11 @@ data class ToolModel(override val id: String, val name: String, val param: Model
  * warm, up to about 1.5 times as long, within [PageLimits.DEFAULT_TIMEOUT_MS]; in the reader, at
  * background priority, a page may take [ReaderAi.WARM] times as long), under licenses
  * that let a free app download and run them (with attribution in About). All are fetched unchanged from
- * a pinned revision ([ModelSource.repository]): OpenComic AI's model repository, or, for
- * conversions made for the app, [HOSTED_REPOSITORY]; so their checksums hold. Pickers list
- * models fastest first ([Models.bySpeed]); models of equal time keep this order: the default
- * first, the faithful before the enhancing, the slow ([CatalogModel.slow]) last.
+ * a pinned revision ([CatalogModel.repository]): OpenComic AI's model repository, or, for
+ * conversions made for the app and models that one lacks, [HOSTED_REPOSITORY]; so their
+ * checksums hold. Pickers list models fastest first ([Models.bySpeed]); models of equal time
+ * keep this order: the default first, the faithful before the enhancing, the slow
+ * ([CatalogModel.slow]) last.
  */
 object ModelCatalog {
     /** The repository the files come from, and the commit they are fetched at. */
@@ -186,7 +196,7 @@ object ModelCatalog {
     const val COMMIT = "334cc9806f22110633989fe2e8f341872dfa5477"
     const val BASE = "https://raw.githubusercontent.com/ollm/opencomic-ai-models/$COMMIT/models/"
 
-    /** The repository of conversions made for the app, with their sources, and the revision they are fetched at. */
+    /** The repository of conversions made for the app, with their sources, and of models [REPOSITORY] lacks, and the revision they are fetched at. */
     const val HOSTED_REPOSITORY = "https://huggingface.co/MadameMinty/Emanata"
     const val HOSTED_REVISION = "b185958e7feee51b07bf29a1c204488f818704f2"
     const val HOSTED_BASE = "$HOSTED_REPOSITORY/resolve/$HOSTED_REVISION/"

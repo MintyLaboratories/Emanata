@@ -268,7 +268,7 @@ object ModelText {
 
     /** Who made [m], from [source], its license, where it is from and where it downloads from; then, for a conversion made for the app, what it is. */
     fun attribution(context: Context, m: AiModel, source: ModelSource): String {
-        val info = context.getString(R.string.ai_model_info, details(context, m), source.credits(context), source.license, source.url, source.repository)
+        val info = context.getString(R.string.ai_model_info, details(context, m), source.credits(context), source.license, source.url, source.repositoryOf(m))
         return source.conversion?.let { info + "\n\n" + context.getString(it) } ?: info
     }
 

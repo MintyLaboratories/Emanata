@@ -1791,6 +1791,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             book()?.let { library.seen(it) }
             chapters = siblings
             val src = opened.getOrNull()
+            val other = if (src != null || !intent.hasExtra(EXTRA_FORWARD)) null
+            else withContext(AppDispatchers.io) { insteadOf(target, intent.getBooleanExtra(EXTRA_FORWARD, true)) }
+            if (other != null) {
+                intent.putExtra(EXTRA_PATH, other.path)
+                open()
+                return@launch
+            }
             if (src == null) {
                 toast(openFailure(opened.exceptionOrNull(), target))
                 finish()
@@ -1861,7 +1868,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (source == null || chapters.none { among(it.absolutePath) }) return
         val next = nextChapter()
         if (next != null && among(next.absolutePath)) dropStripAhead()
-        val found = withContext(AppDispatchers.io) { listSiblings(book) } ?: chapters
+        val found = withContext(AppDispatchers.io) { listSiblings(book) }?.with(book) ?: chapters
         // Opened since, another book lists its own; one read on into is beside this one.
         if (source == null || file?.parent != book.parent) return
         chapters = found
@@ -2325,19 +2332,32 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * tells [f]'s stat as it is now, so one replaced since is not taken for the one before; where the
      * listing fails or lacks it, [f] is asked for itself ([RemoteFile.refresh]). Blocking.
      */
-    private fun siblingChapters(f: File): List<File> = listSiblings(f) ?: listOf(f)
+    private fun siblingChapters(f: File): List<File> = listSiblings(f).orEmpty().with(f)
 
-    /** [siblingChapters]; null when its folder cannot be listed. */
+    private fun List<File>.with(f: File) = if (any { it.absolutePath == f.absolutePath }) this else this + f
+
+    /** [siblingChapters], without [f] when it is not there; null when its folder cannot be listed. */
     private fun listSiblings(f: File): List<File>? {
         val dir = f.parentFile ?: return null
-        Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) }.let { if (f.path in listed) it else it + f } }
+        Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) } }
         val files = dir.listFiles()
         if (f is RemoteFile && files?.any { it.path == f.path } != true) f.refresh()
-        if (files == null) return null
-        val openable = files
-            .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
-            .sortedWith(compareBy(NaturalOrder) { it.name })
-        return if (openable.any { it.absolutePath == f.absolutePath }) openable else openable + f
+        return files?.filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
+            ?.sortedWith(compareBy(NaturalOrder) { it.name })
+    }
+
+    /**
+     * What to open for chapter [gone], reached as it was renamed, converted or deleted: its new file where
+     * only the extension changed, else the book after its place, or before it when not going [forward]. Null
+     * when it is there or nothing is left that way, or opening that would ask first ([LargeBookWarning]). Blocking.
+     */
+    private fun insteadOf(gone: File, forward: Boolean): File? {
+        val left = listSiblings(gone) ?: return null
+        if (left.any { it.absolutePath == gone.absolutePath }) return null
+        fun place(f: File) = NaturalOrder.compare(f.name, gone.name)
+        val other = left.firstOrNull { it.nameWithoutExtension == gone.nameWithoutExtension }
+            ?: if (forward) left.firstOrNull { place(it) > 0 } else left.lastOrNull { place(it) < 0 }
+        return other?.takeUnless { LargeBookWarning.wouldHold(prefs, it) }
     }
 
     /** Shows the opened book [src] at the page asked for, by its [second] half where split in two. */
@@ -2346,6 +2366,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val start = startOf(src.pageCount, bookId)
         // Used once: a later reopen sets it again, and anything else starts from history.
         intent.removeExtra(EXTRA_PAGE)
+        intent.removeExtra(EXTRA_FORWARD)
         currentIndex = start.page.coerceIn(0, src.pageCount - 1)
         // Come back to from the next chapter: the end card waits for a move past the end,
         // and the chapter counts as read only once its last page is reached again.
@@ -3948,6 +3969,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val intent = Intent(this, ViewerActivity::class.java)
             .putExtra(EXTRA_PATH, path)
             .putExtra(EXTRA_PAGE, page)
+            .putExtra(EXTRA_FORWARD, chapters.indexOfFirst { it.path == path } > siblingIndex())
         // singleTop + onNewIntent: the reader reloads in place, so the back stack
         // never grows one activity per chapter.
         startActivity(intent)
@@ -6450,6 +6472,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     companion object {
         const val EXTRA_PATH = "extra_path"
         const val EXTRA_PAGE = "extra_page"
+
+        /** Whether the chapter to open is reached from one before it, not one after it ([insteadOf]). */
+        private const val EXTRA_FORWARD = "extra_forward"
 
         private const val STATE_PATH = "state_path"
         private const val STATE_BOOK_PAGE = "state_book_page"

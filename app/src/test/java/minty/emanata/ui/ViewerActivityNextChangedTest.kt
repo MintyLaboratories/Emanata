@@ -21,6 +21,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -160,6 +161,32 @@ class ViewerActivityNextChangedTest {
             placing.join()
         }
         idleUntil("the second book laid in again") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+    }
+
+    /** Reached just as its new file takes its place, or before the reader heard of that. */
+    @Test
+    fun aNextChapterReachedAsItIsRepackedOpensAsTheNewOne() {
+        Prefs(context).pageMode = "paged"
+        val third = book(first.parentFile!!, "c.cbz", seed = 3)
+        val viewer = launch(first)
+        idleUntil("all the open started done") { viewer.openSettled() }
+        fun reach(file: File) {
+            viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+            val opened = shadowOf(viewer).nextStartedActivity
+            assertEquals(file.absolutePath, opened.getStringExtra(ViewerActivity.EXTRA_PATH))
+            controller.pause().newIntent(opened).resume()
+        }
+        // Nothing the reader hears of ([OpenBooks]) before it goes on.
+        val made = File(second.parentFile, "b.zip")
+        idleUntil("the book let go of") { second.renameTo(made) }
+        reach(second)
+        idleUntil("the repacked book open") { viewer.openSettled() && viewer.openPath() == made.absolutePath }
+        assertFalse(viewer.isFinishing)
+        assertEquals(made.absolutePath, library.pathOf(bookId(made)))
+        // Deleted, the last book has none after it.
+        idleUntil("the book let go of") { third.delete() }
+        reach(third)
+        idleUntil("the reader closed") { viewer.isFinishing }
     }
 
     @Test

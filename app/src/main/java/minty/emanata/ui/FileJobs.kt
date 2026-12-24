@@ -373,7 +373,7 @@ internal class FileJobs(
             val file = Remotes.file(path)
             if (file !is RemoteFile) {
                 BookIds.find(file)
-                if (from != null && p.alive && Remotes.hasPages(from)) fromCatalog += from to file
+                if (from != null && Remotes.hasPages(from) && p.alive) fromCatalog += from to file
                 return
             }
             val was = from?.let { copied[it] }

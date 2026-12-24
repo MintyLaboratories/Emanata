@@ -38,20 +38,19 @@ object FlatNames {
      * folders joined by `_`), a name still taken getting ` 2`, ` 3`... after its stem; and
      * should even that change the order, each page also takes its place in it in front
      * (`07_sub_001.jxl`), other files keeping their names (`ComicInfo.xml`) unless a page
-     * took one. The ComicInfo.xml ([comicInfoOf]) always keeps its bare name, so the reader
-     * still finds it; any other ComicInfo.xml is prefixed like any file. A hidden file's folder
-     * goes in after its dot, so it stays hidden and never becomes a page.
+     * took one. The ComicInfo.xml ([comicInfoOf]) and the ComicBook.xml nearest the top always keep
+     * their bare names, so the reader still finds them; any other is prefixed like any file. A hidden
+     * file's folder goes in after its dot, so it stays hidden and never becomes a page.
      */
     fun of(paths: List<String>, names: List<String>, pages: List<Int> = Compactor.pagesOf(paths.map { it to 1L })): List<String> {
         require(paths.size == names.size)
         if (names.map { it.lowercase(Locale.ROOT) }.toSet().size == names.size && keepsOrder(pages, paths, names)) return names
-        val info = comicInfoOf(paths, pages)
-        val bare = setOfNotNull(info)
+        val bare = setOfNotNull(comicInfoOf(paths, pages), nearest(paths, pages, ComicInfo::isComicBook))
         val prefixed = paths.indices.map { i ->
             val folders = parts(paths[i]).dropLast(1)
             val before = folders.joinToString("_") + "_"
             when {
-                folders.isEmpty() || i == info -> names[i]
+                folders.isEmpty() || i in bare -> names[i]
                 ArchiveJunk.isHidden(names[i]) -> "." + before.trimStart('.') + names[i].drop(1)
                 else -> before + names[i]
             }
@@ -69,9 +68,12 @@ object FlatNames {
      * The place in [paths] of the ComicInfo.xml (any case) that keeps its bare name: the
      * shallowest, then the first in natural order; never one of [pages]. Null when none.
      */
-    fun comicInfoOf(paths: List<String>, pages: List<Int>): Int? {
+    fun comicInfoOf(paths: List<String>, pages: List<Int>): Int? = nearest(paths, pages, ComicInfo::isComicInfo)
+
+    /** The place in [paths] of the shallowest file [named] so, then the first in natural order; never one of [pages]. Null when none. */
+    private fun nearest(paths: List<String>, pages: List<Int>, named: (String) -> Boolean): Int? {
         val pageSet = pages.toSet()
-        return paths.indices.filter { it !in pageSet && ComicInfo.isComicInfo(paths[it]) }
+        return paths.indices.filter { it !in pageSet && named(paths[it]) }
             .minWithOrNull(compareBy<Int> { parts(paths[it]).size }.thenBy(NaturalOrder) { paths[it] })
     }
 

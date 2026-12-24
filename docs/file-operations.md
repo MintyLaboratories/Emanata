@@ -307,7 +307,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Names stay but for the extension.
 - When two match, or flat names would change the reading order, those in folders take the folder's name in front (`sub_001.jxl`), hidden files after their dot (`.sub_cover.jpg`).
 - Pages take their place in the order in front too, should that not keep the order.
-- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it.
+- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it. So does ComicRack CE's `ComicBook.xml`.
 
 ### Other files
 

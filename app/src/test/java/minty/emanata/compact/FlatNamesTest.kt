@@ -43,6 +43,17 @@ class FlatNamesTest {
     }
 
     @Test
+    fun theShallowestComicBookKeepsItsBareNameToo() {
+        assertEquals(
+            listOf("Book_ch1_1.jpg", "Book_ch2_1.jpg", "Book_ch2_ComicBook.xml", "ComicBook.xml", "ComicInfo.xml"),
+            FlatNames.of(
+                listOf("Book/ch1/1.jpg", "Book/ch2/1.jpg", "Book/ch2/ComicBook.xml", "Book/ComicBook.xml", "Book/ch2/ComicInfo.xml"),
+                listOf("1.jpg", "1.jpg", "ComicBook.xml", "ComicBook.xml", "ComicInfo.xml")
+            )
+        )
+    }
+
+    @Test
     fun foldersArePrefixedWhenBareNamesWouldChangeTheReadingOrder() {
         // Unique names, but "Part B/01" would come before "Part A/02".
         assertEquals(

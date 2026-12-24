@@ -475,6 +475,15 @@ class CompactorTest {
     }
 
     @Test
+    fun aComicBookInAFolderIsStillReadWhenFoldersArePrefixed() {
+        val book = "<ComicBook><Series>Sample</Series></ComicBook>".toByteArray()
+        val source = zip("Clash.cbz", listOf("Book/ch1/1.png" to page(PNG), "Book/ch2/1.png" to page(PNG), "Book/ComicBook.xml" to book))
+        val result = run(source, inPlace = true) as Compactor.Result.Rebuilt
+        assertEquals(listOf("Book_ch1_1.jxl", "Book_ch2_1.jxl", "ComicBook.xml"), entries(result.file).map { it.first }.sorted())
+        assertEquals("Sample", ArchiveReader.open(result.file, "UTF-8")!!.use { ComicInfo.read(it) }!!.series)
+    }
+
+    @Test
     fun pagesOfOneNameKeepTheirOwnTypeAndBookmark() {
         val info = """<ComicInfo><Pages><Page Image="0" Type="FrontCover" Key="1.png" Bookmark="One" /><Page Image="1" Type="Story" Key="1.png" Bookmark="Two" /></Pages></ComicInfo>"""
         val files = listOf("ch1/1.png" to page(PNG), "ch2/1.png" to page(PNG), "ComicInfo.xml" to info.toByteArray())

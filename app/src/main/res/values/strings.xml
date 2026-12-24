@@ -1344,7 +1344,7 @@
     <string name="menu_bookmark_add">Add bookmark</string>
     <string name="menu_bookmark_list">Bookmarks</string>
     <string name="menu_bookmark_remove">Remove bookmark</string>
-    <string name="favorite_this_comic">This comic</string>
+    <string name="favorite_this_comic">This book</string>
     <string name="favorite_this_folder">This folder</string>
     <string name="menu_book_info">Book info</string>
     <string name="info_file">File</string>
@@ -1436,7 +1436,7 @@
     <string name="menu_group_tools">Tools</string>
     <!-- %1$d of %2$d pages; %3$d: percent read. -->
     <string name="resume_progress">Page %1$d of %2$d · %3$d%%</string>
-    <string name="resume_page">Resume page</string>
+    <string name="resume_page">Resume</string>
     <string name="first_page">First page</string>
     <string name="dont_ask_again">Don\'t ask again</string>
     <!-- A book opened for the first time that looks like a copy of a book with data kept. -->
@@ -1827,8 +1827,8 @@
     <string name="direction_from_shape">page shapes</string>
     <string name="direction_from_seams">page shapes and seams</string>
     <string name="direction_from_embedded">the book\'s embedded data</string>
-    <string name="pref_page_mode">Default layout</string>
-    <string name="pref_fit">Default fit mode</string>
+    <string name="pref_page_mode">Default page flow</string>
+    <string name="pref_fit">Default fit</string>
     <string name="pref_filter">Default page filter</string>
     <string name="pref_cat_adjustments">Default adjustments</string>
     <string name="pref_cat_ai">AI processing</string>

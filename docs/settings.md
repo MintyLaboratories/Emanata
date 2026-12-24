@@ -77,7 +77,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **[Resume where I left off](reader.md#resume-where-i-left-off):** Ask (default), Yes or No.
 - **Auto next chapter** (on): the next chapter opens when one ends.
 - **Previous chapter on repeated back:** 2 (default) or 3 backs on a first page open the previous chapter, or none do.
-- **Default reading direction** (left to right), **layout** (paged), **fit mode** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
+- **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
 - **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
 - **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
 - **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.

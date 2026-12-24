@@ -2,6 +2,7 @@ package minty.emanata.data
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
@@ -104,6 +105,29 @@ class LibraryHistoryTest {
             read(2)
         }
         assertEquals(listOf(book(1).id, book(2).id), told)
+    }
+
+    /** A book saved by another thread while the history is read. */
+    @Test
+    fun aHistoryClearedStaysClearedAfterASaveDuringARead() {
+        var save: (() -> Unit)? = { read(1) }
+        val prefs = object : SharedPreferences by sp {
+            override fun getString(key: String?, defValue: String?): String? = sp.getString(key, defValue).also {
+                if (key == "history") save?.let { now ->
+                    save = null
+                    now()
+                }
+            }
+        }
+        val reading = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
+        }
+        Library(reading).history()
+        // Not by [Library.history]: reading it again would replace what is remembered.
+        assertEquals(setOf(book(1).id), library.kept().keys)
+        library.clearHistory()
+        assertEquals(emptyList<HistoryItem>(), library.history())
     }
 
     private companion object {

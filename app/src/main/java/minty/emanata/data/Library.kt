@@ -365,7 +365,7 @@ class Library(context: Context) {
         val raw = sp.getString(KEY_HISTORY, "[]") ?: "[]"
         val seen = seenAt()
         historyParsed?.let { if (it.text == raw && it.seen === seen) return it.rows }
-        val arr = readArray(KEY_HISTORY)
+        val arr = parseArray(raw)
         val out = ArrayList<HistoryItem>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -1621,12 +1621,14 @@ class Library(context: Context) {
             JSONObject()
         }
 
-    private fun readArray(key: String): JSONArray =
+    private fun parseArray(raw: String): JSONArray =
         try {
-            JSONArray(sp.getString(key, "[]") ?: "[]")
+            JSONArray(raw)
         } catch (e: JSONException) {
             JSONArray()
         }
+
+    private fun readArray(key: String): JSONArray = parseArray(sp.getString(key, "[]") ?: "[]")
 
     private fun readObject(key: String): JSONObject = parse(sp.getString(key, "{}") ?: "{}")
 

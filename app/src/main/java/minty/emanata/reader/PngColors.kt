@@ -22,19 +22,36 @@ internal class PngColors(val space: ColorSpace, val pixels: ByteArray?) {
         /** The chunks that decide what color a sample gets. */
         private val COLOR_CHUNKS = setOf("iCCP", "sRGB", "gAMA", "cHRM", "sBIT", "PLTE", "tRNS")
         private const val RGB = 2
+        private const val PALETTE = 3
         private val SIGNATURE = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10)
 
+        /** What was asked last, [question] being the header's bits and color type and the color chunks, and its answer. */
+        internal class Asked(val question: ByteArray, val colors: PngColors?)
+
+        /** Kept for the next page: those of a book mostly share a profile. Not of palettes, which each page has its own of. */
+        @Volatile
+        internal var last: Asked? = null
+
         /**
-         * Asked of the platform itself: it decodes a small PNG with the color chunks of [png], of
-         * each sample value there is, or of RGB, 4352 colors from all over. Null when it converts
-         * RGB, for which these few do not tell the others, or does not decode it. [png] is one
-         * whose chunks [PngKernel.open] found sound and `profiled`.
+         * Asked of the platform itself, unless the page before had the same color chunks: it
+         * decodes a small PNG with the color chunks of [png], of each sample value there is, or of
+         * RGB, 4352 colors from all over. Null when it converts RGB, for which these few do not
+         * tell the others, or does not decode it. [png] is one whose chunks [PngKernel.open] found
+         * sound and `profiled`.
          */
         fun of(png: ByteArray): PngColors? {
             val depth = png[24].toInt()
             val color = png[25].toInt()
-            if (color != RGB) return decoded(1 shl depth, 1, depth, color, colorChunks(png), values(depth))
-            val colors = decoded(256, 17, depth, color, colorChunks(png), rgbRows()) ?: return null
+            val chunks = colorChunks(png)
+            if (color == PALETTE) return asked(depth, color, chunks)
+            val question = byteArrayOf(png[24], png[25]) + chunks
+            last?.let { if (it.question.contentEquals(question)) return it.colors }
+            return asked(depth, color, chunks).also { last = Asked(question, it) }
+        }
+
+        private fun asked(depth: Int, color: Int, chunks: ByteArray): PngColors? {
+            if (color != RGB) return decoded(1 shl depth, 1, depth, color, chunks, values(depth))
+            val colors = decoded(256, 17, depth, color, chunks, rgbRows()) ?: return null
             return if (colors.pixels.contentEquals(plain ?: return null)) PngColors(colors.space, null) else null
         }
 

@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,6 +131,26 @@ class PngColorsTest {
         val converted = page(IccProfiles.rgbTable())
         assertTrue(changed(converted))
         assertNull(PngColors.of(converted))
+    }
+
+    @Test
+    fun pagesOfTheSameProfileAskOnce() {
+        fun gray(profile: ByteArray, depth: Int = 8) = page(depth, 0, listOf(TestImages.iccp(profile))).first
+        PngColors.last = null
+        val first = PngColors.of(gray(IccProfiles.dotGain()))
+        assertSame(first, PngColors.of(gray(IccProfiles.dotGain())))
+        // Another profile, another depth, or the same profile in RGB.
+        same("gamma", 8, 0, listOf(TestImages.iccp(IccProfiles.gray(563))))
+        same("4 bits", 4, 0, listOf(TestImages.iccp(IccProfiles.gray(563))))
+        val rgb = TestImages.pngOf(2, 1, 8, 2, ByteArray(7), listOf(TestImages.iccp(IccProfiles.rgbTable())))
+        assertNull(PngColors.of(rgb))
+        // A refusal is kept too.
+        val kept = PngColors.last
+        assertNull(PngColors.of(rgb))
+        assertSame(kept, PngColors.last)
+        // Not of a palette.
+        same("palette", 1, 3, listOf(TestImages.iccp(IccProfiles.srgb()), "PLTE" to byteArrayOf(1, 2, 3, 4, 5, 6)))
+        assertSame(kept, PngColors.last)
     }
 
     private companion object {

@@ -105,6 +105,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="8dp"
                 android:layout_weight="1"
+                android:contentDescription="@string/pages_title"
                 android:paddingVertical="2dp"
                 android:progressDrawable="@drawable/reader_seek_track"
                 android:theme="@style/ThemeOverlay.Emanata.ReaderSeek" />

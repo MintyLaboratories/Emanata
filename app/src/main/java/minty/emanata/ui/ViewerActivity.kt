@@ -2253,10 +2253,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         currentIndex = start.page.coerceIn(0, src.pageCount - 1)
         // Come back to from the next chapter: the end card waits for a move past the end,
         // and the chapter counts as read only once its last page is reached again.
-        if (requested == LAST_PAGE) {
+        fun landAtEnd() {
             endDismissed = true
             landedAtEnd = true
         }
+        if (requested == LAST_PAGE) landAtEnd()
         pairedPage = -1
         bookChapters = chaptersOf(src)
         seenPages.clear()
@@ -2265,7 +2266,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         handler.postDelayed(releaseScans, SCAN_HOLD_MS)
         attach()
         // Come back to from the next chapter, a tall last page shows from its bottom, as one turned back to.
-        if (requested == LAST_PAGE) adapter?.landTall(currentItem, atBottom = true)
+        if (requested == LAST_PAGE) {
+            val last = layout.itemCount(src.pageCount) - 1
+            // A page split in halves ends on its second one.
+            if (mode == MODE_PAGED && currentItem < last) {
+                landAtEnd()
+                goToItem(last)
+            }
+            adapter?.landTall(currentItem, atBottom = true)
+        }
         prepareStripAhead()
         judgeTall()
         syncSheet()

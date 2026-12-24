@@ -829,4 +829,21 @@ class ViewerActivitySpreadsTest {
         viewer.turn("port")
         assertEquals("4 / 8", viewer.indicator())
     }
+
+    @Test
+    fun comingBackToASplitLastPageShowsItsSecondHalf() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.autoNext = false
+        val book = book(numbered(1, 10), setOf("Tale 001-010"))
+        // As from the next book's start.
+        val viewer = openAt(book, Int.MAX_VALUE)
+        assertEquals(11, viewer.items())
+        assertEquals("11 / 11", viewer.indicator())
+        assertEquals(10, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        // Not read to the end by that alone.
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_end).visibility)
+        assertFalse(Library(context).isRead(bookId(book)))
+        viewer.previous()
+        assertEquals("10 / 11", viewer.indicator())
+    }
 }

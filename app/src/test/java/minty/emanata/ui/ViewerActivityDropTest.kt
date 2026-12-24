@@ -137,6 +137,15 @@ class ViewerActivityDropTest {
     }
 
     @Test
+    fun aDropThatSearchesTooIsMadeThoughTheReaderClosesAtOnce() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Alpha", "https://a.example/s?q={q}")))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Alpha")
+        launch().click(R.id.menu_drop)
+        controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("dropped") { library.isDropped(bookId(book)) }
+    }
+
+    @Test
     fun aCopyAnotherAppHandedOverOffersNoDrop() {
         val copy = File(context.cacheDir, "opened").apply { mkdirs() }.let { book.copyTo(File(it, book.name), overwrite = true) }
         val viewer = launch(copy.absolutePath)

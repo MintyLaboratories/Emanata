@@ -418,6 +418,18 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun aDropThatSearchesTooIsMadeThoughTheLibraryClosesAtOnce() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            close()
+        }
+        awaitLeftoverWork()
+        assertTrue(library.isDropped(bookId(tagged)))
+    }
+
+    @Test
     fun aListShownAgainFollowsAMarkMadeOnceItShows() {
         val dialog = launch().dropDialog(one.absolutePath)
         withHeldWrite(AskedWrites.Kind.DROPPED, one.absolutePath) { release ->

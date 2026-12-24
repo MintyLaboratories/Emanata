@@ -112,7 +112,7 @@ object PageSources {
     ): PageSource {
         val type = Formats.typeOf(file.name)
         if (file is RemoteFile && (type == EntryType.IMAGE || type == EntryType.PDF || type == EntryType.ARCHIVE)) {
-            RemoteCache.cached(file, cacheDir)?.let { return local(it, file, charsetName, nested, pageLimit) }
+            RemoteCache.cached(file, cacheDir)?.let { copy -> ofCopy(copy, file, charsetName, nested, pageLimit)?.let { return it } }
             if (Remotes.isCatalog(file.path)) catalogBook(file, charsetName, cacheDir, nested, pageLimit, sampled)?.let { return FarSource(it) }
             if (type == EntryType.PDF && !fetchWhole) throw IOException("Not fetched: ${file.name}")
             // From a server sending files only whole, even sniffing a book's first bytes starts a whole download.
@@ -124,7 +124,7 @@ object PageSources {
             if (kind == ArchiveKind.PDF && !fetchWhole) throw IOException("Not fetched: ${file.name}")
             if (type == EntryType.IMAGE || kind == ArchiveKind.PDF) {
                 val copy = RemoteCache.fetch(file, cacheDir, fetch.canceled, fetch.progress)
-                return local(copy, file, charsetName, nested, pageLimit)
+                return ofCopy(copy, file, charsetName, nested, pageLimit) ?: throw IOException("Not kept: ${file.name}")
             }
             return inPlace(file, charsetName, cacheDir, nested, pageLimit, kind ?: throw IOException("Unsupported archive: ${file.name}"), streamSolid, sampled)
                 .let { if (Remotes.isCatalog(file.path)) FarSource(it) else it }
@@ -191,6 +191,11 @@ object PageSources {
         // Failing, the source closes the reader.
         return ArchiveSource(reader, NestedArchives.keyOf(file), nested, pageLimit)
     }
+
+    /** Opens [copy], the local copy of [book]; an image's is held until closed ([RemoteCache.held]), null when it is gone already. */
+    private fun ofCopy(copy: File, book: File, charsetName: String, nested: NestedArchives, pageLimit: Int): PageSource? =
+        if (Formats.typeOf(copy.name) != EntryType.IMAGE) local(copy, book, charsetName, nested, pageLimit)
+        else RemoteCache.held(copy)?.let { held -> ImageSource(copy, held::close) }
 
     /** Opens [file], which is [book] or its local copy; nested copies are keyed by [book]. */
     private fun local(file: File, book: File, charsetName: String, nested: NestedArchives, pageLimit: Int): PageSource =

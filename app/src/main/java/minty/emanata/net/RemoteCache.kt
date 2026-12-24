@@ -5,9 +5,11 @@ import minty.emanata.data.BookIds
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Local copies of files on shares, for what cannot be read in place: PDFs, loose images,
@@ -29,7 +31,7 @@ object RemoteCache {
     @Volatile
     var limitBytes: Long = DEFAULT_LIMIT_BYTES
 
-    /** Copies being written and page folders in use now, by path, each with its users, so trimming leaves them be. */
+    /** Copies being written or [held] and page folders in use now, by path, each with its users, so trimming leaves them be. */
     private val writing = HashMap<String, Int>()
 
     private fun hold(path: String) = synchronized(writing) { writing[path] = (writing[path] ?: 0) + 1 }
@@ -82,6 +84,20 @@ object RemoteCache {
         } finally {
             letGo(copy.path)
         }
+    }
+
+    /**
+     * Keeps [copy], a local copy, from trimming until closed, for a reader that opens it anew for each read; null when it
+     * is gone already.
+     */
+    fun held(copy: File): Closeable? {
+        hold(copy.path)
+        if (!copy.isFile) {
+            letGo(copy.path)
+            return null
+        }
+        val open = AtomicBoolean(true)
+        return Closeable { if (open.compareAndSet(true, false)) letGo(copy.path) }
     }
 
     private fun whole(copy: File, stat: RemoteStat): Boolean = copy.isFile && (stat.size < 0 || copy.length() == stat.size)

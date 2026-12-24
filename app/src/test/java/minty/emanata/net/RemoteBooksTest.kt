@@ -289,4 +289,21 @@ class RemoteBooksTest {
         PageSources.open(remote("page.png"), "UTF-8", cacheDir).use { assertEquals(1, it.pageCount) }
         assertEquals(1, copies())
     }
+
+    @Test
+    fun aLooseImageOpenNowIsReadOnAfterTheCacheIsCleared() {
+        val bytes = Random(1).nextBytes(100)
+        File(share, "page.png").writeBytes(bytes)
+        fun clear() = RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
+        // Fetched as it opens, then found in the cache.
+        for (i in 0 until 2) {
+            PageSources.open(remote("page.png"), "UTF-8", cacheDir).use { image ->
+                clear()
+                assertArrayEquals(bytes, image.pageBytes(0))
+            }
+            assertEquals(1, copies())
+        }
+        clear()
+        assertEquals(0, copies())
+    }
 }

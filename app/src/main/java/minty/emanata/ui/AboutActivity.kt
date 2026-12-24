@@ -1,15 +1,11 @@
 package minty.emanata.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.DisplayMetrics
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import minty.emanata.BuildConfig
@@ -124,13 +120,7 @@ class AboutActivity : ThemedActivity() {
             .show()
     }
 
-    private fun open(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
-        }
-    }
+    private fun open(url: String) = WebLinks.open(this, url)
 
     private fun shortUrl(url: String) = url.removePrefix("https://")
 }

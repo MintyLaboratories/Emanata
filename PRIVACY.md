@@ -16,7 +16,7 @@
   - `.onion` sites are never asked.
   - Site icons from DuckDuckGo (off by default) asks DuckDuckGo for the icons of public sites without one, and so tells it those sites.
 - **Searching a site:** what you search for goes to that site, in your browser or over the app (Custom Tabs, run by your browser). The browser may tell the site that the search came from this app.
-- **Links and feedback:** links in the app open in your browser. About's feedback buttons open a GitHub issue there, prefilled with the app version and, depending on the button, the Android version, device, screen and app language. Nothing is submitted unless you do it.
+- **Links and feedback:** links in the app open in your browser, and only `http` and `https` ones. About's feedback buttons open a GitHub issue there, prefilled with the app version and, depending on the button, the Android version, device, screen and app language. Nothing is submitted unless you do it.
 
 Metered connections have their own limits: Settings → Network. They do not cover your browser, or the apps that serve folders.
 

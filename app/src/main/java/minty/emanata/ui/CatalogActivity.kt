@@ -1,6 +1,5 @@
 package minty.emanata.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -428,13 +427,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
 
     private fun linkOf(entry: CatalogEntry): String? = Remotes.keptIn(model.share) { it.catalog.linkOf(entry) }
 
-    private fun browse(link: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addCategory(Intent.CATEGORY_BROWSABLE))
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(this, link, Toast.LENGTH_LONG).show()
-        }
-    }
+    private fun browse(link: String) = WebLinks.open(this, link, none = link)
 
     /**
      * Open and Download, or Read online where a copy is on the device already; and where the

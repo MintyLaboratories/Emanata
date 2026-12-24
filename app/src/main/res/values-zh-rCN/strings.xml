@@ -51,7 +51,7 @@
     <string name="folder_favorite_removed">文件夹已从收藏中移除</string>
     <string name="menu_set_startup">设为启动文件夹</string>
     <string name="menu_open_location">在文件夹中显示</string>
-    <string name="location_opened">已在所在文件夹中显示</string>
+    <string name="location_opened">已定位到所在文件夹</string>
     <string name="menu_rename">重命名</string>
     <string name="menu_refresh">刷新</string>
     <string name="menu_new_folder">新建文件夹</string>
@@ -65,7 +65,7 @@
     <string name="share_add_title">添加网络共享</string>
     <string name="share_edit_title">修改网络共享</string>
     <string name="share_name">名称</string>
-    <string name="share_name_hint">显示为位置的名称</string>
+    <string name="share_name_hint">用作此位置的显示名称</string>
     <string name="share_path">路径</string>
     <string name="share_path_hint">主机/共享/文件夹</string>
     <string name="share_user">用户名</string>
@@ -118,7 +118,7 @@
     <string name="network_wait_gave_up">“%1$s”没有响应，因此改为打开“%2$s”</string>
     <string name="network_wait">等待</string>
     <string name="network_open_device">打开“设备”</string>
-    <string name="share_answering">“%1$s”现已有响应</string>
+    <string name="share_answering">“%1$s”已恢复响应</string>
     <string name="facts_metered">排序和筛选结果可能不完整：使用按流量计费的网络时，不会为此读取网络共享上的书籍</string>
     <string name="facts_slow">排序和筛选结果可能不完整：不会为此读取慢速网络共享上的书籍</string>
     <string name="share_open">打开</string>
@@ -189,7 +189,7 @@
     <string name="catalog_download_which">这里有多本书：长按其中一本即可下载</string>
     <string name="downloaded_folder">已下载</string>
     <string name="download_blocked">已阻止在按流量计费的网络上下载。请查看“设置 › 网络”。</string>
-    <string name="download_large_title">将在按流量计费的网络上进行大量下载</string>
+    <string name="download_large_title">将在按流量计费的网络上下载大量数据</string>
     <string name="download_large_msg">“%1$s”的大小为 %2$s。在当前按流量计费的网络上下载，可能会消耗同等流量。</string>
     <string name="download_large_go">仍然下载</string>
     <string name="download_twice">“%1$s”已在下载中</string>
@@ -371,7 +371,7 @@
     <string name="missing_skipped">未能访问：%1$s。上次出现在这些位置的书籍会保留。</string>
     <string name="missing_maybe_moved">未选择：可能已移到未能访问的位置</string>
     <string name="missing_changed">未选择：此路径现在是另一个文件，可能是此书修改后的版本</string>
-    <string name="missing_bare">未选择：其所在位置现在没有任何书籍，可能是缺少驱动器</string>
+    <string name="missing_bare">未选择：其所在位置现在没有任何书籍，可能有驱动器未挂载</string>
     <string name="missing_unknown_title">未知书籍 %1$s</string>
     <string name="missing_unknown_place">未选择：不清楚原来的位置</string>
     <string name="missing_forget">清除所选书籍的记录</string>
@@ -412,16 +412,16 @@
     <plurals name="dupes_progress">
         <item quantity="other">正在查找完全相同的文件：%1$d / %2$d 个文件</item>
     </plurals>
-    <string name="dupes_stopped">完全相同的文件：检查完所有文件之前已停止</string>
+    <string name="dupes_stopped">完全相同的文件：已停止，尚未检查完所有文件</string>
     <plurals name="dupes_metered">
         <item quantity="other">完全相同的文件：网络共享上有 %1$d 个文件未检查。已在按流量计费的网络上跳过。</item>
     </plurals>
     <plurals name="dupes_slow">
         <item quantity="other">完全相同的文件：网络共享上有 %1$d 个文件未检查。已在慢速共享上跳过。</item>
     </plurals>
-    <string name="dupes_similar">相似的书籍（可能）</string>
+    <string name="dupes_similar">可能相似的书籍</string>
     <plurals name="dupes_similar_partial">
-        <item quantity="other">相似的书籍（可能；已比较 %1$d 本，共 %2$d 本）</item>
+        <item quantity="other">可能相似的书籍（已比较 %1$d 本，共 %2$d 本）</item>
     </plurals>
     <string name="similar_progress">正在读取书籍以进行比较：%1$d / %2$d</string>
     <string name="similar_listing">正在查找书籍…</string>
@@ -531,7 +531,7 @@
     <string name="density_extra_large_short">特大</string>
     <string name="detail_comfortable_short">宽松</string>
     <string name="title_single_short">1 行</string>
-    <string name="title_middle_short">中间</string>
+    <string name="title_middle_short">中略</string>
     <string name="title_double_short">2 行</string>
     <string name="sort_accessed_short">访问</string>
     <string name="sort_length_short">页数</string>
@@ -620,9 +620,9 @@
         <item quantity="other">%1$s；有 %2$d 个文件在复制后发生了更改，因此其新版本保留在原处：%3$s</item>
     </plurals>
     <string name="file_originals_left">%1$s；部分原件无法删除</string>
-    <string name="file_canceled">已取消；没有留下写入一半的文件</string>
+    <string name="file_canceled">已取消；没有留下不完整的文件</string>
     <string name="file_failed">无法完成：%1$s</string>
-    <string name="file_canceled_part">%1$s，随后已取消；没有留下写入一半的文件</string>
+    <string name="file_canceled_part">%1$s，随后已取消；没有留下不完整的文件</string>
     <plurals name="file_canceled_back">
         <item quantity="other">已取消；未移动的 %1$d 项可以再次粘贴</item>
     </plurals>
@@ -643,7 +643,7 @@
     <string name="file_unrestored">嵌入中断后，“%1$s”尚未恢复；请稍后重试</string>
     <string name="file_damaged">“%1$s”已损坏，可能还有无法找到的页面，因此未作处理</string>
     <string name="file_in_read_only">“%1$s”位于只读位置</string>
-    <string name="file_large">将在按流量计费的网络上进行大量传输，已在“%1$s”处停止；重新开始即表示确认</string>
+    <string name="file_large">需在按流量计费的网络上传输大量数据，已在“%1$s”处停止；重新开始即表示确认</string>
     <string name="file_read_only">此共享为只读</string>
     <string name="file_no_delete">此共享可以存入新文件，但不允许替换或删除文件</string>
     <string name="file_full">目标位置的可用空间不足</string>
@@ -674,10 +674,10 @@
         <item quantity="other">要删除 %1$d 项吗？</item>
     </plurals>
     <plurals name="delete_items_msg">
-        <item quantity="other">这会将 %1$d 项从“%2$s”中永久删除</item>
+        <item quantity="other">这会永久删除 %1$d 项（位置：%2$s）</item>
     </plurals>
     <plurals name="delete_items_folders_msg">
-        <item quantity="other">这会将 %1$d 项从“%2$s”中永久删除，包括文件夹中的所有内容</item>
+        <item quantity="other">这会永久删除 %1$d 项（位置：%2$s），包括文件夹中的所有内容</item>
     </plurals>
     <plurals name="clash_many_title">
         <item quantity="other">此处已有 %1$d 个同名项</item>
@@ -778,13 +778,13 @@
     <string name="upscale_stopped_title">超分未完成</string>
     <string name="upscale_model_failed">模型处理“%1$s”时失败，该书保持原样。请重试，或选择其他模型。</string>
     <string name="upscale_model_missing">有模型尚未下载</string>
-    <string name="upscale_no_model">未选择可放大的模型</string>
+    <string name="upscale_no_model">未选择能放大页面的模型</string>
     <string name="upscale_app_stopped">应用在同一页上停止了三次。已超分的页面会保留，供下次尝试使用。</string>
     <string name="upscale_not_encoded">无法将“%1$s”的超分页面转为 JPEG XL，因此该书保持原样。请稍后重试。</string>
     <string name="compact_title_one">要为“%1$s”瘦身吗？</string>
     <string name="rebuild_no_books">所选文件夹中没有书籍</string>
     <plurals name="rebuild_unread">
-        <item quantity="other">无法读取 %1$d 个文件夹，例如“%2$s”；其中的书籍不会处理</item>
+        <item quantity="other">有 %1$d 个文件夹无法读取（包括“%2$s”）；其中的书籍不会处理</item>
     </plurals>
     <plurals name="compact_title">
         <item quantity="other">要为 %1$d 本书瘦身吗？</item>
@@ -815,7 +815,7 @@
     <string name="convert_saved_in">网络共享上的书籍转换后，新文件将存入“%1$s”；原书保持原样</string>
     <string name="convert_saved_in_packed">网络共享上的文件夹打包后，CBZ 将存入“%1$s”；原文件夹保持原样</string>
     <string name="convert_blocked">已阻止在按流量计费的网络上转换。请查看“设置 › 网络”。</string>
-    <string name="convert_large_title">将在按流量计费的网络上进行大量转换</string>
+    <string name="convert_large_title">将在按流量计费的网络上转换大量内容</string>
     <string name="convert_large_msg">在当前按流量计费的网络上转换这些项目，可能会消耗 %1$s 流量（包括上传）</string>
     <string name="convert_large_go">仍然转换</string>
     <string name="embed_metadata">嵌入元数据</string>
@@ -828,12 +828,12 @@
     <string name="embed_direction">阅读方向</string>
     <string name="embed_direction_none">不嵌入方向</string>
     <string name="embed_source_detected">自动检测，%1$s</string>
-    <string name="embed_source_parent">为所在文件夹设置</string>
+    <string name="embed_source_parent">已为所在文件夹设置</string>
     <string name="embed_source_none">未设置或检测到方向</string>
     <string name="embed_cover">缩略图：第 %1$d 页</string>
-    <string name="embed_cover_source">为此书选择</string>
+    <string name="embed_cover_source">已为此书选择</string>
     <string name="embed_spreads">跨页选择：%1$s</string>
-    <string name="embed_spreads_source">为此书设置</string>
+    <string name="embed_spreads_source">已为此书设置</string>
     <string name="embed_spreads_first_alone">第一页单独显示</string>
     <string name="embed_spreads_first_paired">第一页与下一页并排</string>
     <plurals name="embed_spreads_alone">
@@ -851,7 +851,7 @@
     <string name="embed_nothing">未嵌入元数据</string>
     <string name="embed_refused_not_zip">“%1$s”的内部格式不是 ZIP；“重新打包为 CBZ”可为其嵌入元数据</string>
     <string name="embed_refused_encrypted">“%1$s”包含加密文件</string>
-    <string name="embed_refused_spanned">“%1$s”分为多个文件</string>
+    <string name="embed_refused_spanned">“%1$s”是分卷压缩包</string>
     <plurals name="embedded_count">
         <item quantity="other">已为 %1$d 本书嵌入元数据</item>
     </plurals>
@@ -930,7 +930,7 @@
     <string name="takes_minutes">约需 %1$d 分钟</string>
     <string name="takes_hours">约需 %1$d 小时</string>
     <string name="takes_hours_minutes">约需 %1$d 小时 %2$d 分钟</string>
-    <string name="takes_away">%1$s，在后台%2$s</string>
+    <string name="takes_away">%1$s，在后台运行时%2$s</string>
     <string name="span_under_minute">不到 1 分钟</string>
     <string name="span_minutes">约 %1$d 分钟</string>
     <string name="span_hours">约 %1$d 小时</string>
@@ -949,10 +949,10 @@
     <plurals name="pack_title">
         <item quantity="other">要打包 %1$d 个文件夹吗？</item>
     </plurals>
-    <string name="pack_message_one">文件夹中的图片会在其旁边生成一个 CBZ。CBZ 检查无误后，文件夹会被移除。</string>
-    <string name="pack_message">每个文件夹中的图片会在其旁边生成一个 CBZ。CBZ 检查无误后，文件夹会被移除。</string>
-    <string name="pack_message_away_one">文件夹中的图片会生成一个 CBZ</string>
-    <string name="pack_message_away">每个文件夹中的图片会生成一个 CBZ</string>
+    <string name="pack_message_one">文件夹中的图片会打包为一个 CBZ，放在文件夹旁边。CBZ 检查无误后，文件夹会被移除。</string>
+    <string name="pack_message">每个文件夹中的图片会打包为一个 CBZ，放在该文件夹旁边。CBZ 检查无误后，文件夹会被移除。</string>
+    <string name="pack_message_away_one">文件夹中的图片会打包为一个 CBZ</string>
+    <string name="pack_message_away">每个文件夹中的图片会打包为一个 CBZ</string>
     <string name="pack_why_subfolders">包含子文件夹</string>
     <string name="pack_why_other_files">包含图片以外的文件</string>
     <string name="pack_why_no_images">不包含图片</string>
@@ -1012,9 +1012,9 @@
     <string name="info_size">大小</string>
     <string name="info_pages">页数</string>
     <string name="direction_info">%1$s（%2$s）</string>
-    <string name="direction_source_folder">为此文件夹设置</string>
+    <string name="direction_source_folder">已为此文件夹设置</string>
     <string name="direction_source_default">默认</string>
-    <string name="direction_source_book">为此书设置</string>
+    <string name="direction_source_book">已为此书设置</string>
     <string name="direction_source_embedded">已嵌入此书</string>
     <string name="direction_outdated">文件“%1$s”中仍记录为“%2$s”</string>
     <plurals name="direction_outdated_count">
@@ -1147,7 +1147,7 @@
     <string name="ai_plain_unreadable">无法读取像素</string>
     <string name="ai_plain_paused">因设备发热或省电模式而暂停</string>
     <string name="ai_plain_failed">模型运行失败</string>
-    <string name="ai_plain_unopened">模型无法打开</string>
+    <string name="ai_plain_unopened">模型无法加载</string>
     <string name="page_format_lossless">无损</string>
     <string name="page_format_lossy">有损</string>
     <string name="page_format_progressive">渐进式</string>
@@ -1166,8 +1166,8 @@
     <string name="unhide_all">全部取消隐藏</string>
     <string name="direction_kept_for_folder">已为此文件夹保留该方向；不再自动检测</string>
     <string name="direction_kept_for_folder_ttb">已为此文件夹保留该方向；切片仍以单列显示</string>
-    <string name="chapters_title">各话</string>
-    <string name="chapters_in_book">此书中的各话</string>
+    <string name="chapters_title">分话列表</string>
+    <string name="chapters_in_book">此书中的分话</string>
     <string name="chapters_in_folder">此文件夹中</string>
     <string name="chapter_read">已读</string>
     <string name="chapter_loose">其他页面</string>
@@ -1255,7 +1255,7 @@
     <string name="calibration_keep">保留原有校准结果</string>
     <string name="calibration_background">在后台继续</string>
     <string name="calibration_saver_title">省电模式已开启</string>
-    <string name="calibration_saver_text">省电模式会降低处理器速度，导致测试结果不准确。请在测试期间将其关闭，或仍然测试：省电模式下的结果会被下一次非省电模式下的结果取代。</string>
+    <string name="calibration_saver_text">省电模式会降低处理器速度，导致测试结果不准确。请在测试期间将其关闭，也可以选择“仍然测试”：省电模式下的结果会被下一次非省电模式下的结果取代。</string>
     <string name="calibration_saver_settings">打开省电模式设置</string>
     <string name="calibration_saver_anyway">仍然测试</string>
     <string name="calibration_hot_title">设备过热，无法测试</string>
@@ -1275,8 +1275,8 @@
     <string name="onboarding_metered_none">不允许：任何操作都不联网，包括您自己发起的操作</string>
     <string name="onboarding_metered_limited">受限：不加载缩略图，不预加载，也不自动下载</string>
     <string name="onboarding_metered_full">不限：没有任何限制</string>
-    <string name="onboarding_metered_ask">打开大型书籍或下载大型模型前先询问</string>
-    <string name="onboarding_settings">也可以在“设置”中更改下载和按流量计费的网络的相关选项</string>
+    <string name="onboarding_metered_ask">打开较大的书籍或下载较大的模型前先询问</string>
+    <string name="onboarding_settings">与下载和按流量计费的网络有关的选项，也可以稍后在“设置”中更改</string>
     <string name="calibration_banner">针对此设备进行优化（约 %1$d 秒）</string>
     <string name="calibration_banner_start">开始</string>
     <string name="calibration_banner_later">稍后</string>
@@ -1338,7 +1338,7 @@
     <string name="metered_start_ask">询问：打开共享上的书籍、下载、“粘贴”和“转换”超过 %1$s 时会先询问</string>
     <string name="metered_start_allow">允许：始终可以打开共享上的书籍，以及运行下载、“粘贴”、“转换”和“比较”</string>
     <string name="metered_start_none">已阻止：后台联网设为“不允许”</string>
-    <string name="pref_metered_warn_mb">大型书籍阈值</string>
+    <string name="pref_metered_warn_mb">大文件阈值</string>
     <string name="pref_metered_warn_mb_desc">%1$s。超过此大小时适用“询问”。</string>
     <string name="net_skip_covers">共享上的缩略图</string>
     <string name="net_skip_covers_slow">未显示在屏幕上的书籍的缩略图</string>
@@ -1350,7 +1350,7 @@
     <string name="net_skip_any">任何不是我发起的联网</string>
     <string name="net_skip_none">无：打开书籍、搜索、“下载”和“比较”始终会运行</string>
     <string name="net_skip_explicit">%1$s。打开书籍、搜索、“下载”和“比较”始终会运行。</string>
-    <string name="big_book_title">将在按流量计费的网络上打开大型书籍</string>
+    <string name="big_book_title">将在按流量计费的网络上打开较大的书籍</string>
     <string name="big_book_msg">“%1$s”的大小为 %2$s。在当前按流量计费的网络上打开，最多可能会消耗同等流量。</string>
     <string name="big_book_open">仍然打开</string>
     <string name="big_book_blocked">未打开“%1$s”：已在按流量计费的网络上阻止。请查看“设置 › 网络”。</string>
@@ -1412,7 +1412,7 @@
     <string name="ai_fallback_main">仍使用主超分模型（很慢！）</string>
     <string name="ai_fallback_of">%1$s，大尺寸页面：%2$s</string>
     <string name="pref_ai_models">模型</string>
-    <string name="pref_ai_sizes">不处理显示较小的页面</string>
+    <string name="pref_ai_sizes">不处理小页面</string>
     <string name="pref_ai_sizes_desc" formatted="false">显示大小远小于像素尺寸的页面，处理后几乎没有改善。100% 表示一个屏幕像素对应一个页面像素。小到不缩放就无法阅读的页面，按其印刷尺寸计算。</string>
     <string name="pref_ai_dot">处理指示器</string>
     <string name="pref_ai_dot_desc">处理当前书籍的页面时，在阅读器右下角显示一个小圆点</string>
@@ -1439,7 +1439,7 @@
     <string name="ai_sizes_cleanup_always">任何显示大小都清理（去除伪影和去网纹）</string>
     <string name="ai_size_value">%1$d%%</string>
     <string name="ai_size_always">始终</string>
-    <string name="ai_sizes_changed">不处理显示较小的页面：%1$s</string>
+    <string name="ai_sizes_changed">不处理小页面：%1$s</string>
     <string name="ai_sizes_upscale_name">超分</string>
     <string name="ai_sizes_cleanup_name">清理</string>
     <string name="ai_sizes_above">超过 %1$s</string>
@@ -1449,7 +1449,7 @@
     <string name="ai_model_missing">%1$s · 未下载</string>
     <string name="ai_model_metered">%1$s · 已在按流量计费的网络上跳过下载；重新选择即可下载</string>
     <string name="ai_model_blocked">%1$s · 已阻止在按流量计费的网络上下载</string>
-    <string name="ai_model_large">%1$s · 将在按流量计费的网络上进行大量下载；重新选择即可下载</string>
+    <string name="ai_model_large">%1$s · 需在按流量计费的网络上下载大量数据；重新选择即可下载</string>
     <string name="ai_model_unconfirmed">%1$s · 等待您确认；重新选择即可下载</string>
     <string name="ai_chain_of">%1$s：%2$s</string>
     <string name="ai_chain_manga">日漫</string>
@@ -1463,7 +1463,7 @@
     <string name="ai_load_heavy">重度</string>
     <string name="ai_chain_slow">设备发热或省电模式可能会使图像处理暂停</string>
     <string name="ai_chain_slow_heat">设备发热可能会使图像处理暂停</string>
-    <string name="ai_model_short_of_memory">无法打开 %1$s：可用内存不足，因此页面未经其处理。如需重试，请关闭其他应用，然后退出并重新打开阅读器。</string>
+    <string name="ai_model_short_of_memory">无法加载 %1$s：可用内存不足，因此页面未经其处理。如需重试，请关闭其他应用，然后退出并重新打开阅读器。</string>
     <string name="ai_model_does_not_open">%1$s 无法在此设备上运行，因此页面未经其处理</string>
     <plurals name="ai_models_summary">
         <item quantity="other">已下载 %1$d 个，占用 %2$s</item>
@@ -1493,18 +1493,18 @@
     <string name="ai_blurb_jpeg_quick_smooth">适合画面简单但伪影严重的 JPEG 页面：清理快速彻底；跳过其他页面</string>
     <string name="ai_blurb_quick_descreen">快速的传统去网纹算法，适合有明显网点的印刷扫描件；网点以外的画面保持原样</string>
     <string name="ai_blurb_pixel_art">适合像素画，包括按色块放大过的像素画：轮廓平滑而不模糊；需要无损页面，不适合其他画面</string>
-    <string name="ai_blurb_waifu2x_art_auto">适合 JPEG 页面：按每页的压缩程度，以相应强度去除色块和振铃；其他页面使用强度 1</string>
-    <string name="ai_blurb_waifu2x_art">以固定强度去除 JPEG 色块和振铃，0 为最轻；忠实于原图</string>
+    <string name="ai_blurb_waifu2x_art_auto">适合 JPEG 页面：按每页的压缩程度，以相应强度去除块状伪影和振铃；其他页面使用强度 1</string>
+    <string name="ai_blurb_waifu2x_art">以固定强度去除 JPEG 块状伪影和振铃，0 为最轻；忠实于原图</string>
     <string name="ai_model_details_builtin">%1$d× · 内置</string>
     <string name="ai_model_info_builtin">%1$s\n\n应用内置，无需下载。%2$s</string>
-    <string name="ai_builtin_how_jpeg">在 CPU 上运行，利用每个 JPEG 文件中存储的压缩步长，仅用于以完整尺寸读取的 JPEG 页面。</string>
+    <string name="ai_builtin_how_jpeg">在 CPU 上运行，利用每个 JPEG 文件中存储的量化步长，仅用于以完整尺寸读取的 JPEG 页面。</string>
     <string name="ai_builtin_how_descreen">先在 CPU 上找出每页的网点，然后在 GPU 上运行；没有网点的页面，或 GPU 无法运行时的页面，会保持原样。</string>
     <string name="ai_builtin_how_pixel_art">由 Zenju 开发的 xBRZ（GPL 3.0），在 CPU 上运行。按整块放大过的画面会先还原为原始像素。只要相差一个像素，就无法识别出色块，因此 JPEG 页面会直接按原样放大，已先由“去除伪影”或“去网纹”模型更改过的页面也是如此。</string>
     <string name="ai_builtin">内置</string>
     <string name="ai_level_auto">自动</string>
     <string name="ai_model_auto">%1$s，自动</string>
     <string name="ai_model_auto_full">%1$s，降噪级别取决于 JPEG 质量</string>
-    <string name="ai_blurb_artifact_removal">适合有色块、压缩严重的页面；对干净的页面没有明显效果</string>
+    <string name="ai_blurb_artifact_removal">适合有块状伪影、压缩严重的页面；对干净的页面没有明显效果</string>
     <string name="ai_blurb_artifact_removal_v3">适合经过压缩的页面；保留背景细节；内存允许时一次处理整页</string>
     <string name="ai_blurb_lsdir">最适合修复伪影严重或模糊的画面；速度慢，可能会自行重绘细节</string>
     <string name="ai_blurb_cunny">适合略显模糊或轻度压缩的页面，比 ArtCNN 更干净；忠实度不如 waifu2x</string>
@@ -1547,7 +1547,7 @@
     <string name="ai_download_failed_space">可用空间不足</string>
     <string name="ai_download_failed_metered">已在按流量计费的网络上跳过。如仍要下载，请点按“下载”。</string>
     <string name="ai_download_failed_blocked">已在按流量计费的网络上阻止。请查看“设置 › 网络”。</string>
-    <string name="ai_download_failed_large">将在按流量计费的网络上进行大量下载。如仍要下载，请再次点按“下载”。</string>
+    <string name="ai_download_failed_large">需在按流量计费的网络上下载大量数据。如仍要下载，请再次点按“下载”。</string>
     <string name="ai_download_failed_unconfirmed">等待您确认。点按“下载”即可下载。</string>
     <plurals name="ai_download_ask_title">
         <item quantity="other">要下载 %1$d 个模型吗？</item>
@@ -1600,7 +1600,7 @@
     <string name="ai_refused_whole_tile">模型的某些层需要一次读取整张图片，因此分块运行时会出现明显的接缝</string>
     <string name="ai_refused_does_not_run">无法处理 RGB 图片</string>
     <string name="ai_refused_shape">输出的图片不是按整数倍（1×、2×、3×…）放大的</string>
-    <string name="ai_refused_reach">输出取决于图片中相距过远的部分，因此分块运行时会出现明显的接缝</string>
+    <string name="ai_refused_reach">输出会受图片中较远区域的影响，因此分块运行时会出现明显的接缝</string>
     <string name="ai_refused_memory">在此设备上运行约需 %1$s 内存，超过了模型可使用的 %2$s 上限</string>
     <string name="ai_refused_memory_unknown">所需内存超过了此设备上模型可使用的上限</string>
     <string name="ai_refused_too_slow">在此设备上每页约需 %1$d 秒，超过了阅读器等待每页的最长时间（%2$d 秒），因此处理后的页面都无法显示</string>
@@ -1625,7 +1625,7 @@
     <string name="surround_page">页面颜色</string>
     <string name="surround_page_desc">在页面周围显示取自页面边缘的渐变色；“连续”模式下为黑色</string>
     <string name="pref_auto_next">自动进入下一话</string>
-    <string name="pref_auto_next_desc">一话结束时自动打开下一话，不显示本话结束的提示</string>
+    <string name="pref_auto_next_desc">一话结束时自动打开下一话，不显示“本话结束”提示</string>
     <string name="pref_resume">从上次离开的位置继续</string>
     <string name="resume_ask">询问</string>
     <string name="resume_yes">是</string>
@@ -1736,7 +1736,7 @@
     <string name="startup_custom">自定义</string>
     <string name="startup_custom_summary">自定义：^1</string>
     <string name="pref_output_location">输出位置</string>
-    <string name="output_location_summary">^1\n用于无法放在原书旁边的转换后书籍</string>
+    <string name="output_location_summary">^1\n转换后的书籍无法放在原书旁边时，会存放在这里</string>
     <string name="output_location_away">目前无法写入“^1”，因此使用“^2”</string>
     <string name="output_location_default">“设备”的默认文件夹</string>
     <string name="converted_folder">已转换</string>
@@ -1861,7 +1861,7 @@
     <string name="sort_ltr_first">从左到右优先</string>
     <string name="sort_rtl_first">从右到左优先</string>
     <string name="sort_level">%1$s – %2$s</string>
-    <string name="sort_two_levels">%1$s，其次%2$s</string>
+    <string name="sort_two_levels">%1$s，其次按%2$s</string>
     <string name="about_tagline">专注阅读，远离干扰</string>
     <string name="about_source">源代码</string>
     <string name="about_upstream">基于 infinity6901 的 ComicReader（MIT）</string>
@@ -1986,9 +1986,9 @@
     <string name="theme_group_neutral">中性色</string>
     <string name="theme_group_status">状态</string>
     <string name="theme_group_icons">图标</string>
-    <string name="theme_key_primary">主要</string>
-    <string name="theme_key_secondary">次要</string>
-    <string name="theme_key_tertiary">第三</string>
+    <string name="theme_key_primary">主色</string>
+    <string name="theme_key_secondary">辅色</string>
+    <string name="theme_key_tertiary">第三色</string>
     <string name="theme_key_neutral">背景</string>
     <string name="theme_key_error">错误</string>
     <string name="theme_key_read">已读</string>

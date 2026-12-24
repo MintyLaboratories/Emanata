@@ -263,6 +263,24 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aQueuedConversionOrUpscaleUsesTheSharesItsBooksAreOn() {
+        val (_, dir) = share()
+        File(dir, "s.cbz").writeBytes(ByteArray(10))
+        val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        val go = holdQueue()
+        fun uses(path: String, start: (List<String>) -> Unit): Boolean {
+            start(listOf(path))
+            return FileWork.usesShare("s1").also { FileWork.cancel(FileWork.operations.value.last { it.waiting }.id) }
+        }
+        val starts = FileJobs.Rebuild.entries.filter { it != FileJobs.Rebuild.UPSCALE }.map { how -> { paths: List<String> -> FileActions.startRebuild(jobs, paths, how, inPlace = false) } } +
+            { paths: List<String> -> FileActions.startUpscale(jobs, paths, FileJobs.Upscale(emptyMap()), inPlace = false) }
+        assertEquals(starts.map { true to false }, starts.map { start -> uses("/net/s1/s.cbz", start) to uses(a.path, start) })
+        go.release()
+        settle()
+    }
+
+    @Test
     fun twoQueuedPastesOfOneNameKeepBoth() {
         val go = holdQueue()
         val one = File(tmp.newFolder("One"), "x.cbz").apply { writeBytes(ByteArray(10)) }

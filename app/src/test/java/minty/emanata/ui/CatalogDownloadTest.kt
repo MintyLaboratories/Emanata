@@ -267,6 +267,7 @@ class CatalogDownloadTest {
         launch("/net/${CatalogShare.ID}/item-a")
         choose("One", "Download")
         idleUntil("it runs") { FileWork.current != null }
+        assertTrue("the catalog can't be removed meanwhile", FileWork.usesShare(CatalogShare.ID))
         choose("One", "Download")
         idleUntil("told") { ShadowToast.getTextOfLatestToast() == "One.pdf is being downloaded already" }
         settle()

@@ -71,12 +71,10 @@ internal class ReaderNote(private val view: View, private val onGone: () -> Unit
         onGone()
     }
 
-    /** The buttons take the accent the theme has now. */
+    /** The buttons take the accent the reader's theme has now; their own themes were made from the one before. */
     fun recolor() {
-        for (i in 0 until buttons.childCount) {
-            val button = buttons.getChildAt(i) as Button
-            button.setTextColor(MaterialColors.getColor(button, R.attr.colorReaderAccent))
-        }
+        val accent = MaterialColors.getColor(view, R.attr.colorReaderAccent)
+        for (i in 0 until buttons.childCount) (buttons.getChildAt(i) as Button).setTextColor(accent)
     }
 
     /** Ends the bar with its reader. */

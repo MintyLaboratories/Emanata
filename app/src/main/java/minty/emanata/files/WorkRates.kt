@@ -324,8 +324,9 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
 
         /**
          * How many times longer work takes with the app away, before any is measured: the system
-         * clocks its cores down for an app not in front (one job measured 2.9 to 3.4 times; for
-         * AI models not measured, taken to be alike).
+         * clocks its cores down for an app not in front (one job measured 2.9 to 3.4 times). A page
+         * upscaled by one 2x model on the GPU measured 3.5 times in one run: its encoder, on the
+         * CPU, 6.9 times and the model 1.2, so other models and sizes may differ.
          */
         const val BACK_SLOWDOWN = 3.5
 

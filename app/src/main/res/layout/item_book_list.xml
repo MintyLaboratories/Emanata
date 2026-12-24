@@ -76,6 +76,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:textAlignment="viewStart"
                 android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle"
                 tools:text="42.1 MB · 24 pages" />
         </LinearLayout>

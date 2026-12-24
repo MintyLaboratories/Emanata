@@ -106,6 +106,7 @@
             android:layout_marginHorizontal="4dp"
             android:maxLines="1"
             android:ellipsize="end"
+            android:textAlignment="viewStart"
             android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle"
             android:textSize="11.5sp"
             tools:text="42.1 MB · 24 pages" />

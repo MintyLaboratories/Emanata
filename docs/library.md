@@ -108,8 +108,9 @@ Values found in the background:
 | 1 line, middle | … in the middle, so the year or number stays |
 | 2 lines | Default |
 | Bounce | Glides to the end, rests, glides back |
-| Marquee | Loops leftward |
+| Marquee | Loops leftward, a right-to-left title rightward |
 
+- A title and the details line below it stand at the row's start: the left, or the right in a right-to-left layout, whichever way their own letters run.
 - Only overflowing titles move, at about 30 dp/s, all in sync, paused while scrolling, with soft edges.
 - With system animations removed they hold still, cut in the middle.
 - On a phone, a word too long for its line breaks after `_` or `-`, before a capital or number, or before the extension, else with a hyphen.
@@ -123,7 +124,7 @@ Values found in the background:
 |---|---|
 | Hidden | No details |
 | Comfortable | Details on their own line |
-| Dense | Right-aligned at the end of the title's last line, in small gray tabular digits |
+| Dense | At the row's end on the title's last line, in small gray tabular digits |
 
 Dense examples:
 

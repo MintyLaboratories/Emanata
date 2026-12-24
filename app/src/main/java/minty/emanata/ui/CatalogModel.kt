@@ -64,7 +64,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var loading = false
             internal set
 
-        /** True once its catalog listed it, or what is kept of it is all there is: until then it shows as kept before. */
+        /** True once its catalog listed it as last asked, or what is kept of it is all there is: until then it shows as listed or kept before. */
         internal var listed = false
 
         /** Why the last request for it failed; null when it did not. */
@@ -308,6 +308,8 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         level.held = false
         level.forRest = more
         changed()
+        // Left before it is listed again, it is asked for on return.
+        if (!more) level.listed = false
         level.job = viewModelScope.launch {
             var opened = false
             if (!more && level.entries == null) {

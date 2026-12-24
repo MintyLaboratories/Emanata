@@ -7,7 +7,7 @@ enum class ResumeMode(val value: String) {
     NO("no");
 
     /**
-     * The mode after the Ask dialog was answered with "Resume page" ([resume]) or
+     * The mode after the Ask dialog was answered with "Resume" ([resume]) or
      * "First page": with [dontAsk] ticked the answer becomes the mode, else nothing changes.
      */
     fun afterAnswer(resume: Boolean, dontAsk: Boolean): ResumeMode =

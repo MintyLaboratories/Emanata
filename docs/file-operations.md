@@ -472,7 +472,7 @@ The same images packed again make the same book, which may have data of its own 
 **Upscale** (selection ⋮ → **Convert ›**) runs every page of a book on the device through AI models and writes the result as a new book.
 
 - The new book is always `Book (upscaled).cbz`, or replaces the book with [In place](#in-place). A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`.
-- Pages come out at the models' own scale (2x, 3x or 4x) as lossy JPEG XL, quality 90 and effort 7. They can't be turned back.
+- Pages come out at the models' own scale (2x, 3x or 4x) as lossy JPEG XL, quality 90 and effort 7. This can't be reversed.
 - Pages are decoded to 8-bit sRGB first, so wide color and 16-bit samples are lost.
 - The new book starts with AI off: its pages have been through it. All else kept for the book follows, as for the other actions.
 - Books on shares and books already upscaled are left alone.
@@ -485,7 +485,7 @@ The same images packed again make the same book, which may have data of its own 
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
 - It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
 - **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.
-- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets. In place is off each time, whatever it was left at for the others: enlarged pages can't be turned back.
+- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets. In place is off each time, whatever it was left at for the others: upscaling can't be reversed.
 - Models not downloaded, with the 2x or fallback model the pages need, are asked for as it is confirmed. The job is queued once each is here or downloading, and waits for them.
 
 ### Folders of images

@@ -36,6 +36,7 @@ Metered connections have their own limits: Settings → Network. They do not cov
 - Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Your data and Storage & cache clear them.
 - Your shares and catalogs. Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - AI processing: pages and covers are never uploaded.
+- Notifications name the book or folder being worked on. A lock screen set to hide private content shows them without names.
 
 Android's cloud backup is off for the app. A direct transfer to a new device may copy its data, but not shares and catalogs.
 

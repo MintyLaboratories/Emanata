@@ -788,6 +788,8 @@
     <string name="clash_folder">Replace deletes the folder here with everything in it; the two aren\'t merged</string>
     <!-- A notification channel, and the title of a dialog telling what several operations came to. -->
     <string name="file_work_channel">File operations</string>
+    <!-- A notification on a lock screen that hides private content: no names. Its title is "File operations". -->
+    <string name="file_work_ended">An operation has ended</string>
     <string name="sharing_channel">Sharing</string>
     <string name="sharing_title">Sharing…</string>
     <!-- A notification, while other apps may read shared files. -->

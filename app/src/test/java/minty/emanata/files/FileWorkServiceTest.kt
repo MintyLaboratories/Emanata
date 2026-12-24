@@ -125,6 +125,29 @@ class FileWorkServiceTest {
     }
 
     @Test
+    fun aLockScreenHidingPrivateContentShowsWhatRunsWithoutTheName() {
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COMPACT, "big.cbz") { p ->
+            p.report(1, 4)
+            p.paused(FileWork.Pause.HEAT)
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        awaitUntil("it pauses") { FileWork.operations.value.single().paused != null }
+        val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+        val shown = shadowOf(service).lastForegroundNotification
+        assertEquals(android.app.Notification.VISIBILITY_PRIVATE, shown.visibility)
+        assertTrue("big.cbz" in shown.extras.getString(android.app.Notification.EXTRA_TEXT)!!)
+        val public = shown.publicVersion.extras
+        assertEquals("Compacting", public.getString(android.app.Notification.EXTRA_TITLE))
+        assertEquals("Paused until the device cools down", public.getString(android.app.Notification.EXTRA_TEXT))
+        assertEquals(shown.extras.getInt(android.app.Notification.EXTRA_PROGRESS), public.getInt(android.app.Notification.EXTRA_PROGRESS))
+        assertFalse(public.keySet().any { "big.cbz" in public.get(it).toString() })
+        go.release()
+        idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+    }
+
+    @Test
     fun oneItemAloneOffersCancelWhereItMayTakeLong() {
         for ((kind, offered) in listOf(FileWork.Kind.EMBED to true, FileWork.Kind.RENAME to false)) {
             FileWork.reset()

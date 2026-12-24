@@ -266,6 +266,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Operations go on when the device turns, and in the background. A notification shows the one under way and how many wait. Tapping it opens the library, closing the book or screen over it.
 - An operation that ends while neither the library nor a catalog shows leaves a notification saying which it was and what it did, or why it failed (`OutcomeNotices`). It goes once the library tells the same, several at once in one dialog. Should Android end the app before that, the next opening tells it. A canceled one leaves none.
 - The queue ends with the app. Only [Upscale](#stopping-and-going-on) goes on when it opens again.
+- On a lock screen set to hide private content, both say what runs, how far it is or that it ended, without names.
 - Android 13+ asks once to allow notifications, at the first operation or Share.
 
 ### What follows an item

@@ -99,6 +99,8 @@ class SharingService : Service() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            // It names no book.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .build()
     }
 

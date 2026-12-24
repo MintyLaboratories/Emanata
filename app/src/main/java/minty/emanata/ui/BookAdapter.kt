@@ -17,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.data.BookEntry
@@ -37,8 +38,8 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Timing
-import com.google.android.material.card.MaterialCardView
 import minty.emanata.util.listed
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.imageview.ShapeableImageView
 import kotlinx.coroutines.CoroutineScope
@@ -480,7 +481,8 @@ class BookAdapter(
             holder.count.text = row.count.toString()
             holder.spinner.visibility = if (row.loading) View.VISIBLE else View.GONE
             holder.chevron.rotation = if (row.collapsed) 0f else 90f
-            holder.itemView.contentDescription = row.title
+            holder.itemView.contentDescription = listOf(row.title, holder.count.text).listed(holder.itemView.context)
+            ViewCompat.setStateDescription(holder.itemView, holder.itemView.context.getString(if (row.collapsed) R.string.section_collapsed else R.string.section_expanded))
             holder.itemView.setOnClickListener { onSectionClick?.invoke(row) }
             return
         }

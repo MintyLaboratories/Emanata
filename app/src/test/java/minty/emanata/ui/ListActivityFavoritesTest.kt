@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import androidx.core.view.ViewCompat
 import minty.emanata.testing.toggleFavorite
 import android.Manifest
 import android.app.Application
@@ -147,5 +148,24 @@ class ListActivityFavoritesTest {
         activity.settle()
         assertEquals(FavoriteKind.SET, FavoriteKindCache(context).get(solo.absolutePath, solo.lastModified()))
         assertEquals(listOf("Sets", "Solo"), rows(activity.findViewById(R.id.recycler)))
+    }
+
+    @Test
+    fun aSectionSaysItsCountAndWhetherItIsFolded() {
+        Library(context).toggleFavorite(folder("Solo", "x.cbz"))
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        activity.settle()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        fun section(): View {
+            rows(recycler)
+            return recycler.getChildAt(0)
+        }
+        assertEquals("Sets, 1", section().contentDescription)
+        assertEquals("Expanded", ViewCompat.getStateDescription(section()))
+        section().performClick()
+        activity.settle()
+        assertEquals("Collapsed", ViewCompat.getStateDescription(section()))
     }
 }

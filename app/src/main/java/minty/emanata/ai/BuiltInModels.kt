@@ -6,7 +6,8 @@ package minty.emanata.ai
  * ([jpegOnly]; the file's tables tell it how); null for others. [pageMs]: an upper bound for the
  * filter alone on a 1000 x 1500 page, with the reference tablet's CPU (bench build, thermal status 0,
  * medians of 24 pages: the three de-JPEG filters 207 to 223 ms; of 10, Quick Descreen 183 ms;
- * xBRZ not timed there yet, its bounds are guesses from a PC's times).
+ * xBRZ by the debug build alone, which runs slower: medians of 14 pages 1218 ms at 2× and 1210 at 4×,
+ * at most 1259, before neighbors shared their color distances).
  * [version] keys the pages it made with its [id] ([fingerprint]): a change to the filter bumps it.
  */
 data class BuiltInModel internal constructor(
@@ -49,10 +50,10 @@ object BuiltInModels {
     val QUICK_DESCREEN = BuiltInModel("quick-descreen", "Emanata Quick Descreen", AiStep.DESCREEN, pageMs = 200, version = 3, blurb = ModelBlurb.QUICK_DESCREEN)
 
     /** xBRZ to twice the page's size, whatever its art was enlarged by before ([PixelArt.cells]). */
-    val XBRZ_2X = BuiltInModel("xbrz-2x", "xBRZ 2×", AiStep.UPSCALE, pageMs = 500, version = 1, blurb = ModelBlurb.PIXEL_ART, scale = 2)
+    val XBRZ_2X = BuiltInModel("xbrz-2x", "xBRZ 2×", AiStep.UPSCALE, pageMs = 1_300, version = 1, blurb = ModelBlurb.PIXEL_ART, scale = 2)
 
     /** xBRZ to four times the page's size; [XBRZ_2X] where that passes the output cap. */
-    val XBRZ_4X = BuiltInModel("xbrz-4x", "xBRZ 4×", AiStep.UPSCALE, pageMs = 1_000, version = 1, blurb = ModelBlurb.PIXEL_ART, scale = 4)
+    val XBRZ_4X = BuiltInModel("xbrz-4x", "xBRZ 4×", AiStep.UPSCALE, pageMs = 1_300, version = 1, blurb = ModelBlurb.PIXEL_ART, scale = 4)
 
     val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_SMOOTH, QUICK_DESCREEN, XBRZ_2X, XBRZ_4X)
 

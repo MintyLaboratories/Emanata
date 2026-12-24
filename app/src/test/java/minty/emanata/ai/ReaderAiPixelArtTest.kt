@@ -120,6 +120,19 @@ class ReaderAiPixelArtTest {
         ai.upscale(page, UpscaleChain(chain.toList(), over), { false }, canceled)
 
     @Test
+    fun theStartingTimesBoundTheMeasuredOnes() {
+        // Reference tablet, debug build: a 1000 x 1500 JPEG page read, shown at 1848 x 2772; ms a page.
+        val measured = mapOf(
+            two to listOf(1225, 1079, 1259, 1230, 1199, 1245, 1175, 1188, 1216, 1203, 1243, 1234, 1206, 1221),
+            four to listOf(1137, 1057, 1210, 1226, 1189, 1200, 1250, 1199, 1224, 1233, 1219, 1210, 1217, 1194)
+        )
+        for ((model, times) in measured) {
+            assertTrue(model.id, model.pageMs >= times.max())
+            assertTrue("${model.id}: not far above", model.pageMs <= times.sorted()[times.size / 2] * 1.1)
+        }
+    }
+
+    @Test
     fun itRunsOnlyWherePicked() {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, Prefs(context).aiModel(AiStep.UPSCALE))

@@ -85,7 +85,7 @@ class ModelPickerTest {
         assertEquals(
             listOf(
                 "None", "Anime4K Upscale 2×", "Anime4K Upscale + Denoise 2×", "Anime4K C (balanced) 2×", "Anime4K A (sharp) 2×", "Anime4K B (clean) 2×",
-                "xBRZ 2×", "CuNNy 2×", "xBRZ 4×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×",
+                "CuNNy 2×", "xBRZ 2×", "xBRZ 4×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×",
                 "Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×"
             ),
             upscale

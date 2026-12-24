@@ -109,7 +109,8 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 - the GPU resampler's chunk order,
 - RCAS's plain C path,
 - the plan of a model's shared GPU buffers, and their allocator on a stand-in for ncnn's pool (its barriers on a real GPU are not covered),
-- libarchive's RAR readers on the CC0 RAR test files.
+- libarchive's RAR readers on the CC0 RAR test files,
+- the PNG candidate decoder against libpng and zlib, under the address and undefined behavior sanitizers: every color type, depth and interlacing, and files cut and damaged at every byte. `png_page_test <folder>` also checks the PNG files of a folder, such as [PngSuite](http://www.schaik.com/pngsuite/).
 
 ```bash
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test

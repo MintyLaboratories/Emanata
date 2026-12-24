@@ -2,7 +2,8 @@
 # (jxl_runner.c), the GPU resampler's chunk order (resample_chunks.c), RCAS's plain C
 # path (rcas.c) and libarchive's RAR readers, as the app builds them, on the CC0 RAR test files
 # (rar4_solid_test.c, rar5_solid_test.c); the plan of a model's shared GPU buffers (buffer_plan.h) and the
-# allocator that hands them out (gpu_buffers.h), on a stand-in for ncnn's pool (ncnn_fake); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
+# allocator that hands them out (gpu_buffers.h), on a stand-in for ncnn's pool (ncnn_fake); the PNG candidate
+# decoder against libpng, with sanitizers (png_page.c); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
 # Linux (or WSL) with a C and C++ compiler and zlib:
 #
 #     cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -98,3 +99,30 @@ target_include_directories(rar5_solid_test PRIVATE "${libarchive_SOURCE_DIR}/lib
 target_compile_options(rar5_solid_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(rar5_solid_test PRIVATE archive_static ZLIB::ZLIB)
 add_test(NAME rar5_solid COMMAND rar5_solid_test "${CMAKE_CURRENT_LIST_DIR}/../resources/rar")
+
+# The PNG candidate decoder against libpng and zlib. png_page_test takes folders of PNG files to check
+# besides, as PngSuite; png_page_bench, built without sanitizers, times the two on files.
+include("${MAIN}/Png.cmake")
+FetchContent_Declare(
+    libpng
+    URL "https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz"
+    URL_HASH SHA256=2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5
+)
+set(PNG_SHARED OFF CACHE BOOL "" FORCE)
+set(PNG_TESTS OFF CACHE BOOL "" FORCE)
+set(PNG_TOOLS OFF CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON)
+FetchContent_MakeAvailable(libpng)
+
+get_target_property(PNG_PAGE_SOURCES png_page SOURCES)
+add_executable(png_page_test png_page_test.c ${PNG_PAGE_SOURCES})
+target_include_directories(png_page_test PRIVATE "${MAIN}" "${libspng_SOURCE_DIR}/spng" "${libpng_SOURCE_DIR}" "${libpng_BINARY_DIR}")
+target_compile_options(png_page_test PRIVATE -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)
+target_link_options(png_page_test PRIVATE -fsanitize=address,undefined)
+target_link_libraries(png_page_test PRIVATE libdeflate_static png_static ZLIB::ZLIB m)
+add_test(NAME png_page COMMAND png_page_test)
+
+add_executable(png_page_bench png_page_bench.c)
+target_include_directories(png_page_bench PRIVATE "${libpng_SOURCE_DIR}" "${libpng_BINARY_DIR}")
+target_compile_options(png_page_bench PRIVATE -Wall -Wextra -O2)
+target_link_libraries(png_page_bench PRIVATE png_page png_static ZLIB::ZLIB m)

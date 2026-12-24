@@ -49,6 +49,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import javax.crypto.spec.SecretKeySpec
@@ -224,6 +225,33 @@ class ListActivityAskedWritesTest {
         slow.countDown()
         awaitLeftoverWork()
         assertEquals(emptySet<BookId>(), library.readSet())
+    }
+
+    @Test
+    fun aFolderWhoseShareIsOfflineIsNotSaidToBeMarkedNorReadThrough() {
+        val fake = share()
+        val activity = launch()
+        fake.offline = true
+        val offline = activity.getString(R.string.share_unreachable_named, "Share A")
+        for (id in listOf(R.id.menu_mark_all_read, R.id.menu_mark_all_unread)) {
+            ShadowToast.reset()
+            activity.markAll(id)
+            idle()
+            assertEquals(offline, ShadowToast.getTextOfLatestToast())
+        }
+        assertEquals(emptySet<BookId>(), library.readSet())
+        ShadowToast.reset()
+        activity.onOptionsItemSelected(activity.item(R.id.menu_continue))
+        idleUntil("the reason told") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals(offline, ShadowToast.getTextOfLatestToast())
+
+        fake.offline = false
+        Remotes.retry("s1")
+        ShadowToast.reset()
+        activity.markAll(R.id.menu_mark_all_read)
+        idle()
+        assertEquals(activity.getString(R.string.marked_read), ShadowToast.getTextOfLatestToast())
+        assertEquals(1, library.readSet().size)
     }
 
     @Test

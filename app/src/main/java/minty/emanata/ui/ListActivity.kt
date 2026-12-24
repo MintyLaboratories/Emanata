@@ -2135,9 +2135,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /** What stopped the share browsed from listing, by its name. */
-    private fun unreachableText(error: RemoteException): String {
-        val name = currentDir?.let { locationName(it.absolutePath) }.orEmpty()
-        return getString(LocationSheet.failureTextNamed(error, currentDir?.let { LocationSheet.shareAt(it.absolutePath) }), name)
+    private fun unreachableText(error: RemoteException): String = failureText(currentDir, error)
+
+    /** What stopped [dir]'s share, by its name. */
+    private fun failureText(dir: File?, error: RemoteException): String {
+        val name = dir?.let { locationName(it.absolutePath) }.orEmpty()
+        return getString(LocationSheet.failureTextNamed(error, dir?.let { LocationSheet.shareAt(it.absolutePath) }), name)
     }
 
     /** Lists the share browsed again, asking the network at once. */
@@ -3529,21 +3532,27 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun continueReading(dir: File) {
         lifecycleScope.launch {
-            val target = withContext(AppDispatchers.io) { pickContinue(dir) }
+            val target = try {
+                withContext(AppDispatchers.io) { pickContinue(dir) }
+            } catch (e: RemoteException) {
+                return@launch toast(failureText(dir, e))
+            }
             if (target == null) toast(R.string.continue_none) else openViewer(target.first, target.second)
         }
     }
 
+    /** The items in [dir]; throws when its share cannot list them. Blocking. */
+    private fun itemsIn(dir: File): List<File> = if (dir is RemoteFile) dir.entries() else dir.listFiles()?.toList().orEmpty()
+
     /**
      * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
      * recently read book if it is unfinished, else the first unread book after it, else the
-     * first unread book. A dropped book counts as read.
+     * first unread book. A dropped book counts as read. Throws when its share cannot list it.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
-        val books = dir.listFiles()
-            ?.filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
-            ?.sortedWith(compareBy(NaturalOrder) { it.name })
-            ?: return null
+        val books = itemsIn(dir)
+            .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
+            .sortedWith(compareBy(NaturalOrder) { it.name })
         if (books.isEmpty()) return null
         val history = library.historyMap()
         val done = library.readSet() + library.droppedSet()
@@ -3599,15 +3608,32 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun markFolderNow(dirs: List<File>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
-                val files = dirs.flatMap { dir -> dir.listFiles()?.filter { it.isFile && Formats.isOpenable(it.name) }.orEmpty() }
+            val failed = LinkedHashMap<File, RemoteException>()
+            var count = 0
+            val done = AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
+                val files = dirs.flatMap { dir ->
+                    try {
+                        itemsIn(dir)
+                    } catch (e: RemoteException) {
+                        failed[dir] = e
+                        emptyList()
+                    }
+                }.filter { it.isFile && Formats.isOpenable(it.name) }
+                count = files.size
                 // Books never seen are read for their IDs, several at once.
                 idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
             }) { books ->
                 library.setReadMany(books, read)
-                for (dir in dirs) FolderReads.update(library, dir)
+                for (dir in dirs - failed.keys) FolderReads.update(library, dir)
+                books.size
             }
-            toast(if (read) R.string.marked_read else R.string.marked_unread)
+            val what = if (read) R.string.marked_read else R.string.marked_unread
+            val failure = failed.entries.firstOrNull()
+            when {
+                failure != null -> toast(failureText(failure.key, failure.value))
+                count == 0 -> toast(what)
+                else -> tellDone(what, done, count)
+            }
             refreshCurrent()
         }
     }

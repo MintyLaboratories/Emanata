@@ -206,7 +206,7 @@ All file operations (copy, move, delete, rename, compact, make compatible, pack,
 
 Names already in the target folder are asked about once for all: **Replace / Keep both / Skip**.
 
-- Keep both names the new item `Book (2).cbz`.
+- Keep both names the new item `Book (2).cbz`, and one with a year `Book (2016) (2).cbz`.
 - Skip pastes the others.
 - Two items of one name keep both.
 - A folder is replaced whole, never merged, and the dialog says so.

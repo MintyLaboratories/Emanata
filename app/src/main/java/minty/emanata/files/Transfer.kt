@@ -522,7 +522,7 @@ class Transfer(
 
         /**
          * A free name beside [name] for "Keep both": `Book (2).cbz`, counting on from a
-         * number it already has; a folder's dots are part of its name.
+         * number it already has, but not from a year; a folder's dots are part of its name.
          */
         fun keepBothName(name: String, isDir: Boolean, taken: (String) -> Boolean): String {
             val dot = if (isDir) -1 else name.lastIndexOf('.')
@@ -538,6 +538,6 @@ class Transfer(
             }
         }
 
-        private val NUMBERED = Regex("""(.*) \((\d{1,6})\)""")
+        private val NUMBERED = Regex("""(.*) \((\d{1,3})\)""")
     }
 }

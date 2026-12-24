@@ -107,4 +107,17 @@ class HttpFileTest {
         }
         assertThrows(IOException::class.java) { open() }
     }
+
+    @Test
+    fun aFileSentWholeAgainAsAnotherVersionFails() {
+        web.file("books.example", "/b.cbz", bytes, ranges = false, etag = { version })
+        open().use { file ->
+            assertArrayEquals(bytes.copyOfRange(200_000, 201_000), file.at(200_000, 1000))
+            // The same version is sent again for a read behind.
+            assertArrayEquals(bytes.copyOfRange(100_000, 101_000), file.at(100_000, 1000))
+            version = "\"v2\""
+            val e = assertThrows(IOException::class.java) { file.at(1_000, 1000) }
+            assertTrue(e.message!!, e.message!!.startsWith("Changed on Books"))
+        }
+    }
 }

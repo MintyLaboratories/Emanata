@@ -108,7 +108,7 @@ class HttpFile(
 
     /**
      * The version the first answer named, by its ETag and Last-Modified: later ranges of
-     * another fail instead of mixing. Only a strong ETag is also sent as If-Range: servers
+     * another, or the whole file sent again as another, fail instead of mixing. Only a strong ETag is also sent as If-Range: servers
      * answer another one, or the date of a file just written, with the whole file.
      */
     private var version = Version(null, null)
@@ -124,12 +124,13 @@ class HttpFile(
                     if (range == null || range.first != 0L || range.second >= HEAD_BYTES) throw IOException("Unasked range from ${server.name}")
                     length = if (range.third >= 0) range.third else listed()
                     head = readBody(response, (range.second + 1).toInt())
-                    version = Version(response.header("ETag"), response.header("Last-Modified"))
+                    version = versionOf(response)
                     ranged = true
                     rangeless = false
                 }
                 200 -> {
                     length = response.body?.contentLength()?.takeIf { it >= 0 } ?: listed()
+                    version = versionOf(response)
                     if (length <= HEAD_BYTES) {
                         // A small file may come whole either way: it tells nothing of ranges, and it is all here.
                         head = readBody(response, length.toInt())
@@ -200,8 +201,7 @@ class HttpFile(
                 if (response.code == 200 && version.strong != null) throw IOException("Changed on ${server.name}: $path")
                 if (response.code != 206) throw server.failure(response)
                 val range = contentRange(response)
-                val same = version.holds(Version(response.header("ETag"), response.header("Last-Modified")))
-                if (!same || range != null && range.third >= 0 && range.third != length) throw IOException("Changed on ${server.name}: $path")
+                if (!version.holds(versionOf(response)) || range != null && range.third >= 0 && range.third != length) throw IOException("Changed on ${server.name}: $path")
                 if (range == null || range.first != position || range.second > end) throw IOException("Unasked range from ${server.name}")
                 run = readBody(response, (range.second - range.first + 1).toInt())
                 runStart = position
@@ -220,6 +220,11 @@ class HttpFile(
             if (answer.response.code != 200) {
                 answer.close()
                 throw server.failure(answer.response)
+            }
+            val size = answer.response.body?.contentLength() ?: -1
+            if (!version.holds(versionOf(answer.response)) || size >= 0 && size != length) {
+                answer.close()
+                throw IOException("Changed on ${server.name}: $path")
             }
             stream = answer
             answer.kept()
@@ -313,6 +318,8 @@ class HttpFile(
         head = ByteArray(0)
         run = ByteArray(0)
     }
+
+    private fun versionOf(response: Response) = Version(response.header("ETag"), response.header("Last-Modified"))
 
     /** One version of a file, by the headers it came with. */
     private class Version(private val tag: String?, private val modified: String?) {

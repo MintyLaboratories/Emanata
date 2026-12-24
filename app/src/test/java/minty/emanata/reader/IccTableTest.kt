@@ -104,16 +104,16 @@ class IccTableTest {
 
     @Test
     fun jpeg2000sOwnLabByItsRangesAndOffsets() {
-        val plain = IccTable.cielab(null, listOf(8, 8, 8))!!
+        val plain = IccTable.cielab(null, 8)!!
         fun value(v: Int, range: Double, offset: Double, most: Double = 255.0) = range * (v / 255.0 - offset / most)
         for (c in listOf(0x808080, 0xC89060, 0x3070A0)) {
             val v = intArrayOf(c shr 16, c shr 8 and 0xFF, c and 0xFF)
             // Unless the file says otherwise: 100, 170 about 128 and 200 about 96.
             assertNear("%06x".format(c), labColor(value(v[0], 100.0, 0.0), value(v[1], 170.0, 128.0), value(v[2], 200.0, 96.0)), plain.srgbOf(c))
-            val own = IccTable.cielab(longArrayOf(100, 0, 255, 2048, 255, 2048), listOf(12, 12, 12))!!
+            val own = IccTable.cielab(longArrayOf(100, 0, 255, 2048, 255, 2048), 12)!!
             assertNear("%06x".format(c), labColor(value(v[0], 100.0, 0.0), value(v[1], 255.0, 2048.0, 4095.0), value(v[2], 255.0, 2048.0, 4095.0)), own.srgbOf(c))
         }
-        assertNull(IccTable.cielab(LongArray(6), listOf(8, 8, 8)))
+        assertNull(IccTable.cielab(LongArray(6), 8))
     }
 
     @Test

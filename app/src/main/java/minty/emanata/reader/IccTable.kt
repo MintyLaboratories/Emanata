@@ -184,17 +184,16 @@ class IccTable private constructor(val cmyk: Boolean, private val stages: Stages
         /**
          * JPEG 2000's CIELab space: a sample's share of its most, the first of [ranges]'
          * (range, offset) pairs for L, then a and b, times the range, less the share the offset
-         * is; [bits] of each sample. [ranges] null: the standard's own.
+         * is; samples of [bits]. [ranges] null: the standard's own.
          */
-        fun cielab(ranges: LongArray?, bits: List<Int>): IccTable? {
-            require(bits.size >= 3)
+        fun cielab(ranges: LongArray?, bits: Int): IccTable? {
             if (ranges != null && (0..2).any { ranges[2 * it] == 0L }) return null
             val range = ranges?.let { r -> DoubleArray(3) { r[2 * it].toDouble() } } ?: doubleArrayOf(100.0, 170.0, 200.0)
             val offset = ranges?.let { r -> DoubleArray(3) { r[2 * it + 1].toDouble() } }
-                ?: doubleArrayOf(0.0, 2.0.pow(bits[1] - 1), 2.0.pow(bits[2] - 2) + 2.0.pow(bits[2] - 3))
+                ?: doubleArrayOf(0.0, 2.0.pow(bits - 1), 2.0.pow(bits - 2) + 2.0.pow(bits - 3))
             val inputs = Array(3) { c ->
                 FloatArray(256) { v ->
-                    val value = range[c] * (v / 255.0 - offset[c] / (2.0.pow(bits[c]) - 1))
+                    val value = range[c] * (v / 255.0 - offset[c] / (2.0.pow(bits) - 1))
                     // As Space.LAB says it.
                     (if (c == 0) value / 100 else (value + 128) / 255).toFloat()
                 }

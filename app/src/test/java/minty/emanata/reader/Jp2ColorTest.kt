@@ -172,6 +172,23 @@ class Jp2ColorTest {
     }
 
     @Test
+    fun aColorPageTheLibraryGivesAsGrayIsLeftAsItIs() {
+        val cmyk = IccProfiles.tables("CMYK", "Lab ", "A2B0" to IccProfiles.lut(4, wide = false) { doubleArrayOf(1.0 - it[3], 0.5, 0.5) })
+        fun named(space: Int, bits: List<Int>) = Jp2Streams.boxed(Jp2Streams.codestream(30, 20, bits), listOf(Jp2Streams.colr(1, byteArrayOf(0, 0, 0, space.toByte()))))
+        val work = PageWork(FakeJxl(), AndroidImages)
+        // OpenJPEG gives the first component alone where the first three differ in depth.
+        for (page in listOf(named(14, listOf(12, 8, 8)), named(14, listOf(8, 8, 12)), page(cmyk, bits = listOf(8, 12, 8, 8)), named(16, listOf(12, 8, 8)))) {
+            val header = Jp2.header(page)!!
+            assertNull(header.table)
+            assertTrue(header.colorsUnknown)
+            assertThrows(PageWork.Unconverted::class.java) { work.compatible(page) }
+        }
+        // Black's depth is its own, and CMYK by number is made RGB before.
+        assertNotNull(Jp2.header(page(cmyk, bits = listOf(8, 8, 8, 12)))!!.table)
+        assertFalse(Jp2.header(named(12, listOf(8, 12, 8, 8)))!!.colorsUnknown)
+    }
+
+    @Test
     fun aGrayProfileKeepsPagesGray() {
         sample = 0xFF808080.toInt()
         val shown = colorOf(Decoders.decode(page(IccProfiles.gray(256), bits = listOf(8)), Target.NATIVE))

@@ -48,15 +48,18 @@ object Jp2 {
         /** [icc] where it can be used; null without one, or for one damaged, too large or not of the image's kind of samples (gray for a color image, or CMYK or Lab: [table]). */
         val profile: IccProfile? by lazy { icc?.let(IccProfile::of)?.takeIf { grayOnly || !it.gray } }
 
+        /** True when the library gives a color image as gray, its first component alone: the first three differ in depth, and are not [CMYK], which it converts before. */
+        private val grayed: Boolean get() = space != CMYK && bits.size >= 3 && (bits[0] != bits[1] || bits[1] != bits[2])
+
         /** How CMYK or Lab samples become sRGB: by [icc], or as [CIELAB] says; null for other samples, or where that cannot be used. */
         val table: IccTable? by lazy {
-            if (!plain || bits.size < 3) null
-            else if (space == CIELAB) IccTable.cielab(ranges, bits)
+            if (!plain || bits.size < 3 || grayed) null
+            else if (space == CIELAB) IccTable.cielab(ranges, bits[0])
             else icc?.let(IccTable::of)?.takeIf { !it.cmyk || bits.size >= 4 }
         }
 
-        /** True when the file says what its colors are in a way that cannot be used, so they show as they are stored. */
-        val colorsUnknown: Boolean get() = (icc != null || space == CIELAB) && profile == null && table == null
+        /** True when the file says what its colors are in a way that cannot be used, so they show as they are stored, or they are [grayed]. */
+        val colorsUnknown: Boolean get() = grayed || (icc != null || space == CIELAB) && profile == null && table == null
     }
 
     /**

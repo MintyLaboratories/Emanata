@@ -183,7 +183,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      */
     private fun jp2Out(page: ByteArray): Made {
         val header = Jp2.header(page) ?: throw Unconverted("Unreadable JPEG 2000")
-        if (header.colorsUnknown) throw Unconverted("JPEG 2000 color profile not usable")
+        if (header.colorsUnknown) throw Unconverted("JPEG 2000 colors not known")
         val cmyk = header.space == Jp2.CMYK || header.table?.cmyk == true
         if (cmyk && header.bits.size > 4) throw Unconverted("JPEG 2000 of CMYK and more")
         val pixels = images.jp2Pixels(page, asStored = !header.lossy) ?: throw Unconverted("JPEG 2000 not decoded or converted")

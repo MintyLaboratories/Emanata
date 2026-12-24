@@ -223,6 +223,12 @@ class ListActivityMissingTest {
         library.addBookmark(Bookmark(here.absolutePath, here.name, 2, "", 1L, bookId(here)))
     }
 
+    /** Deletes [here] once no cover is being read: Windows refuses to delete an open file. */
+    private fun deleteHere() {
+        idleUntil("the covers read") { !(shown.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).coversBusy }
+        assertTrue(here.delete())
+    }
+
     @Test
     fun aBookDeletedWhileTheLibraryIsAwayShowsMissingOnReturn() {
         fillEveryList()
@@ -231,7 +237,7 @@ class ListActivityMissingTest {
             val controller = start(tab)
             assertEquals(1f, shown.laidOut().row("here.cbz").body().alpha, 0.001f)
             controller.pause().stop()
-            here.delete()
+            deleteHere()
             controller.start().resume()
             idle()
             assertEquals("tab $tab", 0.38f, shown.laidOut().row("here.cbz").body().alpha, 0.001f)
@@ -244,7 +250,7 @@ class ListActivityMissingTest {
         for (tab in 1..3) {
             here.writeText("here")
             val (activity, recycler) = launch(tab)
-            here.delete()
+            deleteHere()
             recycler.row("here.cbz").performClick()
             idle()
             assertTrue("tab $tab", activity.missingSheet?.isShowing == true)

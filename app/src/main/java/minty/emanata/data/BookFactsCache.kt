@@ -63,6 +63,15 @@ class BookFactsCache(context: Context) {
         }
     }
 
+    /** Sets the page count of book [id], opened with [pages], on its stored facts where those do not know it; nothing without any. Blocking. */
+    fun keepPages(id: BookId, pages: Int) {
+        load()
+        synchronized(store) {
+            val known = store.loaded?.get(id.value) ?: return
+            if (known.pages <= 0 && pages > 0) write(id, known.copy(pages = pages))
+        }
+    }
+
     /** Sets what book [id]'s pages were found to be on its stored facts; nothing without any. Blocking. */
     fun keepSlices(id: BookId, checked: Slices.Checked) {
         load()

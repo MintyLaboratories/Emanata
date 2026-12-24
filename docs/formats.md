@@ -281,7 +281,7 @@ CPU times leave out the UI threads.
 
 ### How the winner is picked
 
-- Of the setups within 20% of the fastest, the one using the least CPU time, weighed by the cores it ran on, wins.
+- Of the setups within 20% of the fastest, or behind it by no more than its own spread, the one using the least CPU time, weighed by the cores it ran on, wins. A slower setup's own spread never counts.
 - Native bands and JPEG XL threads charge their own CPU time to the core they run on at each band or group (`core_ledger.c`).
 - A ms on a core counts the square of its `cpu_capacity`/1024, as on chips with large and little cores raw CPU time overstates what the little ones cost.
 - Squared capacity matches a battery measurement on a 2 large + 6 little chip, where 8 JPEG XL threads used 19% less energy than the 2 large cores for 2.1x the CPU time. Capacity alone would have picked the large cores.
@@ -294,7 +294,7 @@ CPU times leave out the UI threads.
 - On the reference tablet, five calibrations timed the copy at 1.17-1.37x the CPU's pick, also its fastest setup, and the GPU keeping its output at 0.77-1.01x. Each gives the same split: the CPU for software bitmaps and sharpened pages (the copied GPU under battery saver), the GPU keeping its output for plain pages. At 20% for plain pages too, two of them disagreed.
 - The reader logs how each class is resampled, once per change: `NativeResampler: Pages shown plain: gpu kept big`.
 - Platform JPEG decodes stay pinned unless, left to the system, they run on several threads and over 5% faster.
-- Each calibration picks on its own timings, with no regard to the setup in effect, so a setup near the edge may change from one calibration to the next.
+- Each calibration picks on its own timings, with no regard to the setup in effect, so a setup near the edge may change from one calibration to the next. Six in a row on the reference tablet picked 4 threads five times and 2 once: 2 threads ran 34% slower than the fastest, 8 unpinned threads, but within their 16.5 ms spread.
 
 ### Where winners are kept
 

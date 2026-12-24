@@ -48,6 +48,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -265,6 +266,20 @@ class FileJobsEmbedTest {
         assertTrue(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())
         assertTrue(File(context.filesDir, "embed-journals").listFiles().isNullOrEmpty())
+    }
+
+    @Test
+    fun aFailedWriteLeavesNoDataWaitingOnceTheBookIsOpened() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val old = ref(book)
+        library.setFavorite(old, true)
+        val original = book.readBytes()
+        jobs.embedSteps = { if (it == InPlaceEmbed.Step.WRITTEN) throw IOException("Failed") }
+        assertTrue(embed(book) is FileWork.Outcome.Failed)
+        assertArrayEquals(original, book.readBytes())
+        jobs.recoverAt(book.absolutePath)
+        assertTrue(jobs.handovers.entries().isEmpty())
+        assertTrue(library.isFavorite(old.id))
     }
 
     /** A book whose pages are named in Shift_JIS, without the UTF-8 flag. */

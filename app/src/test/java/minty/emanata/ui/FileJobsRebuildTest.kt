@@ -16,6 +16,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.PageCounts
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.net.ChangeRefused
 import minty.emanata.testing.FakeImages
@@ -27,6 +28,7 @@ import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FileInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -303,6 +306,27 @@ class FileJobsRebuildTest {
         assertTrue(library.isFavorite(new))
         assertFalse(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** The new file is in place by then, so its data follows as it is opened. */
+    @Test
+    fun dataFollowsTheNewFileOfABookThatCouldNotBeDeleted() {
+        val book = sevenZip("Held.cb7", 2)
+        val old = ref(book)
+        library.setFavorite(old, true)
+        val outcome = FileInputStream(book).use { rebuild(book) }
+        // Some systems delete an open file.
+        assumeTrue(book.exists())
+        assertEquals(FileProblem.Kind.NOT_DELETED, ((outcome as FileWork.Outcome.Failed).error as FileProblem).kind)
+        val cbz = File(tmp.root, "Held.cbz")
+        val now = bookId(cbz)
+        assertFalse(library.isFavorite(now))
+        jobs.recoverAt(cbz.absolutePath)
+        assertTrue(library.isFavorite(now))
+        assertFalse(library.hasData(old.id))
+        assertTrue(jobs.handovers.entries().isEmpty())
+        // The index still knows the book left there.
+        assertEquals(old.id, BookIds.known(book))
     }
 
     @Test

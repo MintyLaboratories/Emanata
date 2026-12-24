@@ -93,6 +93,15 @@ class GrayPages(unittest.TestCase):
         self.assertEqual([True, True], self.passes(*made, gray(0, 0.85, source=1), sent=20))
         self.assertEqual([False, True], self.passes(*(gray(n, 0.9) for n in range(3)), *(gray(n, 0.5, source=1) for n in range(9)), sent=3))
 
+    def test_other_gray_pages_do_not_make_up_for_8_bit_gray(self):
+        others = [gray(n, 0.5, kind=kind) for n, kind in enumerate(("gray 1", "gray 4", "gray+alpha 8", "RGB 8", "palette 8"), 10)]
+        self.assertEqual([False, True], self.passes(gray(0, 0.86), *others))
+        self.assertEqual([False, True], self.passes(gray(0, 0.86, kind="gray 8 interlaced"), *others))
+        self.assertEqual([True, True], self.passes(gray(0, 0.85), *others))
+        # Nor it for them.
+        self.assertEqual([False, True], self.passes(gray(0, 0.5), gray(1, 0.9, kind="RGB 8"), gray(2, 0.9, kind="RGB 8")))
+        self.assertEqual([True, True], self.passes(*others))
+
     def test_pages_left_to_android_gain_nothing(self):
         left = [gray(n, 1.0, taken=False, refused="chunk iCCP", tried=0.01) for n in range(3)]
         self.assertEqual([False, True], self.passes(*left, gray(3, 0.5), gray(4, 0.5)))

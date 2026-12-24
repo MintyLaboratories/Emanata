@@ -9,9 +9,10 @@ Run from the repository root with Python 3.10+ (standard library only):
     py tools/bench/png_check.py judge --out <dir>              # the kept results again, no device
 
 Manga is what most PNG pages are, so gray pages (`gray_pages`) are judged on their own and first: the candidate is
-adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's,
-nor when shown at its own size. One it leaves to Android is slower by what it took to refuse it, which is timed by itself: two whole decodes vary by more.
-Neither color pages nor, where `--from` names pages, synthetic ones make up for slow gray ones.
+adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's, shown
+at its own size or not. One it leaves to Android is slower by what it took to refuse it, which is timed by itself: two
+whole decodes vary by more. Neither color pages nor, where `--from` names pages, synthetic ones make up for slow gray
+ones, nor other gray pages for those of 8-bit gray, the commonest kind.
 
 Install a bench build first (`./gradlew assembleBench`): in a debug build nothing is valid. The screen must be on
 and unlocked, the device cool. `--from` names folders, ZIPs or CBZs on the device to take PNG pages from besides
@@ -458,6 +459,8 @@ def judge_gray(f: dict) -> list[dict]:
     """The criteria of gray pages alone. Those the candidate left to Android are in the median too: it gains nothing on them."""
     groups = gray_pages(f)
     medians = {name: middle(times) for name, times in groups.items()}
+    # The commonest kind, which others could carry.
+    medians |= {f"{name} gray 8": middle(plain) for name, times in groups.items() if (plain := [t for t in times if t["kind"].split()[:2] == ["gray", "8"]])}
 
     def none_slower(criterion: str, key: str) -> dict:
         slowest = max((t for times in groups.values() for t in times), key=lambda t: share(t, key), default=None)

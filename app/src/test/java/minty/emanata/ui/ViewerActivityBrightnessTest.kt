@@ -4,18 +4,24 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.ScreenBrightness
+import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -24,11 +30,12 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 
-/** The brightness drag's indicator pill. */
+/** The brightness drag: the screen's brightness, and the pill showing it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ViewerActivityBrightnessTest {
@@ -37,23 +44,28 @@ class ViewerActivityBrightnessTest {
     val tmp = TemporaryFolder()
 
     private lateinit var context: Application
+    private lateinit var prefs: Prefs
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
-        Prefs(context).resumeMode = ResumeMode.NO
+        prefs = Prefs(context)
+        prefs.resumeMode = ResumeMode.NO
+        prefs.brightnessGesture = true
     }
 
-    private fun launch(): ViewerActivity {
+    private fun launch(): ViewerActivity = open().get()
+
+    private fun open(): ActivityController<ViewerActivity> {
         val pages = (0 until 3).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(0)) }
         val book = Fixtures.zip(File(tmp.newFolder("shelf"), "Book A.cbz"), *pages.toTypedArray())
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
-        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
-        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val progress = controller.get().findViewById<View>(R.id.viewer_progress)
         idleUntil("the book open") { progress.visibility != View.VISIBLE }
-        return viewer
+        return controller
     }
 
     private fun descendants(v: View): List<View> =
@@ -69,21 +81,96 @@ class ViewerActivityBrightnessTest {
 
     private fun ViewerActivity.pillText() = findViewById<TextView>(R.id.brightness_text).text.toString()
 
+    private fun ViewerActivity.asked() = window.attributes.screenBrightness
+
+    private fun ViewerActivity.screenHeight() = resources.displayMetrics.heightPixels.toFloat()
+
+    /** Sets the system's own brightness setting to [value], of 1 to 255. */
+    private fun system(value: Int) = Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
+
+    private fun system(): Int = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS)
+
     @Test
-    fun thePillShowsTheSignedValueWhileDraggingAndFadesAfter() {
+    fun aDragMovesTheScreensBrightnessNotTheImages() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 40)
+        system(200)
         val viewer = launch()
         val drag = viewer.drag()
-        val h = viewer.resources.displayMetrics.heightPixels.toFloat()
+        // Up is brighter: a screen height is the whole range, so a tenth of it is about 10 percent.
+        drag.start()
+        drag.move(-viewer.screenHeight() / 10)
+        assertEquals(ScreenBrightness.levelOf(50), viewer.asked(), 0f)
+        drag.move(viewer.screenHeight() / 5)
+        assertEquals(ScreenBrightness.levelOf(30), viewer.asked(), 0f)
+        // Stored once the finger lifts.
+        assertEquals(40, prefs.screenBrightness.percent)
+        drag.end()
+        assertEquals(ScreenBrightness(auto = false, percent = 30), prefs.screenBrightness)
+        assertEquals(Adjustments.NEUTRAL, viewer.pageAdapter!!.adjustments)
+        assertEquals(Adjustments.NEUTRAL, prefs.defaultAdjustments)
+        assertEquals("the system's setting is never written", 200, system())
+    }
+
+    @Test
+    fun fromAutoADragGoesOnFromTheSystemsBrightnessAndTurnsAutoOff() {
+        // The slider's own percentage is far from it.
+        prefs.screenBrightness = ScreenBrightness(auto = true, percent = 90)
+        system(26)
+        val now = ScreenBrightness.percentOf(25 / 254f)
+        assertEquals(0.1f, ScreenBrightness.levelOf(now), 0.005f)
+        val viewer = launch()
+        val drag = viewer.drag()
+        drag.start()
+        assertEquals("Screen brightness $now%", viewer.pillText())
+        assertEquals("still the system's", BRIGHTNESS_OVERRIDE_NONE, viewer.asked(), 0f)
+        drag.move(-1f)
+        assertEquals(25 / 254f, viewer.asked(), 0.005f)
+        drag.end()
+        assertEquals(ScreenBrightness(auto = false, percent = now), prefs.screenBrightness)
+    }
+
+    @Test
+    fun aDragStopsAtTheEndsAndTurnsBackAtOnce() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 40)
+        val viewer = launch()
+        val drag = viewer.drag()
+        val h = viewer.screenHeight()
+        drag.start()
+        drag.move(3 * h)
+        assertEquals("Screen brightness 1%", viewer.pillText())
+        assertTrue("never off", viewer.asked() >= ScreenBrightness.DARKEST)
+        drag.move(-h / 10)
+        assertEquals("Screen brightness 11%", viewer.pillText())
+        drag.move(-3 * h)
+        assertEquals("Screen brightness 100%", viewer.pillText())
+        assertEquals(1f, viewer.asked(), 0.0001f)
+        drag.move(h / 10)
+        assertEquals("Screen brightness 90%", viewer.pillText())
+        drag.end()
+    }
+
+    @Test
+    fun aDragCutShortByLeavingIsKept() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 40)
+        val controller = open()
+        val drag = controller.get().drag()
+        drag.start()
+        drag.move(-controller.get().screenHeight() / 10)
+        controller.pause().stop()
+        assertEquals(50, prefs.screenBrightness.percent)
+    }
+
+    @Test
+    fun thePillShowsThePercentageWhileDraggingAndFadesAfter() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 50)
+        val viewer = launch()
+        val drag = viewer.drag()
         drag.start()
         assertEquals(View.VISIBLE, viewer.pill().visibility)
-        assertEquals("Brightness 0", viewer.pillText())
-
-        // Up is brighter: a tenth of the screen height is 20 of the 200 steps.
-        drag.move(-h / 10)
-        assertEquals("Brightness +20", viewer.pillText())
-        drag.move(h / 10 + h * 0.15f + h / 20)
-        assertEquals("Brightness −10", viewer.pillText())
-        assertEquals(-10, viewer.findViewById<SignedBar>(R.id.brightness_bar).value)
+        assertEquals("Screen brightness 50%", viewer.pillText())
+        drag.move(viewer.screenHeight() / 10)
+        assertEquals("Screen brightness 40%", viewer.pillText())
+        assertEquals(40, viewer.findViewById<LinearProgressIndicator>(R.id.brightness_bar).progress)
 
         drag.end()
         // Stays a moment after the finger lifts, then fades out.
@@ -91,18 +178,5 @@ class ViewerActivityBrightnessTest {
         assertEquals(View.VISIBLE, viewer.pill().visibility)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_500))
         assertEquals(View.GONE, viewer.pill().visibility)
-    }
-
-    @Test
-    fun crossingZeroHoldsThereAndSaysSo() {
-        val viewer = launch()
-        val drag = viewer.drag()
-        val h = viewer.resources.displayMetrics.heightPixels.toFloat()
-        drag.start()
-        drag.move(-h / 10)
-        // Back past 0, into the hold.
-        drag.move(h / 10 + h * 0.05f)
-        assertEquals("Brightness 0", viewer.pillText())
-        drag.end()
     }
 }

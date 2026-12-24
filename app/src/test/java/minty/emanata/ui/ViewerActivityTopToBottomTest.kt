@@ -118,6 +118,7 @@ class ViewerActivityTopToBottomTest {
 
     @Test
     fun pagesNeverPairAndDragsNeverChangeBrightness() {
+        prefs.brightnessGesture = true
         prefs.twoPage = TwoPage.ON
         val pager = launch().pager()
         assertEquals(4, pager.adapter!!.itemCount)
@@ -126,6 +127,7 @@ class ViewerActivityTopToBottomTest {
 
     @Test
     fun leftToRightPagesSidewaysWithTheBrightnessDrag() {
+        prefs.brightnessGesture = true
         prefs.readingDir = "ltr"
         val pager = launch().pager()
         assertEquals(ViewPager2.ORIENTATION_HORIZONTAL, pager.orientation)

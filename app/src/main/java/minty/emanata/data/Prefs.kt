@@ -337,8 +337,9 @@ class Prefs(context: Context) {
         get() = bool(KEY_VOLUME_KEYS, false)
         set(v) = put(KEY_VOLUME_KEYS, v)
 
+    /** A vertical swipe on a page changes [screenBrightness]. */
     var brightnessGesture: Boolean
-        get() = bool(KEY_BRIGHTNESS_GESTURE, true)
+        get() = bool(KEY_BRIGHTNESS_GESTURE, false)
         set(v) = put(KEY_BRIGHTNESS_GESTURE, v)
 
     var doubleTapZoom: Boolean

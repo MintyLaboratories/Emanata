@@ -423,6 +423,11 @@
             app:summary="@string/screen_brightness_desc"
             app:title="@string/screen_brightness" />
         <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_brightness_gesture"
+            app:summary="@string/pref_brightness_gesture_desc"
+            app:title="@string/pref_brightness_gesture" />
+        <SwitchPreferenceCompat
             app:defaultValue="true"
             app:key="pref_fullscreen"
             app:title="@string/pref_fullscreen" />
@@ -615,10 +620,6 @@
             app:defaultValue="false"
             app:key="pref_volume_keys"
             app:title="@string/pref_volume_keys" />
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="pref_brightness_gesture"
-            app:title="@string/pref_brightness_gesture" />
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:key="pref_double_tap"

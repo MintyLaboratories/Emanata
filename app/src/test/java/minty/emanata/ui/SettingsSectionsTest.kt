@@ -149,7 +149,7 @@ class SettingsSectionsTest {
         assertEquals(sections.indexOf("section_reader") + 1, sections.indexOf("section_screen"))
         assertEquals(
             listOf(
-                "pref_screen_brightness", "pref_fullscreen", "pref_keep_screen_on", "pref_surround",
+                "pref_screen_brightness", "pref_brightness_gesture", "pref_fullscreen", "pref_keep_screen_on", "pref_surround",
                 "heading_adjustments", "pref_adjust_brightness", "pref_adjust_contrast", "pref_adjust_saturation"
             ),
             keys("section_screen")

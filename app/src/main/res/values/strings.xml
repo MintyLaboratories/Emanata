@@ -291,8 +291,8 @@
     <!-- %1$s: the card, drive or share the book was on. -->
     <string name="book_storage_removed">%1$s was removed, so the book was closed</string>
     <string name="folder_gone">That folder no longer exists</string>
-    <!-- Brightness drag indicator: %1$s is the signed value, e.g. "+12", "−20", "0". -->
-    <string name="brightness_indicator">Brightness %1$s</string>
+    <!-- Shown while a swipe changes screen_brightness. %1$d: 1 to 100. -->
+    <string name="brightness_indicator">Screen brightness %1$d%%</string>
     <string name="menu_show_hidden">Show hidden files</string>
     <string name="menu_hide_hidden">Hide hidden files</string>
     <string name="grid_size">Grid dimensions</string>
@@ -1840,6 +1840,9 @@
 
     <string name="pref_fullscreen">Start in fullscreen</string>
     <string name="pref_keep_on">Keep the screen lit</string>
+    <string name="pref_brightness_gesture">Swipe vertically to change brightness</string>
+    <!-- Screen brightness: the setting screen_brightness; Auto: its switch. -->
+    <string name="pref_brightness_gesture_desc">Changes Screen brightness and turns its Auto off</string>
     <string name="pref_reading_dir">Default reading direction</string>
     <string name="pref_detect_direction">Detect reading direction</string>
     <string name="pref_detect_direction_desc">Reads webtoon slices top to bottom and manga right to left, going by page shapes and seams, ComicInfo, the cover or the publisher. A folder\'s own direction comes first.</string>
@@ -2230,7 +2233,6 @@ Built into the app; nothing to download. %2$s</string>
     <string name="tap_zones_top_bottom">Top / Bottom</string>
     <string name="tap_zones_bottom_top">Bottom / Top</string>
     <string name="pref_volume_keys">Use volume keys to turn pages</string>
-    <string name="pref_brightness_gesture">Swipe vertically to change brightness</string>
     <string name="pref_double_tap">Double-tap to zoom</string>
     <string name="pref_double_tap_desc">In the middle of the page; taps in the tap zones turn the page at once</string>
     <string name="pref_double_tap_anywhere_on_desc">Anywhere on the page; taps in the tap zones wait to rule out a second tap</string>

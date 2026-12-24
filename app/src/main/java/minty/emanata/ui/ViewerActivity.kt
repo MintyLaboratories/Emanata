@@ -17,11 +17,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Choreographer
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
@@ -60,6 +58,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.sidesheet.SideSheetDialog
 import com.google.android.material.slider.Slider
 import minty.emanata.R
@@ -193,6 +192,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.stream.Collectors
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The reader.
@@ -280,7 +280,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var seekPanel: RecyclerView
     private lateinit var brightnessPill: View
     private lateinit var brightnessText: TextView
-    private lateinit var brightnessBar: SignedBar
+    private lateinit var brightnessBar: LinearProgressIndicator
 
     /** Counts "previous page" actions on the first page, toward the previous chapter. */
     private val repeatedBack = RepeatedBack()
@@ -3336,7 +3336,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Where the adapter has the item on screen: past what a strip still holds of the chapter read before ([stripBase]). */
     private fun listItem() = shownItem() + stripBase
 
-    /** Brightness by vertical drag, in pages swiped sideways: swiping up turns the page top to bottom. */
+    /** Screen brightness by vertical drag, in pages swiped sideways: swiping up turns the page top to bottom. */
     private fun brightnessGestureEnabled() = prefs.brightnessGesture && mode == MODE_PAGED && !topToBottom()
 
     /** Sets double-tap zoom, momentum scrolling and the brightness drag on the pages shown, as Settings has them now. */
@@ -3860,57 +3860,44 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     // ------------------------------------------------------------------ gestures
 
     /**
-     * Brightness by vertical drag: up is brighter. One screen height spans the whole range,
-     * and crossing 0 holds there for [BRIGHTNESS_HOLD] of the screen height. The value
-     * shows in a pill ([showBrightness]) while dragging, and for a moment after.
+     * Screen brightness by vertical drag: up is brighter, one screen height spans the whole range.
+     * A drag goes on from the brightness on screen, the system's while Auto is on, and turns Auto
+     * off. The percentage shows in a pill ([showBrightness]) while dragging, and for a moment after.
      */
     private val brightnessDrag = object : ZoomImageView.VerticalDrag {
-        private var snap: SnapDrag? = null
+        /** Where the drag stands, in percent. */
+        private var at = 0f
 
         override fun start() {
-            val h = resources.displayMetrics.heightPixels.toFloat()
-            snap = SnapDrag(adjustments.brightness, h / (Adjustments.MAX - Adjustments.MIN), h * BRIGHTNESS_HOLD)
-            showBrightness(adjustments.brightness, snapped = false)
+            val from = (if (brightness.auto) ReaderBrightness.ofSystem(this@ViewerActivity) else null) ?: brightness.percent
+            at = from.toFloat()
+            showBrightness(from)
         }
 
         override fun move(dy: Float) {
-            val value = snap?.moveBy(-dy) ?: return
-            val before = adjustments.brightness
-            if (value != before) setAdjustments(adjustments.copy(brightness = value), persist = false)
-            showBrightness(value, BrightnessPill.snapped(before, value))
+            val range = ScreenBrightness.MAX - ScreenBrightness.MIN
+            at = (at - dy * range / resources.displayMetrics.heightPixels).coerceIn(ScreenBrightness.MIN.toFloat(), ScreenBrightness.MAX.toFloat())
+            setBrightness(ScreenBrightness(auto = false, percent = at.roundToInt()), persist = false)
+            showBrightness(brightness.percent)
         }
 
         override fun end() {
-            snap = null
-            persistAdjustments()
+            persistBrightness()
             handler.removeCallbacks(hideBrightness)
-            handler.postDelayed(hideBrightness, BrightnessPill.LINGER_MS)
+            handler.postDelayed(hideBrightness, BRIGHTNESS_LINGER_MS)
         }
     }
 
-    /**
-     * Shows [value] in the brightness pill near the top: "Brightness +12" over a bar from
-     * −100 to +100, a 0 highlighted; [snapped] into the hold at 0 it also ticks.
-     */
-    private fun showBrightness(value: Int, snapped: Boolean) {
+    /** Shows [percent] in the brightness pill near the top: "Screen brightness 40%" over a bar. */
+    private fun showBrightness(percent: Int) {
         handler.removeCallbacks(hideBrightness)
         brightnessPill.animate().cancel()
-        val number = BrightnessPill.valueText(value)
-        val text = SpannableStringBuilder(getString(R.string.brightness_indicator, number))
-        if (value == 0) {
-            val at = text.lastIndexOf(number)
-            if (at >= 0) {
-                text.setSpan(ForegroundColorSpan(MaterialColors.getColor(this, R.attr.colorReaderAccent, "brightness")), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                text.setSpan(StyleSpan(Typeface.BOLD), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-        brightnessText.text = text
-        brightnessBar.value = value
+        brightnessText.text = getString(R.string.brightness_indicator, percent)
+        brightnessBar.progress = percent
         val gap = resources.getDimensionPixelSize(R.dimen.brightness_pill_gap)
         brightnessPill.translationY = ((if (toolbar.visibility == View.VISIBLE) toolbar.bottom else 0) + gap).toFloat()
         brightnessPill.alpha = 1f
         brightnessPill.visibility = View.VISIBLE
-        if (snapped) brightnessPill.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
     private val hideBrightness = Runnable {
@@ -4032,7 +4019,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun adjustLabel(name: Int, value: Int): String =
-        getString(name) + DetailText.SEPARATOR + BrightnessPill.valueText(value)
+        getString(name) + DetailText.SEPARATOR + SignedNumber.text(value)
 
     private fun applyNight() {
         nightOverlay.visibility = if (nightFilter) View.VISIBLE else View.GONE
@@ -6220,8 +6207,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** How much later than posted an auto-scroll tick may count. */
         private const val MAX_LATE_MS = 100L
 
-        /** How long, as a share of the screen height, a brightness drag holds at 0. */
-        private const val BRIGHTNESS_HOLD = 0.15f
+        /** How long the brightness pill stays after a drag ends, before it fades. */
+        private const val BRIGHTNESS_LINGER_MS = 1000L
 
         private const val MODE_PAGED = ReaderLayout.MODE_PAGED
         private const val MODE_CONTINUOUS = ReaderLayout.MODE_CONTINUOUS

@@ -367,13 +367,14 @@ class ViewerActivityLiveSettingsTest {
     fun brightnessGestureFollowsItsSettingInPlace() {
         val c = launch()
         val adapter = c.get().pageAdapter
-        assertTrue(c.get().pages().all { it.verticalDrag != null })
-        prefs.brightnessGesture = false
+        // Off until chosen.
+        assertTrue(c.get().pages().all { it.verticalDrag == null })
+        prefs.brightnessGesture = true
         idle()
         assertSame(adapter, c.get().pageAdapter)
-        assertTrue(c.get().pages().all { it.verticalDrag == null })
-        c.away { prefs.brightnessGesture = true }
         assertTrue(c.get().pages().all { it.verticalDrag != null })
+        c.away { prefs.brightnessGesture = false }
+        assertTrue(c.get().pages().all { it.verticalDrag == null })
     }
 
     @Test

@@ -147,7 +147,8 @@ class CacheFoldersTest {
             "DropDialog.kt: return listOf(File(context.applicationInfo.dataDir), context.filesDir, context.cacheDir).none { dir ->",
             "ViewerActivity.kt: val own = listOfNotNull(dataDir, externalCacheDir?.parentFile).map { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }",
             // Asks whether a book lies in there.
-            "ViewerActivity.kt: private fun handedIn(f: File): Boolean = f.absolutePath.startsWith(cacheDir.absolutePath + File.separator)"
+            "ViewerActivity.kt: private fun handedIn(f: File): Boolean = f.absolutePath.startsWith(cacheDir.absolutePath + File.separator)",
+            "ListActivity.kt: private fun isOwnCopy(path: String): Boolean = Transfer.isWithin(path, cacheDir.absolutePath)"
         )
         val found = sources.flatMap { (file, text) -> otherUses(text, taking).map { "$file: $it" } }
         assertEquals(known.sorted().joinToString("\n"), found.sorted().joinToString("\n"))

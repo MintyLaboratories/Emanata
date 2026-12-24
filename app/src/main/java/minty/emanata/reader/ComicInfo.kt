@@ -70,7 +70,7 @@ data class ComicInfo(
             fun of(attributes: List<Pair<String, String>>): Page? {
                 fun attr(key: String) = attributes.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second
                 val image = attr("Image")?.trim()?.toIntOrNull() ?: return null
-                return Page(image, attr("Type")?.trim()?.takeIf { it.isNotEmpty() }, attr("DoublePage")?.trim().equals("true", ignoreCase = true), attributes)
+                return Page(image, attr("Type")?.trim()?.takeIf { it.isNotEmpty() }, attr("DoublePage")?.trim().let { it.equals("true", ignoreCase = true) || it == "1" }, attributes)
             }
         }
     }

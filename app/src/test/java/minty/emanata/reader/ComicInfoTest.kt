@@ -51,6 +51,13 @@ class ComicInfoTest {
         )
     }
 
+    /** `DoublePage` is an XML boolean, which may be written as a digit. */
+    @Test
+    fun aDoublePageMayBeWrittenAsADigit() {
+        val pages = listOf("1", "0", " true ", "false").mapIndexed { i, v -> "<Page Image=\"$i\" DoublePage=\"$v\" />" }
+        assertEquals(listOf(true, false, true, false), ComicInfo.parse("<ComicInfo><Pages>${pages.joinToString("")}</Pages></ComicInfo>").pages.map { it.doublePage })
+    }
+
     @Test
     fun mangaValues() {
         fun manga(v: String) = ComicInfo.parse("<ComicInfo><Manga>$v</Manga></ComicInfo>").manga

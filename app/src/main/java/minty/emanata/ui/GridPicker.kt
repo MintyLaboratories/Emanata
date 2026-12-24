@@ -249,10 +249,15 @@ class GridPicker @JvmOverloads constructor(
             node.isClickable = true
             node.isFocusable = true
             node.addAction(AccessibilityActionCompat.ACTION_CLICK)
+            place(c, r)
+            node.setBoundsInParent(bounds)
+        }
+
+        /** Sets [bounds] to cell [c], [r]. */
+        private fun place(c: Int, r: Int) {
             val x = left + c * (cell + gap)
             val y = paddingTop + r * (cell + gap)
             bounds.set(x.toInt(), y.toInt(), (x + cell).toInt(), (y + cell).toInt())
-            node.setBoundsInParent(bounds)
         }
 
         override fun onPerformActionForVirtualView(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
@@ -262,7 +267,13 @@ class GridPicker @JvmOverloads constructor(
         }
 
         override fun onVirtualViewKeyboardFocusChanged(virtualViewId: Int, hasFocus: Boolean) {
-            if (hasFocus) hover(virtualViewId % GridPick.SIDE, virtualViewId / GridPick.SIDE) else hover(-1, -1)
+            if (!hasFocus) return hover(-1, -1)
+            val c = virtualViewId % GridPick.SIDE
+            val r = virtualViewId / GridPick.SIDE
+            hover(c, r)
+            // What scrolls around the grid follows.
+            place(c, r)
+            requestRectangleOnScreen(bounds, true)
         }
     }
 

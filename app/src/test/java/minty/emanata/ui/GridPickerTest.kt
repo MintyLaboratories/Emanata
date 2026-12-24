@@ -2,11 +2,14 @@ package minty.emanata.ui
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
@@ -156,5 +159,36 @@ class GridPickerTest {
         assertEquals(all, diagonalIn(280, 600))
         assertEquals(all, diagonalIn(600, 240))
         assertEquals(all, diagonalIn(600, 600))
+    }
+
+    /** A tab's view settings in a phone's low window: the table is taller than what shows of them. */
+    @Test
+    fun whatScrollsAroundItFollowsTheKeys() {
+        val density = context.resources.displayMetrics.density
+        val root = LayoutInflater.from(context).inflate(R.layout.dialog_tab_view, null)
+        Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(root, ViewGroup.LayoutParams((500 * density).toInt(), (220 * density).toInt()))
+        shadowOf(Looper.getMainLooper()).idle()
+        val inside = root.findViewById<GridPicker>(R.id.grid_size)
+        inside.onPick = { c, r -> picked = c to r }
+        assertTrue(inside.height > root.height)
+        assertTrue(inside.requestFocus())
+        fun press(key: Int) = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { inside.dispatchKeyEvent(KeyEvent(it, key)) }
+        fun assertInSight(row: Int) {
+            @Suppress("DEPRECATION")
+            val bounds = Rect().also(inside.accessibilityNodeProvider!!.createAccessibilityNodeInfo(cell(0, row))!!::getBoundsInParent)
+            val shown = Rect().also { inside.getLocalVisibleRect(it) }
+            assertTrue("row $row at $bounds in $shown", shown.contains(bounds))
+        }
+        assertInSight(0)
+        for (row in 1..6) {
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertInSight(row)
+        }
+        press(KeyEvent.KEYCODE_ENTER)
+        assertEquals(0 to 6, picked)
+        for (row in 5 downTo 0) {
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            assertInSight(row)
+        }
     }
 }

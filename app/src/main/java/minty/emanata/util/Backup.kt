@@ -73,8 +73,12 @@ object Backup {
         /** True when share passwords in it are sealed with a typed password: [unlock] opens them, or it restores without them. */
         val needsPassword: Boolean get() = shares?.let(ShareBackup::needsPassword) == true
 
-        /** What opens its share passwords with [password]; null when that is wrong. Blocking: takes a moment. */
-        fun unlock(password: CharArray): AesGcmBox? = shares?.let { ShareBackup.unlock(it, password) }
+        /** What opens its share passwords with [password], which is wiped; null when that is wrong. Blocking: takes a moment. */
+        fun unlock(password: CharArray): AesGcmBox? = try {
+            shares?.let { ShareBackup.unlock(it, password) }
+        } finally {
+            password.fill('\u0000')
+        }
     }
 
     /** The backup [json] holds; null when it is not one of this app or its upstream. */

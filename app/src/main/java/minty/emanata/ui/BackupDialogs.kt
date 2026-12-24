@@ -13,6 +13,8 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.ViewModel
 import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -37,6 +39,12 @@ class BackupPassword : ViewModel() {
     fun take(): CharArray? = typed.also { typed = null }
 
     override fun onCleared() = hold(null)
+}
+
+/** The backup being restored while its password is asked for: in memory only, and kept while the screen is made again, as by turning the device. */
+class LockedBackup : ViewModel() {
+    /** Null when no password is to be asked for. */
+    val content = MutableStateFlow<Backup.Content?>(null)
 }
 
 /** The dialogs that ask for a backup's password. */
@@ -78,9 +86,13 @@ object BackupDialogs {
 
     /**
      * Asks for the password that opens [content]'s share passwords, again while it is wrong, then
-     * calls [restore] with what opens them, or with null for Skip. Cancel restores nothing.
+     * calls [restore] with what opens them, or with null for Skip; or [cancel], to restore nothing.
      */
-    fun askUnlock(context: Context, scope: CoroutineScope, content: Backup.Content, restore: (unlocked: AesGcmBox?) -> Unit) {
+    fun askUnlock(context: Context, scope: CoroutineScope, content: Backup.Content, cancel: () -> Unit, restore: (unlocked: AesGcmBox?) -> Unit): AlertDialog {
+        val canceled = {
+            dropAutofill(context)
+            cancel()
+        }
         val form = LayoutInflater.from(context).inflate(R.layout.dialog_backup, null)
         form.findViewById<TextView>(R.id.dialog_message).setText(R.string.backup_locked_msg)
         val layout = form.findViewById<TextInputLayout>(R.id.backup_password_layout)
@@ -94,8 +106,8 @@ object BackupDialogs {
                 dropAutofill(context)
                 restore(null)
             }
-            .setNegativeButton(R.string.cancel) { _, _ -> dropAutofill(context) }
-            .setOnCancelListener { dropAutofill(context) }
+            .setNegativeButton(R.string.cancel) { _, _ -> canceled() }
+            .setOnCancelListener { canceled() }
             .show()
         val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         button.isEnabled = false
@@ -108,13 +120,8 @@ object BackupDialogs {
             button.isEnabled = false
             layout.isEnabled = false
             scope.launch {
-                val unlocked = withContext(AppDispatchers.io) {
-                    try {
-                        content.unlock(password)
-                    } finally {
-                        password.fill('\u0000')
-                    }
-                }
+                // Runs, and so wipes the password, even when the screen closes at once.
+                val unlocked = withContext(NonCancellable + AppDispatchers.io) { content.unlock(password) }
                 // Skipped or canceled meanwhile.
                 if (!dialog.isShowing) return@launch
                 if (unlocked != null) {
@@ -129,6 +136,7 @@ object BackupDialogs {
                 }
             }
         }
+        return dialog
     }
 
     /** What is typed here, without a copy in a String, which could not be wiped; null when nothing is. */

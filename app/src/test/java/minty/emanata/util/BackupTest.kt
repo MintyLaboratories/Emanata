@@ -214,8 +214,10 @@ class BackupTest {
             Prefs(context).volumeKeys = false
             val content = Backup.read(json)!!
             assertTrue(content.needsPassword)
-            assertNull(content.unlock("wrong".toCharArray()))
-            val unlocked = content.unlock("zebra".toCharArray())
+            val typed = listOf("wrong", "zebra").map(String::toCharArray)
+            assertNull(content.unlock(typed[0]))
+            val unlocked = content.unlock(typed[1])
+            for (password in typed) assertTrue("the password wiped", password.all { it == '\u0000' })
             assertFalse("nothing stored yet", Prefs(context).volumeKeys)
             assertTrue(ShareStore(context).all().isEmpty())
 

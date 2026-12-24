@@ -23,7 +23,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.textfield.TextInputLayout
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.Job
 import minty.emanata.R
 import minty.emanata.data.Prefs
@@ -33,6 +35,7 @@ import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import minty.emanata.util.Backup
 import org.junit.After
@@ -58,6 +61,7 @@ import org.robolectric.shadows.ShadowToast
 @Config(sdk = [34])
 class SettingsBackupTest {
 
+    private val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
     private lateinit var context: Context
     private lateinit var before: SecretBox
     private lateinit var controller: ActivityController<SettingsActivity>
@@ -70,7 +74,7 @@ class SettingsBackupTest {
         ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         context.getSharedPreferences("shares", Context.MODE_PRIVATE).edit().clear().commit()
-        ShareStore(context).put(Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw"))
+        ShareStore(context).put(share)
     }
 
     @After
@@ -83,8 +87,13 @@ class SettingsBackupTest {
         controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         shown = controller.get()
         shadowOf(Looper.getMainLooper()).idle()
-        return shown.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+        return fragment()
     }
+
+    private fun fragment() = shown.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+
+    /** What the settings shown now work on. */
+    private fun work() = fragment().lifecycleScope.coroutineContext[Job]!!
 
     /** Taps "Export backup" and waits for the dialog it opens. */
     private fun tapBackup(): AlertDialog {
@@ -151,9 +160,19 @@ class SettingsBackupTest {
 
     private val uri = Uri.parse("content://test.files/backup.json")
 
-    /** Picks [uri] for the file [requestCode] asked for. */
-    private fun pick(requestCode: Int = shadowOf(shown).nextStartedActivityForResult.requestCode) =
-        shown.activityResultRegistry.dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+    /** Picks [uri] for the file [requestCode] asked for, or none unless [found]. */
+    private fun pick(requestCode: Int = shadowOf(shown).nextStartedActivityForResult.requestCode, found: Boolean = true) =
+        shown.activityResultRegistry.dispatchResult(requestCode, if (found) Activity.RESULT_OK else Activity.RESULT_CANCELED, if (found) Intent().setData(uri) else null)
+
+    /** Turns the device: the settings are made again. */
+    private fun turn() {
+        controller.recreate()
+        shown = controller.get()
+    }
+
+    private fun close() {
+        controller.pause().stop().destroy()
+    }
 
     private fun awaitSaved() {
         idleUntil("the backup told saved") { ShadowToast.getTextOfLatestToast() != null }
@@ -241,30 +260,59 @@ class SettingsBackupTest {
         dialog.field().setText("zebra")
         dialog.press(DialogInterface.BUTTON_POSITIVE)
         val request = shadowOf(shown).nextStartedActivityForResult.requestCode
-        controller.recreate()
-        shown = controller.get()
+        turn()
         val out = output()
         pick(request)
         awaitSaved()
         assertNotNull(Backup.read(out.toString("UTF-8"))!!.unlock("zebra".toCharArray()))
     }
 
-    /** Restores a backup made elsewhere with password "zebra" and volume keys on, here where they are off and no share is; the dialog that asks for the password. */
-    private fun restoreLocked(): AlertDialog {
+    /** A backup made elsewhere with [password] and volume keys on; here they are off and no share is. */
+    private fun madeElsewhere(password: String? = "zebra"): String {
         Prefs(context).volumeKeys = true
-        val backup = Backup.export(context, deviceId = "elsewhere", password = "zebra".toCharArray())
+        ShareStore(context).put(share)
+        val backup = Backup.export(context, deviceId = "elsewhere", password = password?.toCharArray())
         Prefs(context).volumeKeys = false
-        ShareStore(context).remove("a1b2c3")
+        ShareStore(context).remove(share.id)
+        return backup
+    }
+
+    /** Picks the file [content] reads as the backup to restore; the dialog that asked whether to. */
+    private fun restore(content: InputStream): AlertDialog {
         val pref = settings().findPreference<Preference>("pref_restore")!!
         pref.onPreferenceClickListener!!.onPreferenceClick(pref)
         shadowOf(Looper.getMainLooper()).idle()
         val confirm = ShadowDialog.getLatestDialog() as AlertDialog
         confirm.press(DialogInterface.BUTTON_POSITIVE)
-        shadowOf(context.contentResolver).registerInputStream(uri, backup.byteInputStream())
+        shadowOf(context.contentResolver).registerInputStream(uri, content)
         ShadowToast.reset()
         pick()
-        idleUntil("the password asked for") { ShadowDialog.getLatestDialog() !== confirm }
+        return confirm
+    }
+
+    /** The dialog that asks for the password, once it follows [earlier]. */
+    private fun unlockAfter(earlier: AlertDialog): AlertDialog {
+        idleUntil("the password asked for") { ShadowDialog.getLatestDialog() !== earlier }
         return ShadowDialog.getLatestDialog() as AlertDialog
+    }
+
+    /** Restores the backup [madeElsewhere], up to the dialog that asks for its password. */
+    private fun restoreLocked(): AlertDialog = unlockAfter(restore(madeElsewhere().byteInputStream()))
+
+    /** [text] as a file that gives nothing until [go]. */
+    private class HeldFile(text: String) : InputStream() {
+        val asked = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        private val rest = text.byteInputStream()
+
+        private fun hold() {
+            asked.countDown()
+            go.await()
+        }
+
+        override fun read(): Int = hold().let { rest.read() }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = hold().let { rest.read(b, off, len) }
     }
 
     private fun nothingRestored() = !Prefs(context).volumeKeys && ShareStore(context).all().isEmpty()
@@ -294,6 +342,52 @@ class SettingsBackupTest {
     }
 
     @Test
+    fun turningTheDeviceAsksForThePasswordAgain() {
+        val first = restoreLocked()
+        first.field().setText("zeb")
+        turn()
+        assertFalse(first.isShowing)
+        val second = unlockAfter(first)
+        assertTrue(second.isShowing)
+        assertTrue(nothingRestored())
+        second.field().setText("zebra")
+        second.press(DialogInterface.BUTTON_POSITIVE)
+        awaitRestored()
+        assertEquals("pw", ShareStore(context).all().single().password)
+
+        // One canceled is not asked for again.
+        val canceled = restoreLocked()
+        canceled.press(DialogInterface.BUTTON_NEGATIVE)
+        turn()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(ShadowDialog.getLatestDialog() === canceled)
+        assertTrue(nothingRestored())
+    }
+
+    @Test
+    fun turningTheDeviceWhileTheFileIsReadStillAsksForThePassword() {
+        val file = HeldFile(madeElsewhere())
+        val confirm = restore(file)
+        awaitUntil("the file read") { file.asked.count == 0L }
+        turn()
+        file.go.countDown()
+        assertTrue(unlockAfter(confirm).isShowing)
+    }
+
+    @Test
+    fun aRestoreFinishesThoughTheScreenCloses() {
+        val file = HeldFile(madeElsewhere(password = null))
+        restore(file)
+        awaitUntil("the file read") { file.asked.count == 0L }
+        val work = work()
+        close()
+        file.go.countDown()
+        idleUntil("the restore done") { work.children.none() }
+        assertTrue(Prefs(context).volumeKeys)
+        assertEquals(share.id, ShareStore(context).all().single().id)
+    }
+
+    @Test
     fun skippingThePasswordRestoresTheRest() {
         restoreLocked().press(DialogInterface.BUTTON_NEUTRAL)
         awaitRestored()
@@ -304,7 +398,7 @@ class SettingsBackupTest {
     @Test
     fun cancelingWhileThePasswordIsCheckedRestoresNothing() {
         val dialog = restoreLocked()
-        val work = shown.supportFragmentManager.findFragmentById(R.id.settings_container)!!.lifecycleScope.coroutineContext[Job]!!
+        val work = work()
         shadowOf(Looper.getMainLooper()).idle()
         val others = work.children.count()
         dialog.field().setText("zebra")

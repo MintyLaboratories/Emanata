@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.withStarted
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -82,6 +83,7 @@ import minty.emanata.util.Locales
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,6 +103,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     /** True when a password was typed for it; [backupPassword] has lost it if the app was stopped meanwhile. */
     private var exportLocked = false
+
+    /** The backup being restored, while [unlockDialog] asks for its password. */
+    private val lockedBackup by lazy { ViewModelProvider(this)[LockedBackup::class.java] }
+    private var unlockDialog: AlertDialog? = null
 
     /** False when the backup being exported leaves share passwords out. */
     private var exportPasswords = true
@@ -156,6 +162,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         exportPasswords = savedInstanceState?.getBoolean(STATE_PASSWORDS, true) ?: true
         exportLocked = savedInstanceState?.getBoolean(STATE_LOCKED) ?: false
         query = savedInstanceState?.getString(STATE_QUERY)
+        lifecycleScope.launch {
+            lockedBackup.content.filterNotNull().collect { withStarted { askUnlock(it) } }
+        }
     }
 
     /** The Theme row shows the preset and appearance as left on the Theme screen; the Font row the font in effect. */
@@ -208,6 +217,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     override fun onDestroyView() {
         flash.stop()
+        // The screen made in its place asks again ([lockedBackup]).
+        unlockDialog?.dismiss()
+        unlockDialog = null
         searchItem = null
         foldItem = null
         resultsView = null
@@ -360,22 +372,31 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val app = requireContext().applicationContext
             lifecycleScope.launch {
                 val screen = coroutineContext.job
-                // Finishes even when the screen closes meanwhile, unless it has a password to ask for.
+                // Finishes even when the screen closes meanwhile, unless there is a password to ask for and no screen to do so.
                 withContext(NonCancellable) {
                     val content = withContext(AppDispatchers.io) { runCatching { readCapped(app, uri)?.let(Backup::read) }.getOrNull() }
                     when {
                         content == null -> toast(R.string.restore_failed)
                         !content.needsPassword -> restore(app, content, null, screen)
-                        screen.isActive -> BackupDialogs.askUnlock(requireContext(), lifecycleScope, content) { unlocked ->
-                            lifecycleScope.launch {
-                                val shown = coroutineContext.job
-                                withContext(NonCancellable) { restore(app, content, unlocked, shown) }
-                            }
-                        }
+                        else -> lockedBackup.content.value = content
                     }
                 }
             }
         }
+
+    /** Asks for the password of [content], then restores it. */
+    private fun askUnlock(content: Backup.Content) {
+        val context = requireContext()
+        val app = context.applicationContext
+        val asked = { lockedBackup.content.value = null }
+        unlockDialog = BackupDialogs.askUnlock(context, lifecycleScope, content, cancel = asked) { unlocked ->
+            asked()
+            lifecycleScope.launch {
+                val screen = coroutineContext.job
+                withContext(NonCancellable) { restore(app, content, unlocked, screen) }
+            }
+        }
+    }
 
     /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {

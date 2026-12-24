@@ -716,6 +716,7 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 
 Either way the new file takes the book's favorite, read and Dropped marks, history, bookmarks, hidden pages and own settings. Pages are renumbered where hidden ones were left out.
 
+- The same book converted again makes the same new file, which may have data of its own by then. Both are joined: marks, bookmarks and hidden pages of both, the progress further on, and the book's own settings first.
 - Its file name charset is dropped, the new file naming its pages in UTF-8.
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
 - After Compact and Make compatible, seams and pages seen follow the pages made anew too: they show the same pictures.

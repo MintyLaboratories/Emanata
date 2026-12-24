@@ -160,6 +160,29 @@ class FileJobsRebuildTest {
         assertFalse(library.isRead(old.id))
     }
 
+    /** Converted again beside itself, a book makes the same new book: one that was read since. */
+    @Test
+    fun aBookConvertedAgainJoinsItsDataToThatOfTheSameNewBook() {
+        val book = sevenZip("Book.cb7", 3)
+        val old = ref(book)
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 0, 3, 5, old.id))
+        val first = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        val made = ref(first)
+        library.addHistory(HistoryItem(first.absolutePath, first.name, 2, 3, 6, made.id))
+        library.addBookmark(Bookmark(first.absolutePath, first.name, 1, "note", 6, made.id))
+        library.setRead(made, true)
+        // The original, looked at once more.
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 0, 3, 7, old.id))
+        library.addBookmark(Bookmark(book.absolutePath, book.name, 0, "start", 7, old.id))
+        val second = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        assertEquals(made.id, bookId(second))
+        assertTrue(first.exists())
+        assertEquals(listOf("start", "note"), library.bookmarksFor(made.id).map { it.note })
+        assertEquals(2, library.historyFor(made.id)!!.page)
+        assertTrue(library.isRead(made.id))
+        assertFalse(library.hasData(old.id))
+    }
+
     @Test
     fun makeCompatibleGivesTheJpegsBackAndTheBookItsIdAgain() {
         val book = sevenZip("Book.cb7", 2)

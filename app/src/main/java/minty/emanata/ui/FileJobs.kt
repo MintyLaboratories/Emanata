@@ -1971,7 +1971,7 @@ internal class FileJobs(
         if (placed) {
             // On a share the book goes last: the app may have stopped before it did.
             val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
-            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, merge = library.mayHaveData(e.new), embedded = e.embedded)
+            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, embedded = e.embedded)
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
         }
@@ -2027,11 +2027,11 @@ internal class FileJobs(
      * [target] (Book ID [new]): book page `i` is now page [moves]`[i]` of [pageCount], its own
      * charset dropped (the new file names its pages in UTF-8) unless [namesKept] (written in
      * place, its names as they were), and what is cached for its pages [same] finds identical
-     * ([followCaches]). It replaces what is kept for the new file, or with [merge] joins it
-     * ([Library.carryOver]). What was [embedded] in the new file is noted. When the book's own file went
+     * ([followCaches]). It joins what is kept for the new file already, as for one made from the
+     * same book before and read since ([Library.carryOver]). What was [embedded] in the new file is noted. When the book's own file went
      * ([removed]), picks waiting follow the new file.
      */
-    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, merge: Boolean = false, embedded: Handovers.Embedded? = null) {
+    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, embedded: Handovers.Embedded? = null) {
         val replaced = followCaches(path, old, new, target, removed, moves, same)
         if (replaced) BookIds.removed(path)
         val ref = BookRef(new, target)
@@ -2039,7 +2039,7 @@ internal class FileJobs(
             // The same new file was made from this book before, and has its data.
             library.seen(ref)
         } else if (old != null && old != ref.id) {
-            library.carryOver(old, ref, moves, pageCount, merge)
+            library.carryOver(old, ref, moves, pageCount, merge = library.mayHaveData(new))
             if (!namesKept) library.setNameCharset(ref, null)
             if (replaced) LikenessStore(app).remove(listOf(old))
         } else {

@@ -2530,7 +2530,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             SelectionActions.Bar.DELETE ->
                 if (mode == TAB_BOOKMARKS) removeBookmarks(entries) else fileActions.delete(itemsOf(entries)) { endSelection() }
-            SelectionActions.Bar.SHARE -> bookShare.show(entries) { endSelection() }
+            // A book's bookmarks have a row each and one file.
+            SelectionActions.Bar.SHARE -> bookShare.show(entries.distinctBy { it.path }) { endSelection() }
             SelectionActions.Bar.RENAME -> {
                 endSelection()
                 fileActions.rename(entries.single().file)

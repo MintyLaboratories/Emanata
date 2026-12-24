@@ -131,6 +131,11 @@
         <item name="colorPrimary">?attr/colorReaderPrimary</item>
     </style>
 
+    <!-- The reader's seek bar: its thumb. -->
+    <style name="ThemeOverlay.Emanata.ReaderSeek" parent="">
+        <item name="colorControlActivated">?attr/colorReaderAccent</item>
+    </style>
+
     <!-- Empty. A screen taking new colors in place lays another set of them over its theme each time:
          color lists are cached by the styles a theme was made of, which are otherwise the same as before. -->
     <style name="ThemeOverlay.Emanata.Mark1" parent="" />

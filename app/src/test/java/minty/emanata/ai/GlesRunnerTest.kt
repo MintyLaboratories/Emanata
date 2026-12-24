@@ -52,6 +52,7 @@ class GlesRunnerTest {
         made.set(0)
         destroyed.set(0)
         refused.set(0)
+        minor = 2
         gate = null
         stuck = false
         ShadowLog.clear()
@@ -158,17 +159,36 @@ class GlesRunnerTest {
         repeat(3) { gpu.unusable }
         assertEquals(0, refused.get())
         assertEquals("failed 3 pages in a row: no OpenGL ES 3 context", gpu.unusable)
-        assertFalse("it ran before", gpu.lacking)
+        assertFalse("it may run another time", gpu.lacking)
         assertEquals(1, made.get())
     }
 
     @Test(timeout = Waits.LIVENESS_MS)
-    fun aFirstContextNotMadeTurnsItOff() {
+    fun aFirstContextNotMadeCostsOnlyItsPage() {
         val gpu = runner(idleReleaseMs = NEVER)
         refused.set(1)
-        repeat(2) { assertEquals("no OpenGL ES 3 context", gpu.unusable) }
-        assertTrue(gpu.lacking)
+        assertEquals("no OpenGL ES 3 context", gpu.unusable)
+        assertFalse(gpu.lacking)
+        assertTrue(page(gpu))
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun noContextInThreeTriesTurnsItOffThoughNothingIsLacking() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        refused.set(3)
+        repeat(3) { gpu.unusable }
+        assertEquals("failed 3 pages in a row: no OpenGL ES 3 context", gpu.unusable)
+        assertFalse(gpu.lacking)
         assertEquals(0, made.get())
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun anOpenGlTooOldIsLackingAndTriedOnce() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        minor = 0
+        repeat(2) { assertEquals("OpenGL ES 3.0", gpu.unusable) }
+        assertTrue(gpu.lacking)
+        assertEquals(1, made.get())
     }
 
     @Test(timeout = Waits.LIVENESS_MS)
@@ -278,7 +298,7 @@ class GlesRunnerTest {
         }
     }
 
-    /** OpenGL ES 3.2 that takes every call. */
+    /** OpenGL ES 3.[minor] that takes every call. */
     @Implements(GLES20::class)
     class Gles20 : ShadowGLES20() {
         companion object {
@@ -287,7 +307,7 @@ class GlesRunnerTest {
             fun glGetIntegerv(name: Int, params: IntArray, offset: Int) {
                 params[offset] = when (name) {
                     GLES30.GL_MAJOR_VERSION -> 3
-                    GLES30.GL_MINOR_VERSION -> 2
+                    GLES30.GL_MINOR_VERSION -> minor
                     else -> 4096
                 }
             }
@@ -314,6 +334,9 @@ class GlesRunnerTest {
         val made = AtomicInteger()
         val destroyed = AtomicInteger()
         val refused = AtomicInteger()
+
+        @Volatile
+        var minor = 2
 
         @Volatile
         var gate: CountDownLatch? = null

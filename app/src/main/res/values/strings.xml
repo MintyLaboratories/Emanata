@@ -102,8 +102,8 @@
     <string name="share_password_clear">Clear password</string>
     <string name="share_password_cleared">Saving removes the stored password</string>
     <string name="share_password_none">No password is stored</string>
-    <string name="share_thumbnails">Load thumbnails</string>
-    <string name="share_thumbnails_hint">Recommended off for slow drives. Covers already made still show.</string>
+    <string name="share_thumbnails">Load covers</string>
+    <string name="share_thumbnails_hint">Turn off for slow drives. Covers already made still show.</string>
     <string name="share_speed">Speed</string>
     <!-- Three choices side by side: short words. -->
     <string name="share_speed_auto">Auto</string>
@@ -119,7 +119,7 @@
     <string name="share_speed_unmeasured">Not measured yet: reading books from it measures it</string>
     <string name="share_speed_hint_auto">Auto counts a share slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
-    <string name="share_speed_hint_slow">Slow shares skip what Settings › Network › On slow shares, skip says</string>
+    <string name="share_speed_hint_slow">Slow shares skip what Settings › Network › Skip on slow shares lists</string>
     <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
     <string name="share_save_failed">The password couldn\'t be stored securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
@@ -275,8 +275,8 @@
     <string name="retry">Retry</string>
     <string name="pref_network_cache">Network cache</string>
     <string name="pref_network_timeout">Network timeout</string>
-    <string name="pref_similar_shares">Include network shares in similar search</string>
-    <string name="pref_similar_shares_desc">Find duplicate files also works in share folders, reading books there read-only, one at a time, unless hashing is skipped on metered connections or slow shares</string>
+    <string name="pref_similar_shares">Find duplicate files on network shares</string>
+    <string name="pref_similar_shares_desc">Reads the books there one at a time, unless that\'s skipped on metered connections or slow shares. Nothing can be deleted there.</string>
     <string name="pref_network_cache_desc">Space for PDFs and images fetched from network shares, and pages unpacked from solid archives there; the least recently read go first</string>
     <!-- %1$d: percent fetched so far. -->
     <string name="share_fetching">Fetching from the share… %1$d%%</string>
@@ -543,8 +543,8 @@
         <item quantity="one">Similar books (probable; %1$d of %2$d book compared)</item>
         <item quantity="other">Similar books (probable; %1$d of %2$d books compared)</item>
     </plurals>
-    <!-- %1$d of %2$d books. Hashing: making a fingerprint of each page to compare. -->
-    <string name="similar_progress">Hashing pages of books: %1$d / %2$d</string>
+    <!-- %1$d of %2$d books. -->
+    <string name="similar_progress">Reading books to compare: %1$d / %2$d</string>
     <string name="similar_listing">Looking for books…</string>
     <string name="similar_stop">Stop</string>
     <string name="similar_compare">Compare</string>
@@ -1674,7 +1674,7 @@
     <!-- %1$s: the device's name, as "Device". -->
     <string name="onboarding_location_hint">The library opens here. To change it later, long-press %1$s in Locations.</string>
     <string name="onboarding_metered_none">None: nothing, not even what you start</string>
-    <string name="onboarding_metered_limited">Limited: no covers, read-ahead or automatic downloads</string>
+    <string name="onboarding_metered_limited">Limited: no covers, preloading or automatic downloads</string>
     <string name="onboarding_metered_full">Full: no limits</string>
     <string name="onboarding_metered_ask">Ask before opening a large book or downloading a large model</string>
     <string name="onboarding_settings">Downloads and metered connections are also in Settings</string>
@@ -1718,8 +1718,8 @@
     </plurals>
     <string name="pref_saver_covers">Covers from the first layer only</string>
     <string name="pref_saver_covers_desc">While battery saver is on, covers of layered images stay at their quick first layer</string>
-    <string name="pref_saver_read_ahead">Read fewer pages ahead</string>
-    <string name="pref_saver_read_ahead_desc">While battery saver is on, at most one screen is prepared ahead and nothing is fetched ahead from network locations</string>
+    <string name="pref_saver_read_ahead">Preload fewer pages</string>
+    <string name="pref_saver_read_ahead_desc">While battery saver is on, at most one screen is preloaded, and nothing from network locations</string>
     <string name="pref_saver_scans">Pause background scans</string>
     <string name="pref_saver_scans_desc">While battery saver is on, page sizes, seams beyond nearby pages and folder facts wait</string>
     <string name="pref_saver_ai">Pause AI processing</string>
@@ -1739,7 +1739,7 @@
     <string name="pref_cat_list">Library</string>
     <string name="pref_cat_network">Network</string>
     <string name="pref_metered_skip">Skip on metered connections</string>
-    <string name="pref_slow_skip">On slow shares, skip</string>
+    <string name="pref_slow_skip">Skip on slow shares</string>
     <string name="pref_metered_use">Background network use on metered connections</string>
     <!-- Starts with the name of the choice; Limited and Full below do too. -->
     <string name="metered_use_none">None: nothing uses the network on a metered connection, not even what you start</string>
@@ -1757,10 +1757,10 @@
     <!-- What to skip; several are joined into a list by list_separator. -->
     <string name="net_skip_covers">Covers from shares</string>
     <string name="net_skip_covers_slow">Covers of books not on screen</string>
-    <string name="net_skip_hashing">Similar-books hashing on shares</string>
-    <string name="net_skip_hashing_slow">Background hashing</string>
-    <string name="net_skip_read_ahead">Read-ahead on shares</string>
-    <string name="net_skip_read_ahead_slow">Read-ahead beyond the page shown</string>
+    <string name="net_skip_hashing">Reading books on shares to find duplicates</string>
+    <string name="net_skip_hashing_slow">Reading books to find duplicates</string>
+    <string name="net_skip_read_ahead">Preloading pages from shares</string>
+    <string name="net_skip_read_ahead_slow">Preloading pages</string>
     <string name="net_skip_downloads">Automatic model or detector downloads</string>
     <string name="net_skip_any">Any network use I didn\'t start</string>
     <string name="net_skip_none">None: opening a book, searching, Download and Compare always run</string>

@@ -7,7 +7,7 @@ import minty.emanata.net.NetSkip
 import minty.emanata.util.listed
 
 /**
- * "Skip on metered connections" and "On slow shares, skip": a multiple choice of optional network
+ * "Skip on metered connections" and "Skip on slow shares": a multiple choice of optional network
  * work, where "Any network use I didn't start" ticks every other choice ([NetSkip.toggle]).
  */
 object NetSkipDialog {

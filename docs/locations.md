@@ -105,7 +105,7 @@ Shares show their free space in the sheet when the server tells it. The value is
 Long-press a share in the sheet to edit or remove it.
 
 - **Password:** a blank password keeps the saved one only on the same server. "Clear password" removes it.
-- **"Load thumbnails"** (on by default) can be turned off per share for slow drives. Covers already made still show.
+- **"Load covers"** (on by default) can be turned off per share for slow drives. Covers already made still show.
 - **Removing** a share can also forget its favorites, history and bookmarks (not ticked by default).
 
 ### Browsing a share
@@ -309,12 +309,12 @@ Changing **Skip on metered connections** or **Actions I start on metered connect
 **Skip on metered connections** picks which optional network work waits on a metered connection. The choices, all on by default:
 
 - covers from shares
-- similar-books hashing on shares
-- read-ahead on shares: pages beyond those shown, and the next chapter in a strip
+- reading books on shares to find duplicates
+- preloading pages from shares: pages beyond those shown, and the next chapter in a strip
 - automatic model or detector downloads
 - any network use you didn't start
 
-Find duplicate files counts reading share files as hashing.
+Reading to find duplicates covers exact copies and similar books.
 
 ### Actions I start on metered connections
 
@@ -341,6 +341,6 @@ Auto measures the share's real reads:
 
 Auto counts the share slow below 2 MB/s or over 1 s to the first byte. The share's form shows what it measured.
 
-**On slow shares, skip** works like the metered choices. By default it skips background hashing, read-ahead beyond the page shown, and covers of books not on screen.
+**Skip on slow shares** works like the metered choices. By default it skips reading books to find duplicates, preloading pages, and covers of books not on screen.
 
 A change to either reaches an open book's read-ahead and scans at once.

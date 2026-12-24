@@ -67,7 +67,7 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 
 - For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
-- A share's marks are read for at most 2 seconds, and only where hashing on shares is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
+- A share's marks are read for at most 2 seconds, and only where reading books on shares to find duplicates is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - None of them waits for a charger.
 
 ### Floating button
@@ -786,7 +786,7 @@ Each figure is learned from real jobs, only the most recent counting, and blends
 
 Nothing is decoded to estimate.
 
-- Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read, as do a share's books that are not ZIP, or all of them where hashing on shares is skipped.
+- Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read, as do a share's books that are not ZIP, or all of them where reading books on shares to find duplicates is skipped.
 - Books are listed (sizes, page names) for up to 1.5 s. Books past that count as holding pages like those listed.
 - Upscale's sheet reads the header of every page, for as long as it is open. What it had not read, the job reads as it starts, for up to 10 s.
 

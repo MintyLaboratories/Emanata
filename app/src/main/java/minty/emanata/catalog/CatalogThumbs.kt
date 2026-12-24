@@ -26,7 +26,7 @@ import java.util.Collections
 /**
  * Covers of what catalog share [shareId] lists, by their addresses: from memory, from a small
  * disk cache under [cacheDir], else asked for, [AT_ONCE] at a time, as covers of share books
- * are ([NetWork.COVER]: not where the network rules or the share's "Load thumbnails" skip
+ * are ([NetWork.COVER]: not where the network rules or the share's "Load covers" skip
  * them). A cover that fails leaves the catalog as it is; one the server does not have is not
  * asked for again by this object.
  */

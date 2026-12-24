@@ -425,7 +425,7 @@ Good to know:
 
 ## Network
 
-[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Include network shares in similar search** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
+[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Find duplicate files on network shares** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
 
 ## Battery
 
@@ -434,7 +434,7 @@ Each acts only while Android's battery saver is on. All are on by default.
 | Setting | While battery saver is on |
 |---|---|
 | **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
-| **Read fewer pages ahead** | At most one screen is prepared ahead, and nothing is fetched ahead from the network |
+| **Preload fewer pages** | At most one screen is preloaded, and nothing from the network |
 | **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
 | **Pause AI processing** | No new pages are processed. Pages processed before still show |
 

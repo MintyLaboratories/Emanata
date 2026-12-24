@@ -24,7 +24,7 @@ enum class NetWork {
     OTHER
 }
 
-/** One choice in "Skip on metered connections" or "On slow shares, skip", stored by [key]. */
+/** One choice in "Skip on metered connections" or "Skip on slow shares", stored by [key]. */
 enum class NetSkip(val key: String) {
     COVERS("covers"),
     HASHING("hashing"),

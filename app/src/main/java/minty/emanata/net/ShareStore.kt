@@ -19,55 +19,58 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
     private val sp = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** Every share; a password or an OPDS address that cannot be opened any more (keystore reset) reads as empty and lost. */
-    fun all(): List<Share> {
+    fun all(): List<Share> = rows().mapNotNull(::shareOf)
+
+    /** The shares as stored, each with its ID. */
+    private fun rows(): List<JSONObject> {
         val arr = try {
             JSONArray(sp.getString(KEY_LIST, "[]") ?: "[]")
         } catch (e: JSONException) {
             JSONArray()
         }
-        val out = ArrayList<Share>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val id = o.optString("id").takeIf { it.isNotEmpty() } ?: continue
-            val path = when (o.optString(KEY_KIND)) {
-                KIND_WEBDAV -> {
-                    val secure = o.optBoolean(KEY_SECURE, true)
-                    DavUrl(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), o.optString("dir"))
-                }
-                KIND_ARCHIVE -> ArchiveAddress
-                KIND_OPDS -> {
-                    val secure = o.optBoolean(KEY_SECURE, true)
-                    OpdsAddress(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), unseal(o.optString(KEY_FEED))?.takeIf { it.isNotEmpty() })
-                }
-                KIND_DOCUMENTS -> DocTree(o.optString(KEY_URI).takeIf { it.isNotEmpty() } ?: continue)
-                else -> SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
+        return (0 until arr.length()).mapNotNull(arr::optJSONObject).filter { idOf(it).isNotEmpty() }
+    }
+
+    private fun idOf(row: JSONObject): String = row.optString("id")
+
+    /** The share row [o] stores; null for one of no use. */
+    private fun shareOf(o: JSONObject): Share? {
+        val path = when (o.optString(KEY_KIND)) {
+            KIND_WEBDAV -> {
+                val secure = o.optBoolean(KEY_SECURE, true)
+                DavUrl(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), o.optString("dir"))
             }
-            val password = unseal(o.optString("secret"))
-            val lost = password == null || o.optBoolean(KEY_LOST)
-            out.add(
-                Share(
-                    id, o.optString("name"), path, o.optString("user"), password.orEmpty(),
-                    passwordLost = lost, thumbnails = o.optBoolean(KEY_THUMBNAILS, true), speed = ShareSpeed.of(o.optString(KEY_SPEED, null)),
-                    writeBack = o.optBoolean(KEY_WRITE_BACK, false), encrypt = o.optBoolean(KEY_ENCRYPT, false)
-                )
-            )
+            KIND_ARCHIVE -> ArchiveAddress
+            KIND_OPDS -> {
+                val secure = o.optBoolean(KEY_SECURE, true)
+                OpdsAddress(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), unseal(o.optString(KEY_FEED))?.takeIf { it.isNotEmpty() })
+            }
+            KIND_DOCUMENTS -> DocTree(o.optString(KEY_URI).takeIf { it.isNotEmpty() } ?: return null)
+            else -> SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
         }
-        return out
+        val password = unseal(o.optString("secret"))
+        val lost = password == null || o.optBoolean(KEY_LOST)
+        return Share(
+            idOf(o), o.optString("name"), path, o.optString("user"), password.orEmpty(),
+            passwordLost = lost, thumbnails = o.optBoolean(KEY_THUMBNAILS, true), speed = ShareSpeed.of(o.optString(KEY_SPEED, null)),
+            writeBack = o.optBoolean(KEY_WRITE_BACK, false), encrypt = o.optBoolean(KEY_ENCRYPT, false)
+        )
     }
 
     fun get(id: String): Share? = all().firstOrNull { it.id == id }
 
-    /** Adds [share], or replaces the one with its id in place. What is kept of a catalog's books goes when it becomes another one ([another]). */
+    /** Adds [share], or replaces the one with its id in place; the others stay as stored, also while their secrets cannot be opened. What is kept of a catalog's books goes when it becomes another one ([another]). */
     fun put(share: Share) {
         synchronized(LOCK) {
-            val list = all().toMutableList()
-            val at = list.indexOfFirst { it.id == share.id }
-            if (at >= 0 && another(list[at].path, share.path)) {
+            val list = rows().toMutableList()
+            val at = list.indexOfFirst { idOf(it) == share.id }
+            val row = rowOf(share)
+            if (at >= 0 && shareOf(list[at])?.let { another(it.path, share.path) } == true) {
                 dropBooks(share.id)
                 // Another server's books may have the same paths.
                 BookIds.removed(Remotes.rootOf(share.id))
             }
-            if (at >= 0) list[at] = share else list.add(share)
+            if (at >= 0) list[at] = row else list.add(row)
             write(list)
         }
         Remotes.changed(share.id)
@@ -85,7 +88,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
     }
 
     fun remove(id: String) {
-        synchronized(LOCK) { write(all().filterNot { it.id == id }) }
+        synchronized(LOCK) { write(rows().filterNot { idOf(it) == id }) }
         dropBooks(id)
         Remotes.changed(id)
     }
@@ -94,31 +97,28 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         if (id.isNotEmpty() && id.all { it.isLetterOrDigit() }) CatalogStore.dirIn(files, id).deleteRecursively()
     }
 
-    private fun write(list: List<Share>) {
-        val arr = JSONArray()
-        for (s in list) {
-            arr.put(
-                JSONObject()
-                    .put("id", s.id).put("name", s.name)
-                    .put("host", s.path.host).put("port", s.path.port).put("dir", s.path.dir)
-                    .apply {
-                        when (val p = s.path) {
-                            is SharePath -> put("share", p.share)
-                            is DavUrl -> put(KEY_KIND, KIND_WEBDAV).put(KEY_SECURE, p.secure)
-                            is DocTree -> put(KEY_KIND, KIND_DOCUMENTS).put(KEY_URI, p.uri)
-                            ArchiveAddress -> put(KEY_KIND, KIND_ARCHIVE)
-                            is OpdsAddress -> put(KEY_KIND, KIND_OPDS).put(KEY_SECURE, p.secure).put(KEY_FEED, seal(p.feed.orEmpty()))
-                        }
-                    }
-                    .put("user", s.user).put("secret", seal(s.password))
-                    .apply { if (s.passwordLost) put(KEY_LOST, true) }
-                    .apply { if (!s.thumbnails) put(KEY_THUMBNAILS, false) }
-                    .apply { if (s.speed != ShareSpeed.AUTO) put(KEY_SPEED, s.speed.key) }
-                    .apply { if (s.writeBack) put(KEY_WRITE_BACK, true) }
-                    .apply { if (s.encrypt) put(KEY_ENCRYPT, true) }
-            )
+    /** [s] as stored, its secrets sealed. */
+    private fun rowOf(s: Share): JSONObject = JSONObject()
+        .put("id", s.id).put("name", s.name)
+        .put("host", s.path.host).put("port", s.path.port).put("dir", s.path.dir)
+        .apply {
+            when (val p = s.path) {
+                is SharePath -> put("share", p.share)
+                is DavUrl -> put(KEY_KIND, KIND_WEBDAV).put(KEY_SECURE, p.secure)
+                is DocTree -> put(KEY_KIND, KIND_DOCUMENTS).put(KEY_URI, p.uri)
+                ArchiveAddress -> put(KEY_KIND, KIND_ARCHIVE)
+                is OpdsAddress -> put(KEY_KIND, KIND_OPDS).put(KEY_SECURE, p.secure).put(KEY_FEED, seal(p.feed.orEmpty()))
+            }
         }
-        sp.edit().putString(KEY_LIST, arr.toString()).commit()
+        .put("user", s.user).put("secret", seal(s.password))
+        .apply { if (s.passwordLost) put(KEY_LOST, true) }
+        .apply { if (!s.thumbnails) put(KEY_THUMBNAILS, false) }
+        .apply { if (s.speed != ShareSpeed.AUTO) put(KEY_SPEED, s.speed.key) }
+        .apply { if (s.writeBack) put(KEY_WRITE_BACK, true) }
+        .apply { if (s.encrypt) put(KEY_ENCRYPT, true) }
+
+    private fun write(rows: List<JSONObject>) {
+        sp.edit().putString(KEY_LIST, JSONArray(rows).toString()).commit()
     }
 
     private fun seal(password: String): String =

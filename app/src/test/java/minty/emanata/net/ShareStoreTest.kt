@@ -137,6 +137,29 @@ class ShareStoreTest {
         assertTrue(other.exists())
     }
 
+    /** The keystore may fail for a moment, as while the system updates. */
+    @Test
+    fun changingOneShareKeepsTheSecretsOfOthersThatCannotBeOpenedNow() {
+        var down = false
+        val shaky = object : SecretBox {
+            override fun seal(plain: ByteArray) = box.seal(plain)
+
+            override fun open(sealed: ByteArray) = if (down) error("busy") else box.open(sealed)
+        }
+        val store = ShareStore(context, shaky)
+        val a = share("a1", "Share A", "pw-a")
+        val opds = Share("f6", "Books", OpdsAddress(true, "b.example", 443, "/opds/key-1"), "ann", "pw-o")
+        store.put(a)
+        store.put(share("b2", "Share B", "pw-b"))
+        store.put(opds)
+        down = true
+        assertTrue(store.get("a1")!!.passwordLost)
+        store.put(Share(ArchiveAddress.ID, "Internet Archive", ArchiveAddress, "", ""))
+        store.remove("b2")
+        down = false
+        assertEquals(listOf(a, opds), store.all().filter { it.path != ArchiveAddress })
+    }
+
     @Test
     fun passwordsAreNeverStoredInTheClear() {
         ShareStore(context, box).put(share("a1", "Share A", "plain-secret"))

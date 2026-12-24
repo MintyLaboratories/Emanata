@@ -99,7 +99,7 @@
     <string name="share_user">User</string>
     <string name="share_user_hint">Blank to sign in as a guest</string>
     <string name="share_password">Password</string>
-    <!-- In the password field: left blank, the stored password stays. -->
+    <!-- In the password field: left blank, the saved password stays. -->
     <string name="share_password_keep">Blank keeps the saved one</string>
     <string name="share_password_lost">The saved password can no longer be read; enter it again</string>
     <string name="share_password_clear">Clear password</string>
@@ -124,7 +124,7 @@
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
     <string name="share_speed_hint_slow">Slow shares skip what\'s chosen in Settings › Network › Skip on slow shares</string>
     <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
-    <string name="share_save_failed">The password couldn\'t be stored securely; try again</string>
+    <string name="share_save_failed">The password couldn\'t be saved securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
     <string name="share_problem_empty">Enter the share\'s path, such as nas.local/share/folder</string>
     <string name="share_problem_no_share">Add the share\'s name after the host: host/share</string>

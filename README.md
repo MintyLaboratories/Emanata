@@ -77,6 +77,7 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 
 - Themes, your own colors, a background image and a narrow font.
 - Settings can be searched. "Keep it simple" hides the advanced ones.
+- In English, Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese, most of them [machine-translated](docs/translating.md).
 - Back up your library and settings to a file.
 
 ## Formats

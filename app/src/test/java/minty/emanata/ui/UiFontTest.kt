@@ -168,7 +168,7 @@ class UiFontTest {
         }
     }
 
-    /** The languages shipped, letter by letter: the narrow font's own, but Hangul, kana and Han the system's, and nowhere a box. */
+    /** The languages shipped, letter by letter, in each weight: the narrow font's own, but Hangul, kana and Han the system's, and nowhere a box. */
     @Test
     fun everyLetterOfTheShippedLanguagesShows() {
         val symbols = "→⋮".map { it.toString() }
@@ -176,15 +176,15 @@ class UiFontTest {
         for (folder in File("src/main/res").listFiles { f -> f.name.startsWith("values-") && File(f, "strings.xml").exists() }!!) {
             val letters = Texts.of(folder).all.values.flatMap { it.forms.values }.joinToString("").codePoints().toArray().distinct().map { String(Character.toChars(it)) }.filter { it.isNotBlank() }
             assertTrue("${folder.name}: ${letters.size}", letters.size > 50)
-            for (id in listOf(R.font.narrow, R.font.narrow_medium)) {
-                val paint = Paint().apply { typeface = font(id); textSize = 20f }
+            for ((weight, face) in listOf("regular" to font(R.font.narrow), "medium" to font(R.font.narrow_medium), "bold" to font(R.font.narrow, Typeface.BOLD))) {
+                val paint = Paint().apply { typeface = face; textSize = 20f }
                 for (letter in letters) {
                     val shaped = TextRunShaper.shapeTextRun(letter, 0, letter.length, 0, letter.length, 0f, 0f, false, paint)
                     val glyphs = 0 until shaped.glyphCount()
-                    if (glyphs.isEmpty() || glyphs.any { shaped.getGlyphId(it) == 0 }) wrong += "${folder.name}: $letter has no glyph"
+                    if (glyphs.isEmpty() || glyphs.any { shaped.getGlyphId(it) == 0 }) wrong += "${folder.name}: $letter has no glyph in $weight"
                     val eastAsian = Character.UnicodeScript.of(letter.codePointAt(0)) in EAST_ASIAN || letter[0] in '\u3000'..'\u30FF' || letter[0] in '\uFF00'..'\uFFEF'
                     // The system's fonts are files; the app's own is read from its resources.
-                    if (!eastAsian && letter !in symbols && glyphs.any { shaped.getFont(it).file != null }) wrong += "${folder.name}: $letter is not narrow"
+                    if (!eastAsian && letter !in symbols && glyphs.any { shaped.getFont(it).file != null }) wrong += "${folder.name}: $letter is not narrow in $weight"
                 }
             }
         }

@@ -697,7 +697,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
 - After Compact and Make compatible, seams and pages seen follow the pages made anew too: they show the same pictures.
 - Compact and Make compatible also check the seams between pages whose pixels they decoded: PNG, lossless WebP and other lossless pages, and every page made compatible but a JPEG held in JPEG XL. A JPEG is recompressed without decoding it, so its seams wait for the reader, as do pages in a color profile or with transparent edges.
-- The book's facts (reading direction detected, slices, cover) follow only when every page did, in the same order.
+- The book's facts (reading direction detected, slices, thumbnail) follow only when every page did, in the same order.
 - After [Upscale](#spreads-joined-pages-and-direction), seams, pages seen and facts follow the enlarged pages too.
 - The rest is read again.
 - A book whose file stays, or that has a copy elsewhere, keeps its own.
@@ -854,7 +854,7 @@ When the comment would pass 65,535 bytes the oldest entries go first. No block i
 
 ## Book ID
 
-Everything kept for a book is kept by an ID made from its contents: favorite, read and Dropped marks, history, bookmarks, hidden pages, its own settings and color adjustments, cover, page previews, sizes and seams, facts, network copy.
+Everything kept for a book is kept by an ID made from its contents: favorite, read and Dropped marks, history, bookmarks, hidden pages, its own settings and color adjustments, thumbnail, page previews, sizes and seams, facts, network copy.
 
 - The ID is the XXH3-64 of the book's size, first 32 KB and last 32 KB (all of it under 64 KB).
 - It follows the book moved, renamed or copied anywhere, inside the app or not, even to another device.

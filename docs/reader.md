@@ -44,7 +44,7 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 A book's ComicInfo.xml may hold Emanata's own data (an `em:Emanata` element). It is read in the first time the book is opened:
 
 - A direction you set or confirmed becomes the book's own, so it wins over the folder's.
-- The cover and the spread choices (Show alone, Pair with next) fill in only where the book has none.
+- The thumbnail and the spread choices (Show alone, Pair with next) fill in only where the book has none.
 - Page sizes and seams found before are kept, so they are not checked again.
 - Only pages whose name and size still match keep their data, and pairs and seams only while their pages stay next to each other. When the pages are exactly those it was written for, all of it holds.
 - Nothing is read in twice: a choice changed or cleared later stays as you left it. A backup keeps this, and a copy that takes the book's data over keeps it too. Forgetting the book or Clear library data reads it in again on the next open.

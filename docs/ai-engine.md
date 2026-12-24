@@ -374,7 +374,7 @@ The download is optional work (`NetPolicy`):
 - After 3 failed downloads it does not start until the app starts again or Download in the Models screen asks for it.
 - A request the network settings or **Model downloads** hold back is no failed download and is asked again a minute later.
 
-Covers made while the detector is missing are kept on disk under their own name (`-waiting`). They are served only while it is still missing and deleted once it is there.
+Thumbnails made while the detector is missing are kept on disk under their own name (`-waiting`). They are served only while it is still missing and deleted once it is there.
 
 `tools/text-detector/convert.py` builds the app's own conversion of the official weights, for a host of its own.
 

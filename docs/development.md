@@ -107,7 +107,7 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 - the lossy JPEG XL encoder, only where pkg-config finds libjxl 0.12,
 - the GPU resampler's chunk order,
 - RCAS's plain C path,
-- the plan of a model's shared GPU buffers,
+- the plan of a model's shared GPU buffers, and their allocator on a stand-in for ncnn's pool (its barriers on a real GPU are not covered),
 - libarchive's RAR readers on the CC0 RAR test files.
 
 ```bash

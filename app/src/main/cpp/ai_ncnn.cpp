@@ -16,17 +16,14 @@
 #include <cstdlib>
 #include <cmath>
 #include <list>
-#include <map>
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include <utility>
-#include <vector>
 
 #include "allocator.h"
-#include "buffer_plan.h"
 #include "cpu.h"
 #include "gpu.h"
+#include "gpu_buffers.h"
 #include "net.h"
 
 #define TAG "AiNcnn"
@@ -53,24 +50,6 @@ void gpu_release() {
     std::lock_guard<std::mutex> hold(gpu_lock);
     if (--gpu_users == 0) ncnn::destroy_gpu_instance();
 }
-
-/** Bytes a model's allocators hold, and the most they held at once since [take]. */
-struct Usage {
-    std::atomic<int64_t> held{0};
-    std::atomic<int64_t> peak{0};
-
-    void add(int64_t n) {
-        const int64_t now = held += n;
-        int64_t most = peak.load();
-        while (now > most && !peak.compare_exchange_weak(most, now)) {
-        }
-    }
-
-    void sub(int64_t n) { held -= n; }
-
-    /** The most held since the last call; counting starts again from what is held now. */
-    int64_t take() { return peak.exchange(held.load()); }
-};
 
 /**
  * Host memory for feature maps and scratch, pooled: a freed chunk is kept and handed out again
@@ -133,172 +112,6 @@ private:
     std::mutex lock;
     std::list<std::pair<size_t, void*>> kept;
     std::unordered_map<void*, size_t> out;
-};
-
-/**
- * ncnn's GPU blob allocator, counting the buffers and images it hands out in [usage], and the
- * largest buffer asked for since [largest] was last reset. The first run of an input shape
- * ([begin], [end]) takes its buffers from ncnn's pool, which grows with its requests and often
- * holds a third more than a run uses at once; the runs after it take them from shared buffers
- * laid out from what the first asked for ([BufferPlan]). A run that asks for anything else gets
- * the rest from the pool, and its shape is not planned again.
- */
-class CountingVkAllocator : public ncnn::VkBlobAllocator {
-public:
-    CountingVkAllocator(const ncnn::VulkanDevice* vkdev, Usage* usage) : ncnn::VkBlobAllocator(vkdev), usage(usage) {}
-
-    ~CountingVkAllocator() override { release(); }
-
-    std::atomic<uint64_t> largest{0};
-
-    /** A run on a [w] x [h] input starts; none is under way, and no buffer is out. */
-    void begin(int w, int h) {
-        largest = 0;
-        if (shapes.size() >= SHAPES && !shapes.count({w, h})) {
-            release();
-            shapes.clear();
-        }
-        Shape* s = &shapes[{w, h}];
-        if (s->state == PLANNED && placed != s && !place(s)) s->state = POOLED;
-        // The pool holds nothing while a plan does.
-        if (s->state != PLANNED && placed) clear();
-        run = s;
-        next = 0;
-        if (s->state == NEW) s->plan = BufferPlan();
-    }
-
-    /** The run ended, each of its buffers freed; [done] when it ran to its end. */
-    void end(bool done) {
-        if (run && run->state == NEW && done) run->state = run->plan.solve() ? PLANNED : POOLED;
-        run = nullptr;
-        recorded.clear();
-    }
-
-    /** Frees every buffer kept; the plans stay. */
-    void clear() override {
-        release();
-        ncnn::VkBlobAllocator::clear();
-    }
-
-    ncnn::VkBufferMemory* fastMalloc(size_t size) override {
-        uint64_t most = largest.load();
-        while (size > most && !largest.compare_exchange_weak(most, size)) {
-        }
-        const size_t n = next++;
-        if (run && run->state == PLANNED) {
-            const int b = run->plan.bufferFor(n, size);
-            if (b >= 0 && !buffers[b].second) {
-                buffers[b].second = true;
-                // Keeps the state of its last use, as written by a shader: the next to write it waits for the shaders before.
-                auto* m = new ncnn::VkBufferMemory(*buffers[b].first);
-                m->access_flags |= VK_ACCESS_SHADER_WRITE_BIT;
-                m->stage_flags |= VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-                m->refcount = 0;
-                shared[m] = {(size_t) b, size};
-                usage->add((int64_t) size);
-                return m;
-            }
-            LOGW("a run asked for other buffers than planned: pooled from now on");
-            run->state = POOLED;
-        }
-        ncnn::VkBufferMemory* m = ncnn::VkBlobAllocator::fastMalloc(size);
-        if (m) usage->add((int64_t) m->capacity);
-        if (m && run && run->state == NEW) recorded[m] = run->plan.requested(size);
-        return m;
-    }
-
-    void fastFree(ncnn::VkBufferMemory* m) override {
-        auto s = shared.find(m);
-        if (s != shared.end()) {
-            auto& b = buffers[s->second.first];
-            b.first->access_flags = m->access_flags;
-            b.first->stage_flags = m->stage_flags;
-            b.second = false;
-            usage->sub((int64_t) s->second.second);
-            shared.erase(s);
-            delete m;
-            return;
-        }
-        auto r = recorded.find(m);
-        if (r != recorded.end()) {
-            run->plan.freed(r->second);
-            recorded.erase(r);
-        }
-        if (m) usage->sub((int64_t) m->capacity);
-        ncnn::VkBlobAllocator::fastFree(m);
-    }
-
-    ncnn::VkImageMemory* fastMalloc(int w, int h, int c, size_t elemsize, int elempack) override {
-        ncnn::VkImageMemory* m = ncnn::VkBlobAllocator::fastMalloc(w, h, c, elemsize, elempack);
-        if (m) usage->add((int64_t) m->bind_capacity);
-        return m;
-    }
-
-    void fastFree(ncnn::VkImageMemory* m) override {
-        if (m) usage->sub((int64_t) m->bind_capacity);
-        ncnn::VkBlobAllocator::fastFree(m);
-    }
-
-private:
-    /** Input shapes planned at most: a model's tile sizes, or a page's few pieces. */
-    static constexpr size_t SHAPES = 8;
-
-    /** Not run yet; run and laid out; or left to the pool. */
-    enum State { NEW, PLANNED, POOLED };
-
-    struct Shape {
-        State state = NEW;
-        BufferPlan plan;
-    };
-
-    /** Takes the shared buffers of [s]'s plan in place of all kept; false, nothing kept, when the GPU has no memory for them. */
-    bool place(Shape* s) {
-        clear();
-        for (size_t size : s->plan.buffers()) {
-            ncnn::VkBufferMemory* m = ncnn::VkBlobAllocator::fastMalloc(size);
-            if (!m) {
-                clear();
-                return false;
-            }
-            buffers.emplace_back(m, false);
-        }
-        placed = s;
-        return true;
-    }
-
-    /** Gives the shared buffers back to the pool. */
-    void release() {
-        for (auto& b : buffers) ncnn::VkBlobAllocator::fastFree(b.first);
-        buffers.clear();
-        placed = nullptr;
-    }
-
-    Usage* usage;
-    std::map<std::pair<int, int>, Shape> shapes;
-    /** The shape running, and the number of its next request. */
-    Shape* run = nullptr;
-    size_t next = 0;
-    /** The requests of a first run still out, by their number. */
-    std::unordered_map<ncnn::VkBufferMemory*, size_t> recorded;
-    /** The shape whose shared buffers are held, those, and whether each is in use. */
-    Shape* placed = nullptr;
-    std::vector<std::pair<ncnn::VkBufferMemory*, bool>> buffers;
-    /** The shared buffers handed out: which, and the bytes asked for. */
-    std::unordered_map<ncnn::VkBufferMemory*, std::pair<size_t, size_t>> shared;
-};
-
-/** Marks a run on a [w] x [h] input for the allocator [vk] (null on the CPU), for the life of this object; [done] once it ran to its end. */
-struct GpuRun {
-    CountingVkAllocator* vk;
-    bool done = false;
-
-    GpuRun(CountingVkAllocator* vk, int w, int h) : vk(vk) {
-        if (vk) vk->begin(w, h);
-    }
-
-    ~GpuRun() {
-        if (vk) vk->end(done);
-    }
 };
 
 /** Bytes this process holds on the native heap. */

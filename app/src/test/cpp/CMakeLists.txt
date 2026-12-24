@@ -1,7 +1,8 @@
 # Host unit tests of native logic that needs no Android: the JPEG XL parallel runner
 # (jxl_runner.c), the GPU resampler's chunk order (resample_chunks.c), RCAS's plain C
 # path (rcas.c) and libarchive's RAR readers, as the app builds them, on the CC0 RAR test files
-# (rar4_solid_test.c, rar5_solid_test.c); the plan of a model's shared GPU buffers (buffer_plan.h); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
+# (rar4_solid_test.c, rar5_solid_test.c); the plan of a model's shared GPU buffers (buffer_plan.h) and the
+# allocator that hands them out (gpu_buffers.h), on a stand-in for ncnn's pool (ncnn_fake); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
 # Linux (or WSL) with a C and C++ compiler and zlib:
 #
 #     cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -59,6 +60,11 @@ add_executable(buffer_plan_test buffer_plan_test.cpp)
 target_include_directories(buffer_plan_test PRIVATE "${MAIN}")
 target_compile_options(buffer_plan_test PRIVATE -Wall -Wextra -Werror)
 add_test(NAME buffer_plan COMMAND buffer_plan_test)
+
+add_executable(gpu_buffers_test gpu_buffers_test.cpp)
+target_include_directories(gpu_buffers_test PRIVATE "${CMAKE_CURRENT_LIST_DIR}/ncnn_fake" "${MAIN}")
+target_compile_options(gpu_buffers_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME gpu_buffers COMMAND gpu_buffers_test)
 
 add_executable(rcas_test rcas_test.c "${MAIN}/rcas.c")
 target_include_directories(rcas_test PRIVATE "${MAIN}")

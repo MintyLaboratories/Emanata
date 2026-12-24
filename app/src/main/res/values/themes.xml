@@ -116,6 +116,8 @@
         <item name="shapeAppearanceMediumComponent">@style/Shape.Emanata.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/Shape.Emanata.Large</item>
 
+        <item name="alertDialogTheme">@style/ThemeOverlay.Emanata.Dialog.Alert</item>
+
         <!-- The font of every text style, regular and medium (UiFont). -->
         <item name="uiFont">sans-serif</item>
         <item name="uiFontMedium">sans-serif-medium</item>

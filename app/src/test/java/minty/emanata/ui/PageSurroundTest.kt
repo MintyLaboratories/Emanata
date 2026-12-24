@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -128,6 +129,24 @@ class PageSurroundTest {
         // A page gap around it is filled.
         val (_, gap) = single(page(200, 300, red), 200, 300, pad = 12)
         assertNear("the gap", red, drawn(gap, 200, 300).getPixel(3, 3))
+    }
+
+    @Test
+    fun everyPixelBesideAPageIsFilledUpToTheEdges() {
+        // Room at the sides, above and below, a fraction of a pixel of it on the other axis, and all around.
+        for ((w, h) in listOf(600 to 300, 300 to 600, 301 to 600, 601 to 301)) for ((pw, ph) in listOf(200 to 300, 199 to 301)) for (pad in listOf(0, 7)) {
+            for (fit in listOf(ZoomImageView.FitMode.SCREEN, ZoomImageView.FitMode.WIDTH, ZoomImageView.FitMode.HEIGHT)) {
+                val (item, surround) = single(page(pw, ph, red), w, h, pad)
+                val image = item.getChildAt(0) as ZoomImageView
+                image.setFitMode(fit)
+                val shown = RectF().also { assertTrue(image.fittedRect(it)) }.apply { offset(pad.toFloat(), pad.toFloat()) }
+                val out = drawn(surround, w, h)
+                val bare = (0 until w * h).filter { val (x, y) = it % w to it / w; Color.alpha(out.getPixel(x, y)) != 255 }
+                    // Under the page, or a sliver of a pixel its size was rounded by.
+                    .filterNot { (it % w + 0.5f) in shown.left - 0.5f..shown.right + 0.5f && (it / w + 0.5f) in shown.top - 0.5f..shown.bottom + 0.5f }
+                assertEquals("$pw x $ph in $w x $h, gap $pad, $fit: not filled", emptyList<String>(), bare.take(5).map { "${it % w}, ${it / w}" })
+            }
+        }
     }
 
     @Test

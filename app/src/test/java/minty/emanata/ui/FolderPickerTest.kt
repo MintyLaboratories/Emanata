@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import minty.emanata.testing.assertTyping
 import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
@@ -486,6 +487,7 @@ class FolderPickerTest {
         assertTrue(ask.isShowing)
         val input = findEdit(ask.window!!.decorView)!!
         val offered = input.text.toString()
+        ask.assertTyping(input, selected = offered)
         if (name != null) input.setText(name)
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()

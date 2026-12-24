@@ -650,9 +650,12 @@ So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler f
 
 - The rules branch at every pixel on exact color matches, and most of a page is flat and skipped: work for a CPU. A shader would run every rule everywhere, in several passes, and float differences between GPUs would move its thresholds.
 - `Xbrz` is a translation of xBRZ 1.9's C++. It needs no native build, no copies between Java and C, and the JVM tests run the very code the app ships. It works in strips on the reader's CPU threads.
-- The original looks color distances up in a 64 MB table. Here they are worked out as needed, to the same values.
+- The original looks color distances up in a 64 MB table. Here they are worked out, to the same values. The distance across a corner weighs in five corners' decisions and is worked out once (`Xbrz.Diagonals`).
 - Its output is the original's, bit for bit: `XbrzTest` compares 96 synthetic sprites at 2x to 6x with what `tools/xbrz/golden.cpp`, built with the published source, prints.
-- Not timed on a device yet. The page times pickers and estimates start from, 0.5 s at 2× and 1 s at 4×, are guesses until the reader has measured its own. On a PC (JVM, 4 threads, `PixelArtBench`) a 1000 x 1500 page takes 45 to 100 ms at 2× and 80 to 260 ms at 4×, noise at every pixel included; the slowest is art in blocks of 2 at 4×, made at 12x and reduced to 8x.
+- **Times.** Reference tablet, debug build, a 1000 x 1500 JPEG page with grain at every pixel, shown at 1848 x 2772: median 1218 ms at 2× and 1210 ms at 4× (14 pages each, at most 1259 ms), of which reducing the result to the screen is about 100 and 145 ms. Both cost the same because the rules weigh every pixel of the art, as many at 2× as at 4×; painting the larger blocks adds little.
+- Those times are from before the corners shared their distances. A bench build has not timed xBRZ yet; it makes a page with the Quick filters about 3 times as fast as a debug build.
+- Pickers and estimates start from 0.5 s at 2× and 1 s at 4× until the reader has measured its own. Both are estimates for a release build: a third of the debug build's time and some room, twice that at 4× for art in blocks of 2, the slowest.
+- On a PC (JVM, 4 threads, the pages of `PixelArtBench`) a 1000 x 1500 page takes 45 to 110 ms at 2× and 75 to 280 ms at 4×, noise at every pixel included; the slowest is art in blocks of 2 at 4×, made at 12x and reduced to 8x. Sharing the distances saves 11 to 14% on pages with grain or noise and up to 9% on pixel art (medians of 15, old and new code in turns).
 
 ## waifu2x art by JPEG quality
 

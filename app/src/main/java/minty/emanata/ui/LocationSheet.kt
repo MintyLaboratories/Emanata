@@ -298,7 +298,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                 host?.onSharesChanged()
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .showTyping(input)
     }
 
     /** "Location…", naming where [root] opens when that is not its top. */

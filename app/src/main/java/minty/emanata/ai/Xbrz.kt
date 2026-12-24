@@ -17,8 +17,9 @@ import kotlin.math.sqrt
  * where the 4 x 4 pixels around a corner tell an edge. The reference's opaque format
  * (`ColorFormat::rgb`, past the art's border its edge repeats), its settings and its results, bit
  * for bit (`XbrzTest`, against what `tools/xbrz/golden.cpp` prints). Changed from it: color
- * distances are worked out as they are needed, to the values of its 64 MB table; the rules of
- * each factor are tables ([dabs]), not code; output rows go to an array of their own.
+ * distances are worked out, to the values of its 64 MB table, those across each corner once for all
+ * the corners that weigh them ([Diagonals]); the rules of each factor are tables ([dabs]), not code;
+ * output rows go to an array of their own.
  *
  * Holds no state between calls: threads may scale rows of the same art at once.
  */
@@ -51,26 +52,26 @@ internal class Xbrz(val factor: Int, private val width: Int, private val height:
         if (first == last) return
         // The corners known of each pixel of the row under way, then of the next: two bits each from the top left, clockwise.
         val known = IntArray(width)
+        var above = Diagonals(width).apply { read(src, (first - 2).row(), (first - 1).row()) }
+        var here = Diagonals(width).apply { read(src, (first - 1).row(), first.row()) }
+        var under = Diagonals(width)
         for (y in first - 1 until last) {
             val top = (y - 1).row()
             val row = y.row()
             val next = (y + 1).row()
-            val after = (y + 2).row()
+            under.read(src, next, (y + 2).row())
             val painted = y >= first
             var at = (y - first) * factor * outWidth
-            // The pixels of the 4 x 4 kernel from (x - 1, y - 1), read a column at a time.
+            // The pixels of the 3 x 3 from (x - 1, y - 1), read a column at a time.
             var b = src[top]
             var c = b
             var e = src[row]
             var f = e
             var h = src[next]
             var i = h
-            var k = src[after]
-            var l = k
             // The corners known of the pixel below the one under way.
             var below = 0
             for (x in -1 until width) {
-                val right = minOf(x + 2, width - 1)
                 val a = b
                 val d = e
                 val g = h
@@ -78,13 +79,11 @@ internal class Xbrz(val factor: Int, private val width: Int, private val height:
                     b = c
                     e = f
                     h = i
-                    k = l
                     c = src[top + minOf(x + 1, width - 1)]
                     f = src[row + minOf(x + 1, width - 1)]
                     i = src[next + minOf(x + 1, width - 1)]
-                    l = src[after + minOf(x + 1, width - 1)]
                 }
-                val corners = corners(b, c, d, e, f, g, h, i, k, l, src[next + right], src[row + right])
+                val corners = corners(e, f, h, i, above, here, under, x + 2)
                 val ofE = corners and 3
                 val ofF = corners shr 2 and 3
                 val ofH = corners shr 4 and 3
@@ -110,6 +109,7 @@ internal class Xbrz(val factor: Int, private val width: Int, private val height:
                 }
                 at += factor
             }
+            above = here.also { here = under.also { under = above } }
         }
     }
 
@@ -148,6 +148,32 @@ internal class Xbrz(val factor: Int, private val width: Int, private val height:
         for (n in dabs.indices step 3) {
             val p = at + dabs[n]
             out[p] = mix(ink, out[p], dabs[n + 1], dabs[n + 2])
+        }
+    }
+
+    /**
+     * How far apart the colors are across each corner between two rows, both ways: [rising] from the
+     * pixel at its bottom left, [falling] from the one at its top left. The corner right of pixel x is
+     * number x + 2, for x from -2 to [width].
+     */
+    private class Diagonals(private val width: Int) {
+        val rising = FloatArray(width + 3)
+        val falling = FloatArray(width + 3)
+
+        /** Reads the corners between the rows of [src] that start at [row] and [next]. */
+        fun read(src: IntArray, row: Int, next: Int) {
+            var e = src[row]
+            var h = src[next]
+            // Left of the art and right of it its edge repeats.
+            for (at in 0 until width + 3) {
+                val x = (at - 1).coerceIn(0, width - 1)
+                val f = src[row + x]
+                val i = src[next + x]
+                rising[at] = distance(h, f)
+                falling[at] = distance(e, i)
+                e = f
+                h = i
+            }
         }
     }
 
@@ -262,26 +288,30 @@ internal class Xbrz(val factor: Int, private val width: Int, private val height:
         private const val SCALE_R = 0.5 / (1 - K_R)
 
         /** How far apart two colors are, as their Y'CbCr tell: each channel's difference halved toward zero, and the whole in single precision, as in the reference's table. */
-        internal fun distance(a: Int, b: Int): Double {
-            if (a == b) return 0.0
+        internal fun distance(a: Int, b: Int): Float {
+            if (a == b) return 0f
             val r = ((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) / 2 * 2
             val g = ((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) / 2 * 2
             val blue = ((a and 0xFF) - (b and 0xFF)) / 2 * 2
             val y = K_R * r + K_G * g + K_B * blue
             val cb = SCALE_B * (blue - y)
             val cr = SCALE_R * (r - y)
-            return sqrt(y * y + cb * cb + cr * cr).toFloat().toDouble()
+            return sqrt(y * y + cb * cb + cr * cr).toFloat()
         }
 
         /**
          * How strongly the four pixels around a corner, [e] [f] over [h] [i], ask to be blended
-         * at it: two bits each, [e]'s lowest, then [f]'s, [h]'s and [i]'s. The rest of the 4 x 4
-         * kernel, less its own corners: [b] [c] above, [d] and [g] left, [o] and [n] right, [k] [l] below.
+         * at it: two bits each, [e]'s lowest, then [f]'s, [h]'s and [i]'s. The corner is number [at] of
+         * [here]; each of its diagonals weighs against the other with those of the corners beside it,
+         * [above] and [under] it.
          */
-        private fun corners(b: Int, c: Int, d: Int, e: Int, f: Int, g: Int, h: Int, i: Int, k: Int, l: Int, n: Int, o: Int): Int {
+        private fun corners(e: Int, f: Int, h: Int, i: Int, above: Diagonals, here: Diagonals, under: Diagonals, at: Int): Int {
             if ((e == f && h == i) || (e == h && f == i)) return 0
-            val hf = distance(g, e) + distance(e, c) + distance(k, i) + distance(i, o) + CENTER_DIRECTION * distance(h, f)
-            val ei = distance(d, h) + distance(h, l) + distance(b, f) + distance(f, n) + CENTER_DIRECTION * distance(e, i)
+            val rising = here.rising
+            val falling = here.falling
+            // Added up in the reference's order: another may round to another sum.
+            val hf = rising[at - 1].toDouble() + above.rising[at] + under.rising[at] + rising[at + 1] + CENTER_DIRECTION * rising[at]
+            val ei = falling[at - 1].toDouble() + under.falling[at] + above.falling[at] + falling[at + 1] + CENTER_DIRECTION * falling[at]
             var corners = 0
             if (hf < ei) {
                 val strength = if (DOMINANT_DIRECTION * hf < ei) DOMINANT else NORMAL

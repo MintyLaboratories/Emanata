@@ -31,6 +31,7 @@ import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.assertTyping
 import minty.emanata.testing.awaitJob
 import minty.emanata.testing.idleUntil
 import kotlinx.coroutines.Deferred
@@ -336,7 +337,7 @@ class ListActivityStartFolderTest {
             val ask = ShadowDialog.getLatestDialog() as AlertDialog
             val input = ask.findViewById<TextView>(R.id.location_name)!!
             assertEquals("Device", input.hint.toString())
-            assertEquals(if (now == "Device") "" else now, input.text.toString())
+            ask.assertTyping(input, selected = if (now == "Device") "" else now)
             input.text = to
             ask.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
             idle()

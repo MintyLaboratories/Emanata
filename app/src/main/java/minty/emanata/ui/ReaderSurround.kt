@@ -115,11 +115,19 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
         fitIcons()
     }
 
-    /** Draws "Page colors" in the strips again after the pages moved or changed their colors. */
+    /** [fitIcons], posted by [follow]. */
+    private val fit = Runnable(::fitIcons)
+
+    /**
+     * Draws "Page colors" in the strips again after the pages moved or changed their colors. The icons fit
+     * them once the layout under way is over: in a turn's the pager holds no page for a moment, and
+     * they would switch to those of an empty strip and back.
+     */
     fun follow() {
         val pages = strips ?: return
         pages.invalidateSelf()
-        fitIcons()
+        root.removeCallbacks(fit)
+        root.post(fit)
     }
 
     /** Gives each system bar the icons that read best on what its strip shows. */

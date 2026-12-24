@@ -387,7 +387,7 @@ class ThemeActivity : ThemedActivity() {
             .setView(view)
             .setPositiveButton(R.string.save, null)
             .setNegativeButton(R.string.cancel, null)
-            .showKeepingFullscreen()
+            .showTyping(input)
         dialog = d
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val name = input.text?.toString()?.trim().orEmpty()

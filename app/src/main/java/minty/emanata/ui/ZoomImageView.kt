@@ -165,11 +165,11 @@ class ZoomImageView @JvmOverloads constructor(
     private var pannedY = 0f
 
     /**
-     * True once this gesture panned the page by more than the touch slop up or down the screen
-     * ([upright]), or sideways: it is then no swipe that way toward another page or chapter.
+     * True once this gesture took a second finger, or panned the page by more than the touch slop up or
+     * down the screen ([upright]), or sideways: it is then no swipe that way toward another page or chapter.
      */
     fun pannedAlong(upright: Boolean): Boolean =
-        abs(if (upright) TurnFrame.deviceY(turn, pannedX, pannedY) else TurnFrame.deviceX(turn, pannedX, pannedY)) > touchSlop
+        pinched || abs(if (upright) TurnFrame.deviceY(turn, pannedX, pannedY) else TurnFrame.deviceX(turn, pannedX, pannedY)) > touchSlop
 
     private val scroller = OverScroller(context)
 

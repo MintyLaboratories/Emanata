@@ -5605,6 +5605,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     fromStart = atChapterStart()
                     fromEnd = atChapterEnd()
                 }
+                // A swipe is one finger's; the last one to lift may be another.
+                MotionEvent.ACTION_POINTER_DOWN -> tracking = false
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val dx = e.x - startX
                     val dy = e.y - startY

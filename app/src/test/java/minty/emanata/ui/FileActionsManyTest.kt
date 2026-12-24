@@ -402,6 +402,23 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aFolderEmptiedByTheMoveBeforeIsDeletedButNotWhatCameIntoItSince() {
+        for (came in listOf(false, true)) {
+            val series = tmp.newFolder("Series $came").apply { setLastModified(1_600_000_000_000L) }
+            val book = File(series, "x.cbz").apply { writeBytes(ByteArray(10)) }
+            assertTrue(series.setLastModified(1_600_000_000_000L))
+            val dest = tmp.newFolder()
+            deleteBehind(series, {
+                actions.pickUp(listOf(item(book)), move = true)
+                actions.paste(dest)
+            }) { if (came) File(series, "y.cbz").writeBytes(ByteArray(10)) }
+            assertTrue(File(dest, "x.cbz").exists())
+            assertEquals(came, File(series, "y.cbz").exists())
+            assertEquals(came, series.exists())
+        }
+    }
+
+    @Test
     fun aDeleteBehindAConversionThatMadeNothingLeavesTheBook() {
         val book = File(tmp.root, "x.cbr").apply { writeBytes(ByteArray(10)) }
         val jobs = FileJobs(context, Library(context), Prefs(context))

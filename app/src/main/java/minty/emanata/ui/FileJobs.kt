@@ -184,6 +184,12 @@ internal class FileJobs(
     private fun same(was: Node?, now: Node?): Boolean =
         was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
 
+    /** True when folder [path] holds nothing by now, as once its books were moved away. */
+    private fun emptied(path: String): Boolean = runCatching {
+        val space = FileSpaces.of(path)
+        space.stat(path)?.let { it.isDirectory && !space.isLink(path, it) } == true && space.list(path).isEmpty()
+    }.getOrDefault(false)
+
     /** Throws where the item at [path] on the device is no longer as it [was]. */
     private fun checkSame(path: String, was: Node?) {
         val now = DeviceSpace.stat(path)
@@ -274,7 +280,7 @@ internal class FileJobs(
 
     /**
      * Deletes [items] one at a time, going on past one that fails; one no longer what was
-     * [chosen] ([look]), open in the reader or holding a book that is, or that an operation
+     * [chosen] ([look]; a folder empty by now may go), open in the reader or holding a book that is, or that an operation
      * asked for before this delete [asked] failed to copy, move or convert ([WaitingDeletes]),
      * is left alone, and said.
      */
@@ -291,7 +297,8 @@ internal class FileJobs(
                 if (!p.alive) return FileWork.Outcome.Canceled(done, items.size, gone)
                 p.item(item.name, i, items.size)
             }
-            val problem = if (asked != null && WaitingDeletes.keeps(asked, path)) FileProblem(FileProblem.Kind.ALTERED, item.name) else changed(path, seen?.getOrNull(i))
+            val problem = if (asked != null && WaitingDeletes.keeps(asked, path)) FileProblem(FileProblem.Kind.ALTERED, item.name)
+            else changed(path, seen?.getOrNull(i))?.takeUnless { it.kind == FileProblem.Kind.ALTERED && emptied(path) }
             if (problem != null) {
                 if (failure == null) failure = problem
                 continue

@@ -499,6 +499,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True while a finger drags the brightness, on a page view a new layout would take away. */
     private var brightnessDragged = false
 
+    /** True when a direction found during a brightness drag waits for its end to show. */
+    private var detectionWaits = false
+
     /** True when [brightness] changed since it was last stored. */
     private var brightnessDirty = false
     private var barsVisible = true
@@ -1587,6 +1590,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         backPage = -1
         detection = null
         detectionNext = null
+        detectionWaits = false
         slices = null
         slicesChecked = false
         layoutPicked = false
@@ -3945,7 +3949,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         override fun end() {
             brightnessDragged = false
             // What was found meanwhile.
-            pager.post { relayout() }
+            pager.post {
+                if (detectionWaits) {
+                    showDetection()
+                    noteDetection()
+                }
+                relayout()
+            }
             persistBrightness()
             handler.removeCallbacks(hideBrightness)
             handler.postDelayed(hideBrightness, BRIGHTNESS_LINGER_MS)
@@ -4446,8 +4456,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** Lays the book out again with the direction detection gave it. */
+    /** Lays the book out again with the direction detection gave it, once a brightness drag under way ends. */
     private fun showDetection() {
+        detectionWaits = brightnessDragged
+        if (detectionWaits) return
         val oldMode = mode
         if (reloadLayout()) attach()
         if (mode != oldMode) prepareStripAhead()

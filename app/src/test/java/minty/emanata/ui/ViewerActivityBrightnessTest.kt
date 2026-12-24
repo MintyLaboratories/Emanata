@@ -16,6 +16,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import minty.emanata.R
+import minty.emanata.data.FolderLayout
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.ScreenBrightness
@@ -27,6 +29,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -210,6 +213,34 @@ class ViewerActivityBrightnessTest {
         assertEquals((before + 10).toFloat(), ScreenBrightness.percentOf(viewer.asked()).toFloat(), 1f)
         touch(MotionEvent.ACTION_UP)
         idleUntil("the wide page split") { pager.adapter!!.itemCount == 4 }
+    }
+
+    @Test
+    fun aDragGoesOnWhileADirectionFoundWaits() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 40)
+        val pages = (0 until 3).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(0)) }
+        val info = Fixtures.entry("ComicInfo.xml", "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>".toByteArray())
+        val book = Fixtures.zip(File(tmp.newFolder("manga"), "Book A.cbz"), *(pages + info).toTypedArray())
+        Library(context).setFolderLayout(book.parent!!, FolderLayout.Direction("ltr"))
+        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)).setup().get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        idleUntil("the book open") { progress.visibility != View.VISIBLE && viewer.openSettled() }
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        val shown = pager.adapter
+        val sheet = ReaderSheet(viewer)
+        val drag = viewer.drag()
+        drag.start()
+        drag.move(-viewer.screenHeight() / 10)
+        // The folder's direction given up, the book's own is looked for in the background.
+        sheet.tap(R.id.btn_dir_auto)
+        idleUntil("the direction found") { viewer.openSettled() }
+        assertSame("the page dragged on stays", shown, pager.adapter)
+        assertEquals(View.LAYOUT_DIRECTION_LTR, pager.layoutDirection)
+        drag.move(-viewer.screenHeight() / 10)
+        assertEquals(ScreenBrightness.levelOf(60), viewer.asked(), 0f)
+        drag.end()
+        idleUntil("the direction shown") { pager.layoutDirection == View.LAYOUT_DIRECTION_RTL }
+        assertEquals("Right to left (from ComicInfo)", viewer.findViewById<TextView>(R.id.viewer_hint).text.toString())
     }
 
     @Test

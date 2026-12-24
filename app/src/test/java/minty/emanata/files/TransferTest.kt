@@ -751,6 +751,42 @@ class TransferTest {
         assertEquals(listOf("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/sample.cbz"), strict.paths())
     }
 
+    /** An item cut off between the two renames of a change of case, its old name taken since, shows beside what took it. */
+    @Test
+    fun aChangeOfCaseCutOffIsNeverSweptAway() {
+        val now = 10_000_000_000L
+        val stamp = (now - Transfer.SWEEP_AGE_MS).toString(36)
+        /** [DeviceSpace] or a share, the app stopped before the second rename. */
+        class Stopping(private val inner: FileSpace) : FileSpace by inner {
+            override fun renameByListing(from: String, to: String): Boolean = throw IOException("stopped")
+        }
+        fun cutOff(space: FileSpace, path: String, name: String) {
+            assertThrows(IOException::class.java) { Transfer(spaceOf = { Stopping(space) }, stamp = { stamp }).rename(path, name) }
+        }
+        val book = write(File(device, "Shelf/a.cbz"), 10)
+        val inside = write(File(device, "Shelf/Vol. 1/001.cbz"), 11)
+        cutOff(DeviceSpace, p("Shelf/a.cbz"), "A.cbz")
+        cutOff(DeviceSpace, p("Shelf/Vol. 1"), "VOL. 1")
+        val shelf = File(device, "Shelf")
+        assertTrue("${names(shelf)}", names(shelf).size == 2 && names(shelf).all(Transfer::isSideName))
+        val taking = write(File(shelf, "a.cbz"), 12)
+        write(File(shelf, "Vol. 1/002.cbz"), 13)
+        assertTrue(Transfer.sweep(DeviceSpace, shelf.path, names(shelf), now))
+        assertEquals(listOf("Vol. 1", "Vol. 1 (2)", "a (2).cbz", "a.cbz"), names(shelf))
+        assertArrayEquals(book, File(shelf, "a (2).cbz").readBytes())
+        assertArrayEquals(inside, File(shelf, "Vol. 1 (2)/001.cbz").readBytes())
+        assertArrayEquals(taking, File(shelf, "a.cbz").readBytes())
+
+        // On a share another device may be renaming it: a day later.
+        val shared = write(File(shareDir, "b.cbz"), 14)
+        cutOff(ShareSpace("s1"), "/net/s1/b.cbz", "B.cbz")
+        write(File(shareDir, "b.cbz"), 15)
+        assertFalse(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now))
+        assertTrue(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now + Transfer.SHARE_COPY_AGE_MS))
+        assertEquals(listOf("b (2).cbz", "b.cbz"), names(shareDir))
+        assertArrayEquals(shared, File(shareDir, "b (2).cbz").readBytes())
+    }
+
     /**
      * [inner] as the device's shared storage answers: a name once looked up goes on finding the
      * item it found then, wherever that went, and renaming to such a name does nothing.

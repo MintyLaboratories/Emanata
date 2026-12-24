@@ -43,6 +43,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 /**
@@ -190,6 +191,29 @@ class ListActivityMissingTest {
         idle()
         assertFalse("plugged in while away", offline())
         assertEquals(2, shown.findViewById<TabLayout>(R.id.tabs).selectedTabPosition)
+    }
+
+    /** A favorite folder on a drive pulled out: nothing is said to be marked, nor read through. */
+    @Test
+    fun aFolderOnADrivePulledOutIsNotSaidToBeMarkedNorReadThrough() {
+        library.toggleFavoriteFolder(File(away).parent!!.replace('\\', '/'))
+        for (action in listOf(MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.CONTINUE_READING)) {
+            prefs.moreActions = prefs.moreActions.with(action, true)
+            val (activity, recycler) = launch(1)
+            val row = recycler.row("Comics")
+            assertEquals(View.VISIBLE, row.findViewById<View>(R.id.offline).visibility)
+            row.performLongClick()
+            idle()
+            activity.findViewById<View>(R.id.selection_more).performClick()
+            idle()
+            ShadowToast.reset()
+            val menu = activity.moreMenu!!
+            (0 until menu.childCount).map { menu.getChildAt(it) }.single { it.tag == action }.performClick()
+            idle()
+            if (action != MoreAction.CONTINUE_READING) latestDialog().press(DialogInterface.BUTTON_POSITIVE)
+            idleUntil("what came of $action told") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals("$action", context.getString(R.string.share_unreachable), ShadowToast.getTextOfLatestToast())
+        }
     }
 
     @Test

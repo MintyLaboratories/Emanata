@@ -169,6 +169,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
@@ -2142,8 +2143,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** What stopped the share browsed from listing, by its name. */
     private fun unreachableText(error: RemoteException): String = failureText(currentDir, error)
 
-    /** What stopped [dir]'s share, by its name. */
-    private fun failureText(dir: File?, error: RemoteException): String {
+    /** What stopped [dir]'s share, by its name; a device folder is only not reachable. */
+    private fun failureText(dir: File?, error: IOException): String {
+        if (error !is RemoteException) return getString(R.string.share_unreachable)
         val name = dir?.let { locationName(it.absolutePath) }.orEmpty()
         return getString(LocationSheet.failureTextNamed(error, dir?.let { LocationSheet.shareAt(it.absolutePath) }), name)
     }
@@ -3513,20 +3515,21 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         lifecycleScope.launch {
             val target = try {
                 withContext(AppDispatchers.io) { pickContinue(dir) }
-            } catch (e: RemoteException) {
+            } catch (e: IOException) {
                 return@launch toast(failureText(dir, e))
             }
             if (target == null) toast(R.string.continue_none) else openViewer(target.first, target.second)
         }
     }
 
-    /** The items in [dir]; throws when its share cannot list them. Blocking. */
-    private fun itemsIn(dir: File): List<File> = if (dir is RemoteFile) dir.entries() else dir.listFiles()?.toList().orEmpty()
+    /** The items in [dir]; throws when it cannot be listed, as on a share offline or a drive pulled out. Blocking. */
+    private fun itemsIn(dir: File): List<File> =
+        if (dir is RemoteFile) dir.entries() else dir.listFiles()?.toList() ?: throw IOException("Cannot list $dir")
 
     /**
      * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
      * recently read book if it is unfinished, else the first unread book after it, else the
-     * first unread book. A dropped book counts as read. Throws when its share cannot list it.
+     * first unread book. A dropped book counts as read. Throws when [dir] cannot be listed.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = itemsIn(dir)
@@ -3587,13 +3590,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun markFolderNow(dirs: List<File>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            val failed = LinkedHashMap<File, RemoteException>()
+            val failed = LinkedHashMap<File, IOException>()
             var count = 0
             val done = AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
                 val files = dirs.flatMap { dir ->
                     try {
                         itemsIn(dir)
-                    } catch (e: RemoteException) {
+                    } catch (e: IOException) {
                         failed[dir] = e
                         emptyList()
                     }
@@ -4280,7 +4283,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                             val n = source.read(buffer)
                             if (n < 0) break
                             total += n
-                            if (total > MAX_INCOMING_BYTES) throw java.io.IOException("File is too large")
+                            if (total > MAX_INCOMING_BYTES) throw IOException("File is too large")
                             sink.write(buffer, 0, n)
                         }
                     }

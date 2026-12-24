@@ -34,6 +34,9 @@ object Backup {
     private val APPS = setOf(APP, UpstreamBackup.APP)
     private const val VERSION = 1
 
+    /** More nesting than any backup has: it could run out of stack halfway through a restore. */
+    private const val MAX_DEPTH = 64
+
     /** The most pictures a backup carries, in bytes: eight of the largest. */
     private const val MAX_PICTURE_BYTES = 8 * BackgroundImages.MAX_BYTES
 
@@ -76,9 +79,27 @@ object Backup {
 
     /** The backup [json] holds; null when it is not one of this app or its upstream. */
     fun read(json: String): Content? {
+        if (tooDeep(json)) return null
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
         if (root.optString("app") !in APPS || root.optInt("version", 0) !in 1..VERSION) return null
         return Content(root, root.optJSONObject("library") ?: return null)
+    }
+
+    /** True when [json] nests past [MAX_DEPTH]. */
+    private fun tooDeep(json: String): Boolean {
+        var depth = 0
+        var quoted = false
+        var i = 0
+        while (i < json.length) {
+            when (json[i]) {
+                '\\' -> if (quoted) i++
+                '"' -> quoted = !quoted
+                '[', '{' -> if (!quoted && ++depth > MAX_DEPTH) return true
+                ']', '}' -> if (!quoted) depth--
+            }
+            i++
+        }
+        return false
     }
 
     /** [read]s and [restore]s [json], without share passwords sealed with a typed password; false when it is not a backup. */

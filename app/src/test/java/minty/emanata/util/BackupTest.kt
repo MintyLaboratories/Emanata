@@ -155,6 +155,15 @@ class BackupTest {
     }
 
     @Test
+    fun aBackupNestedTooDeepIsNone() {
+        fun nested(depth: Int) = JSONObject(backup("Emanata")).toString().dropLast(1) + ",\"x\":" + "[".repeat(depth) + "]".repeat(depth) + "}"
+        assertNull(Backup.read(nested(64)))
+        assertTrue(Backup.read(nested(63)) != null)
+        val text = JSONObject(backup("Emanata")).put("note", "\"" + "[".repeat(100) + "\\").toString()
+        assertTrue("brackets in a text", Backup.read(text) != null)
+    }
+
+    @Test
     fun rejectsOtherApps() {
         assertFalse(Backup.import(context, backup("SomethingElse")))
         assertTrue(Library(context).favorites().isEmpty())

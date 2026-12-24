@@ -366,7 +366,7 @@ object ModelCatalog {
             pageMs = 8_500,
             blurb = ModelBlurb.OPENCOMIC_UPSCALE
         ),
-        // pageMs estimated until timed on the reference tablet: that of OpenComic AI's 2x, a network of the same size, times their ratio on a PC's GPU (1.27 to 1.30).
+        // pageMs estimated until timed on the reference tablet: within the 6.1 to 7.5 s its 77 to 96 tiles (margins of 22 to 30 px) would take at the pace of OpenComic AI's 2x, a network of the same size (5.5 s, 70 tiles).
         CatalogModel(
             "2x-nomosuni-compact-multijpg", "NomosUni Compact Multijpg 2×", AiStep.UPSCALE, 2, ModelSource.HELAMAN,
             hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.param", 3940, "c9b75cf63a91cc29d4f374924d450705d11194eee948b4d846e1ed66d4c844d6"),

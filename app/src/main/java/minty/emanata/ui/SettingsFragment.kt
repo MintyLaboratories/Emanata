@@ -116,6 +116,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** The search's text while the search is open, else null. */
     private var query: String? = null
 
+    /** False once the search's keyboard was closed, so making the screen again leaves it closed. */
+    private var typing = true
+
     /** Tints the setting a search result opened ([reveal]). */
     private val flash by lazy {
         SettingFlash(MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, 0) and 0xFFFFFF or (FLASH_ALPHA shl 24))
@@ -170,6 +173,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         exportPasswords = savedInstanceState?.getBoolean(STATE_PASSWORDS, true) ?: true
         exportLocked = savedInstanceState?.getBoolean(STATE_LOCKED) ?: false
         query = savedInstanceState?.getString(STATE_QUERY)
+        typing = savedInstanceState?.getBoolean(STATE_TYPING, true) ?: true
         lifecycleScope.launch {
             lockedBackup.content.filterNotNull().collect { withStarted { askUnlock(it) } }
         }
@@ -187,6 +191,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         outState.putBoolean(STATE_PASSWORDS, exportPasswords)
         outState.putBoolean(STATE_LOCKED, exportLocked)
         outState.putString(STATE_QUERY, query)
+        outState.putBoolean(STATE_TYPING, searchItem?.actionView?.hasFocus() ?: typing)
         // With Keep it simple off they would show anyway: one turning it on meanwhile, as a reset does, hides them.
         if (simple) outState.putStringArray(STATE_REVEALED, revealed.map { it.key }.toTypedArray())
     }
@@ -264,12 +269,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
             })
             search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(text: String?): Boolean {
+                    typing = false
                     search.clearFocus()
                     return true
                 }
 
                 override fun onQueryTextChange(text: String?): Boolean {
                     if (query == null || search.collapsing) return true
+                    typing = true
                     query = text.orEmpty()
                     showResults()
                     return true
@@ -277,8 +284,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
             })
             // The search open before the screen was made again.
             if (open != null) {
+                val wasTyping = typing
                 item.expandActionView()
                 search.setQuery(open, false)
+                // Opening it took the focus and brought up the keyboard.
+                typing = wasTyping
+                if (!typing) search.clearFocus()
             }
         }
 
@@ -1262,6 +1273,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         const val STATE_PASSWORDS = "export_passwords"
         const val STATE_LOCKED = "export_locked"
         const val STATE_QUERY = "search_query"
+        const val STATE_TYPING = "search_typing"
         const val STATE_REVEALED = "revealed"
         const val OUTPUT_DEFAULT = "default"
         const val OUTPUT_CUSTOM = "custom"

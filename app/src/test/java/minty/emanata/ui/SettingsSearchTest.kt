@@ -456,6 +456,26 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun turningTheScreenBringsNoKeyboardOverTheResults() {
+        for (typing in listOf(false, true)) {
+            val (controller, _) = open()
+            search(controller.get(), "gliding")
+            fun field() = controller.get().item(R.id.settings_search).actionView as SearchView
+            assertTrue(field().hasFocus())
+            // The keyboard's search key closes it.
+            if (!typing) field().setQuery("gliding", true)
+            assertEquals(typing, field().hasFocus())
+            controller.recreate()
+            idle()
+            assertEquals("after a turn", typing, field().hasFocus())
+            controller.get().invalidateMenu()
+            idle()
+            assertEquals("after a new toolbar", typing, field().hasFocus())
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun theSearchSurvivesLeavingTheAppAndComingBack() {
         val (controller, fragment) = open()
         search(controller.get(), "gliding")

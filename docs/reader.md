@@ -134,7 +134,7 @@ Three advanced settings (Settings → Reader → Page grouping), for paged readi
 | **Pair variant covers** | Off | Two-page reading shows variant covers two at a time. The first cover stays alone. |
 | **Wraparound covers: front only** | Off | A cover as large as two pages, front and back in one image, shows only its front: the right half, or the left one read right to left. Only pages numbered 0, named or marked as covers, or lettered like variants (`001a`). Paging left or right only. |
 
-- *Hide* compares edges even with **Join spreads by their edges** off or a book's seams ignored. Until that is done, and in a solid archive until the pages around it were read, the page shows. One on screen, or already passed, stays until the book is opened again.
+- *Hide* compares edges even with **Join spreads by their edges** off or a book's spreads not joined. Until that is done, and in a solid archive until the pages around it were read, the page shows. One on screen, or already passed, stays until the book is opened again.
 - Hidden inserted pages still count in page numbers of two-page reading, and show in the page grid. Continuous reading shows them.
 
 ### Merge or Split

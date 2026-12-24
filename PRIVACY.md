@@ -28,7 +28,7 @@ Metered connections have their own limits: Settings → Network. They do not cov
 
 ## What other apps get
 
-- Only what you share or open with them: a title, cover, page or book. They read a shared book through Emanata, and cannot change it.
+- Only what you share or open with them: a title, cover, page or book. They read a shared book through Emanata, and cannot change it. Its link expires after a week, or when you remove the network share it is on.
 - Titles shared with a cover or file are also copied to the clipboard.
 
 ## What stays on the device

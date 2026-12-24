@@ -164,7 +164,8 @@ Several items share at once: their titles one per line, their covers and the boo
 
 - A share's book is never downloaded or copied first. The app picked reads it on demand through a proxy file descriptor, any size.
 - While it may still read, a Sharing… notification (with Stop) keeps the app running; tapping it opens the library. It goes once no shared file was read for 2 minutes.
-- Links stay valid for the books of the 20 latest shares (all books of one share together), and while a file is open.
+- Links stay valid for the books of the 20 latest shares (all books of one share together), for a week after a book was last shared, and while a file on a network share is open.
+- Removing a network share ends the links to its books at once.
 
 Books other apps send or open with this app are taken in every type it shares them as.
 

@@ -46,7 +46,7 @@ class MissingBooks(
      */
     data class Progress(val location: String, val folders: Int, val books: Int, val checked: Int = 0, val checking: Int = 0)
 
-    /** Why a book is listed: [GONE] from where it was last seen, a [CHANGED] file there now, maybe one found elsewhere that could not be read ([UNREAD]), or no place known ([UNKNOWN]). */
+    /** Why a book is listed: [GONE] from where it was last seen, a [CHANGED] file there now, maybe the file there or one found elsewhere that could not be read ([UNREAD]), or no place known ([UNKNOWN]). */
     enum class Why { GONE, CHANGED, UNREAD, UNKNOWN }
 
     /** A book kept for, found nowhere: its [id], where it was last [seen] (null when not known), what is [kept] for it, [why]. */
@@ -70,8 +70,8 @@ class MissingBooks(
     /** A file found by the walk. */
     private class Entry(val path: String, val size: Long, val modified: Long)
 
-    /** What is at a book's last-seen path: a file or not, and its ID when it could be read. */
-    private class AtPath(val present: Boolean, val id: BookId?)
+    /** What is at a book's last-seen path: a file or not, and its ID; null for a file that could not be [read], or for another than the book. */
+    private class AtPath(val present: Boolean, val id: BookId?, val read: Boolean = true)
 
     private var folders = 0
     private var books = 0
@@ -132,6 +132,8 @@ class MissingBooks(
             progress(Progress("", folders, books, checked, checking))
         }
         val changed = HashSet<BookId>()
+        // Those whose own path holds a file that could not be read.
+        val unsure = HashSet<BookId>()
         // The locations that went away since they were walked, and the sizes of files that could not be read.
         val lost = HashSet<String>()
         val unread = HashSet<Long>()
@@ -147,6 +149,7 @@ class MissingBooks(
                     when {
                         at !is AtPath -> lost += seen.getValue(id).location
                         at.id == id -> foundAt[id] = seen.getValue(id).path
+                        !at.read -> unsure += id
                         at.present -> changed += id
                     }
                     step()
@@ -190,7 +193,7 @@ class MissingBooks(
             }
             val why = when {
                 id in changed -> Why.CHANGED
-                sizes[id]?.let { it in unread } == true -> Why.UNREAD
+                id in unsure || sizes[id]?.let { it in unread } == true -> Why.UNREAD
                 else -> Why.GONE
             }
             missing += Missing(id, s, kept.getValue(id), why)
@@ -223,8 +226,19 @@ class MissingBooks(
     /** What is at [path]: whether a file is, and its ID when it can be read. Throws when its share does not tell, or its drive is away. */
     private fun atPath(path: String): AtPath {
         val file = Remotes.file(path)
-        val there = if (file is RemoteFile && !Remotes.isOrphan(path)) asked(file)?.isDirectory == false else file.isFile
-        if (there) return AtPath(true, BookIds.find(file))
+        val shared = (file as? RemoteFile)?.takeIf { !Remotes.isOrphan(path) }
+        val there = if (shared != null) asked(shared)?.isDirectory == false else file.isFile
+        if (there) {
+            try {
+                return AtPath(true, BookIds.of(file))
+            } catch (e: BookIds.NotInPlaceException) {
+                // Not the file the index knew there.
+                return AtPath(true, null)
+            } catch (e: IOException) {
+                // The file's trouble alone, or its share or drive went: asked again, that tells.
+                if (if (shared != null) shared.fresh() != null else file.isFile) return AtPath(true, null, read = false)
+            }
+        }
         BookLocation.volumeRoot(path)?.let { if (File(it).list() == null) throw IOException("Not mounted: $it") }
         return AtPath(false, null)
     }

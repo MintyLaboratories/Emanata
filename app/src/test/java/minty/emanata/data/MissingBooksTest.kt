@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 /** Books kept for that no reachable location holds are found; the rest note where they are. */
 @RunWith(RobolectricTestRunner::class)
@@ -302,6 +303,37 @@ class MissingBooksTest {
         val result = MissingBooks(library, locations).run()!!
         assertEquals(listOf(book.id), result.missing.map { it.id })
         assertTrue(result.ticked(result.missing.single()))
+    }
+
+    @Test
+    fun aShareGoingAwayWhileABookIsReadWhereItWasIsNamedNotReached() = onShare { dir, fs, locations ->
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+        File(gone.path).delete()
+        fs.step = { what, done -> if (!done && what.startsWith("open .kept")) fs.offline = true }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue("the share went away", fs.offline)
+        assertEquals(listOf("Share"), result.skipped)
+        assertEquals(listOf(gone.id), result.missing.map { it.id })
+        assertFalse(result.ticked(result.missing.single()))
+    }
+
+    @Test
+    fun aFileThatCannotBeReadWhereABookWasIsNotTakenForAnother() = onShare { dir, fs, locations ->
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        fs.step = { what, done -> if (!done && what.startsWith("open .kept")) throw IOException("Refused") }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue(result.complete)
+        assertEquals(MissingBooks.Why.UNREAD, result.missing.single().why)
+        assertFalse(result.ticked(result.missing.single()))
     }
 
     /** A server lists the folder of a drive it has not mounted as an empty one. */

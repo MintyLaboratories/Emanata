@@ -927,6 +927,6 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 Books found nowhere are listed for review before anything is forgotten.
 
 - Books last seen in a location not reachable now (a share offline, also one that goes offline during the scan, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
-- Also unticked: a book whose path holds another file now, one that may be a file found elsewhere that couldn't be read, and one whose place is not known.
+- Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.

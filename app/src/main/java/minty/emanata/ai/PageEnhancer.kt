@@ -859,13 +859,20 @@ class ReaderAi internal constructor(
         }
     }
 
-    /** Takes [ms], a page's time through the [steps] of [chain] (seen as [models]), into the time [pageMs] tells of pages that run alike. */
+    /** Why [run] made no page: a filter that [failed] on it where nothing else ran, else as the run says. */
+    private fun whyNone(run: ChainRun, failed: Boolean): Fallback = run.fallback?.takeUnless { failed && it == Fallback.UNNEEDED } ?: Fallback.FAILED
+
+    /**
+     * Takes [ms], a page's time through the [steps] of [chain] (seen as [models]), into the time
+     * [pageMs] tells of pages that run alike; not a tiny page's ([LEARN_PIXELS]), next to nothing beside theirs.
+     */
     private fun learnPage(chain: List<AiModel>, models: List<ChainModel>, steps: List<ChainStep>, ms: Long) {
         val signature = AiChain.signature(chain)
         val ran = AiPages.runKey(steps, models)
         pageTimes.merge("$signature|$ran", ms) { old, now -> (old + now) / 2 }
         lastRuns[signature] = ran
     }
+        if (steps.first().pixels < LEARN_PIXELS) return
 
     /** A zoom detail made and not written, as its book was not zoomed in yet: its page's store [key] and the [detail]. */
     private class Unwritten(val key: String, val detail: LeasedDetail)

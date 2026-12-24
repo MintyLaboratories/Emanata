@@ -15,11 +15,13 @@ import com.google.android.material.button.MaterialButton
 import minty.emanata.R
 import minty.emanata.data.BookId
 import minty.emanata.data.BookRef
+import minty.emanata.data.Bookmark
 import minty.emanata.data.Library
 import minty.emanata.data.StorageRoots
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.testing.allFilesAccess
+import minty.emanata.testing.bookId
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.refuseDatabase
@@ -36,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 /** Books found nowhere are listed, ticked, and forgotten only once confirmed. */
@@ -90,6 +93,62 @@ class MissingBooksActivityTest {
         idleUntil("the book forgotten and its row gone") { !library.hasData(gone.id) && list.adapter!!.itemCount == 0 }
         assertFalse(library.hasData(gone.id))
         assertTrue(library.history().isEmpty())
+    }
+
+    /** The list may be old by the time Forget is tapped. */
+    @Test
+    fun aBookPutBackSinceTheScanIsNotForgotten() {
+        val folder = File(Environment.getExternalStorageDirectory(), "Comics").apply { mkdirs() }
+        val file = File(folder, "back.cbz").apply { writeBytes(ByteArray(600) { (it * 7).toByte() }) }
+        val back = BookRef(bookId(file), file.path)
+        val gone = BookRef(BookId(0x0d01), File(folder, "gone.cbz").path)
+        library.setRead(back, true)
+        library.setRead(gone, true)
+        val bytes = file.readBytes()
+        assertTrue(file.delete())
+        val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+        val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
+        val forget = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
+        idleUntil("both missing books ticked") { list.childCount == 2 && forget.text.toString() == context.getString(R.string.missing_forget_n, 2) }
+
+        file.writeBytes(bytes)
+        library.addBookmark(Bookmark(back.path, "back.cbz", 3, "new", 5, back.id))
+        library.seen(back)
+        ShadowToast.reset()
+        forget.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the rows gone") { list.adapter!!.itemCount == 0 && !library.hasData(gone.id) }
+
+        assertEquals(listOf("new"), library.bookmarksFor(back.id).map { it.note })
+        assertTrue(library.isRead(back.id))
+        assertEquals(context.resources.getQuantityString(R.plurals.missing_forgotten, 1, 1), ShadowToast.getTextOfLatestToast())
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.cleanup_progress).visibility)
+        assertFalse(forget.isEnabled)
+        assertTrue(file.delete())
+    }
+
+    /** The file there now may be the book, edited. */
+    @Test
+    fun aBookWhosePathHoldsAnotherFileSinceTheScanStaysListedUnticked() {
+        val file = File(Environment.getExternalStorageDirectory(), "Comics/edited.cbz").apply { parentFile!!.mkdirs() }
+        val book = BookRef(BookId(0x0d02), file.path)
+        library.setRead(book, true)
+        val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+        val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
+        val forget = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
+        idleUntil("the missing book ticked") { list.childCount == 1 && forget.isEnabled }
+        file.writeBytes(ByteArray(300) { 9 })
+        forget.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the row unticked, saying why") {
+            list.childCount == 1 && list.getChildAt(0).findViewById<TextView>(R.id.subtitle).text.endsWith(context.getString(R.string.missing_changed))
+        }
+        assertFalse(list.getChildAt(0).findViewById<CheckBox>(R.id.check).isChecked)
+        assertFalse(forget.isEnabled)
+        assertTrue(library.isRead(book.id))
+        assertTrue(file.delete())
     }
 
     @Test

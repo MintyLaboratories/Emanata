@@ -336,6 +336,64 @@ class MissingBooksTest {
         assertFalse(result.ticked(result.missing.single()))
     }
 
+    /** What a second look says of [books]: those still missing, and those of them just as they were listed. */
+    private fun lookAgain(books: List<MissingBooks.Missing>, locations: List<MissingBooks.Location> = listOf(device)): Pair<MissingBooks.Again, List<BookId>> =
+        MissingBooks(library, locations).again(books).let { again -> again to again.missing.filter { it in books }.map { it.id } }
+
+    @Test
+    fun aSecondLookTellsWhichBooksAreStillMissingAsTheyWere() {
+        val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+        val back = keep(File(shelf, "back.cbz"), 600, 11)
+        val moved = keep(File(shelf, "moved.cbz"), 700, 13)
+        val other = keep(File(shelf, "other.cbz"), 800, 17)
+        val marked = keep(File(shelf, "marked.cbz"), 900, 19)
+        val dropped = keep(File(shelf, "dropped.cbz"), 1000, 23)
+        val all = listOf(gone, back, moved, other, marked, dropped)
+        val bytes = all.associate { it.id to File(it.path).readBytes() }
+        for (b in all) assertTrue(File(b.path).delete())
+        val unknown = BookId(0xf00d)
+        library.setRead(BookRef(unknown, File(shelf, "x.cbz").path), true)
+        val listed = MissingBooks(library, listOf(device)).run()!!.missing.map { if (it.id == unknown) it.copy(why = MissingBooks.Why.UNKNOWN) else it }
+        assertEquals(all.map { it.id }.toSet() + unknown, listed.map { it.id }.toSet())
+
+        File(back.path).writeBytes(bytes.getValue(back.id))
+        val to = File(shelf, "New/moved.cbz").apply { parentFile!!.mkdirs(); writeBytes(bytes.getValue(moved.id)) }
+        library.seen(BookRef(moved.id, to.path))
+        File(other.path).writeBytes(ByteArray(50) { 1 })
+        library.setFavorite(marked, true)
+        library.forgetBooks(setOf(dropped.id))
+
+        val (again, same) = lookAgain(listed)
+
+        assertTrue(again.skipped.isEmpty())
+        assertEquals(setOf(gone.id, unknown), same.toSet())
+        assertEquals(setOf(gone.id, unknown, other.id, marked.id), again.missing.map { it.id }.toSet())
+        assertEquals(MissingBooks.Why.CHANGED, again.missing.single { it.id == other.id }.why)
+        assertTrue(again.missing.single { it.id == marked.id }.kept.favorite)
+    }
+
+    @Test
+    fun aSecondLookAsksTheShareAnewAndNamesOneNotReached() = onShare { dir, fs, locations ->
+        val bytes = ByteArray(900) { (it * 3).toByte() }
+        File(dir, "Other").mkdirs()
+        File(dir, "Other/c.cbz").writeBytes(ByteArray(700) { 1 })
+        val file = File(dir, "Series/a.cbz").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val book = BookRef(BookIds.of(Remotes.file("/net/s1/Series/a.cbz")), "/net/s1/Series/a.cbz")
+        library.setRead(book, true)
+        assertTrue(file.delete())
+        val listed = MissingBooks(library, locations).run()!!.missing
+        assertEquals(listOf(book.id), listed.map { it.id })
+        assertEquals(listOf(book.id), lookAgain(listed, locations).second)
+
+        file.writeBytes(bytes)
+        assertTrue(lookAgain(listed, locations).first.missing.isEmpty())
+
+        fs.offline = true
+        val away = lookAgain(listed, locations).first
+        assertTrue(away.missing.isEmpty())
+        assertEquals(listOf("Share"), away.skipped)
+    }
+
     /** A server lists the folder of a drive it has not mounted as an empty one. */
     @Test
     fun booksOfAShareThatHoldsNoneAnyMoreAreLeftUnticked() {

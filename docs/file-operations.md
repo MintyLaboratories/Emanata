@@ -930,3 +930,4 @@ Books found nowhere are listed for review before anything is forgotten.
 - Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.
+- The list may be old by the time you tap Forget, so each selected book is looked at again first. One that is back, was seen elsewhere since or has other data now is not forgotten, nor is one whose location can't be reached. The message counts those forgotten.

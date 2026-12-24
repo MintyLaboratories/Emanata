@@ -429,6 +429,39 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aDeleteAskedForOnceTheFailureWasToldOrBeforeThePasteDeletes() = lookingUpAtOnce {
+        val go = holdQueue()
+        val (book, other, third) = listOf("x.cbz", "other.cbz", "third.cbz").map { File(tmp.root, it).apply { writeBytes(ByteArray(10)) } }
+        val dest = tmp.newFolder()
+        fun delete(file: File) {
+            actions.delete(listOf(item(file)))
+            answer(DialogInterface.BUTTON_POSITIVE)
+        }
+        actions.pickUp(listOf(item(book)), move = false)
+        actions.paste(dest)
+        idleUntil("the paste queued") { FileWork.operations.value.size == 2 }
+        assertTrue(dest.delete())
+        val still = java.util.concurrent.Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "still.cbz") {
+            still.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        // Picked up before the delete, pasted after it.
+        actions.pickUp(listOf(item(third)), move = false)
+        delete(third)
+        actions.paste(tmp.newFolder("Dest"))
+        idleUntil("the second paste queued") { FileWork.operations.value.size == 5 }
+        FileWork.cancel(FileWork.operations.value.last().id)
+        delete(other)
+        go.release()
+        idleUntil("the failure told") { finished.any { it is FileWork.Outcome.Failed } }
+        delete(book)
+        still.release()
+        settle()
+        assertEquals(listOf(false, false, false), listOf(book, other, third).map { it.exists() })
+    }
+
+    @Test
     fun whatWentSinceItWasPickedUpIsSaidAsTheRestIsPasted() {
         val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
         val b = File(tmp.root, "b.cbz").apply { writeBytes(ByteArray(10)) }

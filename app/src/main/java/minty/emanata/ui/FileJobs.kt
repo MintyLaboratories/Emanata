@@ -238,32 +238,32 @@ internal class FileJobs(
      * copy, move or convert: whoever deletes an original behind its copy counts on the copy.
      */
     internal object WaitingDeletes {
-        private val waiting = HashSet<Long>()
-
-        /** Items left as they were while a delete waited, each with when its operation was asked for. */
-        private val left = ArrayList<Pair<Long, String>>()
+        /** By when each was asked for, what it is to leave alone. */
+        private val waiting = HashMap<Long, HashSet<String>>()
 
         /** A delete is asked for; returns when ([FileWork.nextOrder]). */
         @Synchronized
-        fun ask(): Long = FileWork.nextOrder().also { waiting += it }
+        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = HashSet() }
 
         /** The delete [asked] for then ended, or was given up. */
         @Synchronized
         fun done(asked: Long) {
             waiting -= asked
-            if (waiting.isEmpty()) left.clear()
         }
 
-        /** An operation asked for at [since] left [paths] as they were. */
+        /**
+         * The operation under way, or one canceled as it waited, asked for at [since], ends and left
+         * [paths] as they were: the deletes asked for between are to leave them alone. One asked for
+         * later is asked for with that told.
+         */
         @Synchronized
         fun left(paths: Collection<String>, since: Long = 0) {
-            if (waiting.isNotEmpty()) paths.mapTo(left) { since to it }
+            for ((asked, kept) in waiting) if (asked > since) kept += paths
         }
 
         /** True when the delete [asked] for then is to leave [path] alone: an operation before it left that, or something it holds or is in. */
         @Synchronized
-        fun keeps(asked: Long, path: String): Boolean =
-            left.any { (since, it) -> since < asked && (Transfer.isWithin(it, path) || Transfer.isWithin(path, it)) }
+        fun keeps(asked: Long, path: String): Boolean = waiting[asked].orEmpty().any { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }
     }
 
     /** The lookups of [chosen] once done, none when they failed. */
@@ -2038,9 +2038,9 @@ internal class FileJobs(
         return replaced
     }
 
-    /** Picks [items] of a move's [clip], which it left where they were, up again, as a new pick; a copy's are let go. Returns how many were picked up. */
-    fun giveBack(clip: FileClipboard.Clip, items: List<FileClipboard.Item>): Int {
-        WaitingDeletes.left(items.map { it.path }, clip.id)
+    /** Picks [items] of a move's [clip], which it left where they were, up again, as a new pick; a copy's are let go. Returns how many were picked up. [since] as [WaitingDeletes.left] takes it. */
+    fun giveBack(clip: FileClipboard.Clip, items: List<FileClipboard.Item>, since: Long = 0): Int {
+        WaitingDeletes.left(items.map { it.path }, since)
         if (!clip.move || items.isEmpty()) return 0
         FileClipboard.add(clip.copy(items = items, id = FileWork.nextOrder()))
         return items.size

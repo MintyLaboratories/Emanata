@@ -684,7 +684,8 @@ internal class FileActions(
         val move = clip.move
         val kind = if (move) FileWork.Kind.MOVE else FileWork.Kind.COPY
         val jobs = this.jobs
-        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }) }) { p ->
+        val asked = FileWork.nextOrder()
+        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }, asked) }) { p ->
             jobs.transfer(clip, targetDir, plans, p, largeOk)
         }
     }

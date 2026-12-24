@@ -126,7 +126,7 @@
     <string name="share_remove_library">Usuń też powiązane ulubione, historię i zakładki</string>
     <string name="share_remove_in_use">Operacja na plikach używa lokalizacji %1$s: usuń ją, gdy się zakończy</string>
     <string name="share_connecting">Łączenie…</string>
-    <string name="share_unreachable">Brak połączenia</string>
+    <string name="share_unreachable">Teraz niedostępne</string>
     <string name="share_denied">Błąd logowania</string>
     <string name="share_missing">Nie znaleziono udziału</string>
     <string name="share_no_guest">Brak dostępu dla gości</string>

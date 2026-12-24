@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 
 class DocsTest {
 
@@ -27,6 +28,30 @@ class DocsTest {
         val broken = docs.flatMap { doc ->
             localTargets(doc.readText()).filterNot { File(doc.parentFile, it.substringBefore('#')).exists() }.map { "${doc.name}: $it" }
         }
+        assertEquals(emptyList<String>(), broken)
+    }
+
+    /** The anchors GitHub gives [text]'s headings; a repeated one gets -1, -2 and so on. */
+    private fun anchors(text: String): Set<String> {
+        val seen = HashMap<String, Int>()
+        return text.replace(Regex("(?ms)^```.*?^```"), "").lines().filter { it.matches(Regex("#{1,6} .*")) }.map { heading ->
+            val title = heading.trimStart('#').replace(Regex("""\[([^\]]*)]\([^)]*\)"""), "$1").trim().lowercase(Locale.ROOT)
+            val anchor = title.replace(Regex("""[^\p{L}\p{N}_ -]"""), "").replace(' ', '-')
+            val before = seen.merge(anchor, 1, Int::plus)!! - 1
+            if (before == 0) anchor else "$anchor-$before"
+        }.toSet()
+    }
+
+    @Test
+    fun everyLinkToASectionReachesItsHeading() {
+        val sections = docs.flatMap { doc ->
+            Regex("""]\(([^)\s#]*)#([^)\s]+)\)""").findAll(doc.readText()).map { Triple(doc, it.groupValues[1], it.groupValues[2]) }
+                .filter { (_, file, _) -> file.isEmpty() || !file.startsWith("http") && file.endsWith(".md") }
+        }
+        assertTrue("${sections.size}", sections.size > 100)
+        val broken = sections.filterNot { (doc, file, anchor) ->
+            anchor in anchors((if (file.isEmpty()) doc else File(doc.parentFile, file)).readText())
+        }.map { (doc, file, anchor) -> "${doc.name}: $file#$anchor" }
         assertEquals(emptyList<String>(), broken)
     }
 

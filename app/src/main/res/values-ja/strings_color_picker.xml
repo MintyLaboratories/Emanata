@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="color_picker_swatches">色見本</string>
+    <string name="color_picker_offered">最近使った色とテーマの色</string>
+    <string name="color_picker_hex">16進数コード</string>
+    <string name="color_picker_hex_helper">例: #4F46E5、#F0A</string>
+    <string name="color_picker_hex_error">6桁または3桁の16進数（0～9、A～F）で入力してください（例: #4F46E5、#F0A）</string>
+    <string name="color_picker_selected">選択中</string>
+    <string name="color_picker_contrast">コントラスト %1$s:1</string>
+    <string name="color_picker_contrast_low">コントラスト %1$s:1（低い）</string>
+    <string name="color_picker_tone">明度と鮮やかさ</string>
+    <string name="color_picker_tone_state">明度%1$d%%、鮮やかさ%2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s、上下キーで明度を変更</string>
+    <string name="color_picker_tone_keys">キー操作: 左右キーで鮮やかさを変更します。Enterキーを押してから上下キーで明度を変更します。</string>
+    <string name="color_picker_lighter">明るく</string>
+    <string name="color_picker_darker">暗く</string>
+    <string name="color_picker_more_vivid">鮮やかに</string>
+    <string name="color_picker_less_vivid">控えめに</string>
+    <string name="color_picker_hue">色相</string>
+    <string name="color_picker_hue_state">%1$s、%2$d°</string>
+    <string name="color_described">%1$s、%2$s</string>
+    <string name="color_light">明るい%1$s</string>
+    <string name="color_dark">暗い%1$s</string>
+    <string name="color_muted">くすんだ%1$s</string>
+    <string name="color_white">白</string>
+    <string name="color_black">黒</string>
+    <string name="color_gray">グレー</string>
+    <string name="color_light_gray">明るいグレー</string>
+    <string name="color_dark_gray">暗いグレー</string>
+    <string name="color_pink">ピンク</string>
+    <string name="color_red">赤</string>
+    <string name="color_orange">オレンジ</string>
+    <string name="color_yellow">黄色</string>
+    <string name="color_yellow_green">黄緑</string>
+    <string name="color_green">緑</string>
+    <string name="color_teal">青緑</string>
+    <string name="color_cyan">シアン</string>
+    <string name="color_blue">青</string>
+    <string name="color_violet">青紫</string>
+    <string name="color_purple">紫</string>
+    <string name="color_magenta">マゼンタ</string>
+</resources>

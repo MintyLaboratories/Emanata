@@ -25,14 +25,15 @@ enum class PageForm {
 object PageProbe {
     /**
      * The form of [bytes]: [PageForm.LOSSLESS] for a still PNG of at most 8 bits per
-     * sample, a BMP, a TIFF that decodes exactly ([Tiff.exact]) and a still lossless WebP.
+     * sample, a BMP, a TIFF that decodes exactly ([Tiff.exact]) and a still lossless WebP its
+     * EXIF data does not turn, which its pixels alone would not tell.
      */
     fun formOf(bytes: ByteArray): PageForm = when (ImageKind.sniff(bytes)) {
         ImageKind.JPEG -> PageForm.JPEG
         ImageKind.PNG -> if (pngPlain(bytes)) PageForm.LOSSLESS else PageForm.OTHER
         ImageKind.BMP -> PageForm.LOSSLESS
         ImageKind.TIFF -> if (Tiff.exact(Tiff.ByteInput(bytes))) PageForm.LOSSLESS else PageForm.OTHER
-        ImageKind.WEBP -> if (webpLossless(bytes)) PageForm.LOSSLESS else PageForm.OTHER
+        ImageKind.WEBP -> if (webpLossless(bytes) && ImageHeaders.webpOrientation(bytes) <= 1) PageForm.LOSSLESS else PageForm.OTHER
         ImageKind.JXL -> PageForm.JXL
         else -> PageForm.OTHER
     }

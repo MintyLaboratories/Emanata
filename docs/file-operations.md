@@ -295,7 +295,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 | Lossless JPEG XL | The same, encoded again at a higher effort | Checked the same way |
 | JPEG XL holding a JPEG | The JPEG, transcoded again | Checked the same way |
 
-- Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile is left alone.
+- Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile, or turned by its EXIF data, is left alone.
 - A page is replaced only when smaller.
 - A page over 40 megapixels stays: the reader refuses JPEG XL that large, but shows the JPEG or PNG.
 - A page cut short or damaged stays, so it can still be told and replaced.

@@ -31,7 +31,8 @@ once, "preload" the pages read ahead, "seams" ("on"/"off") joining spreads by th
 which runs the seam scans, and "wide" ("nothing", "orientation", "image") what a wide page does
 in portrait (all settings, put back after the run; each result's "widePages" names the one in
 effect); "behind" ("on"/"off") prepares the screen behind or not (plans/behind.json);
-"sharpen" (0-100) sets the sharpening after scaling (pages kept on the GPU need 0).
+"sharpen" (0-100) sets the sharpening after scaling (pages kept on the GPU need 0); "aibuffers"
+("shared"/"pooled") how the tiles of AI pages take GPU buffers.
 
 `ab` installs two builds in turn (A B B A, A B B A, ...) and runs the plan on each, so drift in
 temperature or background work falls on both alike; results carry "variant": "a" or "b". After

@@ -308,6 +308,7 @@ It also checks that a reader returns the same bytes from the file and through a 
 See its KDoc for the extras. Each line it writes carries the cpuset of the thread running the model and the GPU and CPU clocks where the system shows them.
 
 - `--es do a3` times one model or shader chain closely (memory sampled through every page, the median of several cancels).
+- `--es do a3 --ez buffers true` runs one page in turns with its tiles sharing GPU buffers and taking them from ncnn's pool ([ai-engine.md](ai-engine.md#shared-tile-buffers)): time, clocks and memory of each, and whether every output is the same. `BenchActivity` takes `--es aibuffers shared` or `pooled` for a whole reading session.
 - `--es do a3psnr` compares a shader chain with its ncnn twin.
 - `--ez tune true --ez pick true` times the GPU against the CPU as the reader does; `--ei trialgap <s>` shortens the hour between the CPU's two trials, so a check can reach the second (`engine` in its output gives `heldAt` once a first trial held).
 - `--es engines gpu,litert --es tflite <file>` runs the same model through LiteRT on the GPU as well, in the same session: check (against ncnn's CPU output, with PSNR), time, limits and sustain (energy). LiteRT is in debug and bench builds only.

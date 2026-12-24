@@ -63,8 +63,10 @@ import minty.emanata.reader.SyntheticPage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.CRC32
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.log10
@@ -184,7 +186,7 @@ import kotlin.math.max
  *
  * or, to bench one model or shader chain closely: `--es do a3 [--es kind ncnn|catalog|user|shader]
  *  --es ref <.param path | catalog id | imported model id | shader id> [--es size 1000x1500] [--es tiles 128,192,256,384, 0 for the size it opened at]
- *  [--ei reps 3] [--ef cool 0.85] [--ei stops 5] [--es seam <WxH>] [--ez seamonly false] [--ez seamcpu true] [--ez save false] [--es label <name>] [--ez fp16 true] [--ei threads 4]`
+ *  [--ei reps 3] [--ef cool 0.85] [--ei stops 5] [--es seam <WxH>] [--ez seamonly false] [--ez seamcpu true] [--ez save false] [--es label <name>] [--ez fp16 true] [--ei threads 4] [--ez buffers false]`
  *
  * or, for a shader chain against its ncnn twin: `--es do a3psnr --es shader <shader id> --es ref <.param of the twin>
  *  [--es size 1000x1500] [--es tiles <tile>] [--ez fp16 true] [--ei threads 4]`
@@ -199,7 +201,11 @@ import kotlin.math.max
  *   half way through by the median page time (`stops`: [A3Runs.stopsJson]). Lines name it by
  *   `label`, else the ref's file name. With `seam`, seams on a page of that size at each tile
  *   size (`a3seam`, [a3Seams]; `seamcpu` false skips the CPU reference, `save` writes crops around piece cuts); `seamonly` skips the timing.
- *   A page run in pieces (tile 0, [Session.pieces]) logs `pieces`, their count.
+ *   A page run in pieces (tile 0, [Session.pieces]) logs `pieces`, their count. With `buffers`,
+ *   it instead runs `reps` pages with tiles sharing their GPU buffers and as many with ncnn's
+ *   pool ([TileEngine.sharing]), in turns after one warm-up page each way (`a3page`: `shared`,
+ *   time, tile times, `mem`, `sysRun`, `crc` of the output, thermal state `before` and `after`),
+ *   then each way's median and whether every output is the same (`a3buffers`: `same`).
  * - a3psnr: the chain and its twin, each at the first of `tiles` (else its own tile), on one
  *   synthetic page: PSNR (RGB and BT.601 luma) and the largest difference, over the whole output
  *   and without a 16 px border of the page (`inner16`); both outputs saved as PNG.
@@ -285,7 +291,7 @@ class AiCheckService : Service() {
                         intent?.getStringExtra("kind") ?: "ncnn", intent?.getStringExtra("ref").orEmpty(), size[0], size[1], tiles, reps, cool,
                         intent?.getIntExtra("stops", 5)?.coerceIn(1, 21) ?: 5, seam, fp16, threads, intent?.getStringExtra("label"),
                         intent?.getBooleanExtra("seamonly", false) ?: false, intent?.getBooleanExtra("seamcpu", true) ?: true,
-                        intent?.getBooleanExtra("save", false) ?: false
+                        intent?.getBooleanExtra("save", false) ?: false, intent?.getBooleanExtra("buffers", false) ?: false
                     )
                     return@hold
                 }
@@ -1097,7 +1103,7 @@ class AiCheckService : Service() {
 
     private fun a3(
         kind: String, ref: String, w: Int, h: Int, tiles: List<Int>, reps: Int, cool: Float, stops: Int, seam: List<Int>?,
-        fp16: Boolean, threads: Int, label: String?, seamOnly: Boolean, seamCpu: Boolean = true, save: Boolean = false
+        fp16: Boolean, threads: Int, label: String?, seamOnly: Boolean, seamCpu: Boolean = true, save: Boolean = false, buffers: Boolean = false
     ) {
         val name = label ?: ref.substringAfterLast('/')
         val m0 = mem()
@@ -1116,6 +1122,10 @@ class AiCheckService : Service() {
                 val before = a3State()
                 // 0: the session as opened, a page in one go where it runs untiled.
                 val session = if (size == 0) s else Session(s.model, g, size)
+                if (buffers) {
+                    a3Buffers(name, session, page, size, reps, waited)
+                    continue
+                }
                 val warmSampler = RunSampler()
                 val w0 = SystemClock.elapsedRealtime()
                 val warm = TileEngine.run(session, page, UNLIMITED)
@@ -1153,6 +1163,56 @@ class AiCheckService : Service() {
             if (seam != null) a3Seams(name, s, opened.cpuRef, tiles, seam[0], seam[1], seamCpu, save)
         }
         log(JSONObject().put("a3closed", name).put("graphicsMb", graphicsKb() / 1024))
+    }
+
+    /** A checksum of [b]'s pixels, read 64 rows at a time: a large page whole would crowd the Java heap. */
+    private fun crcOf(b: Bitmap): Long {
+        val crc = CRC32()
+        val px = IntArray(b.width * 64)
+        val bytes = ByteBuffer.allocate(px.size * 4)
+        for (y in 0 until b.height step 64) {
+            val rows = minOf(64, b.height - y)
+            b.getPixels(px, 0, b.width, 0, y, b.width, rows)
+            bytes.asIntBuffer().put(px, 0, b.width * rows)
+            crc.update(bytes.array(), 0, b.width * rows * 4)
+        }
+        return crc.value
+    }
+
+    /** [page] through [session], its tiles [size] px, [reps] times each way: with shared GPU buffers and with ncnn's pool, in turns ([A3Runs.bothWays]). */
+    private fun a3Buffers(name: String, session: Session, page: Bitmap, size: Int, reps: Int, waited: Long) {
+        val times = mapOf(false to ArrayList<Long>(), true to ArrayList())
+        val sums = HashSet<Long>()
+        var whole = true
+        try {
+            for (shared in listOf(false, true)) {
+                TileEngine.sharing = shared
+                TileEngine.run(session, page, UNLIMITED).bitmap?.recycle()
+            }
+            for ((i, shared) in A3Runs.bothWays(reps).withIndex()) {
+                TileEngine.sharing = shared
+                val before = a3State()
+                val sampler = RunSampler()
+                val t0 = SystemClock.elapsedRealtime()
+                val run = TileEngine.run(session, page, UNLIMITED)
+                val ms = SystemClock.elapsedRealtime() - t0
+                sampler.stop()
+                val sum = run.bitmap?.let { b -> crcOf(b).also { b.recycle() } }
+                if (sum == null) whole = false else sums += sum
+                times.getValue(shared) += ms
+                log(
+                    JSONObject().put("a3page", name).put("n", i).put("shared", shared).put("page", "${page.width}x${page.height}").put("tile", size).put("tiles", run.stats.planned)
+                        .put("ms", ms).put("tileMs", Stats.summary(run.stats.tileMs.drop(1))).put("fallback", run.fallback?.name ?: JSONObject.NULL).put("crc", sum ?: JSONObject.NULL)
+                        .put("mem", sampler.peaks.toJson()).put("sysRun", DeviceClocks.summary(sampler.clocks)).put("before", before).put("after", a3State())
+                )
+            }
+        } finally {
+            TileEngine.sharing = null
+        }
+        log(
+            JSONObject().put("a3buffers", name).put("page", "${page.width}x${page.height}").put("tile", size).put("cooledS", waited)
+                .put("pooledMs", Stats.summary(times.getValue(false))).put("sharedMs", Stats.summary(times.getValue(true))).put("same", whole && sums.size == 1)
+        )
     }
 
     /** [page] through [session], canceled [afterMs] after it starts: how long it took to stop; null when it ran to the end first. */

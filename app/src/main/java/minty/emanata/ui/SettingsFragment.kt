@@ -283,7 +283,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     /**
-     * Shows the setting [key]: expands its section, shows it even while Keep it simple hides it
+     * Shows the setting [key]: expands its section, shows it even while Keep it simple hides it or its section
      * (until the sections are shown again; nothing is turned on), scrolls to it and tints it briefly.
      */
     internal fun reveal(key: String) {
@@ -295,7 +295,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             prefs.collapsedSettings = prefs.collapsedSettings - section.key
             AdvancedSettings.apply(preferenceScreen, prefs.keepSimple)
         }
-        pref.isVisible = true
+        AdvancedSettings.show(pref)
         refreshFoldItem()
         val list = listView
         // The list takes the shown settings on its next pass.
@@ -706,6 +706,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         AdvancedSettings.apply(screen, prefs.keepSimple)
         findPreference<Preference>("pref_keep_simple")?.setOnPreferenceChangeListener { _, value ->
             AdvancedSettings.apply(screen, value as Boolean)
+            refreshFoldItem()
             fillAi(value)
             refreshAi()
             true

@@ -27,7 +27,7 @@ import java.util.Locale
 /**
  * A setting as search finds it: [title] as Settings shows it (an advanced one colored),
  * [summary] and a list's [options] (one per line) as it is matched, and [place], the section it is
- * in (an AI step also its chain).
+ * in, with its heading there (a default chain's for its steps).
  */
 data class SettingEntry(
     val key: String,
@@ -43,7 +43,7 @@ object SettingsSearch {
     private val MARKS = Regex("\\p{Mn}+")
     private val SPACES = Regex("\\s+")
 
-    /** Places joined: a section, then an AI chain. */
+    /** Places joined: a section, then a heading in it. */
     const val PLACE_SEPARATOR = " › "
 
     /** [text] lowercased, its accents and compatibility forms dropped: "Écran" and "ecran" match. */
@@ -65,13 +65,14 @@ object SettingsSearch {
         return found.sortedBy { (_, inTitle) -> if (inTitle) 0 else 1 }.map { it.first }
     }
 
-    /** The keys of the AI steps' pickers and fallback upscalers, each to its chain. */
+    /** The keys of the steps' pickers and fallback upscalers, each to its chain. */
     private val PICKERS: Map<String, ChainKind> =
         ChainKind.entries.flatMap { kind -> AiStep.entries.map { Prefs.aiKey(it, kind) to kind } + (Prefs.fallbackKey(kind) to kind) }.toMap()
 
     /**
      * Every titled setting in [screen], in order, whether shown or not: one outside a section has
-     * no place; an AI step's picker is placed under the chain header ([AiChainPreference]) before it.
+     * no place, one under a [SettingsHeading] is placed there too. A chain's ([AiChainPreference])
+     * is for its steps' pickers only: the settings after them are for both chains.
      */
     fun index(screen: PreferenceGroup): List<SettingEntry> {
         val out = ArrayList<SettingEntry>()
@@ -82,12 +83,12 @@ object SettingsSearch {
                 continue
             }
             val section = pref.title?.toString().orEmpty()
-            var chain: AiChainPreference? = null
+            var heading: SettingsHeading? = null
             for (j in 0 until pref.preferenceCount) {
                 val child = pref.getPreference(j)
-                if (child is AiChainPreference) chain = child
-                val chained = chain?.takeIf { PICKERS.containsKey(child.key) }?.title
-                entry(child, if (chained != null) section + PLACE_SEPARATOR + chained else section)?.let(out::add)
+                if (child is SettingsHeading) heading = child
+                val under = heading?.takeIf { it !== child && (it !is AiChainPreference || PICKERS.containsKey(child.key)) }?.title
+                entry(child, if (under != null) section + PLACE_SEPARATOR + under else section)?.let(out::add)
             }
         }
         return out
@@ -107,8 +108,8 @@ object SettingsFolds {
     fun sections(screen: PreferenceGroup): List<CollapsibleCategory> =
         (0 until screen.preferenceCount).mapNotNull { screen.getPreference(it) as? CollapsibleCategory }
 
-    /** True while any section is expanded: the button then collapses all. */
-    fun anyExpanded(screen: PreferenceGroup): Boolean = sections(screen).any { !it.collapsed }
+    /** True while any section shown is expanded: the button then collapses all. */
+    fun anyExpanded(screen: PreferenceGroup): Boolean = sections(screen).any { it.isVisible && !it.collapsed }
 
     /** Collapses every section when [collapse], else expands every one; returns the keys left collapsed. */
     fun setAll(screen: PreferenceGroup, collapse: Boolean): Set<String> {

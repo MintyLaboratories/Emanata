@@ -7,11 +7,13 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.util.AttributeSet
 import android.view.View
+import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
@@ -67,6 +69,44 @@ class CollapsibleCategory @JvmOverloads constructor(context: Context, attrs: Att
 }
 
 /**
+ * A small heading within a section, over the settings after it up to the next heading or the
+ * section's end; it shows while any of them does ([AdvancedSettings.apply]).
+ */
+open class SettingsHeading @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : Preference(context, attrs) {
+    init {
+        layoutResource = R.layout.preference_heading
+        isPersistent = false
+        isSelectable = false
+    }
+
+    override fun onBindViewHolder(holder: PreferenceViewHolder) {
+        super.onBindViewHolder(holder)
+        // A preference that can't be selected gets the plain title color: a heading keeps its own.
+        (holder.findViewById(android.R.id.title) as? TextView)?.let { title ->
+            title.setTextColor(MaterialColors.getColor(title, androidx.appcompat.R.attr.colorPrimary))
+            title.alpha = if (isEnabled) 1f else DISABLED_ALPHA
+        }
+    }
+
+    companion object {
+        /** A disabled heading's title, as Material dims disabled text. */
+        private const val DISABLED_ALPHA = 0.38f
+
+        /** The heading [pref] stands under in its section; null for none. */
+        fun over(pref: Preference): SettingsHeading? {
+            val section = pref.parent ?: return null
+            var heading: SettingsHeading? = null
+            for (i in 0 until section.preferenceCount) {
+                val at = section.getPreference(i)
+                if (at === pref) return heading
+                if (at is SettingsHeading) heading = at
+            }
+            return null
+        }
+    }
+}
+
+/**
  * Settings marked advanced in the settings XML with `<extra android:name="advanced"
  * android:value="true" />`: hidden while Keep it simple is on, otherwise shown with
  * their title in the theme's tertiary color, muted.
@@ -95,16 +135,38 @@ object AdvancedSettings {
 
     /**
      * Shows or hides every setting in [screen]'s sections: one in a [CollapsibleCategory.collapsed]
-     * section is hidden, as is an advanced one while [simple].
+     * section is hidden, as is an advanced one while [simple]. A heading goes with the last setting
+     * under it, and a section whose settings are all advanced is hidden whole while [simple].
      */
     fun apply(screen: PreferenceGroup, simple: Boolean) {
         for (i in 0 until screen.preferenceCount) {
             val section = screen.getPreference(i) as? PreferenceGroup ?: continue
             val collapsed = (section as? CollapsibleCategory)?.collapsed == true
+            var heading: SettingsHeading? = null
+            var headed = false
+            var kept = false
             for (j in 0 until section.preferenceCount) {
                 val pref = section.getPreference(j)
-                pref.isVisible = !collapsed && !(simple && isAdvanced(pref))
+                if (pref is SettingsHeading) {
+                    heading?.isVisible = headed
+                    heading = pref
+                    headed = false
+                    continue
+                }
+                val keep = !(simple && isAdvanced(pref))
+                kept = kept || keep
+                pref.isVisible = keep && !collapsed
+                headed = headed || pref.isVisible
             }
+            heading?.isVisible = headed
+            section.isVisible = kept
         }
+    }
+
+    /** Shows [pref] with its heading and section, though [apply] hid them. */
+    fun show(pref: Preference) {
+        pref.isVisible = true
+        if (pref !is SettingsHeading) SettingsHeading.over(pref)?.isVisible = true
+        pref.parent?.isVisible = true
     }
 }

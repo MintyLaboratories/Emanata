@@ -92,7 +92,7 @@ internal class UpscaleBooks(context: Context, private val library: Library, priv
         return UpscaleBook(
             path, folder, if (folder) PackFolders.of(file).images.sumOf { it.length() } else file.length(),
             AiChain.picks(prefs, id?.let(library::aiPicks), kind, holds?.let(library::folderAiPicks)), kind,
-            id?.let(library::hiddenPages).orEmpty(), !folder && OutputMarks.verified(file, BookIds.xxh3).upscaled
+            library.hiddenIn(id, online = false), !folder && OutputMarks.verified(file, BookIds.xxh3).upscaled
         )
     }
 

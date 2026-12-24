@@ -102,6 +102,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         SettingFlash(MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, 0) and 0xFFFFFF or (FLASH_ALPHA shl 24))
     }
 
+    /** The settings search results opened, which show although Keep it simple hides them, until it changes or Settings is left. */
+    private val revealed = HashSet<Preference>()
+
     private val results = SettingResults { key ->
         searchItem?.collapseActionView()
         reveal(key)
@@ -278,13 +281,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
     internal fun foldAll(collapse: Boolean) {
         val prefs = Prefs(requireContext())
         prefs.collapsedSettings = SettingsFolds.setAll(preferenceScreen, collapse)
-        AdvancedSettings.apply(preferenceScreen, prefs.keepSimple)
+        AdvancedSettings.apply(preferenceScreen, prefs.keepSimple, revealed)
         refreshFoldItem()
     }
 
     /**
      * Shows the setting [key]: expands its section, shows it even while Keep it simple hides it or its section
-     * (until the sections are shown again; nothing is turned on), scrolls to it and tints it briefly.
+     * ([revealed]; nothing is turned on), scrolls to it and tints it briefly.
      */
     internal fun reveal(key: String) {
         val pref = findPreference<Preference>(key) ?: return
@@ -295,7 +298,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             prefs.collapsedSettings = prefs.collapsedSettings - section.key
             AdvancedSettings.apply(preferenceScreen, prefs.keepSimple)
         }
-        AdvancedSettings.show(pref)
+        revealed += pref
+        AdvancedSettings.apply(preferenceScreen, prefs.keepSimple, revealed)
         refreshFoldItem()
         val list = listView
         // The list takes the shown settings on its next pass.
@@ -689,7 +693,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 section.collapsed = section.key in collapsed
                 section.onToggle = { s ->
                     prefs.collapsedSettings = if (s.collapsed) prefs.collapsedSettings + s.key else prefs.collapsedSettings - s.key
-                    AdvancedSettings.apply(screen, prefs.keepSimple)
+                    AdvancedSettings.apply(screen, prefs.keepSimple, revealed)
                     refreshFoldItem()
                 }
             }
@@ -704,6 +708,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
         AdvancedSettings.apply(screen, prefs.keepSimple)
+            revealed.clear()
         findPreference<Preference>("pref_keep_simple")?.setOnPreferenceChangeListener { _, value ->
             AdvancedSettings.apply(screen, value as Boolean)
             refreshFoldItem()

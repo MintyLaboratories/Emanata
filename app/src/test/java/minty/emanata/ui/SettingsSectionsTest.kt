@@ -187,7 +187,7 @@ class SettingsSectionsTest {
         AdvancedSettings.apply(fragment.preferenceScreen, true)
         assertFalse(heading.isVisible)
         assertTrue(reader.isVisible)
-        AdvancedSettings.show(fragment.pref("pref_spreads"))
+        AdvancedSettings.apply(fragment.preferenceScreen, true, setOf(fragment.pref("pref_spreads")))
         assertTrue(heading.isVisible)
         assertFalse(fragment.pref("pref_two_page_mode").isVisible)
         AdvancedSettings.apply(fragment.preferenceScreen, false)
@@ -202,6 +202,10 @@ class SettingsSectionsTest {
         val headings = (0 until adapter.itemCount).filter { adapter.getItem(it) is SettingsHeading }
         assertEquals(listOf("heading_page_grouping", "heading_adjustments", "ai_chain_manga", "ai_chain_other"), headings.map { adapter.getItem(it)!!.key })
         for (i in headings) {
+        // So does the heading itself, found by its own name.
+        AdvancedSettings.apply(fragment.preferenceScreen, true, setOf(heading))
+        assertTrue(heading.isVisible)
+        assertFalse(fragment.pref("pref_spreads").isVisible)
             val holder = adapter.onCreateViewHolder(list, adapter.getItemViewType(i))
             adapter.onBindViewHolder(holder, i)
             val title = holder.itemView.findViewById<android.widget.TextView>(android.R.id.title)

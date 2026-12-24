@@ -228,6 +228,34 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun anOpenedResultStaysThroughFoldingUntilKeepItSimpleChanges() {
+        val (controller, fragment) = open()
+        val section = fragment.pref("section_performance") as CollapsibleCategory
+        val row = fragment.pref("pref_recalibrate")
+        fragment.reveal(row.key)
+        section.performClick()
+        assertTrue("its header stays to unfold it", section.isVisible && section.collapsed)
+        assertFalse(row.isVisible)
+        section.performClick()
+        assertTrue(section.isVisible && row.isVisible)
+        // Nor do other sections, folded alone or all at once, take it away.
+        (fragment.pref("section_reader") as CollapsibleCategory).performClick()
+        assertTrue(row.isVisible)
+        fragment.foldAll(true)
+        assertTrue(section.isVisible)
+        fragment.foldAll(false)
+        assertTrue(row.isVisible)
+        // Another result opened leaves it.
+        fragment.reveal("pref_name_charset")
+        assertTrue(row.isVisible && fragment.pref("pref_name_charset").isVisible)
+        repeat(2) { fragment.pref("pref_keep_simple").performClick() }
+        idle()
+        assertFalse(section.isVisible)
+        assertFalse(fragment.pref("pref_name_charset").isVisible)
+        controller.pause()
+    }
+
+    @Test
     fun aSettingUnderAHeadingIsPlacedThereAndTheHeadingIsFound() {
         val (controller, fragment) = open()
         fun place(key: String) = fragment.shownResults().single { it.key == key }.place

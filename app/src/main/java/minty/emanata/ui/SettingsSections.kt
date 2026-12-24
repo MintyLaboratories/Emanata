@@ -137,8 +137,9 @@ object AdvancedSettings {
      * Shows or hides every setting in [screen]'s sections: one in a [CollapsibleCategory.collapsed]
      * section is hidden, as is an advanced one while [simple]. A heading goes with the last setting
      * under it, and a section whose settings are all advanced is hidden whole while [simple].
+     * Those [revealed] show as if not advanced, headings too.
      */
-    fun apply(screen: PreferenceGroup, simple: Boolean) {
+    fun apply(screen: PreferenceGroup, simple: Boolean, revealed: Set<Preference> = emptySet()) {
         for (i in 0 until screen.preferenceCount) {
             val section = screen.getPreference(i) as? PreferenceGroup ?: continue
             val collapsed = (section as? CollapsibleCategory)?.collapsed == true
@@ -150,10 +151,11 @@ object AdvancedSettings {
                 if (pref is SettingsHeading) {
                     heading?.isVisible = headed
                     heading = pref
-                    headed = false
+                    headed = pref in revealed && !collapsed
+                    kept = kept || pref in revealed
                     continue
                 }
-                val keep = !(simple && isAdvanced(pref))
+                val keep = !(simple && isAdvanced(pref)) || pref in revealed
                 kept = kept || keep
                 pref.isVisible = keep && !collapsed
                 headed = headed || pref.isVisible
@@ -161,12 +163,5 @@ object AdvancedSettings {
             heading?.isVisible = headed
             section.isVisible = kept
         }
-    }
-
-    /** Shows [pref] with its heading and section, though [apply] hid them. */
-    fun show(pref: Preference) {
-        pref.isVisible = true
-        if (pref !is SettingsHeading) SettingsHeading.over(pref)?.isVisible = true
-        pref.parent?.isVisible = true
     }
 }

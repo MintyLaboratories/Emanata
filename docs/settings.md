@@ -21,7 +21,7 @@ The settings screen and what each section holds.
 - It ignores case and accents, and lists title matches first.
 - Each result shows its section, and its heading there. A step shows its chain.
 - Tapping a result expands its section, scrolls to it and tints it briefly.
-- With Keep it simple on, matching advanced settings are listed too. The one opened shows without turning anything on.
+- With Keep it simple on, matching advanced settings are listed too. The one opened shows until Keep it simple changes or you leave Settings; nothing is turned on.
 
 ### When changes apply
 

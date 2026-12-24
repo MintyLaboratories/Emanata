@@ -33,7 +33,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Search
 
 - Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
-- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once.
+- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once, and what a sort or filter needs is read from the books found.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
   2. it holds your words side by side, in order;

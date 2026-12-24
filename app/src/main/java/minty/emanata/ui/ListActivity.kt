@@ -445,6 +445,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** What [factsJob] covers while it runs. */
     private var factsWork: FactsWork? = null
 
+    /** The subfolder results [factsJob] reads instead of the folder's own books ([deepResults]); null for those. */
+    private var factsFound: List<BookEntry>? = null
+
     /** The facts job waiting at [awaitStartedForFacts], if any. */
     private var factsGated: Job? = null
 
@@ -1984,7 +1987,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * counts, ComicInfo years and detected directions of books, and folder totals. Books fill in as they
      * are read, at most every [FACTS_PUBLISH_MS], without moving rows; folder totals
      * reorder the list once all are in. Work already running for the same listing
-     * goes on undisturbed. It waits while the library is out of sight, as while a book
+     * goes on undisturbed. While a search shows what it found in subfolders, those are read instead. It waits while the library is out of sight, as while a book
      * is read, so it never competes with the reader for the share or the battery, and
      * while battery saver pauses background scans. Books and folders on shares are skipped
      * while background reads are held back there, on a metered connection or a slow share
@@ -1995,8 +1998,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val needSizes = SortKey.SIZE in keys
         if (!needFacts && !needSizes) return
         val work = FactsWork(listing, needFacts, needSizes)
-        if (factsJob?.isActive == true && factsWork?.covers(work) == true) return
-        val entries = allEntries.toList()
+        val below = deepResults
+        if (factsFound !== below) factsJob?.cancel() else if (factsJob?.isActive == true && factsWork?.covers(work) == true) return
+        factsFound = below
+        val entries = below ?: allEntries.toList()
         fun unknown(e: BookEntry) = factsOf(e, idOf(e)) == null && factsFailed[e.path] != e.size
         val candidates = if (!needFacts) emptyList() else entries.filter {
             !it.isDir && it.type != EntryType.IMAGE && it.size > 0 && (!factsCache.isLoaded || unknown(it))

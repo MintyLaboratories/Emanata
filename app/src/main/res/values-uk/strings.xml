@@ -49,7 +49,7 @@
     <string name="favorite_removed">Прибрано з улюбленого</string>
     <string name="folder_favorite_added">Папку додано до улюбленого</string>
     <string name="folder_favorite_removed">Папку прибрано з улюбленого</string>
-    <string name="menu_set_startup">Зробити папкою запуску</string>
+    <string name="menu_set_startup">Зробити стартовою папкою</string>
     <string name="menu_open_location">Показати в папці</string>
     <string name="location_opened">Показано в папці</string>
     <string name="menu_rename">Перейменувати</string>
@@ -1290,7 +1290,7 @@
     <string name="new_folder_hint">Назва папки</string>
     <string name="new_folder_failed">Не вдалося створити папку</string>
     <string name="folder_created">Папку створено</string>
-    <string name="startup_folder_set">Папку запуску вибрано</string>
+    <string name="startup_folder_set">Стартову папку вибрано</string>
     <string name="open_location_failed">Файлу там більше немає</string>
     <string name="recent">Недавні</string>
     <string name="menu_fit">Вписування</string>
@@ -1961,7 +1961,7 @@
     <string name="ai_model_info_imported_learned">%1$s\n\nІмпортовано вами; джерело й ліцензія невідомі. Близько %2$d с на сторінку на цьому пристрої.</string>
     <string name="ai_model_delete_imported">Видалити %1$s? Щоб користуватися цією моделлю знову, доведеться ще раз імпортувати її файли.</string>
     <string name="pref_page_spacing">Проміжок між сторінками</string>
-    <string name="pref_surround">Тло зображення</string>
+    <string name="pref_surround">Тло навколо сторінки</string>
     <string name="surround_black">Чорне</string>
     <string name="surround_white">Біле</string>
     <string name="surround_theme">Тема</string>
@@ -2067,11 +2067,11 @@
     <string name="pref_list_pathview">Показувати рядок шляху</string>
     <string name="pref_list_statusbar">Показувати рядок стану в бібліотеці</string>
     <string name="pref_list_quickfab">Показувати кнопку сітки/списку</string>
-    <string name="pref_startup_tab">Вкладка запуску</string>
-    <string name="pref_startup_location">Розташування запуску</string>
+    <string name="pref_startup_tab">Стартова вкладка</string>
+    <string name="pref_startup_location">Стартове розташування</string>
     <string name="pref_startup_resume">Продовжувати читання після запуску</string>
     <string name="startup_resume_title">Продовжити читання?</string>
-    <string name="pref_startup_custom">Папка запуску</string>
+    <string name="pref_startup_custom">Стартова папка</string>
     <string name="library_location">Початкова папка (%1$s)</string>
     <string name="startup_device_summary">^1: ^2</string>
     <string name="startup_device_unset">%1$s: ще не задано, тож остання переглянута</string>
@@ -2263,7 +2263,7 @@
     <string name="theme_preview_light">Світле</string>
     <string name="theme_preview_dark">Темне</string>
     <string name="theme_background">Фонове зображення</string>
-    <string name="theme_background_hint">За бібліотекою, а також навколо сторінок, якщо для «Тло зображення» вибрано «Тема»</string>
+    <string name="theme_background_hint">За бібліотекою, а також навколо сторінок, якщо для «Тло навколо сторінки» вибрано «Тема»</string>
     <string name="theme_background_none">Немає</string>
     <string name="theme_background_own">Ваше зображення</string>
     <string name="theme_background_add">Додати зображення…</string>

@@ -124,6 +124,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** The settings search results opened, which show although Keep it simple hides them, until it changes or Settings is left. */
     private val revealed = HashSet<Preference>()
 
+    /** Keep it simple as the settings show now. */
+    private var simple = false
+
     private val results = SettingResults { key ->
         searchItem?.collapseActionView()
         reveal(key)
@@ -184,6 +187,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         outState.putBoolean(STATE_PASSWORDS, exportPasswords)
         outState.putBoolean(STATE_LOCKED, exportLocked)
         outState.putString(STATE_QUERY, query)
+        // With Keep it simple off they would show anyway: one turning it on meanwhile, as a reset does, hides them.
+        if (simple) outState.putStringArray(STATE_REVEALED, revealed.map { it.key }.toTypedArray())
     }
 
     /** The settings list, with search results over it ([showResults]). */
@@ -463,6 +468,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val prefs = Prefs(requireContext())
         val library = Library(requireContext())
         nameChoices()
+        savedInstanceState?.getStringArray(STATE_REVEALED)?.mapNotNullTo(revealed) { findPreference(it) }
         setUpSections(prefs)
         setUpBattery()
         setUpNetwork(prefs)
@@ -747,10 +753,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
             }
         }
-        AdvancedSettings.apply(screen, prefs.keepSimple)
+        simple = prefs.keepSimple
+        AdvancedSettings.apply(screen, simple, revealed)
         findPreference<Preference>("pref_keep_simple")?.setOnPreferenceChangeListener { _, value ->
             revealed.clear()
-            AdvancedSettings.apply(screen, value as Boolean)
+            simple = value as Boolean
+            AdvancedSettings.apply(screen, simple)
             refreshFoldItem()
             fillAi(value)
             refreshAi()
@@ -1249,6 +1257,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         const val STATE_PASSWORDS = "export_passwords"
         const val STATE_LOCKED = "export_locked"
         const val STATE_QUERY = "search_query"
+        const val STATE_REVEALED = "revealed"
         const val OUTPUT_DEFAULT = "default"
         const val OUTPUT_CUSTOM = "custom"
 

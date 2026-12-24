@@ -10,6 +10,10 @@ object Filters {
     const val GRAYSCALE = "grayscale"
     const val CONTRAST = "contrast"
     const val SEPIA = "sepia"
+    private val NAMES = listOf(NONE, INVERT, GRAYSCALE, CONTRAST, SEPIA)
+
+    /** [name] when it names a filter, else [NONE]. */
+    fun of(name: String?): String = name?.takeIf { it in NAMES } ?: NONE
 
     /**
      * The filter's 4 x 5 color matrix in [android.graphics.ColorMatrix] layout (rows R, G, B, A;

@@ -92,7 +92,7 @@ object UpstreamBackup {
         val layout = defaults.copy(
             mode = mode,
             dir = dir,
-            fit = o.optString("fit", "screen").ifEmpty { "screen" },
+            fit = ReaderLayout.fitOf(o.optString("fit")),
             twoPage = if (o.optBoolean("two")) TwoPage.ON else TwoPage.OFF,
             autoCrop = old != LONGSTRIP && defaults.autoCrop
         )

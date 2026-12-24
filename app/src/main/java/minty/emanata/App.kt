@@ -57,6 +57,7 @@ open class App : Application() {
         super.onCreate()
         Timing.enabled = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val prefs = Prefs(this)
+        prefs.dropMistyped()
         Library(this).publishNameCharsets()
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
         PureBlack.register(this)

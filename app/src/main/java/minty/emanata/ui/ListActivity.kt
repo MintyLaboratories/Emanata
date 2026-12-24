@@ -3062,7 +3062,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 AskedWrites.make(AskedWrites.Kind.NAME_CHARSET.at(listOf(entry.path)), asker) {
                     NameCharsetDialog.switch(library, factsCache, entry.file, prefs.charset, picked, cacheDir)
                 }
-                adapter.notifyDataSetChanged()
+                // Its place and bookmarks moved with its pages.
+                refreshCurrent()
             }
         }.show()
     }

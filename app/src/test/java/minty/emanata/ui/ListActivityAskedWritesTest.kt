@@ -17,6 +17,7 @@ import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
 import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookId
+import minty.emanata.data.Bookmark
 import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
 import minty.emanata.data.MoreActions
@@ -27,7 +28,9 @@ import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.Fixtures
+import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.NameCharset
+import minty.emanata.reader.ZipReader
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.close
@@ -51,7 +54,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.nio.charset.Charset
 import java.util.concurrent.CountDownLatch
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import javax.crypto.spec.SecretKeySpec
 
 /** What is asked for in the library with a tap is kept though it closes before that is done, and the last of two taps wins. */
@@ -299,6 +305,38 @@ class ListActivityAskedWritesTest {
         controller.closeRightAfter { shadowOf(list).performItemClick(at) }
         awaitLeftoverWork()
         assertEquals("Shift_JIS", library.nameCharset(bookId(one)))
+    }
+
+    /** Read in another charset a book's pages come in another order, and its bookmarks move with them: the list follows. */
+    @Test
+    fun aBookmarkShownFollowsItsPageToAnotherCharset() {
+        val names = listOf("表紙.jpg", "目次.jpg", "第一話.jpg", "第二話.jpg", "あとがき.jpg", "奥付.jpg", "裏表紙.jpg", "001.jpg")
+        val book = File(shelf, "sjis.cbz")
+        ZipOutputStream(book.outputStream(), Charset.forName("Shift_JIS")).use { zip ->
+            for ((i, name) in names.withIndex()) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(i)
+                zip.closeEntry()
+            }
+        }
+        val id = bookId(book)
+        fun order(charset: String) = ArchiveSource(ZipReader(book, charset)).use { pages -> (0 until pages.pageCount).map { i -> pages.readPage(i) { it.read() } } }
+        val (before, after) = order(NameCharset.AUTO) to order("windows-1251")
+        val page = before.indices.first { before[it] != after[it] }
+        library.addBookmark(Bookmark(book.absolutePath, book.name, page, "", 1L, id))
+        prefs.startupTab = Prefs.TAB_BOOKMARKS
+        val activity = launch()
+        fun told() = activity.holder(book.absolutePath).subtitle.text.toString()
+        assertEquals(activity.getString(R.string.page_number, page + 1), told())
+        activity.more(MoreAction.NAME_CHARSET, book)()
+        val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
+        val at = (0 until list.adapter.count).first { list.adapter.getItem(it).toString().contains("windows-1251", ignoreCase = true) }
+        shadowOf(list).performItemClick(at)
+        idleUntil("the charset kept") { library.nameCharset(id) != null && !AskedWrites.busy }
+        idle()
+        val now = after.indexOf(before[page])
+        assertEquals(now, library.bookmarksFor(id).single().page)
+        assertEquals(activity.getString(R.string.page_number, now + 1), told())
     }
 
     @Test

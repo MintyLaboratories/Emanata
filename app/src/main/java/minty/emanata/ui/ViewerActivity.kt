@@ -4019,6 +4019,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         ownAdjustments = own != null
         adjustmentsDirty = false
         showAdjustments(own ?: prefs.defaultAdjustments)
+        // A sheet left open as auto-scroll went on into this book.
+        sheetAdjustments?.invoke()
     }
 
     /** [loadAdjustments] once an opening book's ID is known, with each one changed meanwhile kept and stored. */

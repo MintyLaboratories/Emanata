@@ -177,7 +177,8 @@ class ViewerActivitySheetTest {
             awaitOpen()
             assertEquals("strip: $strip", 30, viewer.pageAdapter!!.adjustments.contrast)
             assertEquals("strip: $strip", 30f, contrast.value, 0f)
-            assertFalse("strip: $strip", alone.isChecked)
+            // Read with the next book's page sizes, in the background.
+            idleUntil("strip: $strip, the next book's First page alone") { !alone.isChecked }
             controller.pause().stop().destroy()
         }
     }

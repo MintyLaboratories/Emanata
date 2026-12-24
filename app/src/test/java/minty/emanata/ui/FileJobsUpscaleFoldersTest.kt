@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
@@ -26,6 +27,7 @@ import minty.emanata.data.ReaderLayout
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
+import minty.emanata.files.UpscaleJournal
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
@@ -35,6 +37,7 @@ import minty.emanata.testing.FakeUpscaler
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -200,6 +203,35 @@ class FileJobsUpscaleFoldersTest {
         assertFalse(dir.exists())
         val plain = folder("Plain", 1)
         assertEquals("Plain.cbz", File((upscale(folders = listOf(plain), inPlace = true) as FileWork.Outcome.Done).path!!).name)
+    }
+
+    @Test
+    fun aNameTakenMeanwhileKeepsBothAndTheRunIsToldTheRightOne() {
+        val dir = folder("Taken", 2)
+        val path = dir.absolutePath
+        val journal = jobs.upscales.journal
+        val kept = journal.begin()
+        val item = UpscaleJournal.Item(path, null, chain.ids, chain.overId, UpscaleJournal.Folder("Taken.cbz", emptyList(), unusualToo = false, keep = false))
+        kept.keep(UpscaleJournal.Run(listOf(item), 90, 7, inPlace = true, skipHidden = false))
+        ai.answer = { null.also { File(tmp.root, "Taken.cbz").writeText("mine") } }
+        val told = ArrayList<String>()
+        val data = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+        val runs = File(context.filesDir, "upscale-runs")
+        // Read as what is kept for the folder follows, before the run forgets it.
+        val look = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> runs.listFiles()!!.filter { it.name.endsWith(".json") }.forEach { told += it.readText() } }
+        data.registerOnSharedPreferenceChangeListener(look)
+        val outcome = try {
+            jobs.upscale(emptyList(), FileJobs.Upscale(mapOf(path to chain)), true, false, jobs.look(emptyList()), Running(), folders = listOf(plan(dir, true)), kept = kept) as FileWork.Outcome.Done
+        } finally {
+            data.unregisterOnSharedPreferenceChangeListener(look)
+            kept.end()
+        }
+        assertEquals("mine", File(tmp.root, "Taken.cbz").readText())
+        val out = File(outcome.path!!)
+        assertTrue(out.isFile && out.name != "Taken.cbz")
+        val placed = JSONObject(told.first { "\"placed\"" in it }).getJSONArray("items").getJSONObject(0).getJSONObject("placed")
+        assertEquals(out.absolutePath, placed.getString("target"))
+        assertFalse(dir.exists())
     }
 
     @Test

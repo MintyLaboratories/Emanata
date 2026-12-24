@@ -17,6 +17,7 @@ import minty.emanata.testing.awaitJob
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,6 +57,7 @@ class ReaderAiQuickDescreenTest {
     /** Stands in for the GPU: records each run, writes [GRAY] over the page. */
     internal class FakeGpu : DescreenGpu {
         var unusableBecause: String? = null
+        override var lacking = false
         var fail = false
         val runs = ArrayList<List<DescreenPlan.Tile>>()
 
@@ -226,12 +228,71 @@ class ReaderAiQuickDescreenTest {
     @Test
     fun aGpuThatCannotRunOrFailsLeavesThePageAsItIs() {
         gpu.unusableBecause = "no OpenGL ES 3"
+        gpu.lacking = true
         assertEquals(Fallback.UNNEEDED, (enhance(screened) as AiOutcome.Skipped).why)
+        gpu.lacking = false
+        gpu.unusableBecause = "failed 3 pages in a row"
+        assertEquals(Fallback.FAILED, (enhance(screened) as AiOutcome.Skipped).why)
+        assertEquals("Page info tells", Fallback.FAILED, ai.note(Book(screened), 0)!!.why)
+        assertEquals("needs none", Fallback.UNNEEDED, (enhance(plain) as AiOutcome.Skipped).why)
         assertTrue(gpu.runs.isEmpty())
         gpu.unusableBecause = null
         gpu.fail = true
-        assertEquals(Fallback.UNNEEDED, (enhance(screened) as AiOutcome.Skipped).why)
+        assertEquals(Fallback.FAILED, (enhance(screened) as AiOutcome.Skipped).why)
         assertEquals(1, gpu.runs.size)
+    }
+
+    /** [page] shown enlarged, so an upscaler runs after the descreen. */
+    private fun enlarged(page: ByteArray = screened) = ai.enhance(Book(page), 0, Target(2 * W, 2 * H), 2 * W, 2 * H) { false } as AiOutcome.Done
+
+    @Test
+    fun aPageTheGpuFailedOnIsNotKeptWithoutItsDescreen() {
+        prefs.setAiModel(AiStep.UPSCALE, BuiltInModels.XBRZ_2X.id)
+        gpu.fail = true
+        val without = enlarged()
+        assertTrue("its other models ran", Color.red(without.bitmap.getPixel(W, H)) != GRAY)
+        gpu.fail = false
+        gpu.unusableBecause = "failed 3 pages in a row"
+        assertFalse(enlarged().stored)
+        gpu.unusableBecause = null
+        val whole = enlarged()
+        assertFalse("made again", whole.stored)
+        assertEquals(GRAY, Color.red(whole.bitmap.getPixel(W, H)))
+        assertTrue("that one is kept", enlarged().stored)
+    }
+
+    @Test
+    fun aPageIsKeptWithoutItsDescreenWhereNoGpuCanRunIt() {
+        prefs.setAiModel(AiStep.UPSCALE, BuiltInModels.XBRZ_2X.id)
+        gpu.unusableBecause = "no OpenGL ES 3"
+        gpu.lacking = true
+        assertFalse(enlarged().stored)
+        assertTrue(enlarged().stored)
+    }
+
+    @Test
+    fun aPageWithoutAScreenIsKeptAndMadeForABookWhileTheDescreenIsOff() {
+        prefs.setAiModel(AiStep.UPSCALE, BuiltInModels.XBRZ_2X.id)
+        gpu.unusableBecause = "failed 3 pages in a row"
+        assertFalse(enlarged(plain).stored)
+        assertTrue(enlarged(plain).stored)
+        val chain = UpscaleChain(listOf(BuiltInModels.QUICK_DESCREEN, BuiltInModels.XBRZ_2X))
+        assertTrue(ai.upscale(plain, chain, { false }) { false } is Upscaled.Made)
+        assertEquals(Fallback.FAILED, (ai.upscale(screened, chain, { false }) { false } as Upscaled.Failed).why)
+    }
+
+    @Test
+    fun aPageMadeForABookIsNoneWhereTheGpuFailedOnIt() {
+        val chain = UpscaleChain(listOf(BuiltInModels.QUICK_DESCREEN, BuiltInModels.XBRZ_2X))
+        fun upscaled(page: ByteArray) = ai.upscale(page, chain, { false }) { false }
+        gpu.fail = true
+        assertEquals(Fallback.FAILED, (upscaled(screened) as Upscaled.Failed).why)
+        assertTrue("a page with no dot screen needs none", upscaled(plain) is Upscaled.Made)
+        gpu.fail = false
+        assertEquals(GRAY, Color.red((upscaled(screened) as Upscaled.Made).bitmap.getPixel(W, H)))
+        gpu.unusableBecause = "no OpenGL ES 3"
+        gpu.lacking = true
+        assertTrue(upscaled(screened) is Upscaled.Made)
     }
 
     @Test

@@ -990,9 +990,9 @@ internal class FileJobs(
             p.paused(why)
         }
 
-        /** The current book's new file, book [id], is about to be put at [target]. */
-        fun placing(target: String, id: BookId) {
-            kept?.placing(path, target, id)
+        /** The current book's new file, book [id], is about to be put at [target]; [packed] for a folder's. */
+        fun placing(target: String, id: BookId, packed: UpscaleJournal.Packed? = null) {
+            kept?.placing(path, UpscaleJournal.Placed(target, id, packed))
         }
 
         /** Keeps the sides of [page], a page of the current book as read, for the seams of the new one ([Compactor.Request.sides]). */
@@ -1460,22 +1460,22 @@ internal class FileJobs(
                                 val newId = BookIds.peek(part)
                                 // Over only the file the user chose to replace; never over one put there since.
                                 if (replace) DeviceSpace.stat(target.absolutePath)?.let { if (!same(plan.over, it)) throw FileProblem(FileProblem.Kind.ALTERED, target.name) }
-                                upscaling?.placing(result.file.absolutePath, newId)
+                                val pageOf = arrayOfNulls<Int>(files.size)
+                                Compactor.pagesOf(files.map { PackFolders.pathIn(dir, it) to it.length() }).forEachIndexed { k, at ->
+                                    pageOf[at] = result.moves.getOrNull(k)?.takeIf { it in 0 until result.pageCount }
+                                }
+                                val loose = files.mapIndexed { k, f -> UpscaleJournal.Loose(PackFolders.pathIn(dir, f), stats[k].first, stats[k].second, ids[k], pageOf[k]) }
+                                val packed = UpscaleJournal.Packed(loose, result.pageCount, unusualFiles.map { PackFolders.pathIn(dir, it) }, keep)
+                                // Named before it is told of: a name taken since keeps both.
+                                if (upscaling != null && !replace && result.file.exists()) result.file = beside?.invoke() ?: keepBoth(result.file)
+                                upscaling?.placing(result.file.absolutePath, newId, packed)
                                 try {
                                     swap()
                                 } catch (e: FileAlreadyExistsException) {
                                     throw FileProblem(FileProblem.Kind.ALTERED, target.name)
                                 }
                                 if (replace) BookCaches.deleted(app, library, target.absolutePath, again = newId)
-                                val folderPages = Compactor.pagesOf(files.map { PackFolders.pathIn(dir, it) to it.length() })
-                                val byPage = arrayOfNulls<BookRef>(result.pageCount)
-                                folderPages.forEachIndexed { k, at ->
-                                    val ref = ids[at]?.let { BookRef(it, files[at].absolutePath) }
-                                    result.moves.getOrNull(k)?.takeIf { it in byPage.indices }?.let { byPage[it] = ref }
-                                }
-                                val book = BookRef(newId, result.file.absolutePath)
-                                library.carryFolder(plan.folder, byPage.toList(), book, result.pageCount, shared, keep = keep)
-                                if (upscaling != null) library.setAiPicks(book, AiPicks.NONE)
+                                handOverFolder(plan.folder, packed, BookRef(newId, result.file.absolutePath), shared, keep, upscaled = upscaling != null)
                                 if (upscaling != null || pages != null) keepPages(newId, result)
                             }
                         }
@@ -1557,6 +1557,14 @@ internal class FileJobs(
     /** True when folder [dir] holds what is packed of it still, and nothing more to pack: [files], each as it was ([stats], size and time). */
     private fun holds(dir: File, files: List<File>, stats: List<Pair<Long, Long>>, unusualToo: Boolean): Boolean =
         PackFolders.of(dir).let { it.why == null && it.packed(dir, unusualToo) == files } && files.indices.all { files[it].length() to files[it].lastModified() == stats[it] }
+
+    /** Hands what is kept for the folder at [folder], as [packed], and its images to [book] made of it ([Library.carryFolder]), which starts without AI when [upscaled]. */
+    private fun handOverFolder(folder: String, packed: UpscaleJournal.Packed, book: BookRef, shared: Set<BookId>, keep: Boolean, upscaled: Boolean) {
+        val pages = arrayOfNulls<BookRef>(packed.pageCount)
+        for (f in packed.files) if (f.page != null && f.id != null) pages[f.page] = BookRef(f.id, File(folder, f.path).absolutePath)
+        library.carryFolder(folder, pages.toList(), book, packed.pageCount, shared, keep)
+        if (upscaled) library.setAiPicks(book, AiPicks.NONE)
+    }
 
     /** What packing one folder on a share came to: its CBZ at [path], as [result] tells; [removed] when the folder went; [why] when its removal failed. */
     private class Packed(val result: Compactor.Result.Rebuilt, val path: String, val removed: Boolean = false, val why: Exception? = null)
@@ -1980,7 +1988,8 @@ internal class FileJobs(
 
     /**
      * True when the new file of [item] is in place, the app having stopped before the run was told
-     * so; it is then read without AI, as the run would have seen to. Its data follows by [recover].
+     * so; it is then read without AI, as the run would have seen to. Its data follows by
+     * [recover], a folder's by [finishFolder].
      */
     fun upscaledAt(item: UpscaleJournal.Item): Boolean {
         val placed = item.placed ?: return false
@@ -1988,6 +1997,36 @@ internal class FileJobs(
         if (!file.isFile || runCatching { BookIds.peek(file) }.getOrNull() != placed.id) return false
         if (library.aiPicks(placed.id) == null) library.setAiPicks(BookRef(placed.id, placed.target), AiPicks.NONE)
         return true
+    }
+
+    /**
+     * Does what was left to do for the folder of loose images [item] names, its new file in
+     * place ([upscaledAt]) as the app stopped: hands over what is kept for it, again where that
+     * was done (both are joined), then removes what is left of it unless it was to stay. Gives why
+     * the folder is still there when it should not be; null when all is done, or for a book. One
+     * open in the reader stays with all it had. Blocking.
+     */
+    fun finishFolder(item: UpscaleJournal.Item): Exception? {
+        val placed = item.placed ?: return null
+        val packed = placed.packed ?: return null
+        val dir = File(item.path)
+        val book = BookRef(placed.id, placed.target)
+        val shared = BookIds.elsewhere(packed.files.mapNotNullTo(HashSet()) { it.id }, item.path).keys
+        fun handOver(keep: Boolean) = handOverFolder(item.path, packed, book, shared, keep, upscaled = true)
+        try {
+            OpenBooks.unlessOpenIn(item.path) { handOver(packed.keep) }
+        } catch (e: ChangeRefused) {
+            handOver(keep = true)
+            return e.takeUnless { packed.keep }
+        }
+        if (packed.keep) return null
+        // Those gone went before the app stopped.
+        val left = packed.files.filter { File(dir, it.path).exists() }
+        val unusual = item.folder?.unusual.orEmpty().mapTo(HashSet()) { File(dir, it) }
+        val gone = !dir.exists() || removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
+        if (!gone) return FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
+        forget(item.path)
+        return null
     }
 
     /** Whether anything is at [path]; null when its share does not tell. */

@@ -4,6 +4,8 @@ import minty.emanata.data.BookId
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.UpscaleJournal.Folder
 import minty.emanata.files.UpscaleJournal.Item
+import minty.emanata.files.UpscaleJournal.Loose
+import minty.emanata.files.UpscaleJournal.Packed
 import minty.emanata.files.UpscaleJournal.Placed
 import minty.emanata.files.UpscaleJournal.Run
 import minty.emanata.meta.BookMetadata
@@ -44,10 +46,11 @@ class UpscaleJournalTest {
 
     @Test
     fun aRunComesBackAsItWas() {
+        val packed = Packed(listOf(Loose("1.jpg", 5_000_000_000, 1_700_000_000_123, BookId(-7), 0), Loose(".more/notes.txt", 0, 1, null, null)), 1, listOf(".more/notes.txt"), keep = true)
         val run = Run(
             listOf(
                 Item("/x/Ä \"b\".cbz", Node("Ä \"b\".cbz", false, 5_000_000_000, 1_700_000_000_123, isLink = true), listOf("one", "two"), "three", placed = Placed("/x/c.cbz", BookId(-5))),
-                Item("/x/dir", Node("dir", true, 0, 7), listOf("two"), "main", Folder("dir.cbz", listOf("notes.txt", ".hidden"), unusualToo = true, keep = false))
+                Item("/x/dir", Node("dir", true, 0, 7), listOf("two"), "main", Folder("dir.cbz", listOf("notes.txt", ".hidden"), unusualToo = true, keep = false), Placed("/x/dir.cbz", BookId(6), packed))
             ),
             77, 9, inPlace = true, skipHidden = true,
             embed = mapOf(
@@ -92,7 +95,7 @@ class UpscaleJournalTest {
         journal.begin().keep(plain)
         val file = dir.listFiles()!!.single()
         val text = file.readText()
-        for (damaged in listOf(text.dropLast(20), "", text.replace("\"v\":1", "\"v\":0"), text.replace("\"quality\":90", "\"quality\":\"high\""))) {
+        for (damaged in listOf(text.dropLast(20), "", text.replace("\"v\":2", "\"v\":1"), text.replace("\"quality\":90", "\"quality\":\"high\""))) {
             file.writeText(damaged)
             File(file.path + ".tries").writeText("2")
             File(dir, "0-1.json.tmp").writeText("{")
@@ -105,7 +108,7 @@ class UpscaleJournalTest {
     @Test
     fun whatIsDoneIsNotDoneAgain() {
         val job = journal.begin().apply { keep(plain) }
-        job.placing("/a.cbz", "/a (upscaled).cbz", BookId(9))
+        job.placing("/a.cbz", Placed("/a (upscaled).cbz", BookId(9)))
         assertEquals(listOf(Placed("/a (upscaled).cbz", BookId(9)), null), next().single().run.items.map { it.placed })
         job.done("/a.cbz")
         assertEquals(listOf("/b.cbz"), next().single().run.items.map { it.path })

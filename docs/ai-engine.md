@@ -239,6 +239,8 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 - A chain expected to run past its time at the rates measured on the device falls back before any model opens, and before the page is decoded, where the page's size is known.
 - Those rates drift back toward the catalog's with each page refused so.
 - A run cut short after four tiles, or half of them if fewer, counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
+- Nor does an input under 187,500 pixels (an eighth of the reference page), as a banner or a logo: it takes a whole tile for its few pixels. The page's time is not learned from it either.
+- Nor does a thin strip that takes over 1.5 times the reference page's tiles for its pixels.
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - A page that times out or fails keeps its plain rendering.
 
@@ -684,7 +686,8 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 ### When it cannot run
 
 - No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
-- A page the GPU fails passes as it is; three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts.
+- A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. Where no other model runs, Page info says that a model failed. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
+- Three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts. Pages with dot screens then count as failed too; the others need none and are kept.
 - A canceled page stops within a group of 4 passes.
 
 ## xBRZ for pixel art

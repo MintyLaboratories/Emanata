@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
@@ -16,12 +17,14 @@ import minty.emanata.compact.UpscaleStopped
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.UpscaleJournal
 import minty.emanata.meta.BookMetadata
+import minty.emanata.net.ChangeRefused
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.FakeUpscaler
@@ -34,6 +37,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -261,6 +265,127 @@ class UpscaleRunsTest {
         UpscaleJournal.stopped()
         resume()
         assertEquals("Placed (upscaled 2).cbz", File((outcome() as FileWork.Outcome.Done).path!!).name)
+    }
+
+    /** Ends a run where it is, as the app stopping does. */
+    private class Stopped : Error()
+
+    /** What the user kept for folder [dir]: it a favorite, its first image too. */
+    private fun keptFor(dir: File) {
+        library.toggleFavoriteFolder(dir.absolutePath)
+        library.setFavorite(ref(File(dir, "1.png")), true)
+        library.setFolderAiPicks(dir.absolutePath, AiPicks(mapOf(AiStep.UPSCALE to two.id)))
+    }
+
+    /**
+     * Upscales a new folder [name] of three images and a dot-file, the app stopping once its book is in place
+     * and before what is kept for it followed: the folder. The book is `[name].cbz`, or with [keep] `[name] (upscaled).cbz`.
+     */
+    private fun stoppedAsPlaced(name: String, keep: Boolean = false): File {
+        val dir = File(tmp.root, name).apply { mkdirs() }
+        for (i in 1..3) File(dir, "$i.png").writeBytes(FakeUpscaler.png(i))
+        File(dir, ".cover").writeText("x")
+        keptFor(dir)
+        val path = dir.absolutePath
+        val chain = UpscaleChain(listOf(two))
+        val plan = FileJobs.PackPlan(path, "$name.cbz", unusual = listOf(".cover"), keepFolder = keep)
+        val kept = jobs.upscales.journal.begin()
+        val item = UpscaleJournal.Item(path, jobs.look(listOf(path)).get().single().getOrThrow(), chain.ids, chain.overId, UpscaleJournal.Folder(plan.name, plan.unusual, false, keep))
+        kept.keep(UpscaleJournal.Run(listOf(item), 90, 7, inPlace = !keep, skipHidden = false))
+        val data = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+        // The library's first write once the book is there: it takes over what was kept.
+        val stop = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> if (book(name, keep).exists()) throw Stopped() }
+        data.registerOnSharedPreferenceChangeListener(stop)
+        try {
+            assertThrows(Stopped::class.java) {
+                jobs.upscale(emptyList(), FileJobs.Upscale(mapOf(path to chain), 90), !keep, false, jobs.look(emptyList()), Going, folders = listOf(plan), kept = kept)
+            }
+        } finally {
+            data.unregisterOnSharedPreferenceChangeListener(stop)
+        }
+        assertEquals(4, dir.list()!!.size)
+        // That write undone.
+        data.edit().clear().commit()
+        keptFor(dir)
+        UpscaleJournal.stopped()
+        jobs = opened()
+        return dir
+    }
+
+    private fun book(folder: String, keep: Boolean = false) = File(tmp.root, if (keep) "$folder (upscaled).cbz" else "$folder.cbz")
+
+    private object Going : FileWork.Progress {
+        override val alive = true
+        override fun report(done: Long, total: Long) = Unit
+        override fun stoppable(can: Boolean) = Unit
+        override fun item(name: String, index: Int, count: Int) = Unit
+    }
+
+    /** The book of folder [dir] is the one made, and has what was kept for the folder. */
+    private fun assertTookOver(dir: File, keep: Boolean = false) {
+        val id = bookId(book(dir.name, keep))
+        assertTrue(library.isFavorite(id))
+        assertEquals("its pages have been through it", AiPicks.NONE, library.aiPicks(id))
+        assertEquals("not made again", 3, ai.asked)
+        assertTrue(runs.list()!!.isEmpty())
+    }
+
+    @Test
+    fun aFolderWhoseBookWasJustPlacedHandsOverWhatIsKeptAndGoes() {
+        val dir = stoppedAsPlaced("Loose")
+        resume()
+        assertEquals("nothing left to queue or tell", emptyList<FileWork.Status>(), FileWork.operations.value)
+        assertFalse(dir.exists())
+        assertFalse(library.isFavoriteFolder(dir.absolutePath))
+        assertTookOver(dir)
+    }
+
+    @Test
+    fun aFolderHalfGoneAsTheAppStoppedGoesWhole() {
+        val dir = stoppedAsPlaced("Half")
+        assertTrue(File(dir, "1.png").delete())
+        resume()
+        assertEquals(emptyList<FileWork.Status>(), FileWork.operations.value)
+        assertFalse(dir.exists())
+        assertTookOver(dir)
+    }
+
+    @Test
+    fun aFolderKeptStaysWithAllItHadAndItsBookTakesACopy() {
+        val dir = stoppedAsPlaced("Kept", keep = true)
+        resume()
+        assertEquals(emptyList<FileWork.Status>(), FileWork.operations.value)
+        assertEquals(4, dir.list()!!.size)
+        assertTrue(library.isFavoriteFolder(dir.absolutePath) && library.isFavorite(bookId(File(dir, "1.png"))))
+        assertTookOver(dir, keep = true)
+    }
+
+    @Test
+    fun aFolderThatHoldsMoreByThenStaysAndIsSaid() {
+        val dir = stoppedAsPlaced("More")
+        File(dir, "4.png").writeBytes(FakeUpscaler.png(4))
+        resume()
+        val told = outcome() as FileWork.Outcome.Failed
+        assertEquals(FileProblem.Kind.NOT_DELETED to "More", (told.error as FileProblem).let { it.kind to it.name })
+        assertEquals(1 to 1, told.done to told.count)
+        assertEquals(5, dir.list()!!.size)
+        assertTookOver(dir)
+    }
+
+    @Test
+    fun aFolderOpenInTheReaderStaysWithAllItHadAndIsSaid() {
+        val dir = stoppedAsPlaced("Read")
+        val image = File(dir, "1.png")
+        OpenBooks.opened(image.absolutePath)
+        try {
+            resume()
+            assertEquals(ChangeRefused.Why.IN_READER, ((outcome() as FileWork.Outcome.Failed).error as ChangeRefused).why)
+        } finally {
+            OpenBooks.closed(image.absolutePath)
+        }
+        assertEquals(4, dir.list()!!.size)
+        assertTrue(library.isFavoriteFolder(dir.absolutePath) && library.isFavorite(bookId(image)))
+        assertTookOver(dir)
     }
 
     @Test

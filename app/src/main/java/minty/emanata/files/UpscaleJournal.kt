@@ -38,8 +38,14 @@ class UpscaleJournal(private val dir: File) {
     /** How a folder becomes a book: [name] where it goes in place, else [keep]; its [unusual] files, asked about, go in too when [unusualToo]. */
     data class Folder(val name: String, val unusual: List<String>, val unusualToo: Boolean, val keep: Boolean)
 
-    /** The new file [id] put at [target]. */
-    data class Placed(val target: String, val id: BookId)
+    /** The new file [id] put at [target]; [packed], the folder of loose images it was made of, for what follows. */
+    data class Placed(val target: String, val id: BookId, val packed: Packed? = null)
+
+    /** A folder as packed: its [files], the new file's [pageCount], the [unusual] files it held, by their paths in it; whether to [keep] it. */
+    data class Packed(val files: List<Loose>, val pageCount: Int, val unusual: List<String>, val keep: Boolean)
+
+    /** The file at [path] in its folder, of [size] bytes and last [modified] when packed: book [id] where it is an image, now page [page] (null: none). */
+    data class Loose(val path: String, val size: Long, val modified: Long, val id: BookId?, val page: Int?)
 
     /** A run the app was stopped in the middle of, [tries] times in a row without finishing a page. */
     class Left(val run: Run, val job: Job, val tries: Int)
@@ -89,8 +95,8 @@ class UpscaleJournal(private val dir: File) {
             tell(0)
         }
 
-        /** The new file [id] of the item at [path] is about to be put at [target]. */
-        fun placing(path: String, target: String, id: BookId) = change { items -> items.map { if (it.path == path) it.copy(placed = Placed(target, id)) else it } }
+        /** The new file of the item at [path] is about to be put as [placed] says. */
+        fun placing(path: String, placed: Placed) = change { items -> items.map { if (it.path == path) it.copy(placed = placed) else it } }
 
         /** The item at [path] needs nothing more. */
         fun done(path: String) = change { items -> items.filter { it.path != path } }
@@ -152,7 +158,7 @@ class UpscaleJournal(private val dir: File) {
         private const val TRIES = ".tries"
 
         /** Of the format; runs kept in another are dropped. */
-        private const val VERSION = 1
+        private const val VERSION = 2
         private val SERIAL = AtomicInteger()
 
         /** Paths of the runs of this process. */
@@ -189,15 +195,29 @@ class UpscaleJournal(private val dir: File) {
             .put("models", JSONArray(item.models))
             .put("over", item.over)
             .putOpt("folder", item.folder?.let { JSONObject().put("name", it.name).put("unusual", JSONArray(it.unusual)).put("unusualToo", it.unusualToo).put("keep", it.keep) })
-            .putOpt("placed", item.placed?.let { JSONObject().put("target", it.target).put("id", it.id.hex) })
+            .putOpt("placed", item.placed?.let { JSONObject().put("target", it.target).put("id", it.id.hex).putOpt("packed", it.packed?.let(::encode)) })
+
+        private fun encode(packed: Packed) = JSONObject()
+            .put("files", JSONArray(packed.files.map { f -> JSONObject().put("path", f.path).put("size", f.size).put("modified", f.modified).putOpt("id", f.id?.hex).putOpt("page", f.page) }))
+            .put("pageCount", packed.pageCount)
+            .put("unusual", JSONArray(packed.unusual))
+            .put("keep", packed.keep)
 
         private fun item(o: JSONObject) = Item(
             o.getString("path"),
             o.optJSONObject("was")?.let { Node(it.getString("name"), it.getBoolean("dir"), it.getLong("size"), it.getLong("modified"), it.getBoolean("link")) },
             strings(o.getJSONArray("models")), o.getString("over"),
             o.optJSONObject("folder")?.let { Folder(it.getString("name"), strings(it.getJSONArray("unusual")), it.getBoolean("unusualToo"), it.getBoolean("keep")) },
-            o.optJSONObject("placed")?.let { Placed(it.getString("target"), BookId.parse(it.getString("id"))!!) }
+            o.optJSONObject("placed")?.let { Placed(it.getString("target"), BookId.parse(it.getString("id"))!!, it.optJSONObject("packed")?.let(::packed)) }
         )
+
+        private fun packed(o: JSONObject): Packed {
+            val files = o.getJSONArray("files")
+            val loose = List(files.length()) { i ->
+                files.getJSONObject(i).let { Loose(it.getString("path"), it.getLong("size"), it.getLong("modified"), it.text("id")?.let { id -> BookId.parse(id)!! }, if (it.has("page")) it.getInt("page") else null) }
+            }
+            return Packed(loose, o.getInt("pageCount"), strings(o.getJSONArray("unusual")), o.getBoolean("keep"))
+        }
 
         private fun encode(m: BookMetadata) = JSONObject()
             .putOpt("direction", m.direction?.let { JSONObject().put("dir", it.dir.key).put("from", it.from.name).put("vetted", it.vetted) })

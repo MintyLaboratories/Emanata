@@ -356,6 +356,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 For a lossless JPEG XL and a lossless AVIF, the result is checked pixel for pixel, and its color profile is embedded unless sRGB. Lossless WebP needs Android 11+. The page becomes PNG instead:
 
 - before Android 11,
+- for a gray color profile, which Android ignores in a WebP,
 - for 16-bit pages,
 - for a side over WebP's 16,383 px,
 - where the WebP does not decode back the same.
@@ -536,7 +537,7 @@ These stay byte for byte, and are counted and listed at the end:
 
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
 - animated pages, pages with transparency, pages that don't decode or are cut short, and TIFFs of several pages or turned by their Orientation tag;
-- pages the models or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
+- pages the models, Emanata Quick Descreen's GPU or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
 
 After such a failure a small plain page goes through the same models and encoder. Made, the page alone is at fault and the book goes on. Not made, nothing else would be either: the book gets no new file, so none comes out half enlarged.
 
@@ -550,7 +551,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 - Finished pages are kept in the app's storage (`UpscaledPages`) until their book is in place, not in its cache, which Android empties by itself when space runs low. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
 - What ended a book's work is told in a dialog that stays, with the name of each book given up, also [when the app was away or ended meanwhile](#cancel-and-background-work). The run may have taken hours.
 - When Android or a crash ends the app during a run, the run is back in the queue at the next opening, and goes on at its first unfinished page (`UpscaleRuns`).
-  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place.
+  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place. A folder whose book had just been put in place then hands over what is kept for it, and goes if it was to go; if it can't, that is said.
   - A book or folder changed, moved or deleted since is left out, and said. So is one whose model was deleted.
   - Models still downloading then are downloaded on, but not on a metered connection where the app must not by itself.
   - A run in which the app stopped three times in a row without finishing a page is only told of, so a page that crashes the app can't do so at every opening. Stops while it waits don't count. It can be started again by hand.

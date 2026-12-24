@@ -6,6 +6,10 @@ import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -389,6 +393,79 @@ class ModelImportsTest {
     fun stepsSuitTheScale() {
         assertEquals(listOf(AiStep.ARTIFACTS, AiStep.DESCREEN), ModelImports.steps(1))
         assertEquals(listOf(AiStep.UPSCALE), ModelImports.steps(3))
+    }
+
+    /** Runs [block], which starts a save of a checked model, with [heard] called on the imports' thread each time the models kept changed. */
+    private fun saving(heard: () -> Unit, block: () -> Unit) {
+        ModelImports.start(context, pair())
+        settle("the import")
+        ModelImports.previewed()
+        val changes = CoroutineScope(Dispatchers.Unconfined).launch { ModelDownloads.state.drop(1).collect { heard() } }
+        try {
+            block()
+            settle("the save")
+        } finally {
+            changes.cancel()
+        }
+    }
+
+    private fun assertNothingTakenIn() {
+        assertEquals(ImportState.Idle, ModelImports.state.value)
+        assertEquals(emptyList<UserModel>(), UserModels.all)
+        assertEquals(emptyList<String>(), store.userRoot.list().orEmpty().toList())
+        assertEquals(emptyList<String>(), store.staging("x").parentFile!!.list().orEmpty().toList())
+    }
+
+    @Test
+    fun aSaveCanceledBeforeItsTurnTakesNothingIn() {
+        val busy = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        saving({
+            busy.countDown()
+            go.await()
+        }) {
+            // Another model's delete is under way.
+            ModelImports.delete(context, UserModel("user-other", "Other", AiStep.UPSCALE, 2, 1, 1, 1, "a", "b"))
+            try {
+                awaitUntil("the delete") { busy.count == 0L }
+                ModelImports.save(context, "Mine", AiStep.UPSCALE)
+                ModelImports.cancel()
+            } finally {
+                go.countDown()
+            }
+        }
+        assertNothingTakenIn()
+    }
+
+    @Test
+    fun aSaveCanceledAsTheModelIsTakenInTakesItOutAgain() {
+        val asked = CountDownLatch(1)
+        saving({
+            asked.await()
+            ModelImports.cancel()
+        }) {
+            ModelImports.save(context, "Mine", AiStep.UPSCALE)
+            asked.countDown()
+        }
+        assertNothingTakenIn()
+    }
+
+    @Test
+    fun aSaveCanceledWhileItReadsTheFilesTakesNothingIn() {
+        val fit = ModelImports.importNow(context, pair()) as ImportState.Fit
+        var looks = 0
+        assertThrows(CancellationException::class.java) { ModelImports.saveNow(store, fit, "Mine", AiStep.UPSCALE) { ++looks > 1 } }
+        assertEquals(2, looks)
+        assertEquals(emptyList<UserModel>(), store.userModels())
+    }
+
+    @Test
+    fun aModelTakenInStaysThoughCanceledThen() {
+        saving({}) { ModelImports.save(context, "Mine", AiStep.UPSCALE) }
+        ModelImports.cancel()
+        assertEquals("Mine", (ModelImports.state.value as ImportState.Imported).model.name)
+        assertEquals(listOf("Mine"), UserModels.all.map { it.name })
+        ModelImports.dismiss(context)
     }
 
     @Test

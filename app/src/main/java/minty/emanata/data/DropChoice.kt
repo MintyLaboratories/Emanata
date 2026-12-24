@@ -29,6 +29,9 @@ data class DropChoice(val does: DropDoes = DropDoes.MARK, val search: Boolean = 
         return site?.let { sites.enabled(it) } ?: sites.enabled.firstOrNull()
     }
 
+    /** This on the site named [old] under its [new] name; null when it is on another. */
+    fun renamed(old: String, new: String): DropChoice? = if (site.equals(old, ignoreCase = true)) copy(site = new) else null
+
     /** `{"does":"mark","search":true,"site":"Name"}`. */
     fun encode(): String = toJson().toString()
 

@@ -575,7 +575,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             pref.summary = SearchSitesDialog.summary(requireContext(), prefs)
             pref.setOnPreferenceClickListener {
                 SearchSitesDialog.show(requireContext(), prefs) {
-                    if (isAdded) pref.summary = SearchSitesDialog.summary(requireContext(), prefs)
+                    if (isAdded) {
+                        pref.summary = SearchSitesDialog.summary(requireContext(), prefs)
+                        // Drop names the site it searches.
+                        findPreference<Preference>("drop_default")?.summary = DropDialog.summary(requireContext(), prefs)
+                    }
                 }
                 true
             }
@@ -1006,11 +1010,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             // A 2x model chosen downloads as one picked for a step does.
             pref.setOnPreferenceChangeListener { _, value ->
                 if (prefs.aiEnabled) (Models.byId(value as? String) as? FileSet)?.let { DownloadAsk.start(context, prefs, store, listOf(it)) }
+                refreshAi()
                 true
             }
         }
         for ((kind, step, pref) in pickers) {
-                refreshAi()
             // Unchosen, a step shows its default without storing it, so a later default reaches it.
             if (pref.value == null) {
                 pref.isPersistent = false
@@ -1050,11 +1054,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
             )
         }
+        findPreference<AiSizePreference>("pref_ai_sizes")?.onStored = { refreshAi() }
         val manager = findPreference<Preference>("ai_models")
         manager?.setOnPreferenceClickListener {
             startActivity(android.content.Intent(context, ModelsActivity::class.java))
             true
-        findPreference<AiSizePreference>("pref_ai_sizes")?.onStored = { refreshAi() }
         }
         var shownImported = UserModels.all
         suspend fun show(d: Downloads) {

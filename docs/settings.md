@@ -429,7 +429,7 @@ Good to know:
 
 ### Drop
 
-**Drop** is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). Backups include it.
+**Drop** is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). A site renamed in **Search sites** stays the one Drop searches, in folders too. Backups include it.
 
 ## Network
 

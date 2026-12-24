@@ -95,6 +95,7 @@ object SearchSitesDialog {
             if (problem != null) return@setOnClickListener
             val site = SearchSite(n, u, old?.enabled ?: true, seriesOnly.isChecked)
             prefs.searchSites = if (at != null && old != null) sites.replaced(at, site) else sites.added(site)
+            if (old != null && old.name != n) DropDialog.followSite(context, prefs, old.name, n)
             changed()
             dialog.dismiss()
         }

@@ -496,6 +496,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var keepOn = false
     private var brightness = ScreenBrightness()
 
+    /** True while a finger drags the brightness, on a page view a new layout would take away. */
+    private var brightnessDragged = false
+
+    /** True when a direction found during a brightness drag waits for its end to show. */
+    private var detectionWaits = false
+
     /** True when [brightness] changed since it was last stored. */
     private var brightnessDirty = false
     private var barsVisible = true
@@ -536,6 +542,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The reader settings sheet while it is open. */
     private var sheetDialog: BottomSheetDialog? = null
     private var sheetBrightness: BrightnessControl? = null
+
+    /** Shows the open book's [adjustments] on the sheet. */
+    private var sheetAdjustments: (() -> Unit)? = null
 
     /** True while [syncSheet] sets the sheet's controls, so their listeners stay quiet. */
     private var syncingSheet = false
@@ -678,8 +687,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private val pictures = PictureSaver(this)
 
+    /** True from asking for the Pages grid until it closes. */
+    private var pagesOpen = false
+
     private val pagesLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            pagesOpen = false
             if (result.resultCode == RESULT_OK) {
                 val page = result.data?.getIntExtra(PagesActivity.EXTRA_RESULT_PAGE, -1) ?: -1
                 // A reader rebuilt behind the grid is still opening: the book opens there.
@@ -989,6 +1002,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val path = file?.absolutePath ?: return
         val gone = StorageRoot.removed(path, bookRoots, now) ?: return
         if (isFinishing) return
+        flushStats()
         saveHistory()
         openJob?.cancel()
         closeSource()
@@ -1576,6 +1590,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         backPage = -1
         detection = null
         detectionNext = null
+        detectionWaits = false
         slices = null
         slicesChecked = false
         layoutPicked = false
@@ -1676,7 +1691,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (found != bookId) {
                 bookId = found
                 refreshFavorites()
-                loadAdjustments()
+                takeAdjustments()
                 // A book keeping its own layout shows it rather than its folder's.
                 if (layoutOwn || (layoutFolder() != null && found?.let { library.bookLayout(it) } != null)) resolveLayout()
             }
@@ -2227,6 +2242,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (requested == LAST_PAGE) adapter?.landTall(currentItem, atBottom = true)
         prepareStripAhead()
         judgeTall()
+        syncSheet()
 
         // Carrying an auto-scroll run into the next chapter must survive the reload.
         if (keepAutoScroll) {
@@ -2412,6 +2428,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         shownVisits = 0
         tallPages = findTallPages()
         syncAiSizes()
+        // Left open as auto-scroll went on into this book.
+        syncSheet()
     }
 
     /**
@@ -2781,7 +2799,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Lays the book out with what changed on its own since the layout was made: seams
      * found, pages the reader reached ([visitedPages]), sizes learned ([layoutStale]).
-     * Not during a swipe or a zoom, which waits for the next page or call.
+     * Not during a swipe or a zoom, which waits for the next page or call, nor a brightness drag, which waits for its end.
      * Once the reader turned a page ([seamsSettling]) in a layout that pairs pages or reads seams, the
      * screen shown and those before it keep their pages ([PageLayout.keeping]), but for
      * one pairing a page now known to be wide; only the pages after it re-pair. No inserted
@@ -2798,7 +2816,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             updateSpreadRotation()
             return
         }
-        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true) {
+        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true || brightnessDragged) {
             shownSeams = shown
             shownVisits = visits
             layoutStale = true
@@ -3912,6 +3930,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private var system: Int? = null
 
         override fun start() {
+            brightnessDragged = true
             system = if (brightness.auto) ReaderBrightness.ofSystem(this@ViewerActivity) else null
             val from = system ?: brightness.percent
             at = from.toFloat()
@@ -3928,6 +3947,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
 
         override fun end() {
+            brightnessDragged = false
+            // What was found meanwhile.
+            pager.post {
+                if (detectionWaits) {
+                    showDetection()
+                    noteDetection()
+                }
+                relayout()
+            }
             persistBrightness()
             handler.removeCallbacks(hideBrightness)
             handler.postDelayed(hideBrightness, BRIGHTNESS_LINGER_MS)
@@ -3984,6 +4012,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         showAdjustments(own ?: prefs.defaultAdjustments)
     }
 
+    /** [loadAdjustments] once an opening book's ID is known, with each one changed meanwhile kept and stored. */
+    private fun takeAdjustments() {
+        val changed = adjustments.takeIf { adjustmentsDirty }
+        loadAdjustments()
+        if (changed == null) return
+        val shown = prefs.defaultAdjustments
+        val kept = adjustSliders.filter { it.get(changed) != it.get(shown) }.fold(adjustments) { all, s -> s.with(all, s.get(changed)) }
+        if (kept != adjustments) setAdjustments(kept)
+    }
+
     private fun showAdjustments(value: Adjustments) {
         adjustments = value
         adapter?.adjustments = value
@@ -4000,11 +4038,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (persist) persistAdjustments()
     }
 
-    /** Stores the book's adjustments, or forgets them when it follows the defaults. */
+    /** Stores the book's adjustments, or forgets them when it follows the defaults; while its ID is unknown they wait for it ([takeAdjustments]). */
     private fun persistAdjustments() {
         if (!adjustmentsDirty) return
-        adjustmentsDirty = false
         val ref = book() ?: return
+        adjustmentsDirty = false
         library.setAdjustments(ref, if (ownAdjustments) adjustments else null)
     }
 
@@ -4058,11 +4096,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         root.findViewById<View>(R.id.adjust_reset).setOnClickListener {
             val reset = { resetAdjustments(); show() }
             if (ownAdjustments) {
+                stopAutoScroll()
                 confirm(this, R.string.confirm_reset_adjust_title, R.string.confirm_reset_adjust_msg, R.string.reset) { reset() }
             } else {
                 reset()
             }
         }
+        sheetAdjustments = ::show
         show()
     }
 
@@ -4426,8 +4466,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** Lays the book out again with the direction detection gave it. */
+    /** Lays the book out again with the direction detection gave it, once a brightness drag under way ends. */
     private fun showDetection() {
+        detectionWaits = brightnessDragged
+        if (detectionWaits) return
         val oldMode = mode
         if (reloadLayout()) attach()
         if (mode != oldMode) prepareStripAhead()
@@ -4530,6 +4572,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 sheet = null
                 sheetDialog = null
                 sheetBrightness = null
+                sheetAdjustments = null
             }
             persistAdjustments()
             persistBrightness()
@@ -4709,6 +4752,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             view.findViewById<TextView>(R.id.sheet_spacing_value).text = spacingLabel()
             view.findViewById<Slider>(R.id.sheet_spacing).safeSet(spacingDp.toFloat())
             sheetBrightness?.show(brightness)
+            sheetAdjustments?.invoke()
             view.findViewById<MaterialSwitch>(R.id.sheet_night).isChecked = nightFilter
             view.findViewById<MaterialSwitch>(R.id.sheet_auto_next).isChecked = prefs.autoNext
             view.findViewById<TextView>(R.id.sheet_auto_speed_value).text = autoSpeedLabel()
@@ -5636,6 +5680,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val readChapters = if (read.isEmpty()) emptySet() else chapters.filter { f -> BookIds.last(f.absolutePath)?.let { it in read } == true }.mapTo(HashSet()) { it.absolutePath }
         val rows = ChapterDrawer.rows(bookChapters, currentIndex, chapters, file?.absolutePath, readChapters)
         if (rows.isEmpty()) return
+        stopAutoScroll()
         val view = layoutInflater.inflate(R.layout.sheet_chapters, null)
         val dialog = SideSheetDialog(this)
         val width = minOf(
@@ -5678,6 +5723,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (bookInfoJob?.isActive == true) return
         val f = file ?: return
         val src = source ?: return
+        stopAutoScroll()
         val pages = src.pageCount
         val hidden = hiddenCount()
         val siblings = chapters
@@ -5754,6 +5800,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     internal fun showPageActions(page: Int) {
         val src = source ?: return
         if (page !in 0 until src.pageCount) return
+        // It could go on into the next book meanwhile, whose page would then be meant.
+        stopAutoScroll()
         val view = layoutInflater.inflate(R.layout.dialog_page_actions, null)
         val top = view.findViewById<LinearLayout>(R.id.page_actions_top)
         val rows = view.findViewById<LinearLayout>(R.id.page_actions_rows)
@@ -5951,6 +5999,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         val pages = layout.slots(layout.itemOf(currentIndex), src.pageCount).filter { it != PageLayout.NONE }.distinct()
         if (pages.size < 2) return hidePage(currentIndex)
+        stopAutoScroll()
         AlertDialog.Builder(this)
             .setTitle(R.string.hide_which_page)
             .setItems(pages.map { getString(R.string.page_number, it + 1) }.toTypedArray()) { _, which -> hidePage(pages[which]) }
@@ -5986,6 +6035,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source as? HidingSource ?: return
         val hidden = library.hiddenPages(bookId).filter { it < src.inner.pageCount }.sorted()
         if (hidden.isEmpty()) return
+        stopAutoScroll()
         val picked = HashSet<Int>()
         val grid = RecyclerView(this)
         grid.id = R.id.hidden_pages_grid
@@ -6089,6 +6139,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             toast(R.string.no_bookmarks_in_book)
             return
         }
+        stopAutoScroll()
         val count = source?.pageCount ?: 0
         val labels = marks.map { getString(R.string.page_indicator, it.page + 1, count) }.toTypedArray()
         AlertDialog.Builder(this)
@@ -6106,6 +6157,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun showJumpDialog() {
         val count = source?.pageCount ?: return
+        stopAutoScroll()
         val input = EditText(this)
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         input.hint = getString(R.string.jump_hint)
@@ -6135,6 +6187,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun openPages() {
         val f = file ?: return
+        // A second tap before the grid shows would open another over it.
+        if (pagesOpen) return
+        pagesOpen = true
         pagesLauncher.launch(
             Intent(this, PagesActivity::class.java)
                 .putExtra(PagesActivity.EXTRA_PATH, f.absolutePath)

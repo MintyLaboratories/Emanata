@@ -55,6 +55,9 @@ class CropView @JvmOverloads constructor(
 
     private val access = Access()
 
+    /** Where a finger takes hold of each corner, kept from the system's back gesture at the screen's edges. */
+    private val corners = List(4) { Rect() }
+
     private var activeHandle = HANDLE_NONE
     private var lastX = 0f
     private var lastY = 0f
@@ -149,6 +152,7 @@ class CropView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val p = preview ?: return
+        keepCorners()
         canvas.drawBitmap(p, displayRect.left, displayRect.top, null)
 
         // Dim the area outside the crop rectangle.
@@ -170,6 +174,17 @@ class CropView @JvmOverloads constructor(
             if (edge.across) canvas.drawLine(at, cropRect.top, at, cropRect.bottom, focusPaint)
             else canvas.drawLine(cropRect.left, at, cropRect.right, at, focusPaint)
         }
+    }
+
+    /** Tells the system where the corners now are ([corners]). */
+    private fun keepCorners() {
+        val r = HANDLE_REACH.toInt()
+        corners.forEachIndexed { i, corner ->
+            val x = (if (i % 2 == 0) cropRect.left else cropRect.right).toInt()
+            val y = (if (i < 2) cropRect.top else cropRect.bottom).toInt()
+            corner.set(x - r, y - r, x + r, y + r)
+        }
+        ViewCompat.setSystemGestureExclusionRects(this, corners)
     }
 
     private fun focusedEdge(): Edge? = Edge.entries.getOrNull(access.keyboardFocusedVirtualViewId)
@@ -320,7 +335,7 @@ class CropView @JvmOverloads constructor(
     }
 
     private fun hitTest(x: Float, y: Float): Int {
-        val r = 44f
+        val r = HANDLE_REACH
         if (near(x, y, cropRect.left, cropRect.top, r)) return HANDLE_TL
         if (near(x, y, cropRect.right, cropRect.top, r)) return HANDLE_TR
         if (near(x, y, cropRect.left, cropRect.bottom, r)) return HANDLE_BL
@@ -335,10 +350,12 @@ class CropView @JvmOverloads constructor(
         return dx * dx + dy * dy <= r * r
     }
 
+    /** Moves the crop by [dx] and [dy], each as far as the page goes. */
     private fun moveCrop(dx: Float, dy: Float) {
-        if (cropRect.left + dx < displayRect.left || cropRect.right + dx > displayRect.right) return
-        if (cropRect.top + dy < displayRect.top || cropRect.bottom + dy > displayRect.bottom) return
-        cropRect.offset(dx, dy)
+        cropRect.offset(
+            dx.coerceAtMost(displayRect.right - cropRect.right).coerceAtLeast(displayRect.left - cropRect.left),
+            dy.coerceAtMost(displayRect.bottom - cropRect.bottom).coerceAtLeast(displayRect.top - cropRect.top)
+        )
     }
 
     private fun normalize() {
@@ -357,10 +374,11 @@ class CropView @JvmOverloads constructor(
         imageMatrix.invert(inverse)
         val points = floatArrayOf(cropRect.left, cropRect.top, cropRect.right, cropRect.bottom)
         inverse.mapPoints(points)
-        val left = points[0].toInt().coerceIn(0, b.width - 1)
-        val top = points[1].toInt().coerceIn(0, b.height - 1)
-        var right = points[2].toInt().coerceIn(left + 1, b.width)
-        var bottom = points[3].toInt().coerceIn(top + 1, b.height)
+        // Rounded: an edge at the page's own may come out a hair before it.
+        val left = points[0].roundToInt().coerceIn(0, b.width - 1)
+        val top = points[1].roundToInt().coerceIn(0, b.height - 1)
+        var right = points[2].roundToInt().coerceIn(left + 1, b.width)
+        var bottom = points[3].roundToInt().coerceIn(top + 1, b.height)
         if (right <= left) right = (left + 1).coerceAtMost(b.width)
         if (bottom <= top) bottom = (top + 1).coerceAtMost(b.height)
         return Rect(left, top, right, bottom)
@@ -372,6 +390,9 @@ class CropView @JvmOverloads constructor(
 
         /** The least width and height a crop has on screen, in pixels. */
         private const val MIN_SIZE = 48f
+
+        /** How far from a corner a finger takes hold of it, in pixels. */
+        private const val HANDLE_REACH = 44f
 
         /** What a key or an accessibility service's step moves an edge by, in percent of the page's side, and what it does with Shift. */
         private const val STEP_PERCENT = 1f

@@ -256,6 +256,37 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun anOpenedResultStaysAsTheScreenTurns() {
+        val (controller, fragment) = open()
+        fragment.reveal("pref_name_charset")
+        fragment.reveal("pref_recalibrate")
+        controller.recreate()
+        idle()
+        val again = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as SettingsFragment
+        assertTrue(again.pref("pref_name_charset").isVisible)
+        assertTrue(again.pref("section_performance").isVisible && again.pref("pref_recalibrate").isVisible)
+        assertFalse("others stay hidden", again.pref("pref_linear_light").isVisible)
+        repeat(2) { again.pref("pref_keep_simple").performClick() }
+        idle()
+        assertFalse(again.pref("pref_name_charset").isVisible)
+        controller.pause()
+    }
+
+    @Test
+    fun aResultOpenedWithAdvancedSettingsShownHidesOnceAResetHidesThem() {
+        Prefs(context).keepSimple = false
+        val (controller, fragment) = open()
+        fragment.reveal("pref_name_charset")
+        // As Reset all settings does.
+        Prefs(context).reset()
+        controller.recreate()
+        idle()
+        val again = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as SettingsFragment
+        assertFalse(again.pref("pref_name_charset").isVisible)
+        controller.pause()
+    }
+
+    @Test
     fun aSettingUnderAHeadingIsPlacedThereAndTheHeadingIsFound() {
         val (controller, fragment) = open()
         fun place(key: String) = fragment.shownResults().single { it.key == key }.place
@@ -422,6 +453,26 @@ class SettingsSearchTest {
         val fragment = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as SettingsFragment
         assertTrue(controller.get().item(R.id.settings_search).isActionViewExpanded)
         assertEquals(listOf("pref_fling"), fragment.shownResults().map { it.key })
+    }
+
+    @Test
+    fun turningTheScreenBringsNoKeyboardOverTheResults() {
+        for (typing in listOf(false, true)) {
+            val (controller, _) = open()
+            search(controller.get(), "gliding")
+            fun field() = controller.get().item(R.id.settings_search).actionView as SearchView
+            assertTrue(field().hasFocus())
+            // The keyboard's search key closes it.
+            if (!typing) field().setQuery("gliding", true)
+            assertEquals(typing, field().hasFocus())
+            controller.recreate()
+            idle()
+            assertEquals("after a turn", typing, field().hasFocus())
+            controller.get().invalidateMenu()
+            idle()
+            assertEquals("after a new toolbar", typing, field().hasFocus())
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test

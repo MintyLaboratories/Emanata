@@ -3,12 +3,16 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -30,8 +34,10 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
 
@@ -84,6 +90,38 @@ class ViewerActivitySeekPanelTest {
         val t = SystemClock.uptimeMillis()
         seek.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
         then(x, y, t)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun bothPartsOfTheSeekBarShowOnTheBarInLightAndDark() {
+        val dim = ArrayList<String>()
+        for (mode in listOf("notnight", "night")) {
+            RuntimeEnvironment.setQualifiers("+$mode")
+            val viewer = launch(pages = 11, page = 5)
+            val seek = viewer.seek()
+            val bar = viewer.findViewById<View>(R.id.viewer_bottom)
+            idleUntil("the bar laid out") { seek.width > 0 && !bar.isLayoutRequested }
+            val row = seek.parent as View
+            for (page in listOf(Color.BLACK, Color.WHITE)) {
+                val drawn = Bitmap.createBitmap(bar.width, bar.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(page); bar.draw(Canvas(it)) }
+                val left = row.left + seek.left + seek.paddingLeft
+                val track = seek.width - seek.paddingLeft - seek.paddingRight
+                val top = row.top + seek.top
+                /** The most any pixel [part] of the way along the track stands out from the bar. */
+                fun contrast(part: Float): Double {
+                    val x = left + (track * part).toInt()
+                    val back = drawn.getPixel(x, top + 1)
+                    return (top until top + seek.height).maxOf { ColorUtils.calculateContrast(drawn.getPixel(x, it), back) }
+                }
+                val read = contrast(0.2f)
+                val unread = contrast(0.8f)
+                val seen = "$mode over ${if (page == Color.BLACK) "black" else "white"}: read %.2f, unread %.2f".format(read, unread)
+                if (unread < 3 || read < unread * 1.5) dim += seen
+            }
+            viewer.finish()
+        }
+        assertEquals(emptyList<String>(), dim)
     }
 
     @Test

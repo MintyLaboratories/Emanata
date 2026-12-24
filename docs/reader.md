@@ -312,7 +312,8 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
 - In paged mode a tall page scrolls to its bottom first, most of a screen each time.
 - At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
-- Touching the screen takes over.
+- A swipe, a volume key, the page previews, or a change between paged and continuous stops it.
+- So does a menu or question about the open book: the Page menu, **Go to page…**, **Chapters**, **Bookmarks**, **Book info**, the lists of pages to hide or show again, and the question before its adjustments are reset.
 - Leaving the reader stops it, also while the next book opens.
 
 ### Bookmarks and favorites
@@ -385,6 +386,7 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 **Page actions** (Page ▸ in the menu) share or save the page as an image, crop it, hide it, or rotate the screen.
 
 - Saved pages and crops are PNGs in `Pictures/Emanata`.
+- A corner of the crop at the screen's edge can be dragged: the back gesture doesn't start on it.
 - Without touch, each edge of the crop is a slider: a screen reader steps or sets it, and with a keyboard Tab picks an edge and the arrows move it (with Shift, ten times as far).
 - With two pages on screen, the menu's **Hide this page** asks which one.
 

@@ -292,7 +292,7 @@ class LiveThemeTest {
             choose(id)
             idle()
             val control = color(reader, androidx.appcompat.R.attr.colorControlActivated)
-            assertEquals("$id seek bar", control, middle(seek.thumb))
+            assertEquals("$id seek bar", color(reader, R.attr.colorReaderAccent), middle(seek.thumb))
             assertEquals("$id spinner", control, spinner.indeterminateTintList!!.defaultColor)
             assertEquals("$id note", color(reader, R.attr.colorReaderAccent), button.currentTextColor)
             seen += control

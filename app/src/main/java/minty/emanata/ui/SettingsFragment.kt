@@ -116,6 +116,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** The search's text while the search is open, else null. */
     private var query: String? = null
 
+    /** False once the search's keyboard was closed, so making the screen again leaves it closed. */
+    private var typing = true
+
     /** Tints the setting a search result opened ([reveal]). */
     private val flash by lazy {
         SettingFlash(MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, 0) and 0xFFFFFF or (FLASH_ALPHA shl 24))
@@ -123,6 +126,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     /** The settings search results opened, which show although Keep it simple hides them, until it changes or Settings is left. */
     private val revealed = HashSet<Preference>()
+
+    /** Keep it simple as the settings show now. */
+    private var simple = false
 
     private val results = SettingResults { key ->
         searchItem?.collapseActionView()
@@ -167,6 +173,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         exportPasswords = savedInstanceState?.getBoolean(STATE_PASSWORDS, true) ?: true
         exportLocked = savedInstanceState?.getBoolean(STATE_LOCKED) ?: false
         query = savedInstanceState?.getString(STATE_QUERY)
+        typing = savedInstanceState?.getBoolean(STATE_TYPING, true) ?: true
         lifecycleScope.launch {
             lockedBackup.content.filterNotNull().collect { withStarted { askUnlock(it) } }
         }
@@ -184,6 +191,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         outState.putBoolean(STATE_PASSWORDS, exportPasswords)
         outState.putBoolean(STATE_LOCKED, exportLocked)
         outState.putString(STATE_QUERY, query)
+        outState.putBoolean(STATE_TYPING, searchItem?.actionView?.hasFocus() ?: typing)
+        // With Keep it simple off they would show anyway: one turning it on meanwhile, as a reset does, hides them.
+        if (simple) outState.putStringArray(STATE_REVEALED, revealed.map { it.key }.toTypedArray())
     }
 
     /** The settings list, with search results over it ([showResults]). */
@@ -259,12 +269,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
             })
             search.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
                 override fun onQueryTextSubmit(text: String?): Boolean {
+                    typing = false
                     search.clearFocus()
                     return true
                 }
 
                 override fun onQueryTextChange(text: String?): Boolean {
                     if (query == null || search.collapsing) return true
+                    typing = true
                     query = text.orEmpty()
                     showResults()
                     return true
@@ -272,8 +284,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
             })
             // The search open before the screen was made again.
             if (open != null) {
+                val wasTyping = typing
                 item.expandActionView()
                 search.setQuery(open, false)
+                // Opening it took the focus and brought up the keyboard.
+                typing = wasTyping
+                if (!typing) search.clearFocus()
             }
         }
 
@@ -355,19 +371,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
      * Asks how to export a backup ([BackupDialogs.askExport]), then for the file to write it to, unless
      * that is [picked] already.
      */
-    private fun askBackup(picked: Uri? = null) {
+    private fun askBackup(picked: Uri? = null): Unit = ask {
         val context = requireContext()
-        lifecycleScope.launch {
-            val saved = withContext(AppDispatchers.io) {
-                runCatching { ShareStore(context).all().any { it.hasSecret } }.getOrDefault(false)
-            }
-            BackupDialogs.askExport(context, saved, sealable = ShareBackup.deviceId(context) != null) { withPasswords, password ->
-                if (picked != null) return@askExport export(picked, withPasswords, password)
-                exportPasswords = withPasswords
-                exportLocked = password != null
-                backupPassword.hold(password)
-                exportLauncher.launch(BACKUP_NAME)
-            }
+        val saved = withContext(AppDispatchers.io) {
+            runCatching { ShareStore(context).all().any { it.hasSecret } }.getOrDefault(false)
+        }
+        BackupDialogs.askExport(context, saved, sealable = ShareBackup.deviceId(context) != null) { withPasswords, password ->
+            if (picked != null) return@askExport export(picked, withPasswords, password)
+            exportPasswords = withPasswords
+            exportLocked = password != null
+            backupPassword.hold(password)
+            exportLauncher.launch(BACKUP_NAME)
         }
     }
 
@@ -463,6 +477,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val prefs = Prefs(requireContext())
         val library = Library(requireContext())
         nameChoices()
+        savedInstanceState?.getStringArray(STATE_REVEALED)?.mapNotNullTo(revealed) { findPreference(it) }
         setUpSections(prefs)
         setUpBattery()
         setUpNetwork(prefs)
@@ -747,15 +762,25 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
             }
         }
-        AdvancedSettings.apply(screen, prefs.keepSimple)
+        simple = prefs.keepSimple
+        AdvancedSettings.apply(screen, simple, revealed)
         findPreference<Preference>("pref_keep_simple")?.setOnPreferenceChangeListener { _, value ->
             revealed.clear()
-            AdvancedSettings.apply(screen, value as Boolean)
+            simple = value as Boolean
+            AdvancedSettings.apply(screen, simple)
             refreshFoldItem()
             fillAi(value)
             refreshAi()
             true
         }
+    }
+
+    /** The question last asked for, until its dialog shows. */
+    private var asking: Job? = null
+
+    /** Runs [question], which reads something before its dialog shows; a tap meanwhile asks nothing more. */
+    private fun ask(question: suspend () -> Unit) {
+        if (asking?.isActive != true) asking = lifecycleScope.launch { question() }
     }
 
     /** The space the cache takes now, measured off the main thread. */
@@ -774,10 +799,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     /** Clears what the app can make again ([BookCaches]), once confirmed with the space it frees. */
-    private fun askClearCache(pref: Preference) {
-        lifecycleScope.launch {
-            val used = cacheUsed()
-            val context = context ?: return@launch
+    private fun askClearCache(pref: Preference): Unit = ask {
+        val used = cacheUsed()
+        context?.let { context ->
             confirm(context, R.string.confirm_clear_cache_title, getString(R.string.confirm_clear_cache_msg, used), R.string.clear) {
                 val app = context.applicationContext
                 lifecycleScope.launch {
@@ -1249,6 +1273,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         const val STATE_PASSWORDS = "export_passwords"
         const val STATE_LOCKED = "export_locked"
         const val STATE_QUERY = "search_query"
+        const val STATE_TYPING = "search_typing"
+        const val STATE_REVEALED = "revealed"
         const val OUTPUT_DEFAULT = "default"
         const val OUTPUT_CUSTOM = "custom"
 

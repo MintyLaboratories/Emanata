@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Looper
@@ -106,6 +107,59 @@ class CropViewTest {
         assertEquals(CropView.Edge.BOTTOM, focused())
         assertTrue(press(KeyEvent.KEYCODE_DPAD_UP))
         assertEquals(before.bottom - 15, view.bitmapCropRect().bottom)
+    }
+
+    @Test
+    fun theCropGoesAsFarAsThePageHoweverFastItIsDragged() {
+        val view = view(1000, 1500, 1000, 1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        fun touch(action: Int, x: Float, y: Float) = view.onTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0))
+        assertEquals(Rect(100, 150, 900, 1350), view.bitmapCropRect())
+        touch(MotionEvent.ACTION_DOWN, 500f, 700f)
+        touch(MotionEvent.ACTION_MOVE, 200f, 700f)
+        assertEquals(Rect(0, 150, 800, 1350), view.bitmapCropRect())
+        // Along that edge it goes on up.
+        touch(MotionEvent.ACTION_MOVE, 190f, 640f)
+        assertEquals(Rect(0, 90, 800, 1290), view.bitmapCropRect())
+    }
+
+    @Test
+    fun theBackGestureLeavesTheCornersAlone() {
+        val view = view(1000, 1500, 1000, 1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        fun draw() = view.draw(Canvas(Bitmap.createBitmap(1000, 1500, Bitmap.Config.ARGB_8888)))
+        fun touch(action: Int, x: Float, y: Float) = view.onTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0))
+        fun kept(x: Int, y: Int) = view.systemGestureExclusionRects.any { it.contains(x, y) }
+        draw()
+        // Dragged out to the screen's left edge, half way down.
+        touch(MotionEvent.ACTION_DOWN, 100f, 150f)
+        touch(MotionEvent.ACTION_MOVE, 0f, 700f)
+        touch(MotionEvent.ACTION_UP, 0f, 700f)
+        draw()
+        val crop = view.bitmapCropRect()
+        assertEquals(Rect(0, 700, 900, 1350), crop)
+        for (x in listOf(crop.left, crop.right)) for (y in listOf(crop.top, crop.bottom)) assertTrue("$x, $y", kept(x, y))
+        assertTrue(kept(20, 670))
+        // The rest of the edge goes back as ever.
+        assertFalse(kept(0, 150))
+        assertFalse(kept(0, 1000))
+    }
+
+    @Test
+    fun aCropToThePagesEdgesTakesTheWholePage() {
+        val cut = ArrayList<String>()
+        for ((w, h) in listOf(1988 to 3056, 2000 to 3000, 1080 to 1657, 1201 to 1799, 2999 to 1987, 1733 to 2771, 3000 to 1949)) {
+            for ((vw, vh) in listOf(1000 to 1500, 1840 to 2700, 1079 to 2113, 2933 to 1711)) {
+                val view = view(vw, vh, w, h)
+                shadowOf(Looper.getMainLooper()).idle()
+                view.moveTo(CropView.Edge.LEFT, 0f)
+                view.moveTo(CropView.Edge.TOP, 0f)
+                view.moveTo(CropView.Edge.RIGHT, 100f)
+                view.moveTo(CropView.Edge.BOTTOM, 100f)
+                view.bitmapCropRect().let { if (it != Rect(0, 0, w, h)) cut += "$w x $h in $vw x $vh: $it" }
+            }
+        }
+        assertEquals(emptyList<String>(), cut)
     }
 
     @Test

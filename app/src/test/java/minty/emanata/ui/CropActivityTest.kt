@@ -4,8 +4,14 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.Png
@@ -45,6 +51,37 @@ class CropActivityTest {
         val controller = Robolectric.buildActivity(CropActivity::class.java, Intent(context, CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)).create()
         assertEquals(dim.level!!, controller.get().window.attributes.screenBrightness, 0f)
         controller.destroy()
+    }
+
+    @Test
+    fun theBarAndButtonsReadOnBlackInLightAndDark() {
+        val page = tmp.newFile("page.png").apply { writeBytes(TestImages.png(26, 40)) }
+        for (mode in listOf("notnight", "night")) {
+            RuntimeEnvironment.setQualifiers("+$mode")
+            val intent = Intent(ApplicationProvider.getApplicationContext<Application>(), CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)
+            val controller = Robolectric.buildActivity(CropActivity::class.java, intent).setup()
+            val crop = controller.get()
+            idleUntil("the page loaded") { crop.findViewById<View>(R.id.crop_progress).visibility != View.VISIBLE }
+            val screen = crop.window.decorView.let { view -> Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) } }
+            val black = screen.getPixel(screen.width - 2, 2)
+            assertEquals(mode, Color.BLACK, black)
+            val bar = crop.findViewById<MaterialToolbar>(R.id.crop_toolbar)
+            val arrow = bar.navigationIcon!!.let { icon ->
+                val at = Bitmap.createBitmap(icon.intrinsicWidth, icon.intrinsicHeight, Bitmap.Config.ARGB_8888)
+                icon.setBounds(0, 0, at.width, at.height)
+                icon.draw(Canvas(at))
+                // Across its shaft.
+                at.getPixel(at.width / 2, at.height / 2)
+            }
+            val colors = mapOf(
+                "title" to bar.children.filterIsInstance<TextView>().single { it.text.toString() == bar.title.toString() }.currentTextColor,
+                "arrow" to arrow,
+                "rotate" to crop.findViewById<Button>(R.id.crop_rotate).currentTextColor
+            )
+            val dim = colors.mapValues { ColorUtils.calculateContrast(it.value, black) }.filterValues { it < 4.5 }
+            assertTrue("$mode: $dim", dim.isEmpty())
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test

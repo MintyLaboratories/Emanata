@@ -14,6 +14,7 @@ import minty.emanata.reader.Fit
 import minty.emanata.reader.Target
 import minty.emanata.util.AppDispatchers
 import com.google.android.material.appbar.MaterialToolbar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,6 +30,7 @@ class CropActivity : ThemedActivity() {
     private lateinit var progress: ProgressBar
     private var bitmap: Bitmap? = null
     private var sourcePath: String? = null
+    private var saving: Job? = null
     private val pictures = PictureSaver(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,11 +82,13 @@ class CropActivity : ThemedActivity() {
         cropView.setBitmap(rotated)
     }
 
+    /** Saves the crop and closes; a tap while that goes on saves no second one. */
     private fun save() {
         val current = bitmap ?: return
+        if (saving?.isActive == true || isFinishing) return
         val rect: Rect = cropView.bitmapCropRect()
         progress.visibility = android.view.View.VISIBLE
-        lifecycleScope.launch {
+        saving = lifecycleScope.launch {
             val failure = withContext(NonCancellable + AppDispatchers.io) { runCatching { cropAndSave(current, rect) }.exceptionOrNull() }
             progress.visibility = android.view.View.GONE
             if (failure == null) {

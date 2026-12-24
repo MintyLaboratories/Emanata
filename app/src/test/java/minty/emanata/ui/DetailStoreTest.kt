@@ -357,11 +357,18 @@ class DetailStoreTest {
         s.offer("next", old)
         s.make("next", 50)
         assertFalse(old.released)
-        // The page's plain detail, loaded for a zoom, is not a made one to let go of.
-        s.prepare("next", listOf("next"), loader("next"))
-        s.make("next", 60)
-        assertEquals(setOf("next"), s.keys)
-        assertFalse(old.released)
+    }
+
+    @Test
+    fun aPlainDetailShownStaysWhileItsPagesMadeOneIsToCome() {
+        val s = madeStore(100)
+        ranks += mapOf("zoomed" to 0, "mate" to 0)
+        val both = listOf("zoomed", "mate")
+        s.prepare("mate", both) { FakeDetail("mate", 45) }
+        s.prepare("zoomed", both) { FakeDetail("zoomed", 45) }
+        idleUntil("both loaded") { both.all(s::loaded) }
+        s.make("mate", 60)
+        assertEquals(both.toSet(), s.keys)
     }
 
     @Test

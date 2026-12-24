@@ -26,6 +26,7 @@ Books that need a password do not open, whatever their format.
 - A TIFF is shown turned as its Orientation tag says.
 - PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
 - A JPEG shows turned as its EXIF orientation says.
+- An image whose header says it is larger than its decoder can take is refused before any of it decodes, and the page says it is too large: 40 megapixels for AVIF and JPEG XL, 210 for other formats their decoder holds whole (WebP, GIF, HEIF, progressive JPEG, interlaced PNG), 1,000 for those that decode a few rows or levels at a time (`PixelLimits`). A TIFF's tiles, and the JPEGs in it, may hold at most twice its page's pixels, or 4,096 × 4,096 where that is more. Within these limits a small file can still take a lot of memory while it decodes: a lossless WebP of 210 megapixels takes about 840 MB.
 
 ### ZIP
 
@@ -110,6 +111,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - OpenJPEG leaves colors in the file's ICC profile, so pages, previews, thumbnails and zoom detail are made sRGB after it (`IccProfile`): Android's PNG decoder converts them, handed strips of the pixels with the profile. A profile that is sRGB's within rounding costs only that check.
 - Colors are shown as sRGB where the profile can't be used: damaged, over 4 MB, for other samples than the image's (a CMYK one, say), or not one Android can apply.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
+- CMYK and Lab samples in an ICC profile are made sRGB by the profile's own table (`IccTable`; `mft1`, `mft2` and `mAB `). As Android does with a CMYK JPEG, the perceptual table counts, else the colorimetric one. JPEG 2000's own CIELab color space is converted by the ranges the file gives, against D50 alone. Neither is applied to components of different resolutions, signed ones or a palette, nor where the first three differ in depth, as the library then gives only the first, as gray. CMYK named without a profile is made RGB by the library. The table works on several threads.
 - Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
 
 ## Scaling

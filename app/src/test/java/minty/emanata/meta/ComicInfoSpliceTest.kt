@@ -8,6 +8,7 @@ import minty.emanata.meta.ComicInfoWriter.OutputPage
 import minty.emanata.reader.ComicInfo
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,13 +135,11 @@ class ComicInfoSpliceTest {
     }
 
     @Test
-    fun aDocumentTypeAndItsEntitiesStay() {
-        val source = "<!DOCTYPE ComicInfo [<!ENTITY pub \"Pub>lisher\">]>\n<ComicInfo>\n  <Publisher>&pub;</Publisher>\n</ComicInfo>"
-        val out = splice(source)
-        assertTrue(out, out.startsWith("<!DOCTYPE ComicInfo [<!ENTITY pub \"Pub>lisher\">]>\n<ComicInfo>\n  <Publisher>&pub;</Publisher>\n  <PageCount>1</PageCount>"))
-        // Markup inside its quoted parts is no element.
-        val system = "<!DOCTYPE ComicInfo SYSTEM \"x><y>\"><ComicInfo/>"
-        assertTrue(splice(system).startsWith("<!DOCTYPE ComicInfo SYSTEM \"x><y>\"><ComicInfo>\n  <PageCount>1</PageCount>"))
+    fun oneWithADocumentTypeIsKeptAsItIs() {
+        for (type in listOf("<!DOCTYPE ComicInfo>", "<!DOCTYPE ComicInfo [<!ENTITY pub \"Pub>lisher\">]>\n", "<!DOCTYPE ComicInfo SYSTEM \"x><y>\">")) {
+            assertNull(type, ComicInfoSplice.splice("$type<ComicInfo>\n  <Year>2003</Year>\n</ComicInfo>".toByteArray(), one))
+        }
+        assertNotNull(ComicInfoSplice.splice("<!-- <!DOCTYPE ComicInfo> --><ComicInfo/>".toByteArray(), one))
     }
 
     @Test

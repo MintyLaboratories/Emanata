@@ -170,32 +170,38 @@ class IccProfile private constructor(val bytes: ByteArray, val gray: Boolean) {
 
         /**
          * The profile [stored] holds; null for one damaged (cut short, its signature or tags
-         * wrong), over [MAX_BYTES], or for other than gray or RGB samples (CMYK, Lab).
+         * wrong), over [MAX_BYTES], or for other than gray or RGB samples (CMYK and Lab: [IccTable]).
          */
         fun of(stored: ByteArray): IccProfile? {
-            if (stored.size < HEADER + 4 || stored.size > MAX_BYTES) return null
-            val size = be32(stored, 0)
-            if (size < HEADER + 4 || size > stored.size || text(stored, 36) != "acsp" || text(stored, 12) !in CLASSES) return null
+            val tags = tagsIn(stored, CLASSES)?.keys ?: return null
             val gray = when (text(stored, 16)) {
                 "GRAY" -> true
                 "RGB " -> false
                 else -> return null
             }
+            if ("A2B0" !in tags && !(if (gray) "kTRC" in tags else tags.containsAll(RGB_TAGS))) return null
+            return IccProfile(stored.copyOf(be32(stored, 0).toInt()), gray)
+        }
+
+        /** Where each tag of the profile [stored] holds lies, as its start and length, by its name; null for one damaged, over [MAX_BYTES] or of a kind not in [classes]. */
+        internal fun tagsIn(stored: ByteArray, classes: Set<String>): Map<String, Pair<Int, Int>>? {
+            if (stored.size < HEADER + 4 || stored.size > MAX_BYTES) return null
+            val size = be32(stored, 0)
+            if (size < HEADER + 4 || size > stored.size || text(stored, 36) != "acsp" || text(stored, 12) !in classes) return null
             val count = be32(stored, HEADER)
             if (count !in 1..MAX_TAGS || HEADER + 4 + count * TAG_BYTES > size) return null
-            val tags = HashSet<String>()
+            val tags = HashMap<String, Pair<Int, Int>>()
             for (i in 0 until count.toInt()) {
                 val at = HEADER + 4 + i * TAG_BYTES
                 val start = be32(stored, at + 4)
                 val length = be32(stored, at + 8)
                 if (start < HEADER || length < 8 || start + length > size) return null
-                tags += text(stored, at)
+                tags[text(stored, at)] = start.toInt() to length.toInt()
             }
-            if ("A2B0" !in tags && !(if (gray) "kTRC" in tags else tags.containsAll(RGB_TAGS))) return null
-            return IccProfile(stored.copyOf(size.toInt()), gray)
+            return tags
         }
 
-        private fun text(b: ByteArray, at: Int) = String(b, at, 4, Charsets.ISO_8859_1)
+        internal fun text(b: ByteArray, at: Int) = String(b, at, 4, Charsets.ISO_8859_1)
 
         private fun be32(b: ByteArray, at: Int): Long = ByteBuffer.wrap(b, at, 4).int.toLong() and 0xFFFFFFFFL
 

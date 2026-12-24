@@ -96,6 +96,7 @@ SMB with a blank user tries, in order: anonymous, then the user "Guest", then an
 WebDAV notes:
 
 - Tested with rclone; other servers are untested.
+- An answer with a document type (`<!DOCTYPE`) counts as unreadable.
 - Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. A warning says that the password then crosses the local network readable.
 
 Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old.

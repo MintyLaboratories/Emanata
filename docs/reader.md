@@ -15,7 +15,7 @@ The extension decides which [files](formats.md#supported-formats) are listed; th
 - Archives inside an archive (one per issue) show their pages in place.
 - macOS, hidden and empty entries are skipped.
 - Where part of a book can't be read, a note says that [pages may be missing](formats.md#nested-archives).
-- A book's ComicInfo.xml (the one nearest the top) gives its series, number, year, publisher, `Manga` and the other fields Book info lists. ComicRack CE's `ComicBook.xml` fills the fields the ComicInfo.xml has no value for, and stands in for a missing one; only ComicInfo's own fields are read from it, never ComicRack's library data (read progress, rating, notes, color adjustment). Its page count and `<Pages>` are left out where they don't match the book's images, as after pages were left out.
+- A book's ComicInfo.xml (the one nearest the top) gives its series, number, year, publisher, `Manga` and the other fields Book info lists. ComicRack CE's `ComicBook.xml` fills the fields the ComicInfo.xml has no value for, and stands in for a missing one; only ComicInfo's own fields are read from it, never ComicRack's library data (read progress, rating, notes, color adjustment). Its page count and `<Pages>` are left out where they don't match the book's images, as after pages were left out. A file with a document type (`<!DOCTYPE`) counts as unreadable; the book opens without it.
 
 ## Layout and direction
 

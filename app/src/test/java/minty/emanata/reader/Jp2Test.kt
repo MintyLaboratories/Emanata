@@ -54,7 +54,7 @@ class Jp2Test {
 
     @Before
     fun standIn() {
-        Jp2.openJpeg = { bytes, reduce, area ->
+        Jp2.openJpeg = { bytes, reduce, area, _ ->
             calls += bytes.size to reduce
             areas += area?.toList()
             val header = Jp2.header(bytes)!!
@@ -214,7 +214,7 @@ class Jp2Test {
 
     @Test
     fun failedDecodeSaysSo() {
-        Jp2.openJpeg = { _, _, _ -> null }
+        Jp2.openJpeg = { _, _, _, _ -> null }
         val e = decodeFailure { Decoders.decode(jp2, Target.NATIVE) }
         assertEquals("Could not decode this JP2 image", e.message)
         assertFalse(e.transient)
@@ -329,7 +329,7 @@ class Jp2Test {
 
     @Test
     fun failedOrMissingRegionDecodesSaySo() {
-        Jp2.openJpeg = { _, _, _ -> null }
+        Jp2.openJpeg = { _, _, _, _ -> null }
         assertEquals("Could not decode part of this JP2 image", decodeFailure { Jp2.regions(jp2, 37, 23)!!.read(0, 0, 37, 23, 1) }.message)
         // The JVM has no OpenJPEG: the real decoder fails to load.
         Jp2.openJpeg = realOpenJpeg
@@ -529,7 +529,7 @@ class Jp2Test {
     fun quickPreviewsResampleFromWhereTheLevelSitsOnTheImage() {
         // A stand-in level black left of its column 100, white from it: placement shows at the edge.
         fun edged(w: Int, h: Int) = Bitmap.createBitmap(IntArray(w * h) { if (it % w < 100) 0xFF000000.toInt() else -1 }, w, h, Bitmap.Config.ARGB_8888)
-        Jp2.openJpeg = { bytes, reduce, _ ->
+        Jp2.openJpeg = { bytes, reduce, _, _ ->
             calls += bytes.size to reduce
             val header = Jp2.header(bytes)!!
             edged(Jp2.reduced(header.width, reduce), Jp2.reduced(header.height, reduce))

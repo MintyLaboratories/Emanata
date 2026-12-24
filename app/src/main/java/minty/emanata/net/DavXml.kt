@@ -33,7 +33,7 @@ object DavXml {
         val quotaUsed: Long = -1
     )
 
-    /** The resources a multi-status document lists, leaving out ones answered with an error status. */
+    /** The resources a multi-status document lists, leaving out ones answered with an error status. One with a document type fails. */
     fun parse(input: InputStream): List<Entry> {
         val handler = Handler()
         Sax.parse(InputSource(input), handler, namespaces = true)

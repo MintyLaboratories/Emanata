@@ -2,11 +2,16 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.compact.Pixels
+import minty.emanata.compact.Png
 import minty.emanata.data.Prefs
 import minty.emanata.data.ScreenBrightness
+import minty.emanata.reader.Target
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
@@ -61,5 +66,21 @@ class CropActivityTest {
         val after = view.bitmapCropRect()
         assertTrue("$before, then $after", after.width() > after.height())
         assertEquals(before.width().toFloat(), after.width().toFloat(), 1f)
+    }
+
+    @Test
+    fun aVeryLargePageIsSampledDownAsItDecodes() {
+        // Columns white and black by turns: gray once filtered, one of the two where every second is skipped.
+        val w = 8000
+        val h = 6400
+        assertTrue(w.toLong() * h > Target.DEFAULT_CAP_PIXELS)
+        val page = tmp.newFile("page.png").apply { writeBytes(Png.encode(Pixels(w, h, 1, 8, ByteArray(w * h) { if (it % 2 == 0) -1 else 0 }))) }
+        val intent = Intent(ApplicationProvider.getApplicationContext<Application>(), CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)
+        val crop = Robolectric.buildActivity(CropActivity::class.java, intent).setup().get()
+        val view = crop.findViewById<CropView>(R.id.crop_view)
+        idleUntil("the page shown") { view.previewSize != null && !view.bitmapCropRect().isEmpty }
+        val shown = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        val middle = shown.getPixel(view.width / 2, view.height / 2) and 0xFF
+        assertTrue("$middle", middle < 16 || middle > 239)
     }
 }

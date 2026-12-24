@@ -4,6 +4,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.IccProfile
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
+import minty.emanata.reader.PixelLimits
 import minty.emanata.reader.SpreadSeams
 import minty.emanata.reader.Tiff
 import java.io.File
@@ -33,8 +34,8 @@ interface PlatformImages {
 
     /**
      * A JPEG 2000 page decoded whole as RGBA of 8 bits, not premultiplied (samples over 8
-     * bits cut to 8), in sRGB, or with [asStored] in its own color profile; null where it does
-     * not decode whole or its profile does not convert.
+     * bits cut to 8), in sRGB, or with [asStored] in its own color profile (CMYK and Lab in sRGB
+     * always); null where it does not decode whole or its profile does not convert.
      */
     fun jp2Pixels(page: ByteArray, asStored: Boolean): Pixels?
 
@@ -139,10 +140,15 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * decode back the same); a lossy JPEG XL, any other AVIF or a HEIF as very-high-quality
      * WebP ([lossy]); a TIFF as lossless WebP or PNG ([tiffOut]); a JPEG 2000 by its
      * wavelet ([jp2Out]); null for every other
-     * page. Throws [Unconverted] for one it cannot make so, an animation among them.
+     * page. Throws [Unconverted] for one it cannot make so, among them an animation and one of over
+     * [PixelLimits.WHOLE] pixels, as all of them are held here.
      */
     fun compatible(page: ByteArray): Made? {
         seen.remove()
+        // A JPEG held in JPEG XL is rebuilt without decoding it.
+        if (needsCompatible(page) && !PageProbe.jxlHoldsJpeg(page)) {
+            PageProbe.sizeOf(page)?.let { if (it[0].toLong() * it[1] > PixelLimits.WHOLE) throw Unconverted("Too large") }
+        }
         when (ImageKind.sniff(page)) {
             ImageKind.JXL -> Unit
             ImageKind.TIFF -> return tiffOut(page)
@@ -170,19 +176,22 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * A JPEG 2000 page: one of the irreversible 9/7 wavelet (lossy) made [lossy], in sRGB; a
      * reversible (5/3) one as lossless WebP, else PNG (a gray profile too), its samples as they
      * are and its profile embedded unless sRGB, [Made.reencoded] when a component has over 8
-     * bits, which the decoder cuts to 8. Throws [Unconverted] for one whose color profile cannot
-     * be used ([Jp2.Header.profile]) or, of 9/7, does not convert: its colors would be lost.
+     * bits, which the decoder cuts to 8, or its samples are CMYK or Lab, made sRGB. Throws
+     * [Unconverted] for one whose color profile cannot be used ([Jp2.Header.colorsUnknown]) or, of
+     * 9/7, does not convert, and for CMYK by a profile with a fifth component, which the four of a
+     * bitmap have no place for: its colors or transparency would be lost.
      */
     private fun jp2Out(page: ByteArray): Made {
         val header = Jp2.header(page) ?: throw Unconverted("Unreadable JPEG 2000")
-        if (header.icc != null && header.profile == null) throw Unconverted("JPEG 2000 color profile not usable")
+        if (header.colorsUnknown) throw Unconverted("JPEG 2000 colors not known")
+        if (header.table?.cmyk == true && header.bits.size > 4) throw Unconverted("JPEG 2000 of CMYK and more")
         val pixels = images.jp2Pixels(page, asStored = !header.lossy) ?: throw Unconverted("JPEG 2000 not decoded or converted")
         if (header.lossy || header.profile == null) pixels.seenIn(page)
         if (header.lossy) return lossy(pixels, null) ?: throw Unconverted("JPEG 2000 not converted")
         val profile = header.profile?.takeUnless(images::isSrgb)
         val webp = if (profile?.gray == true) null else losslessWebp(pixels, profile?.bytes)
         val made = webp ?: png(reduced(pixels, allowGray = profile?.gray != false), profile?.bytes) ?: throw Unconverted("JPEG 2000 not converted")
-        return if (header.deepest > 8) Made(made.bytes, made.ext, reencoded = true) else made
+        return if (header.deepest > 8 || header.space == Jp2.CMYK || header.table != null) Made(made.bytes, made.ext, reencoded = true) else made
     }
 
     private fun isoPixels(page: ByteArray): Pixels {

@@ -1,8 +1,10 @@
 package minty.emanata.net
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xml.sax.SAXException
 
 class DavXmlTest {
 
@@ -55,14 +57,16 @@ class DavXmlTest {
     }
 
     @Test
-    fun externalEntitiesAreNeverFetched() {
-        val entries = runCatching {
-            parse(
-                """<?xml version="1.0"?><!DOCTYPE m [<!ENTITY e SYSTEM "file:///etc/hostname">]>
-                <multistatus xmlns="DAV:"><response><href>/dav/&e;</href></response></multistatus>"""
-            )
-        }.getOrDefault(emptyList())
-        assertTrue(entries.all { it.href == "/dav/" })
+    fun anAnswerWithADocumentTypeIsRefused() {
+        fun answer(type: String, href: String = "/dav/") = """<?xml version="1.0"?>$type<multistatus xmlns="DAV:"><response><href>$href</href></response></multistatus>"""
+        assertEquals("/dav/", parse(answer("")).single().href)
+        for ((type, href) in listOf(
+            "<!DOCTYPE multistatus>" to "/dav/",
+            "<!DOCTYPE m SYSTEM \"https://books.example/m.dtd\">" to "/dav/",
+            "<!DOCTYPE m [<!ENTITY e SYSTEM \"file:///etc/hostname\">]>" to "/dav/&e;",
+            // Each entity ten of the one before: a gigabyte once expanded.
+            "<!DOCTYPE m [<!ENTITY a \"aaaaaaaaaa\">" + (1..8).joinToString("") { "<!ENTITY ${'a' + it} \"${"&${'a' + it - 1};".repeat(10)}\">" } + "]>" to "&i;"
+        )) assertThrows(type, SAXException::class.java) { parse(answer(type, href)) }
     }
 
     @Test

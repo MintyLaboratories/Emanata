@@ -110,7 +110,7 @@ class CropActivity : ThemedActivity() {
     }
 
     private fun decodeCapped(path: String, maxDim: Int): Bitmap? =
-        runCatching { Decoders.decode(File(path), Target(maxDim, maxDim, Fit.SHRINK, capPixels = Long.MAX_VALUE)) }.getOrNull()
+        runCatching { Decoders.decode(File(path), Target(maxDim, maxDim, Fit.SHRINK)) }.getOrNull()
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()
 

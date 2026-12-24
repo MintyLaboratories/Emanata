@@ -158,12 +158,14 @@ class FileJobsEmbedTest {
     fun anUnreadableComicInfoIsNamedAndTheBookLeftAsItWas() {
         val good = zip("Good.cbz", pages)
         val bad = zip("Bad.cbz", pages + ("ComicInfo.xml" to "<ComicInfo><Title>".toByteArray()))
-        val before = bad.readBytes()
-        val outcome = embed(good, bad) as FileWork.Outcome.Done
+        val typed = zip("Typed.cbz", pages + ("ComicInfo.xml" to "<!DOCTYPE ComicInfo><ComicInfo><Title>T</Title></ComicInfo>".toByteArray()))
+        val before = listOf(bad, typed).map { it.readBytes() }
+        val outcome = embed(good, bad, typed) as FileWork.Outcome.Done
         assertEquals(1, outcome.count)
-        assertEquals(listOf("Bad.cbz"), outcome.summary!!.infoKept)
-        assertEquals(1, outcome.summary!!.unchanged)
-        assertArrayEquals(before, bad.readBytes())
+        assertEquals(listOf("Bad.cbz", "Typed.cbz"), outcome.summary!!.infoKept)
+        assertEquals(2, outcome.summary!!.unchanged)
+        assertArrayEquals(before[0], bad.readBytes())
+        assertArrayEquals(before[1], typed.readBytes())
         assertTrue(comicInfo(good).contains("YesAndRightToLeft"))
     }
 

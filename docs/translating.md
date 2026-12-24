@@ -19,6 +19,9 @@ Only finished languages are listed in the app. Today that is English.
 - A text may name a setting or button ("See Settings › Network"). Use the words that setting has in your language.
 - Names stay as they are: models, file formats, protocols, licenses, sites, Emanata. The top of `strings.xml` lists them.
 - Buttons and menu items are actions: use the form your language gives to those.
+- What fills a placeholder keeps its form. Where your language would inflect it, word the sentence so that it need not.
+- Address the user as Android's own settings do in your language, the same way everywhere.
+- Follow your language's typography: "40%" without a space is the English rule.
 
 ### Plurals
 
@@ -51,6 +54,7 @@ The app's own terms. Choose one word for each and keep to it. Where your languag
 | Location (of the device or a share) | The folder that location opens at: "Location…", "Device's Location". Another word is welcome, such as "start folder" |
 | share, network share | A folder that another computer offers on the network. Not the action Share, which sends something to another app |
 | catalog | An online list of books: the Internet Archive or an OPDS server |
+| chapter | A book beside this one in its folder, which Next chapter goes on to; also a folder or archive inside one book |
 | set | A folder of books that belong together, such as a series. The section Sets in Favorites |
 | Libraries (in Favorites) | A section: whole locations, and folders that hold sets |
 | metered connection | One whose data costs money or is limited. Use Android's word |
@@ -96,6 +100,8 @@ The app's own terms. Choose one word for each and keep to it. Where your languag
 | in place | The new file replaces the old one |
 | forget | To delete what the app keeps about a book. The file, if there is one, stays |
 | hidden page | A page left out of reading. It stays in the file |
+| Convert | The menu of the actions on a book's file: Pack, Compact, Make compatible, Upscale, Repack as CBZ and Embed metadata |
+| operation | One job on files, such as a copy or a conversion, shown with its progress |
 
 ### Image processing
 
@@ -104,8 +110,10 @@ The app's own terms. Choose one word for each and keep to it. Where your languag
 | image processing | Everything done to a page's picture by models. Not "AI": that word is only for neural networks |
 | model | One such process, a neural network or not. Usually the word used for AI models fits |
 | chain | The models a page passes through, one after another. The two default chains are Manga and Everything else |
+| step | One of artifact removal, descreen and upscale: a chain has at most one model for each |
 | artifact removal, clean up | To remove the blocks and halos that JPEG compression leaves |
 | descreen | To turn the dot patterns of printed pages into even tones. "Screen" here is the printer's dot pattern, not the display |
+| halftone, screentone | Dots that stand for gray: printed ones, and those manga is drawn with |
 | upscale | To make a page's picture larger with more detail, by a model |
 | fallback upscaler | The model used when the chosen one would make a page too large |
 | sharpen | To make edges clearer after a page was resized |

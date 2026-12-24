@@ -95,7 +95,8 @@ object BookCaches {
     /**
      * After share [id] was removed: forgets what is cached of it, thumbnails too, and of the books
      * found on it, unless a copy elsewhere keeps them ([BookIds.elsewhere]); what an open book
-     * uses stays until trimmed. What [library] keeps stays. Blocking.
+     * uses stays until trimmed. What [library] keeps stays. [UpscaledPages] has none of its pages: books on
+     * shares are never upscaled. Blocking.
      */
     fun shareRemoved(context: Context, library: Library, id: String) {
         val app = context.applicationContext

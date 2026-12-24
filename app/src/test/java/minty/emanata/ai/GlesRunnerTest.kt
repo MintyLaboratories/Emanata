@@ -158,6 +158,7 @@ class GlesRunnerTest {
         repeat(3) { gpu.unusable }
         assertEquals(0, refused.get())
         assertEquals("failed 3 pages in a row: no OpenGL ES 3 context", gpu.unusable)
+        assertFalse("it ran before", gpu.lacking)
         assertEquals(1, made.get())
     }
 
@@ -166,6 +167,7 @@ class GlesRunnerTest {
         val gpu = runner(idleReleaseMs = NEVER)
         refused.set(1)
         repeat(2) { assertEquals("no OpenGL ES 3 context", gpu.unusable) }
+        assertTrue(gpu.lacking)
         assertEquals(0, made.get())
     }
 

@@ -29,6 +29,9 @@ internal interface DescreenGpu {
      */
     val unusable: String?
 
+    /** True where it is [unusable] for want of what it needs, never having run: another page or time changes nothing. The default: never. */
+    val lacking: Boolean get() = false
+
     /** The longest texture side the GPU allows. */
     val maxSide: Int
 
@@ -116,6 +119,11 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
 
     @Volatile
     private var off: String? = null
+
+    /** True once the first context could not be made. */
+    @Volatile
+    final override var lacking = false
+        private set
     private val failures = AtomicInteger()
 
     /** GL thread state; EGL14 is touched only there (JVM tests have none), its context current on that thread while it lasts. */
@@ -285,6 +293,7 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
                 ready = null
                 failed(why)
             } else {
+                lacking = true
                 off = why
             }
             return why

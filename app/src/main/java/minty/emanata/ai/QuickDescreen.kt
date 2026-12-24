@@ -29,15 +29,17 @@ internal object QuickDescreen {
     /**
      * [page] (ARGB_8888) descreened on [gpu]; null when it has no screen or the GPU failed (the
      * page passes on as it is). The screen search runs on [threads] threads; [split] hears the
-     * time of each part. Throws [java.util.concurrent.CancellationException] once [canceled].
+     * time of each part, [failed] that a GPU made for it failed, now or before: another time it may
+     * not. Throws [java.util.concurrent.CancellationException] once [canceled].
      */
     fun filter(
         page: Bitmap, threads: Int, canceled: () -> Boolean, gpu: DescreenGpu = GlesDescreen, split: DescreenSplit? = null,
-        screens: List<Screen>? = null
+        screens: List<Screen>? = null, failed: () -> Unit = {}
     ): Bitmap? {
         if (page.config != Bitmap.Config.ARGB_8888 || page.isRecycled) return null
         gpu.unusable?.let {
             Log.w(TAG, "skipped: GPU unusable ($it)")
+            if (!gpu.lacking) failed()
             return null
         }
         val w = page.width
@@ -68,7 +70,10 @@ internal object QuickDescreen {
             it.peakBytes = tiles.maxOf { t -> t.peakBytes }
         }
         val out = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        if (!Traces.section("descreen gpu") { gpu.run(tiles, rgba, out, w, h, canceled, split) }) return null
+        if (!Traces.section("descreen gpu") { gpu.run(tiles, rgba, out, w, h, canceled, split) }) {
+            failed()
+            return null
+        }
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.rewind()
         result.copyPixelsFromBuffer(out)

@@ -666,16 +666,19 @@ class ReaderAi internal constructor(
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, ::limitsFor)
+                var failed = false
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { failed = true }, ::limitsFor)
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
                     else -> AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
                 }
                 val shown = immutable(out)
+                // A page a filter failed on shows, but is made whole another time.
+                val keep = key.takeUnless { failed }
                 // A page made again for its detail is on disk already, unless it was let go of since.
-                key?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
+                keep?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
                 val detail = run.detail?.let(::LeasedDetail)
-                if (key != null && detail != null) keepDetail(source, index, key, detail)
+                if (keep != null && detail != null) keepDetail(source, index, keep, detail)
                 learnPage(chain, chainModels, steps, clock() - t0)
                 return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let(::ProcessedDetail))
             } finally {
@@ -745,11 +748,12 @@ class ReaderAi internal constructor(
      * resampled as [plan] and [target] say, or the last model's whole output with a null [plan].
      * [limits] gives its time from the models that run, the steps and each step's work in pixels.
      * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
-     * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made.
+     * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made,
+     * [filterFailed] that a filter failed on the page, which went on without it.
      */
     private fun runSteps(
         ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
-        making: (Long) -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
+        making: (Long) -> Unit, filterFailed: () -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
     ): ChainRun {
         val runs = ready.runs
         val sessions = ready.sessions
@@ -758,7 +762,7 @@ class ReaderAi internal constructor(
         val filters = runs.withIndex().mapNotNull { (i, m) ->
             val variant = (m as? BuiltInModel)?.variant
             when {
-                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen) } }
+                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen, failed = filterFailed) } }
                 m is BuiltInModel && m.scale > 1 -> i to PageFilter { p, gray, stop ->
                     val (w, h) = AiPages.outputSize(p.width, p.height, m.scale, cap)
                     Traces.section("pixel art") { PixelArt.scale(p, w, h, gray, threads, stop) }
@@ -839,9 +843,12 @@ class ReaderAi internal constructor(
             if (page.config != Bitmap.Config.ARGB_8888) return Upscaled.Kept(Fallback.UNREADABLE)
             val sides = runCatching { Decoders.sidesOf(page) }.getOrNull()
             val (runs, runSessions) = openStandIns("page to keep", chain.models, seen, running, opened, steps, canceled, held, {}, {}) { return unopened(it) }
-            val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0, {}) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
+            var failed = false
+            val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0, {}, { failed = true }) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
             val out = run.bitmap
             return when {
+                // Never kept for good without what a filter failed at.
+                out != null && failed -> Upscaled.Failed(Fallback.FAILED).also { out.recycle() }
                 out != null -> Upscaled.Made(out, run.gray, decodeMs + run.ms, sides)
                 run.fallback == Fallback.PAUSED -> Upscaled.Paused
                 run.fallback == Fallback.TRANSLUCENT -> Upscaled.Kept(Fallback.TRANSLUCENT)
@@ -1170,17 +1177,17 @@ class ReaderAi internal constructor(
         const val REFERENCE_MP = 1.5
 
         /**
+         * The smallest input whose time tells a model's pace, an eighth of [REFERENCE_MP]: a smaller
+         * one, as a banner or a logo, takes a whole tile and a filter's setup for its few pixels.
+         */
+        const val LEARN_PIXELS = 187_500L
+
+        /**
          * How much longer than the catalog's cool time a model may take in the reader: up to
          * 1.5x warm, and its thread runs at background priority beside the reader's own work
          * (on the reference tablet waifu2x took 5.2 s a page there against 3.4 s alone, cool).
          */
         const val WARM = 2.5
-
-        /**
-         * The smallest input whose time tells a model's pace, an eighth of [REFERENCE_MP]: a smaller
-         * one, as a banner or a logo, takes a whole tile and a filter's setup for its few pixels.
-         */
-        const val LEARN_PIXELS = 187_500L
 
         /**
          * Zoom details of books not zoomed in held for a zoom at most ([zoomed]): every page the

@@ -4,11 +4,18 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Bundle
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.theme.UiFont
@@ -37,9 +44,11 @@ object GridPick {
 /**
  * A 7 x 7 table picker for grid columns x rows: the first column and row stand for
  * Auto, the rest for 1..6. The cells from the top-left to the chosen one are
- * highlighted, with the choice written below. Tap a cell, or drag and release;
+ * highlighted, with the choice written below. The cells shrink where they would not
+ * all fit, as on a phone. Tap a cell, or drag and release;
  * [onPick] gets the columns and rows on release. Touches starting outside the grid
- * are ignored; releasing outside it picks nothing.
+ * are ignored; releasing outside it picks nothing. Each cell is a button for
+ * accessibility services and the keyboard: arrows move among cells, Enter picks.
  */
 class GridPicker @JvmOverloads constructor(
     context: Context,
@@ -53,12 +62,13 @@ class GridPicker @JvmOverloads constructor(
     var rows = 0
         private set
 
-    /** The cell under the finger while dragging, or -1. */
+    /** The cell under the finger while dragging, or with key focus; -1 for none. */
     private var hoverColumn = -1
     private var hoverRow = -1
 
     private val density = resources.displayMetrics.density
-    private val cell = CELL_DP * density
+    /** A cell's side: [CELL_DP], or less where the grid would not fit. */
+    private var cell = CELL_DP * density
     private val gap = GAP_DP * density
     private val labelHeight = LABEL_DP * density
     private val corner = 4 * density
@@ -87,9 +97,12 @@ class GridPicker @JvmOverloads constructor(
         color = onSurface
     }
     private val rect = RectF()
+    private val access = Access()
 
     init {
+        isFocusable = true
         isClickable = true
+        ViewCompat.setAccessibilityDelegate(this, access)
         updateDescription()
     }
 
@@ -103,11 +116,22 @@ class GridPicker @JvmOverloads constructor(
 
     private fun updateDescription() {
         contentDescription = GridPick.label(columns, rows, autoText)
+        access.invalidateRoot()
     }
 
     private val gridSize get() = GridPick.SIDE * cell + (GridPick.SIDE - 1) * gap
 
+    /** The largest side a cell may have with [beside] pixels taken from what [spec] gives; no limit where it gives none. */
+    private fun cellRoom(spec: Int, beside: Float): Float =
+        if (MeasureSpec.getMode(spec) == MeasureSpec.UNSPECIFIED) Float.MAX_VALUE
+        else ((MeasureSpec.getSize(spec) - beside - (GridPick.SIDE - 1) * gap) / GridPick.SIDE).coerceAtLeast(0f)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        cell = minOf(
+            CELL_DP * density,
+            cellRoom(widthMeasureSpec, (paddingLeft + paddingRight).toFloat()),
+            cellRoom(heightMeasureSpec, paddingTop + paddingBottom + labelHeight)
+        )
         val w = (gridSize + paddingLeft + paddingRight).toInt()
         val h = (gridSize + labelHeight + paddingTop + paddingBottom).toInt()
         setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
@@ -157,9 +181,8 @@ class GridPicker @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 hover(-1, -1)
                 if (inside) {
-                    select(c, r)
                     performClick()
-                    onPick?.invoke(columns, rows)
+                    pick(c, r)
                 }
             }
             MotionEvent.ACTION_CANCEL -> hover(-1, -1)
@@ -167,7 +190,13 @@ class GridPicker @JvmOverloads constructor(
         return true
     }
 
-    /** Highlights up to cell [c], [r] while dragging; -1 shows the current choice. */
+    /** Makes cell [c], [r] the choice and tells [onPick]. */
+    private fun pick(c: Int, r: Int) {
+        select(c, r)
+        onPick?.invoke(columns, rows)
+    }
+
+    /** Highlights up to cell [c], [r] while dragging or moving by keys; -1 shows the current choice. */
     private fun hover(c: Int, r: Int) {
         if (c == hoverColumn && r == hoverRow) return
         hoverColumn = c
@@ -176,6 +205,66 @@ class GridPicker @JvmOverloads constructor(
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = access.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
+    /** Tab leaves the grid rather than stepping through every cell. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        (event.keyCode != KeyEvent.KEYCODE_TAB && access.dispatchKeyEvent(event)) || super.dispatchKeyEvent(event)
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        access.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        // Keys start from the choice.
+        if (gainFocus) access.requestKeyboardFocusForVirtualView(rows * GridPick.SIDE + columns)
+    }
+
+    /** Each cell as a button named as the choice it makes, numbered row by row. */
+    private inner class Access : ExploreByTouchHelper(this@GridPicker) {
+        private val bounds = Rect()
+
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            val c = GridPick.cellAt(x - left, cell, gap)
+            val r = GridPick.cellAt(y - paddingTop, cell, gap)
+            return if (c < 0 || r < 0) INVALID_ID else r * GridPick.SIDE + c
+        }
+
+        override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
+            for (id in 0 until GridPick.SIDE * GridPick.SIDE) virtualViewIds.add(id)
+        }
+
+        override fun onPopulateNodeForHost(node: AccessibilityNodeInfoCompat) {
+            // Only its cells take a click.
+            node.isClickable = false
+            node.removeAction(AccessibilityActionCompat.ACTION_CLICK)
+        }
+
+        @Suppress("DEPRECATION") // The helper wants the bounds in its view.
+        override fun onPopulateNodeForVirtualView(virtualViewId: Int, node: AccessibilityNodeInfoCompat) {
+            val c = virtualViewId % GridPick.SIDE
+            val r = virtualViewId / GridPick.SIDE
+            node.className = "android.widget.Button"
+            node.contentDescription = GridPick.label(c, r, autoText)
+            node.isSelected = c == columns && r == rows
+            node.isClickable = true
+            node.isFocusable = true
+            node.addAction(AccessibilityActionCompat.ACTION_CLICK)
+            val x = left + c * (cell + gap)
+            val y = paddingTop + r * (cell + gap)
+            bounds.set(x.toInt(), y.toInt(), (x + cell).toInt(), (y + cell).toInt())
+            node.setBoundsInParent(bounds)
+        }
+
+        override fun onPerformActionForVirtualView(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            pick(virtualViewId % GridPick.SIDE, virtualViewId / GridPick.SIDE)
+            return true
+        }
+
+        override fun onVirtualViewKeyboardFocusChanged(virtualViewId: Int, hasFocus: Boolean) {
+            if (hasFocus) hover(virtualViewId % GridPick.SIDE, virtualViewId / GridPick.SIDE) else hover(-1, -1)
+        }
+    }
 
     private companion object {
         const val CELL_DP = 48f

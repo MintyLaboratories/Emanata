@@ -87,16 +87,31 @@ class PagesHashTest {
     }
 
     @Test
-    fun versionTwoAddsJpeg2000PagesAndIsWhatNewDataUses() {
+    fun versionTwoAddsJpeg2000Pages() {
         val pages = listOf(entry("001.jpg"), entry("002.jp2", 30, 9), entry("003.j2k", 40, 8), entry("004.jpx", 50, 6))
-        assertEquals(2, PagesHash.VERSION)
         assertEquals(listOf("001.jpg"), PagesHash.pages(pages, 1).map { it.path })
-        assertEquals(listOf("001.jpg", "002.jp2", "003.j2k", "004.jpx"), PagesHash.pages(pages).map { it.path })
+        assertEquals(listOf("001.jpg", "002.jp2", "003.j2k", "004.jpx"), PagesHash.pages(pages, 2).map { it.path })
         assertEquals(PagesHash.of(pages.take(1), Xxh3Port, 1), PagesHash.of(pages, Xxh3Port, 1))
         val v2 = "001.jpg\u000010\u00007\u0000002.jp2\u000030\u00009\u0000003.j2k\u000040\u00008\u0000004.jpx\u000050\u00006\u0000".toByteArray()
-        assertEquals(Xxh3Port.hash(v2, v2.size), PagesHash.of(pages, Xxh3Port))
+        assertEquals(Xxh3Port.hash(v2, v2.size), PagesHash.of(pages, Xxh3Port, 2))
         // A version with no known page set cannot be hashed.
-        assertTrue(runCatching { PagesHash.of(pages, Xxh3Port, 3) }.isFailure)
+        assertTrue(runCatching { PagesHash.of(pages, Xxh3Port, PagesHash.VERSION + 1) }.isFailure)
+    }
+
+    @Test
+    fun versionThreeLeavesSynologyThumbnailsOutAndIsWhatNewDataUses() {
+        assertEquals(3, PagesHash.VERSION)
+        val pages = listOf(entry("a/001.jpg"), entry("a/002.jp2", 30, 9))
+        val thumbnails = listOf(entry("a/@eaDir/001.jpg/SYNOFILE_THUMB_M.jpg", 5, 4), entry("a/@EADIR/x.cbz", 6, 3))
+        val v3 = "a/001.jpg\u000010\u00007\u0000a/002.jp2\u000030\u00009\u0000".toByteArray()
+        assertEquals(Xxh3Port.hash(v3, v3.size), PagesHash.of(pages + thumbnails, Xxh3Port))
+        // Earlier versions go on counting them, as the data written under them does.
+        for (version in 1..2) {
+            for (e in thumbnails) assertTrue(e.path, PagesHash.isPage(e.path, e.size, version))
+            assertNotEquals(PagesHash.of(pages, Xxh3Port, version), PagesHash.of(pages + thumbnails, Xxh3Port, version))
+        }
+        // Only a folder of that very name.
+        for (path in listOf("eaDir/a.jpg", "@eaDirs/a.jpg", "My @eaDir/a.jpg", "@eaDir.jpg")) assertTrue(path, PagesHash.isPage(path, 1))
     }
 
     @Test

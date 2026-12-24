@@ -116,7 +116,7 @@ class PagesHashBindingTest {
     fun editingTheRestOfTheBookKeepsItBound() {
         // Another tool adds a field and a file, re-indents ComicInfo.xml and leaves litter.
         val edited = String(written.last().second).replace("<ComicInfo>", "<ComicInfo>\n\t<Title>Added</Title>").replace("\n  ", "\n\t").toByteArray()
-        val book = pages + listOf("notes.txt" to "n".toByteArray(), "__MACOSX/._001.jpg" to "x".toByteArray(), ".cover.jpg" to bytes(10, 9), "ComicInfo.xml" to edited)
+        val book = pages + listOf("notes.txt" to "n".toByteArray(), "__MACOSX/._001.jpg" to "x".toByteArray(), "@eaDir/001.jpg/SYNOFILE_THUMB_M.jpg" to bytes(20, 8), ".cover.jpg" to bytes(10, 9), "ComicInfo.xml" to edited)
         assertWhole(seed(zip(book)))
     }
 

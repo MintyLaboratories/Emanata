@@ -107,7 +107,7 @@ class ComicBookXmlTest {
             assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
         }
         // Files that are no pages do not count.
-        assertEquals(2, book(2, "notes.txt" to byteArrayOf(1), "__MACOSX/._001.jpg" to byteArrayOf(1)).pageCount)
+        assertEquals(2, book(2, "notes.txt" to byteArrayOf(1), "__MACOSX/._001.jpg" to byteArrayOf(1), "@eaDir/001.jpg/SYNOFILE_THUMB_M.jpg" to byteArrayOf(1)).pageCount)
         // Pages in inner archives are not counted here: taken as it says.
         assertEquals(2, book(0, "1.cbz" to byteArrayOf(1)).pageCount)
         // Without a count, pages past the last one tell.

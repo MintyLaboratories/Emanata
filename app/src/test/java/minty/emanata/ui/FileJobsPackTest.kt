@@ -297,6 +297,18 @@ class FileJobsPackTest {
         assertFalse(dir.exists())
     }
 
+    @Test
+    fun synologyThumbnailsGoWithTheFolderUnpacked() {
+        for (compacted in listOf(false, true)) {
+            val dir = folder("Nas $compacted", 2)
+            for (i in 1..2) File(dir, "@eaDir/$i.jpg").apply { mkdirs() }.let { File(it, "SYNOFILE_THUMB_M.jpg").writeBytes(jpeg(9)) }
+            pack(plan(dir), compacted = compacted) as FileWork.Outcome.Done
+            val ext = if (compacted) "jxl" else "jpg"
+            assertEquals(listOf("1.$ext", "2.$ext"), names(File(tmp.root, "Nas $compacted.cbz")))
+            assertFalse(dir.exists())
+        }
+    }
+
     /** A folder of two images with unusual files: a dot-folder, a dot-file and an empty image. */
     private fun unusualFolder(): File {
         val dir = folder("Odd", 2)

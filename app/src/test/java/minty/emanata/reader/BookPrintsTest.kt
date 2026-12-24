@@ -99,6 +99,14 @@ class BookPrintsTest {
         assertFalse(SimilarBooks.alike(b.print, d.print))
     }
 
+    @Test
+    fun synologyThumbnailsAreNotCompared() {
+        val pages = pages((1L..8L).toList(), Bitmap.CompressFormat.PNG, "png")
+        val thumbnails = (1..8).flatMap { Fixtures.synology("p%02d.png".format(it), page(100L + it, Bitmap.CompressFormat.JPEG, 60, 90)) }
+        val plain = read(Fixtures.zip(File(temp.root, "Tale.cbz"), *pages.toTypedArray()))!!.entry
+        assertEquals(plain, read(Fixtures.zip(File(temp.root, "Tale from a NAS.cbz"), *(thumbnails + pages).toTypedArray()))!!.entry)
+    }
+
     private companion object {
         // Sampled by the hash's cap to 150 x 225, below a preview's size.
         const val W = 600

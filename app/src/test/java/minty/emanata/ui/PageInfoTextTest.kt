@@ -27,18 +27,18 @@ class PageInfoTextTest {
     @Test
     fun readAsItFitsWithAnUpscalerNotNeeded() {
         assertEquals(
-            "Reading size: 93% of its pixel size (as it fits the screen)\nNot needed at this size: waifu2x 2×, waifu2x art, auto",
+            "Shown at 93% of its size without zoom\nNot needed at this size: waifu2x 2×, waifu2x art, auto",
             ai(AiNote(92.6, false, PageClass.US, listOf(model("waifu2x-upconv7-2x"), ModelCatalog.VGG7_AUTO), Fallback.UNNEEDED))
         )
     }
 
     @Test
     fun readAtItsPrintedSize() {
-        assertEquals("Reading size: 166% of its pixel size (printed size of a US comic)", ai(AiNote(165.9, true, PageClass.US, emptyList(), null)))
-        assertEquals("Reading size: 250% of its pixel size (printed size of a web comic)", ai(AiNote(250.0, true, PageClass.WEB, emptyList(), null)))
-        assertEquals("Reading size: 127% of its pixel size (printed size of a manga)", ai(AiNote(126.7, true, PageClass.MANGA, emptyList(), null)))
+        assertEquals("Shown at 166% of its size when zoomed to the printed size of a US comic", ai(AiNote(165.9, true, PageClass.US, emptyList(), null)))
+        assertEquals("Shown at 250% of its size when zoomed to the printed size of a web comic", ai(AiNote(250.0, true, PageClass.WEB, emptyList(), null)))
+        assertEquals("Shown at 127% of its size when zoomed to the printed size of a manga", ai(AiNote(126.7, true, PageClass.MANGA, emptyList(), null)))
         assertEquals(
-            "Reading size: 177% of its pixel size (printed size of a Franco-Belgian album)",
+            "Shown at 177% of its size when zoomed to the printed size of a Franco-Belgian album",
             ai(AiNote(176.5, true, PageClass.FRANCO_BELGIAN, emptyList(), null))
         )
     }
@@ -46,7 +46,7 @@ class PageInfoTextTest {
     @Test
     fun aModelOverTheOutputCapSaysSo() {
         assertEquals(
-            "Reading size: 110% of its pixel size (as it fits the screen)\nShown unprocessed: too large (results stop at 32 MP)",
+            "Shown at 110% of its size without zoom\nShown unprocessed: too large (results stop at 32 MP)",
             ai(AiNote(110.0, false, null, emptyList(), Fallback.TOO_LARGE))
         )
     }
@@ -54,7 +54,7 @@ class PageInfoTextTest {
     @Test
     fun modelsRunAtTwoXOrLeftOutToStayUnderTheCapSaySo() {
         assertEquals(
-            "Reading size: 120% of its pixel size (as it fits the screen)\nRun at 2×, as results stop at 32 MP: OpenComic 4×\n" +
+            "Shown at 120% of its size without zoom\nRun at 2×, as results stop at 32 MP: OpenComic 4×\n" +
                 "Not upscaled, as results stop at 32 MP and the fallback upscaler is None: LSDIR 4×",
             ai(AiNote(120.0, false, null, emptyList(), null, half = listOf(model("opencomic-ai-upscale-4x-compact-v2")), skipped = listOf(model("4x-lsdir-compact-c3"))))
         )

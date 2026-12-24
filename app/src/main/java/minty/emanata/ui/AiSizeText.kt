@@ -8,7 +8,7 @@ import minty.emanata.R
 import minty.emanata.ai.AiThresholds
 
 /**
- * The AI size setting in words: the sentence under its slider, and its handles' values. Sizes are
+ * The AI size setting in words: the lines under its slider, and its handles' values. Sizes are
  * reading sizes ([minty.emanata.ai.ReadSize]) as a percentage of a page's pixel size.
  */
 object AiSizeText {
@@ -33,16 +33,15 @@ object AiSizeText {
             upscale(context, t).takeIf { t.upscalePct != d.upscalePct },
             cleanup(context, t).takeIf { t.cleanupPct != d.cleanupPct }
         )
-        return if (clauses.isEmpty()) null else context.getString(R.string.ai_sizes_changed, clauses.reduce { a, b -> context.getString(R.string.two_sentences, a, b) })
+        return if (clauses.isEmpty()) null else context.getString(R.string.ai_sizes_changed, clauses.joinToString(DetailText.SEPARATOR))
     }
 
-    /** The sentence under the slider: upscale, cleanup and descreen, the first two in their handles' colors. */
-    fun sentence(context: Context, t: AiThresholds, upscaleColor: Int, cleanupColor: Int): CharSequence {
-        val parts = listOf(upscale(context, t) to upscaleColor, cleanup(context, t) to cleanupColor, context.getString(R.string.ai_sizes_descreen) to null)
-        val out = SpannableStringBuilder(parts.map { it.first }.reduce { a, b -> context.getString(R.string.two_sentences, a, b) })
-        for ((text, color) in parts) {
-            val start = out.indexOf(text)
-            if (color != null) out.setSpan(ForegroundColorSpan(color), start, start + text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    /** The lines under the slider, one per handle, each in its handle's color. */
+    fun lines(context: Context, t: AiThresholds, upscaleColor: Int, cleanupColor: Int): CharSequence {
+        val out = SpannableStringBuilder()
+        for ((text, color) in listOf(upscale(context, t) to upscaleColor, cleanup(context, t) to cleanupColor)) {
+            if (out.isNotEmpty()) out.append('\n')
+            out.append(text, ForegroundColorSpan(color), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return out
     }

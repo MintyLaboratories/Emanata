@@ -36,7 +36,7 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
 
-/** The Startup location setting: the device's Location, a library's, or a folder of its own. */
+/** The Startup location setting: the device's Location, another root's, or a folder of its own. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsStartupTest {
@@ -99,7 +99,7 @@ class SettingsStartupTest {
     }
 
     @Test
-    fun customListsTheLibrariesLocationsThenOtherFolder() {
+    fun customListsTheRootsLocationsThenOtherFolder() {
         File(device, "Fav").mkdirs()
         Library(context).toggleFavorite(File(device, "Fav"))
         prefs.setLocationStart("/net/s1", "/net/s1/Series")

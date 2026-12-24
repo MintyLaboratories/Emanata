@@ -465,7 +465,7 @@ internal class FileJobs(
         /** Pages made smaller losslessly. */
         COMPACT(FileWork.Kind.COMPACT, SUFFIX_COMPACTED, OutputMarks.Operation.COMPACT, ConvertOp.COMPACT),
 
-        /** Pages in formats few readers open made ones every reader opens. */
+        /** Pages in formats few reader apps open made ones every reader app opens. */
         COMPATIBLE(FileWork.Kind.COMPATIBLE, SUFFIX_COMPATIBLE, OutputMarks.Operation.COMPATIBLE, ConvertOp.COMPATIBLE),
 
         /** Every file copied as it is into a CBZ: a solid archive made quick to open at any page. */
@@ -1196,8 +1196,8 @@ internal class FileJobs(
             }
             val began = System.nanoTime()
             val result = compactor.run(request, open, progress)
-            // A book holding archives was only listed.
-            if (!(result is Compactor.Result.Unchanged && result.why == Compactor.Why.NESTED)) meter?.book(bytes, secondsSince(began))
+            // A book only listed tells nothing of the time or space others take.
+            if (!(result is Compactor.Result.Unchanged && result.why.listedOnly)) meter?.book(bytes, secondsSince(began))
             return result
         }
 

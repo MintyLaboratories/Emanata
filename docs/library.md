@@ -150,7 +150,7 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 |---|---|
 | **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital), 1:1 (square) or Auto |
 | **Thumbnail fit** | Fill, Fit or Auto (default) |
-| **Crop anchor** (advanced) | Top (default) or center |
+| **Keep when cropping** (advanced) | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
 - Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.
@@ -159,7 +159,7 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 - Fill crops the thumbnail to its box.
 - Fit shows it whole over a blurred, filled copy of itself.
 - The Auto fit fills when the page's shape is within 10% of the box's, else fits.
-- Crop anchor keeps the top or the center of a thumbnail cropped for height.
+- Keep when cropping keeps the top or the center of a thumbnail cropped for height.
 - Thumbnail spacing sets the gap between thumbnails in the grid.
 
 ### How thumbnails are made
@@ -233,7 +233,7 @@ The model:
 - Favorites are marked with a star.
 - **Favorites** are grouped into collapsible **Libraries**, **Sets** and **Comics** by what they hold.
 - A folder of comics is a Set; comics two or more levels down make a Library.
-- "Group favorites" turns the grouping off.
+- **Sections in Favorites** (Settings → Library) turns the grouping off.
 - Favorites with the same name get a grayed prefix that tells them apart (`stacks/Comics`, `books…Comics`, `Device…Comics`).
 
 ### History
@@ -251,9 +251,9 @@ The model:
 
 - **Startup tab:** the tab shown first.
 - **Startup location:** where Browse opens.
-  - **Device's Location** (default): the folder set as the device's [Location](locations.md#libraries). While none is set, the last folder seen.
+  - **Device's Location** (default): the folder set as the device's [Location](locations.md#adding-and-naming). While none is set, the last folder seen.
   - **Last seen**, **First favorite folder**, **Most recent favorite folder**.
-  - **Custom:** a library's Location, or any folder through **Other folder…**. A library picked here is followed when its Location changes.
+  - **Custom:** a location's Location, or any folder through **Other folder…**. A location picked here is followed when its Location changes.
   - A folder that is gone opens its nearest parent. A removed share opens the last folder seen.
 - **Resume reading at startup:** Ask (default), Yes or No.
 - As the app starts, Ask offers to reopen the book read last at its page, or at its first page when it was left on its last.
@@ -272,7 +272,7 @@ A book opens as [Resume where I left off](reader.md#resume-where-i-left-off) say
 
 ## Housekeeping
 
-The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore.
+The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore. The finder and the list skip hidden folders, `Android/`, `__MACOSX/` and Synology's `@eaDir/`.
 
 ### Duplicate file finder
 

@@ -299,8 +299,8 @@ class ListActivitySharesTest {
         assertFalse(menu.findItem(R.id.menu_large).isVisible)
     }
 
-    /** Taps "Add library…" and picks [kind] from what it offers. */
-    private fun addLibrary(kind: Int) {
+    /** Taps "Add location…" and picks [kind] from what it offers. */
+    private fun addLocation(kind: Int) {
         sheetList().findViewById<View>(R.id.location_add).performClick()
         idle()
         val offer = ShadowDialog.getLatestDialog() as AlertDialog
@@ -315,7 +315,7 @@ class ListActivitySharesTest {
     fun theFormAddsAShareAndSaysWhatIsWrongWithAPath() {
         val activity = launch()
         openSheet(activity)
-        addLibrary(R.string.share_add)
+        addLocation(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         // A share not added yet has no speed measured to show.
@@ -348,7 +348,7 @@ class ListActivitySharesTest {
     fun theFormAddsAWebDavShareAndEditsItAsOne() {
         val activity = launch()
         openSheet(activity)
-        addLibrary(R.string.share_add)
+        addLocation(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         val pathLayout = dialog.findViewById<TextInputLayout>(R.id.share_path_layout)!!
@@ -429,7 +429,7 @@ class ListActivitySharesTest {
             override fun seal(plain: ByteArray): ByteArray = throw java.security.GeneralSecurityException("keystore")
             override fun open(sealed: ByteArray): ByteArray = box.open(sealed)
         }
-        addLibrary(R.string.share_add)
+        addLocation(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         dialog.findViewById<TextView>(R.id.share_path)!!.text = "nas.local/books"

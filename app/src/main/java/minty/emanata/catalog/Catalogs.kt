@@ -25,7 +25,7 @@ object Catalogs {
         else -> throw RemoteException(RemoteException.Reason.NO_SHARE, "No such catalog: $at")
     }
 
-    /** The Internet Archive as a library, not added yet. Kept as fast: what each request waits is hidden by reading ahead. */
+    /** The Internet Archive as a location, not added yet. Kept as fast: what each request waits is hidden by reading ahead. */
     fun archive(context: Context) = Share(ArchiveAddress.ID, context.getString(R.string.catalog_archive), ArchiveAddress, "", "", speed = ShareSpeed.FAST)
 
     /** The file system of [share], a catalog at [address], keeping its books' records under the app's [filesDir]. */

@@ -32,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Settings › Image processing › Models by reading size: follows image processing, says what a reading size is, stored when a handle is let go, its sentence live. */
+/** Settings › Image processing › Skip small pages: follows image processing, says what it is for, stored when a handle is let go, its lines live. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AiSizePreferenceTest {
@@ -95,9 +95,9 @@ class AiSizePreferenceTest {
     }
 
     @Test
-    fun theSentencesColorsDimWithTheSlider() {
+    fun theLinesColorsDimWithTheSlider() {
         fun colors(view: View): List<Int> {
-            val text = view.findViewById<TextView>(R.id.ai_sizes_sentence).text as Spanned
+            val text = view.findViewById<TextView>(R.id.ai_sizes_lines).text as Spanned
             return text.getSpans(0, text.length, ForegroundColorSpan::class.java).sortedBy { text.getSpanStart(it) }.map { it.foregroundColor }
         }
         val fragment = settings()
@@ -110,14 +110,14 @@ class AiSizePreferenceTest {
     }
 
     @Test
-    fun showsTheStoredHandlesAndTheirSentence() {
+    fun showsTheStoredHandlesAndTheirLines() {
         Prefs(context).aiThresholds = AiThresholds(60, 150)
         val view = bind(settings())
         assertEquals(context.getString(R.string.pref_ai_sizes_desc), view.findViewById<TextView>(android.R.id.summary).text.toString())
         assertEquals(AiThresholds(60, 150), view.findViewById<AiSizeSlider>(R.id.ai_sizes_slider).thresholds)
         assertEquals(
-            AiSizeText.sentence(context, AiThresholds(60, 150), 0, 0).toString(),
-            view.findViewById<TextView>(R.id.ai_sizes_sentence).text.toString()
+            AiSizeText.lines(context, AiThresholds(60, 150), 0, 0).toString(),
+            view.findViewById<TextView>(R.id.ai_sizes_lines).text.toString()
         )
     }
 
@@ -127,14 +127,14 @@ class AiSizePreferenceTest {
         fragment.findPreference<TwoStatePreference>(Prefs.KEY_AI)!!.performClick()
         val view = bind(fragment)
         val slider = view.findViewById<AiSizeSlider>(R.id.ai_sizes_slider)
-        val sentence = view.findViewById<TextView>(R.id.ai_sizes_sentence)
+        val lines = view.findViewById<TextView>(R.id.ai_sizes_lines)
         val below = slider.height - 2f
 
-        // Drag the cleanup handle to the left end: the sentence follows, nothing is stored yet.
+        // Drag the cleanup handle to the left end: the lines follow, nothing is stored yet.
         touch(slider, MotionEvent.ACTION_DOWN, 500f, below)
         for (x in 450 downTo 0 step 50) touch(slider, MotionEvent.ACTION_MOVE, x.toFloat(), below)
         assertEquals(AiThresholds.ALWAYS, slider.thresholds.cleanupPct)
-        assertTrue(sentence.text.contains(context.getString(R.string.ai_sizes_cleanup_always)))
+        assertTrue(lines.text.contains(context.getString(R.string.ai_sizes_cleanup_always)))
         assertEquals(AiThresholds(), Prefs(context).aiThresholds)
 
         touch(slider, MotionEvent.ACTION_UP, 0f, below)

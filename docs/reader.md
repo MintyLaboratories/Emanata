@@ -134,7 +134,7 @@ Three advanced settings (Settings → Reader → Page grouping), for paged readi
 | **Pair variant covers** | Off | Two-page reading shows variant covers two at a time. The first cover stays alone. |
 | **Wraparound covers: front only** | Off | A cover as large as two pages, front and back in one image, shows only its front: the right half, or the left one read right to left. Only pages numbered 0, named or marked as covers, or lettered like variants (`001a`). Paging left or right only. |
 
-- *Hide* compares edges even with **Join spreads by their edges** off or a book's seams ignored. Until that is done, and in a solid archive until the pages around it were read, the page shows. One on screen, or already passed, stays until the book is opened again.
+- *Hide* compares edges even with **Join spreads by their edges** off or a book's spreads not joined. Until that is done, and in a solid archive until the pages around it were read, the page shows. One on screen, or already passed, stays until the book is opened again.
 - Hidden inserted pages still count in page numbers of two-page reading, and show in the page grid. Continuous reading shows them.
 
 ### Merge or Split
@@ -149,7 +149,7 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 - In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **First page alone (this book)** for the first page).
 - Its gutter is never cropped.
 - **Join spreads by their edges** (on by default, also in the reader sheet) turns this off.
-- **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no pairing or joining, and no seam checks but those hiding [inserted pages](#covers-and-inserted-pages) needs.
+- **Don't join spreads in this book** (reader sheet, two-page or Merge) turns it off for one book: no pairing or joining, and no seam checks but those hiding [inserted pages](#covers-and-inserted-pages) needs.
 
 #### How seams are matched
 
@@ -414,7 +414,7 @@ Page info shows:
 
 For a book whose pages are processed, it also shows what was last done with the page:
 
-- its reading size as a share of its pixel size (see *Models by reading size*), and whether as it fits or at print size; a 4000 × 6000 page fit to a 1600 × 2560 screen reads 40%
+- how large it shows as a share of its pixel size (see [Skip small pages](settings.md#skip-small-pages)), without zoom or, where that is too small to read, zoomed to its printed size; a 4000 × 6000 page fit to a 1600 × 2560 screen shows at 40%
 - the models not needed at that size
 - the models run at 2x, left out, replaced by the fallback upscaler, or with their results reduced to keep them within 32 MP
 - why it shows unprocessed: too slow, a model that would not open, and so on
@@ -456,7 +456,7 @@ The **reader settings** sheet holds the reading options in four groups:
 
 | Group | Options |
 | --- | --- |
-| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
+| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, don't join spreads in this book, auto-crop, page gap |
 | Color | filter, screen brightness, adjustments (brightness, contrast, saturation), night filter |
 | Image processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |

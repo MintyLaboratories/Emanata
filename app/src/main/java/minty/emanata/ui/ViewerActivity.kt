@@ -1435,7 +1435,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val noted = file?.parent to found
         if (notedDetection == noted) return
         notedDetection = noted
-        showHint(getString(R.string.direction_detected, directionName(found.direction.key), detectedFrom(found)), DETECTION_NOTE_MS)
+        showHint(getString(R.string.direction_info, directionName(found.direction.key), detectedFrom(found)), DETECTION_NOTE_MS)
     }
 
     private fun directionName(dir: String) = getString(
@@ -1446,7 +1446,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     )
 
-    /** What [found] was read from: "ComicInfo", "the cover", or the publisher's name. */
+    /** What [found] was read from: "from ComicInfo", "from the cover", or "from" the publisher's name. */
     private fun detectedFrom(found: DirectionDetection.Detected): String = when (found.source) {
         DirectionDetection.Source.COMIC_INFO -> getString(R.string.direction_from_comic_info)
         DirectionDetection.Source.COVER -> getString(R.string.direction_from_cover)
@@ -1466,7 +1466,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val found = found()
         val name = directionName(readingDir)
         if (!folderDirection()) {
-            return if (detectedActive && found != null) getString(R.string.direction_detected, name, detectedFrom(found))
+            return if (detectedActive && found != null) getString(R.string.direction_info, name, detectedFrom(found))
             else getString(R.string.direction_info, name, getString(R.string.direction_source_default))
         }
         val embedded = bookId?.let { library.embeddedDirection(it) }?.key

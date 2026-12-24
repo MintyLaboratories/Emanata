@@ -10,7 +10,7 @@ class FlatNamesTest {
 
     @Test
     fun osLitterIsJunkOtherFilesAreNot() {
-        for (path in listOf("__MACOSX/a/001.jpg", "a/._001.jpg", "Thumbs.db", "x/desktop.ini", "x/.DS_Store", ".cache/001.jpg", "a/.thumbs/b/001.jpg")) {
+        for (path in listOf("__MACOSX/a/001.jpg", "a/._001.jpg", "Thumbs.db", "x/desktop.ini", "x/.DS_Store", ".cache/001.jpg", "a/.thumbs/b/001.jpg", "a/@eaDir/001.jpg/SYNOFILE_THUMB_M.jpg")) {
             assertTrue(path, FlatNames.isJunk(path))
         }
         for (path in listOf("ComicInfo.xml", "a/001.jpg", ".hidden.txt", "notes/readme.txt", "...Extras/001.jpg")) assertFalse(path, FlatNames.isJunk(path))

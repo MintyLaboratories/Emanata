@@ -16,7 +16,7 @@ object StartupLocation {
      * - [FIRST_FAVORITE]: the first folder of [shown], the favorites in Favorites tab order;
      * - [RECENT_FAVORITE]: the favorite folder holding the most recently read book,
      *   else the most recently added favorite folder ([added] is newest first);
-     * - [CUSTOM]: [custom], the folder or the library's Location picked.
+     * - [CUSTOM]: [custom], the folder or the root's Location picked.
      *
      * [device], [last] and [custom] are kept while [reachable] (by default [isDir]) says they or a
      * parent within their root exist, so Browse can go to that parent and say the folder is gone.

@@ -843,6 +843,18 @@ class ThumbsTest {
         return BookEntry(file, file.name, false, EntryType.ARCHIVE, file.length(), file.lastModified())
     }
 
+    /** On the device and on a share: the thumbnail folder sorts before the books' own. */
+    @Test
+    fun aFoldersCoverIsNeverASynologyThumbnail() {
+        val folder = File(context.cacheDir, "Series")
+        val thumbnails = File(folder, "@eaDir/Vol 1").apply { mkdirs() }
+        File(thumbnails, "SYNOFILE_THUMB_M.png").writeBytes(png(Color.GREEN))
+        rgbBook("Book.cbz", File(folder, "Vol 1").apply { mkdirs() })
+        val device = BookEntry(folder, folder.name, true, EntryType.FOLDER, 0, folder.lastModified())
+        val share = onShare("Series").first.copy(isDir = true, type = EntryType.FOLDER)
+        for (entry in listOf(device, share)) assertEquals(entry.path, Color.RED, Thumbs.load(context, entry, "UTF-8", 100, 150)!!.getPixel(50, 75))
+    }
+
     @Test
     fun theCoverIsTheFirstPageNotHidden() {
         val book = rgbBook("hiding.cbz")

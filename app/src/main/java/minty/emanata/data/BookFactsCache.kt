@@ -185,8 +185,8 @@ class BookFactsCache(context: Context) {
         /** [SLICES] of a book not checked for slices, [COVER] of one whose cover was not looked at; 0 is one whose pages are not, or whose cover tells nothing. */
         private const val UNCHECKED = -1
 
-        /** Of the table and what its numbers mean ([DirectionDetection.Detected.encode]); another starts it over. */
-        private const val VERSION = 8
+        /** Of the table and what its numbers mean ([DirectionDetection.Detected.encode], which entries [PAGES] counts); another starts it over. */
+        private const val VERSION = 9
 
         private fun encodeSlices(checked: Slices.Checked?): Int = checked?.let { it.found?.encode() ?: 0 } ?: UNCHECKED
 

@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.reader.ArchiveJunk
 import minty.emanata.reader.ComicInfo
 import minty.emanata.util.FileUtils
 import minty.emanata.util.NaturalOrder
@@ -10,13 +11,13 @@ object FlatNames {
     private val JUNK_NAMES = setOf("thumbs.db", "desktop.ini", ".ds_store")
 
     /**
-     * Left out: OS litter (`__MACOSX/`, `._*` resource forks, `Thumbs.db`, `desktop.ini`,
-     * `.DS_Store`) and whatever is in a dot-folder (`.cache/`), which the reader never shows.
+     * Left out: OS litter (`__MACOSX/`, `@eaDir/`, `._*` resource forks, `Thumbs.db`,
+     * `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder (`.cache/`), which the reader never shows.
      */
     fun isJunk(path: String): Boolean {
         val parts = parts(path)
         val name = parts.lastOrNull() ?: return true
-        return parts.any { it.equals("__MACOSX", ignoreCase = true) } || parts.dropLast(1).any(::isDotFolder) ||
+        return parts.any(ArchiveJunk::isLitterFolder) || parts.dropLast(1).any(::isDotFolder) ||
             name.startsWith("._") || name.lowercase(Locale.ROOT) in JUNK_NAMES
     }
 

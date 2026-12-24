@@ -189,7 +189,7 @@ internal class FileActions(
 
     /**
      * Rebuilds the books at [paths] as [how] says once confirmed: compacts them losslessly,
-     * makes their pages in formats few readers open ones every reader opens, or repacks
+     * makes their pages in formats few reader apps open ones every reader app opens, or repacks
      * them as CBZ. The dialog says how long it takes ([TimeText]), warns, and offers In place
      * (remembered, shared by all three), for Compact Skip hidden pages (off each time), for
      * books on shares Write back to share ([WriteBackRow]), without which nothing there is

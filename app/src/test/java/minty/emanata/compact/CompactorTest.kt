@@ -167,6 +167,48 @@ class CompactorTest {
     }
 
     @Test
+    fun synologyThumbnailsAreLeftOutPagesInFoldersNamedMuchLikeTheirsStay() {
+        val source = zip(
+            "Nas.cbz",
+            listOf(
+                "Book/@eaDir/1.png/SYNOFILE_THUMB_M.png" to page(PNG), "Book/@EADIR/Part 2.cbz" to page(3), "Book/1.png" to page(PNG),
+                "eaDir/2.png" to page(PNG), "My @eaDir/3.png" to page(PNG)
+            )
+        )
+        val result = run(source) as Compactor.Result.Rebuilt
+        assertEquals(listOf("1.jxl", "2.jxl", "3.jxl"), entries(result.file).map { it.first })
+        assertArrayEquals(intArrayOf(0, 1, 2), result.moves)
+        assertEquals(3, result.pageCount)
+    }
+
+    @Test
+    fun aBookWhoseImagesAreAllLeftOutIsNeverReplacedByOneWithoutPages() {
+        val others = listOf("ComicInfo.xml" to "<ComicInfo />".toByteArray(), "notes.txt" to page(3))
+        val images = listOf("@eaDir/1.png/SYNOFILE_THUMB_M.png", "__MACOSX/1.png", ".cache/1.png", "1.png")
+        for ((i, path) in images.withIndex()) for (beside in listOf(emptyList(), others)) {
+            val name = "Litter $i ${beside.size}"
+            val source = sevenZip("$name.cb7", listOf(path to page(PNG)) + beside)
+            val before = source.readBytes()
+            for (convert in listOf(null, halve)) {
+                // The last image is a page, skipped.
+                val request = Compactor.Request(source, convert, inPlace = true, suffix = "repacked", skip = setOf(0), always = true)
+                val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
+                assertEquals("$path $name", Compactor.Why.PAGELESS, (result as Compactor.Result.Unchanged).why)
+                assertArrayEquals("$path $name", before, source.readBytes())
+                assertFalse("$path $name", File(tmp.root, "$name.cbz").exists())
+            }
+        }
+    }
+
+    @Test
+    fun aBookThatNeverHeldAnImageIsRepackedWhole() {
+        val source = sevenZip("Text.cb7", listOf("notes.txt" to page(3)))
+        val request = Compactor.Request(source, null, inPlace = true, suffix = "repacked", always = true)
+        val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertEquals(listOf("notes.txt"), entries(result.file).map { it.first })
+    }
+
+    @Test
     fun inPlaceANonZipBookBecomesACbzAndItsFileGoes() {
         val source = sevenZip("Book.cb7", book)
         source.setLastModified(1_600_000_000_000)
@@ -359,7 +401,7 @@ class CompactorTest {
               <Pages>
                 <Page Image="0" ImageSize="200" Key="1.jxl" />
               </Pages>
-              <em:Emanata xmlns:em="urn:emanata:meta" v="2" pages="$hash" tool="T">
+              <em:Emanata xmlns:em="urn:emanata:meta" v="3" pages="$hash" tool="T">
                 <em:Book dir="rtl" from="book" vetted="true" />
               </em:Emanata>
             </ComicInfo>

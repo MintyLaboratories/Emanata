@@ -138,7 +138,7 @@ class DocFs(
         }
     }
 
-    /** The rows of [cursor], the first of each name only (an app may give two entries one name). */
+    /** The rows of [cursor], the first of each name only (an app may give two entries one name), a `/` in a name read as `_`. */
     private fun read(cursor: Cursor): List<Row> {
         val out = ArrayList<Row>(cursor.count)
         val seen = HashSet<String>()
@@ -150,7 +150,7 @@ class DocFs(
         if (idAt < 0 || nameAt < 0) return out
         while (cursor.moveToNext()) {
             val id = cursor.getString(idAt) ?: continue
-            val name = cursor.getString(nameAt) ?: continue
+            val name = cursor.getString(nameAt)?.replace('/', '_') ?: continue
             if (!seen.add(name)) continue
             val dir = mimeAt >= 0 && cursor.getString(mimeAt) == Document.MIME_TYPE_DIR
             val size = if (dir || sizeAt < 0 || cursor.isNull(sizeAt)) -1L else cursor.getLong(sizeAt)

@@ -216,7 +216,7 @@ All file operations (copy, move, delete, rename, compact, make compatible, pack,
 
 Names already in the target folder are asked about once for all: **Replace / Keep both / Skip**.
 
-- Keep both names the new item `Book (2).cbz`.
+- Keep both names the new item `Book (2).cbz`, and one with a year `Book (2016) (2).cbz`.
 - Skip pastes the others.
 - Two items of one name keep both.
 - A folder is replaced whole, never merged, and the dialog says so.
@@ -250,7 +250,10 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - An item that fails leaves the others going, and the message says how many were done. One too long for a passing note stays in a dialog, also when the device is turned.
 - A share found unreachable stops the items left on it, with one message.
 - Android 8 to 10 let apps only read SD cards: a change there fails, and the message says the location is read-only. Copying from a card works.
-- A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so.
+- A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it only lost some of its files and folders by then: moved out or deleted by an operation before, say.
+- A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. Asked again after that, it deletes.
+- A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste.
+- An item picked up and gone by the time it is pasted fails alone; the rest are pasted.
 
 ### How items are moved and copied
 
@@ -282,7 +285,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed.
+- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed. What was kept for a folder of the new name, gone since, goes.
 - Favorites, history and bookmarks follow a moved book to its copy, also when a new version of it was left at its source. Where a move could not delete some originals, those of the books it did delete follow.
 - A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed, but none on a share removed from the app.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.

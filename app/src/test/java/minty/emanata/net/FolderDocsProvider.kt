@@ -29,6 +29,10 @@ class FolderDocsProvider : DocumentsProvider() {
     @Volatile
     var deny = false
 
+    /** The name a file is shown under: an app's names need not be ones a folder could hold. */
+    @Volatile
+    var shown: (File) -> String = { it.name }
+
     /** Listings still to say they are loading, with only their first [loadingShows] entries. */
     @Volatile
     var loading = 0
@@ -105,7 +109,7 @@ class FolderDocsProvider : DocumentsProvider() {
         if (!file.exists()) throw FileNotFoundException("Missing: $id")
         cursor.newRow()
             .add(Document.COLUMN_DOCUMENT_ID, id)
-            .add(Document.COLUMN_DISPLAY_NAME, if (id == idOf("")) dir!!.name else file.name)
+            .add(Document.COLUMN_DISPLAY_NAME, if (id == idOf("")) dir!!.name else shown(file))
             .add(Document.COLUMN_MIME_TYPE, if (file.isDirectory) Document.MIME_TYPE_DIR else "application/octet-stream")
             .add(Document.COLUMN_SIZE, if (file.isDirectory) null else file.length())
             .add(Document.COLUMN_LAST_MODIFIED, file.lastModified())

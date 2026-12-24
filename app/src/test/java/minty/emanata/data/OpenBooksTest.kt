@@ -61,6 +61,18 @@ class OpenBooksTest {
     }
 
     @Test
+    fun aFolderWithAnOpenBookAnywhereBelowIsNotTakenAway() {
+        val above = File("shelf").absoluteFile.parent!!
+        OpenBooks.opened(book)
+        for (path in listOf(book, dir, above)) {
+            assertEquals(ChangeRefused.Why.IN_READER, assertThrows(ChangeRefused::class.java) { OpenBooks.unlessOpenUnder(listOf(other, path)) { } }.why)
+        }
+        assertEquals(1, OpenBooks.unlessOpenUnder(listOf(other, dir + "2")) { 1 })
+        OpenBooks.closed(book)
+        assertEquals(2, OpenBooks.unlessOpenUnder(listOf(above)) { 2 })
+    }
+
+    @Test
     fun aFailureLetsGoOfTheBook() {
         assertThrows(IllegalStateException::class.java) { OpenBooks.unlessOpen(book) { error("lost") } }
         runBlocking { withTimeout(10_000) { OpenBooks.whenPlaced(book) } }

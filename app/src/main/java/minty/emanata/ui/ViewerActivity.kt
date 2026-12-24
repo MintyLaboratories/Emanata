@@ -1034,6 +1034,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         finish()
     }
 
+    /** Leaving for good, the book is let go at once, all of it stored: the library, there before this screen ends, may move or delete it ([OpenBooks]). */
+    override fun onPause() {
+        super.onPause()
+        if (!isFinishing) return
+        persistAdjustments()
+        saveHistory()
+        flushStats()
+        storeVisits()
+        file = null
+    }
+
     override fun onStop() {
         super.onStop()
         persistAdjustments()

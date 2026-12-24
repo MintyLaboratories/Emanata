@@ -177,7 +177,19 @@ internal class FileActions(
             onConfirmed()
             val jobs = this.jobs
             val chosen = jobs.look(items.map { it.path })
-            start(FileWork.Kind.DELETE, first.name, items.map { it.path }) { p -> jobs.delete(items, chosen, p) }
+            val held = jobs.lookInside(items)
+            val asked = FileJobs.WaitingDeletes.ask()
+            val unrun = {
+                FileJobs.WaitingDeletes.done(asked)
+                0
+            }
+            start(FileWork.Kind.DELETE, first.name, items.map { it.path }, unrun = unrun) { p ->
+                try {
+                    jobs.delete(items, chosen, p, asked, held)
+                } finally {
+                    FileJobs.WaitingDeletes.done(asked)
+                }
+            }
         }
     }
 
@@ -436,7 +448,12 @@ internal class FileActions(
                 val embedding = embed.confirmed()
                 weighed(paths, back, canceled = {}) { largeOk ->
                     onConfirmed()
-                    launchPlan { planPack(folders, back) { plans -> startPack(plans, compacted, embedding, back, largeOk) } }
+                    launchPlan {
+                        planPack(folders, back) { plans ->
+                            startPack(jobs, plans, compacted, embedding, back, largeOk)
+                            if (plans.isNotEmpty()) notificationAsk.once()
+                        }
+                    }
                 }
             }
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
@@ -515,14 +532,6 @@ internal class FileActions(
             }
             setNegativeButton(R.string.clash_skip) { _, _ -> pack(plans) }
         }.show()
-    }
-
-    /** Queues packing as [plans] say, in the order the folders were selected, those on the shares [back] names written back. */
-    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed?, back: Set<String>, largeOk: Boolean) {
-        val first = plans.firstOrNull() ?: return
-        val jobs = this.jobs
-        val chosen = jobs.look(plans.map { it.folder })
-        start(FileWork.Kind.PACK, File(first.folder).name, plans.map { it.folder }) { p -> jobs.pack(plans, compacted, chosen, p, embed, back, largeOk) }
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */
@@ -614,17 +623,17 @@ internal class FileActions(
                     if (there.size == 1) activity.getString(R.string.paste_large_msg, there.keys.first().name, size)
                     else activity.resources.getQuantityString(R.plurals.paste_large_many_msg, there.size, there.size, size)
                 )
-                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, names, largeOk = true) }
+                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, items - there.keys, names, largeOk = true) }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
-        settle(clip, targetDir, there, names, largeOk = false)
+        settle(clip, targetDir, there, items - there.keys, names, largeOk = false)
     }
 
-    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, asking first about the [names] taken there; [largeOk] when the user agreed to their size. */
-    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, names: Set<String>, largeOk: Boolean) {
-        fun paste(plans: List<FileJobs.Plan>) = transfer(clip, targetDir, plans, largeOk)
+    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, and those [gone], which then fail and are told, asking first about the [names] taken there; [largeOk] when the user agreed to their size. */
+    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, gone: List<FileClipboard.Item>, names: Set<String>, largeOk: Boolean) {
+        fun paste(plans: List<FileJobs.Plan>) = transfer(clip, targetDir, plans + gone.map { FileJobs.Plan(it, it.name) }, largeOk)
         // Canceled while asked about.
         if (FileClipboard[clip.id] == null) return
         val plans = ArrayList<FileJobs.Plan>()
@@ -673,7 +682,8 @@ internal class FileActions(
         val move = clip.move
         val kind = if (move) FileWork.Kind.MOVE else FileWork.Kind.COPY
         val jobs = this.jobs
-        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }) }) { p ->
+        val asked = FileWork.nextOrder()
+        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }, asked) }) { p ->
             jobs.transfer(clip, targetDir, plans, p, largeOk)
         }
     }
@@ -869,7 +879,27 @@ internal class FileActions(
         ) {
             val first = paths.firstOrNull() ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(how.kind, File(first).name, paths.size, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+            val asked = FileWork.nextOrder()
+            val unrun = {
+                FileJobs.WaitingDeletes.left(jobs.staying(paths, inPlace, writeBack), asked)
+                0
+            }
+            FileWork.start(how.kind, File(first).name, paths.size, unrun = unrun, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+        }
+
+        /** Queues packing as [plans] say through [jobs], in the order the folders were selected, those on the shares [writeBack] names written back; the rest as [startRebuild]. */
+        fun startPack(
+            jobs: FileJobs, plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed? = null, writeBack: Set<String> = emptySet(), largeOk: Boolean = false
+        ) {
+            val folders = plans.map { it.folder }
+            val first = folders.firstOrNull() ?: return
+            val chosen = jobs.look(folders)
+            val asked = FileWork.nextOrder()
+            val unrun = {
+                FileJobs.WaitingDeletes.left(folders, asked)
+                0
+            }
+            FileWork.start(FileWork.Kind.PACK, File(first).name, folders.size, unrun = unrun, paths = folders) { p -> jobs.pack(plans, compacted, chosen, p, embed, writeBack, largeOk) }
         }
 
         /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */

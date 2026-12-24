@@ -159,27 +159,42 @@ internal class FileJobs(
     fun look(paths: List<String>): Future<List<Result<Node?>>> =
         CompletableFuture.supplyAsync({ paths.map { runCatching { FileSpaces.of(it).stat(it) } } }, Looks.executor)
 
-    /** Where [look] runs: the I/O threads; tests may stand in another. */
+    /** What each folder among [items] holds as they are chosen to be deleted, listed as [look] looks; null for a file, or where the listing failed. */
+    fun lookInside(items: List<FileClipboard.Item>): Future<List<List<Node>?>> =
+        CompletableFuture.supplyAsync({ items.map { item -> if (item.isDir) runCatching { FileSpaces.of(item.path).list(item.path) }.getOrNull() else null } }, Looks.executor)
+
+    /** Where [look] and [lookInside] run: the I/O threads; tests may stand in another. */
     internal object Looks {
         @Volatile
         var executor: Executor = AppDispatchers.io.asExecutor()
     }
 
     /**
-     * Why [path] is no longer what was [chosen] there: gone, or changed or replaced; null when it
-     * is, or when either lookup failed (the operation then fails or not on its own).
+     * Why [path] is no longer what was [chosen] there: gone, or changed or replaced, a folder's
+     * contents counting unless [itself] alone matters; null when it is, or when either lookup
+     * failed (the operation then fails or not on its own).
      */
-    private fun changed(path: String, chosen: Result<Node?>?): FileProblem? {
+    private fun changed(path: String, chosen: Result<Node?>?, itself: Boolean = false): FileProblem? {
         val now = runCatching { FileSpaces.of(path).stat(path) }.getOrElse { return null }
         val name = File(path).name
         if (now == null) return FileProblem(FileProblem.Kind.GONE, name)
         if (chosen == null || chosen.isFailure) return null
-        return if (same(chosen.getOrNull(), now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
+        val was = chosen.getOrNull()
+        if (itself && now.isDirectory && was?.isDirectory == true) return null
+        return if (same(was, now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
     }
 
     /** True when [was] and [now] look like the same item, unchanged; a size not known then may be now. */
     private fun same(was: Node?, now: Node?): Boolean =
         was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
+
+    /** True when folder [path] holds nothing but what it [held] as it was chosen, each file unchanged, as once some of its books were moved away. */
+    private fun lessened(path: String, held: List<Node>?): Boolean = runCatching {
+        val space = FileSpaces.of(path)
+        val was = held.orEmpty().associateBy { it.name }
+        space.stat(path)?.let { it.isDirectory && !space.isLink(path, it) } == true &&
+            space.list(path).all { now -> was[now.name].let { if (now.isDirectory) it?.isDirectory == true else same(it, now) } }
+    }.getOrDefault(false)
 
     /** Throws where the item at [path] on the device is no longer as it [was]. */
     private fun checkSame(path: String, was: Node?) {
@@ -198,7 +213,7 @@ internal class FileJobs(
         val there = runCatching { space.stat(Transfer.child(targetDir, plan.name)) }.getOrElse { return plan }
         if (there == null) return plan.copy(replace = false)
         if (plan.replace && same(plan.over, there)) return plan
-        val name = Transfer.keepBothName(plan.item.name, plan.item.isDir) { it.lowercase(Locale.ROOT) in taken.value }
+        val name = Transfer.keepBothName(plan.name, plan.item.isDir) { it.lowercase(Locale.ROOT) in taken.value }
         return plan.copy(name = name, replace = false)
     }
 
@@ -224,23 +239,74 @@ internal class FileJobs(
             generateSequence(error) { it.cause }.take(8).any { it is RemoteException && it.reason == RemoteException.Reason.UNREACHABLE }
     }
 
+    /**
+     * The deletes asked for and not done yet, and the items that operations before them failed to
+     * copy, move or convert: whoever deletes an original behind its copy counts on the copy.
+     */
+    internal object WaitingDeletes {
+        /** By when each was asked for, what it is to leave alone. */
+        private val waiting = HashMap<Long, HashSet<String>>()
+
+        /** A delete is asked for; returns when ([FileWork.nextOrder]). */
+        @Synchronized
+        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = HashSet() }
+
+        /** The delete [asked] for then ended, or was given up. */
+        @Synchronized
+        fun done(asked: Long) {
+            waiting -= asked
+        }
+
+        /**
+         * The operation under way, or one canceled as it waited, asked for at [since], ends and left
+         * [paths] as they were: the deletes asked for between are to leave them alone. One asked for
+         * later is asked for with that told.
+         */
+        @Synchronized
+        fun left(paths: Collection<String>, since: Long = 0) {
+            for ((asked, kept) in waiting) if (asked > since) kept += paths
+        }
+
+        /** True when the delete [asked] for then is to leave [path] alone: an operation before it left that, or something it holds or is in. */
+        @Synchronized
+        fun keeps(asked: Long, path: String): Boolean = waiting[asked].orEmpty().any { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }
+    }
+
+    /** Runs [work], which takes those that got a new file out of [originals]; the deletes waiting then leave the rest alone ([WaitingDeletes]). */
+    private inline fun tellingLeft(originals: Collection<String>, work: (without: MutableSet<String>) -> FileWork.Outcome): FileWork.Outcome {
+        val without = originals.toHashSet()
+        try {
+            return work(without)
+        } finally {
+            WaitingDeletes.left(without)
+        }
+    }
+
+    /** Those of the books at [paths] that stay beside their new files: all, or [inPlace] those on shares not among [writeBack]. */
+    fun staying(paths: List<String>, inPlace: Boolean, writeBack: Set<String> = emptySet()): List<String> =
+        if (inPlace) paths.filter { path -> Remotes.idOf(path)?.let { it !in writeBack } == true } else paths
+
     /** The lookups of [chosen] once done, none when they failed. */
     private fun settled(chosen: Future<List<Result<Node?>>>): List<Result<Node?>>? = runCatching { chosen.get() }.getOrNull()
 
-    /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]). */
+    /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]), a folder whatever it holds by now, or is or holds a book open in the reader. */
     fun rename(path: String, name: String, chosen: Future<List<Result<Node?>>>): FileWork.Outcome {
         val target = Transfer.child(Transfer.parentOf(path), name)
-        changed(path, settled(chosen)?.firstOrNull())?.let { throw it }
-        Transfer().rename(path, name)
+        changed(path, settled(chosen)?.firstOrNull(), itself = true)?.let { throw it }
+        OpenBooks.unlessOpenUnder(listOf(path)) { Transfer().rename(path, name) }
         followMove(path, target)
         return FileWork.Outcome.Done(target, gone = listOf(path))
     }
 
     /**
      * Deletes [items] one at a time, going on past one that fails; one no longer what was
-     * [chosen] ([look]) is left alone, and said.
+     * [chosen] ([look]; a folder that only lost some of what it [held] ([lookInside]) still is), open in the reader
+     * or holding a book that is, or that an operation asked for before this delete [asked] failed to
+     * copy, move or convert ([WaitingDeletes]), is left alone, and said.
      */
-    fun delete(items: List<FileClipboard.Item>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress): FileWork.Outcome {
+    fun delete(
+        items: List<FileClipboard.Item>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, asked: Long? = null, held: Future<List<List<Node>?>>? = null
+    ): FileWork.Outcome {
         val seen = settled(chosen)
         val gone = ArrayList<String>()
         val down = Down()
@@ -253,12 +319,14 @@ internal class FileJobs(
                 if (!p.alive) return FileWork.Outcome.Canceled(done, items.size, gone)
                 p.item(item.name, i, items.size)
             }
-            changed(path, seen?.getOrNull(i))?.let {
-                if (failure == null) failure = it
+            val problem = if (asked != null && WaitingDeletes.keeps(asked, path)) FileProblem(FileProblem.Kind.ALTERED, item.name)
+            else changed(path, seen?.getOrNull(i))?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) }
+            if (problem != null) {
+                if (failure == null) failure = problem
                 continue
             }
             val space = FileSpaces.of(path)
-            val error = attempt { space.delete(path) }
+            val error = attempt { OpenBooks.unlessOpenUnder(listOf(path)) { space.delete(path) } }
             // Even a partial failure may have removed it.
             val removed = runCatching { space.stat(path) == null }.getOrDefault(false)
             if (removed) {
@@ -275,7 +343,8 @@ internal class FileJobs(
     /**
      * Pastes [plans] of [clip] into [targetDir] one at a time, going on past one that fails;
      * what a move failed at or never reached is picked up again ([giveBack]). An item that may
-     * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]).
+     * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]), as does
+     * one that would take away a book open in the reader.
      */
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
@@ -316,8 +385,11 @@ internal class FileJobs(
             if (first == null) first = Transfer.child(targetDir, plan.name)
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
+            val taking = listOfNotNull(source.takeIf { move }, target.takeIf { plan.replace })
             val result = try {
-                Transfer(alive = { p.alive }, progress = p::report, stoppable = p::stoppable)
+                // Before all of it is copied, and again as it goes.
+                OpenBooks.unlessOpenUnder(taking) {}
+                Transfer(alive = { p.alive }, progress = p::report, stoppable = p::stoppable, placing = { OpenBooks.unlessOpenUnder(taking, it) })
                     .run(source, targetDir, plan.name, move, plan.replace)
             } catch (e: CancellationException) {
                 return ended(FileWork.Outcome.Canceled(done, plans.size, gone))
@@ -508,22 +580,24 @@ internal class FileJobs(
     fun upscale(
         paths: List<String>, upscale: Upscale, inPlace: Boolean, skipHidden: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null,
         folders: List<PackPlan> = emptyList(), chosenFolders: Future<List<Result<Node?>>> = look(folders.map { it.folder }), kept: UpscaleJournal.Job? = null
-    ): FileWork.Outcome = UpscaledPages.using {
-        val dirs = folders.map { it.folder }
-        val count = paths.size + dirs.size
-        val codec = jxl() ?: return@using FileWork.Outcome.Failed(NoJpegXl(), 0, count)
-        Upscaling(upscale, codec, inPlace, skipHidden, p, kept).use { upscaling ->
-            try {
-                upscaling.plan(paths, dirs)
-            } catch (e: CancellationException) {
-                return@using FileWork.Outcome.Canceled(0, count)
+    ): FileWork.Outcome = tellingLeft(staying(paths, inPlace) + folders.map { it.folder }) { without ->
+        UpscaledPages.using {
+            val dirs = folders.map { it.folder }
+            val count = paths.size + dirs.size
+            val codec = jxl() ?: return@using FileWork.Outcome.Failed(NoJpegXl(), 0, count)
+            Upscaling(upscale, codec, inPlace, skipHidden, p, kept).use { upscaling ->
+                try {
+                    upscaling.plan(paths, dirs)
+                } catch (e: CancellationException) {
+                    return@using FileWork.Outcome.Canceled(0, count)
+                }
+                fun books(p: FileWork.Progress) = rebuildAll(paths, Rebuild.UPSCALE, inPlace, skipHidden, chosen, p, without, embed = embed, upscaling = upscaling)
+                fun packs(p: FileWork.Progress) = packAll(folders, false, chosenFolders, p, without, embed, emptySet(), upscaling)
+                if (dirs.isEmpty()) return@using books(p)
+                if (paths.isEmpty()) return@using packs(p)
+                val first = books(Part(p, paths, 0, count))
+                if (first is FileWork.Outcome.Canceled) first.copy(count = count) else FileWork.Outcome.both(first, packs(Part(p, dirs, paths.size, count)), count)
             }
-            fun books(p: FileWork.Progress) = rebuildAll(paths, Rebuild.UPSCALE, inPlace, skipHidden, chosen, p, embed = embed, upscaling = upscaling)
-            fun packs(p: FileWork.Progress) = packAll(folders, false, chosenFolders, p, embed, emptySet(), upscaling)
-            if (dirs.isEmpty()) return@using books(p)
-            if (paths.isEmpty()) return@using packs(p)
-            val first = books(Part(p, paths, 0, count))
-            if (first is FileWork.Outcome.Canceled) first.copy(count = count) else FileWork.Outcome.both(first, packs(Part(p, dirs, paths.size, count)), count)
         }
     }
 
@@ -682,9 +756,11 @@ internal class FileJobs(
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
         largeOk: Boolean = false
-    ): FileWork.Outcome = rebuildAll(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, null, largeOk)
+    ): FileWork.Outcome = tellingLeft(staying(paths, inPlace, writeBack)) { without ->
+        rebuildAll(paths, how, inPlace, skipHidden, chosen, p, without, forecast, embed, writeBack, null, largeOk)
+    }
 
-    /** [rebuild]; Upscale runs with [upscaling], which told its plan. */
+    /** [rebuild], taking the books that got a new file out of [without]; Upscale runs with [upscaling], which told its plan. */
     private fun rebuildAll(
         paths: List<String>,
         how: Rebuild,
@@ -692,6 +768,7 @@ internal class FileJobs(
         skipHidden: Boolean,
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
+        without: MutableSet<String>,
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
@@ -770,6 +847,7 @@ internal class FileJobs(
                             val new = made.path ?: result.file.absolutePath
                             val newName = File(new).name
                             done++
+                            without -= path
                             saved += result.before - result.after
                             last = new
                             made.gone?.let { gone += it }
@@ -1254,16 +1332,16 @@ internal class FileJobs(
     fun pack(
         plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null, writeBack: Set<String> = emptySet(),
         largeOk: Boolean = false
-    ): FileWork.Outcome = packAll(plans, compacted, chosen, p, embed, writeBack, null, largeOk)
+    ): FileWork.Outcome = tellingLeft(plans.map { it.folder }) { without -> packAll(plans, compacted, chosen, p, without, embed, writeBack, null, largeOk) }
 
     /**
-     * [pack]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
+     * [pack], taking the folders that got a `.cbz` out of [without]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
      * kept always says it is upscaled, a folder none of whose images is enlarged is left as it
      * is, and one open in the reader is waited for.
      */
     private fun packAll(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?,
-        largeOk: Boolean = false
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, without: MutableSet<String>, embed: Embed?, writeBack: Set<String>,
+        upscaling: Upscaling?, largeOk: Boolean = false
     ): FileWork.Outcome {
         val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(NoJpegXl(), 0, plans.size) else null
         val rates = ConvertRates.get(app)
@@ -1338,6 +1416,7 @@ internal class FileJobs(
                         val name = File(packed.path).name
                         if (name != plan.name) keptBoth += name
                         done++
+                        without -= plan.folder
                         saved += packed.result.before - packed.result.after
                         last = packed.path
                         if (packed.result.failed.isNotEmpty()) failedPages[name] = packed.result.failed
@@ -1433,6 +1512,7 @@ internal class FileJobs(
                     meter?.book(stats.sumOf { it.first }, (System.nanoTime() - began) / 1e9)
                     if (upscaling == null && result.file.name != plan.name) keptBoth += result.file.name
                     done++
+                    without -= plan.folder
                     saved += result.before - result.after
                     last = result.file.absolutePath
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
@@ -1984,8 +2064,9 @@ internal class FileJobs(
         return replaced
     }
 
-    /** Picks [items] of a move's [clip] up again, as a new pick; a copy's are let go. Returns how many were picked up. */
-    fun giveBack(clip: FileClipboard.Clip, items: List<FileClipboard.Item>): Int {
+    /** Picks [items] of a move's [clip], which it left where they were, up again, as a new pick; a copy's are let go. Returns how many were picked up. [since] as [WaitingDeletes.left] takes it. */
+    fun giveBack(clip: FileClipboard.Clip, items: List<FileClipboard.Item>, since: Long = 0): Int {
+        WaitingDeletes.left(items.map { it.path }, since)
         if (!clip.move || items.isEmpty()) return 0
         FileClipboard.add(clip.copy(items = items, id = FileWork.nextOrder()))
         return items.size

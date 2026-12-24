@@ -337,6 +337,206 @@ class FileActionsManyTest {
         assertEquals(context.getString(R.string.file_failed, context.getString(R.string.file_altered, "a.cbz")), ShadowToast.getTextOfLatestToast())
     }
 
+    private fun rename(file: File, name: String) {
+        FileActions::class.java.getDeclaredMethod("renameTo", String::class.java, String::class.java).apply { isAccessible = true }.invoke(actions, file.absolutePath, name)
+    }
+
+    @Test
+    fun aQueuedRenameOfAFolderHoldsWhateverTheQueueDidInItMeanwhile() = lookingUpAtOnce {
+        val go = holdQueue()
+        val series = tmp.newFolder("Series")
+        assertTrue(series.setLastModified(1_600_000_000_000L))
+        val book = File(tmp.root, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        actions.pickUp(listOf(item(book)), move = false)
+        actions.paste(series)
+        idleUntil("the paste queued") { FileWork.operations.value.size == 2 }
+        rename(series, "Series 1")
+        go.release()
+        settle()
+        assertTrue(File(tmp.root, "Series 1/x.cbz").exists())
+        assertFalse(series.exists())
+    }
+
+    /** Deletes [file] behind the operation [queue] queues, which then ends as [end] has it. */
+    private fun deleteBehind(file: File, queue: () -> Unit, end: (id: Long) -> Unit) = lookingUpAtOnce {
+        finished.clear()
+        val go = holdQueue()
+        queue()
+        idleUntil("the operation queued") { FileWork.operations.value.size == 2 }
+        val id = FileWork.operations.value.last().id
+        actions.delete(listOf(item(file)))
+        answer(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("the delete queued") { FileWork.operations.value.size == 3 }
+        end(id)
+        go.release()
+        settle()
+        FileClipboard.clear()
+    }
+
+    /** Whoever deletes an original behind its copy counts on the copy. */
+    @Test
+    fun aDeleteBehindACopyOrMoveThatFailedLeavesTheOriginal() {
+        val series = tmp.newFolder("Series")
+        val book = File(series, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        for (move in listOf(false, true)) for (canceled in listOf(false, true)) for ((picked, deleted) in listOf(series to series, book to series, book to book, series to book)) {
+            val case = "move $move, canceled $canceled, ${picked.name}, ${deleted.name}"
+            val dest = tmp.newFolder()
+            deleteBehind(deleted, {
+                actions.pickUp(listOf(item(picked)), move)
+                actions.paste(dest)
+            }) { id -> if (canceled) FileWork.cancel(id) else assertTrue(dest.delete()) }
+            assertTrue(case, book.exists())
+            assertEquals(case, context.getString(R.string.file_altered, deleted.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
+        }
+        // Once copied, it goes; so it does when asked again.
+        val dest = tmp.newFolder("Dest")
+        deleteBehind(book, {
+            actions.pickUp(listOf(item(book)), move = false)
+            actions.paste(dest)
+        }) {}
+        assertFalse(book.exists())
+        assertTrue(File(dest, "x.cbz").exists())
+        actions.delete(listOf(item(series)))
+        answer(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("deleted") { !series.exists() }
+    }
+
+    @Test
+    fun aFolderEmptiedByTheMoveBeforeIsDeletedButNotWhatCameIntoItSince() {
+        for (came in listOf(false, true)) {
+            val series = tmp.newFolder("Series $came").apply { setLastModified(1_600_000_000_000L) }
+            val book = File(series, "x.cbz").apply { writeBytes(ByteArray(10)) }
+            assertTrue(series.setLastModified(1_600_000_000_000L))
+            val dest = tmp.newFolder()
+            deleteBehind(series, {
+                actions.pickUp(listOf(item(book)), move = true)
+                actions.paste(dest)
+            }) { if (came) File(series, "y.cbz").writeBytes(ByteArray(10)) }
+            assertTrue(File(dest, "x.cbz").exists())
+            assertEquals(came, File(series, "y.cbz").exists())
+            assertEquals(came, series.exists())
+        }
+    }
+
+    @Test
+    fun aDeleteBehindAConversionThatMadeNothingLeavesTheBook() {
+        val book = File(tmp.root, "x.cbr").apply { writeBytes(ByteArray(10)) }
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        for (canceled in listOf(false, true)) {
+            deleteBehind(book, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) { id -> if (canceled) FileWork.cancel(id) }
+            assertTrue("canceled $canceled", book.exists())
+        }
+    }
+
+    @Test
+    fun aDeleteAskedForOnceTheFailureWasToldOrBeforeThePasteDeletes() = lookingUpAtOnce {
+        val go = holdQueue()
+        val (book, other, third) = listOf("x.cbz", "other.cbz", "third.cbz").map { File(tmp.root, it).apply { writeBytes(ByteArray(10)) } }
+        val dest = tmp.newFolder()
+        fun delete(file: File) {
+            actions.delete(listOf(item(file)))
+            answer(DialogInterface.BUTTON_POSITIVE)
+        }
+        actions.pickUp(listOf(item(book)), move = false)
+        actions.paste(dest)
+        idleUntil("the paste queued") { FileWork.operations.value.size == 2 }
+        assertTrue(dest.delete())
+        val still = java.util.concurrent.Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "still.cbz") {
+            still.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        // Picked up before the delete, pasted after it.
+        actions.pickUp(listOf(item(third)), move = false)
+        delete(third)
+        actions.paste(tmp.newFolder("Dest"))
+        idleUntil("the second paste queued") { FileWork.operations.value.size == 5 }
+        FileWork.cancel(FileWork.operations.value.last().id)
+        delete(other)
+        go.release()
+        idleUntil("the failure told") { finished.any { it is FileWork.Outcome.Failed } }
+        delete(book)
+        still.release()
+        settle()
+        assertEquals(listOf(false, false, false), listOf(book, other, third).map { it.exists() })
+    }
+
+    @Test
+    fun aDeleteBehindAnUpscaleOrPackThatMadeNothingLeavesTheOriginal() {
+        val (fake, dir) = share()
+        val book = File(tmp.root, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        val loose = tmp.newFolder("Loose").also { File(it, "1.jpg").writeBytes(ByteArray(10)) }
+        val shared = File(dir, "Loose").apply { mkdirs() }.also { File(it, "1.jpg").writeBytes(ByteArray(10)) }
+        val sharedBook = File(dir, "s.cbr").apply { writeBytes(ByteArray(10)) }
+        val away = Remotes.file("/net/s1/Loose")
+        // Without an encoder.
+        val jobs = FileJobs(context, Library(context), Prefs(context), jxl = { null }) { null }
+        fun upscale(paths: List<String>, folders: List<FileJobs.PackPlan>) = FileActions.startUpscale(jobs, paths, FileJobs.Upscale(emptyMap()), inPlace = false, folders = folders)
+        fun pack(folder: String, compacted: Boolean) = FileActions.startPack(jobs, listOf(FileJobs.PackPlan(folder, "Loose.cbz")), compacted)
+        val cases = listOf(
+            Triple(book, book) { upscale(listOf(book.path), emptyList()) },
+            Triple(loose, loose) { upscale(emptyList(), listOf(FileJobs.PackPlan(loose.path, "Loose.cbz", keepFolder = true))) },
+            Triple(book, book) { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.COMPACT, inPlace = false) },
+            Triple(loose, loose) { pack(loose.path, true) },
+            Triple(away, shared) { pack(away.path, false) },
+            // Its new file is to go to the device: in place says nothing of it.
+            Triple(Remotes.file("/net/s1/s.cbr"), sharedBook) { FileActions.startRebuild(jobs, listOf("/net/s1/s.cbr"), FileJobs.Rebuild.REPACK, inPlace = true) }
+        )
+        fake.step = { what, _ -> if (what.startsWith("open")) throw java.io.IOException("lost") }
+        for ((n, case) in cases.withIndex()) for (canceled in listOf(false, true)) {
+            val (file, original, queue) = case
+            deleteBehind(file, queue) { id -> if (canceled) FileWork.cancel(id) }
+            assertTrue("case $n, canceled $canceled", original.exists())
+            assertEquals("case $n, canceled $canceled", context.getString(R.string.file_altered, file.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
+        }
+        // Once packed, it goes.
+        fake.step = { _, _ -> }
+        deleteBehind(away, { pack(away.path, false) }) {}
+        val packed = finished.filterIsInstance<FileWork.Outcome.Done>().firstNotNullOf { it.path }
+        assertTrue(File(packed).exists())
+        assertFalse(shared.exists())
+    }
+
+    @Test
+    fun aFolderThatOnlyLostSomeOfWhatItHeldIsDeletedWithTheRest() {
+        for (moved in listOf(true, false)) for (since in listOf(null, "y.cbz", "z.cbz")) {
+            val case = "moved $moved, since $since"
+            val series = tmp.newFolder("Series $moved $since")
+            val (x, y) = listOf("x.cbz", "y.cbz").map { File(series, it).apply { writeBytes(ByteArray(10)) } }
+            File(series, "Inside").mkdirs()
+            assertTrue(series.setLastModified(1_600_000_000_000L))
+            val dest = tmp.newFolder()
+            deleteBehind(series, {
+                if (moved) {
+                    actions.pickUp(listOf(item(x)), move = true)
+                    actions.paste(dest)
+                } else {
+                    actions.delete(listOf(item(x)))
+                    answer(DialogInterface.BUTTON_POSITIVE)
+                }
+            }) { if (since != null) File(series, since).writeBytes(ByteArray(20)) }
+            assertEquals(case, moved, File(dest, "x.cbz").exists())
+            assertFalse(case, x.exists())
+            // What changed or came is not what was chosen to go.
+            assertEquals(case, since != null, y.exists())
+            assertEquals(case, since != null, series.exists())
+        }
+    }
+
+    @Test
+    fun whatWentSinceItWasPickedUpIsSaidAsTheRestIsPasted() {
+        val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
+        val b = File(tmp.root, "b.cbz").apply { writeBytes(ByteArray(10)) }
+        val dest = tmp.newFolder("Dest")
+        actions.pickUp(listOf(item(a), item(b)), move = false)
+        assertTrue(a.delete())
+        pasteInto(dest)
+        assertEquals(listOf("b.cbz"), dest.list()!!.toList())
+        val failed = finished.single() as FileWork.Outcome.Failed
+        assertEquals(1 to 2, failed.done to failed.count)
+        assertEquals(context.getString(R.string.file_gone, "a.cbz"), FileProblemText.of(context, failed.error))
+    }
+
     @Test
     fun cancelBetweenDeletesSaysHowManyWereDone() {
         val (fake, dir) = share()

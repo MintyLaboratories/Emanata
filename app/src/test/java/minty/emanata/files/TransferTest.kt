@@ -890,6 +890,10 @@ class TransferTest {
         assertEquals("Book (4).cbz", Transfer.keepBothName("Book (3).cbz", false) { it in taken })
         assertEquals("Series (3)", Transfer.keepBothName("Series", true) { it in taken })
         assertEquals("Vol. 1 (2)", Transfer.keepBothName("Vol. 1", true) { false })
+        // A year is no number of a copy.
+        assertEquals("Book 01 (2016) (2).cbz", Transfer.keepBothName("Book 01 (2016).cbz", false) { it in taken })
+        assertEquals("Series (2016) (2)", Transfer.keepBothName("Series (2016)", true) { it in taken })
+        assertEquals("Series (2016) (3)", Transfer.keepBothName("Series (2016) (2)", true) { it in taken })
         assertEquals(".hidden (2)", Transfer.keepBothName(".hidden", false) { false })
         assertEquals("Book.tar (2).cbt", Transfer.keepBothName("Book.tar.cbt", false) { false })
     }

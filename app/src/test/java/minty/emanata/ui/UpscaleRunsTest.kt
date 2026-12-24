@@ -285,6 +285,46 @@ class UpscaleRunsTest {
         assertTrue(ai.made - made <= 2)
     }
 
+    /** Whoever deletes an original behind its Upscale counts on the new file. */
+    @Test
+    fun aDeleteWaitingBehindARunLeavesAloneOnlyWhatGotNoNewFile() {
+        val book = zip("A.cbz", 1)
+        val broken = File(tmp.root, "Broken.cbz").apply { writeBytes(ByteArray(100) { 7 }) }
+        val dirs = listOf(5, 6).map { n -> File(tmp.root, "Loose $n").apply { mkdirs() }.also { File(it, "$n.png").writeBytes(FakeUpscaler.png(n)) } }
+        val plans = dirs.map { FileJobs.PackPlan(it.absolutePath, "${it.name}.cbz", keepFolder = true) }
+        val asked = FileJobs.WaitingDeletes.ask()
+        fun kept() = (listOf(book, broken) + dirs).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) }
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "held.cbz") { go.acquire(); FileWork.Outcome.Done(null) }
+        start(book, broken, folders = plans)
+        awaitUntil("what is there looked up") { runs.listFiles().orEmpty().any { it.name.endsWith(".json") } }
+        // Not packed: it holds more than images by now.
+        File(dirs[1], "notes.txt").writeText("x")
+        go.release()
+        assertEquals(2, (outcome() as FileWork.Outcome.Failed).done)
+        assertEquals(listOf(false, true, false, true), kept())
+        FileJobs.WaitingDeletes.done(asked)
+    }
+
+    @Test
+    fun aDeleteWaitingBehindARunGivenUpLeavesItsBook() {
+        val book = zip("A.cbz", 1)
+        val item = UpscaleJournal.Item(book.absolutePath, null, listOf(two.id), Prefs.AI_NONE)
+        jobs.upscales.journal.begin().apply {
+            keep(UpscaleJournal.Run(listOf(item), 90, 7, inPlace = false, skipHidden = false))
+            repeat(UpscaleRuns.MAX_TRIES) { starts() }
+        }
+        UpscaleJournal.stopped()
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "held.cbz") { go.acquire(); FileWork.Outcome.Done(null) }
+        resume()
+        val asked = FileJobs.WaitingDeletes.ask()
+        go.release()
+        assertEquals(UpscaleStopped.Why.APP_STOPPED, ((outcome() as FileWork.Outcome.Failed).error as UpscaleStopped).why)
+        assertTrue(FileJobs.WaitingDeletes.keeps(asked, book.absolutePath))
+        FileJobs.WaitingDeletes.done(asked)
+    }
+
     @Test
     fun aRunStoppedInAWaitIsNotCountedAgainstItsPages() {
         fun tries() = runs.listFiles().orEmpty().filter { it.name.endsWith(".tries") }.map { it.readText() }

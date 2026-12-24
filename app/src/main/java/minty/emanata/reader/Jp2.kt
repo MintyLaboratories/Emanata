@@ -15,22 +15,26 @@ import java.util.concurrent.Semaphore
  * still covers them ([preview], [coverLevels]). Zoom detail reads rectangles ([regions]), each
  * decoding only the code-blocks under it. OpenJPEG leaves samples in the file's ICC profile,
  * and CIELab ones, as they are; every bitmap given out is made sRGB after ([IccProfile], [IccTable]).
+ * The library gets no image whose components it would read past ([Jp2Fit]).
  */
 object Jp2 {
     /**
-     * What a codestream's main header says: the image size, the fewest wavelet [levels] of
-     * any component (the most resolutions a decode can skip), whether any component uses
+     * What a codestream's main header says: the image size, the most resolutions a decode can
+     * skip ([levels]: the fewest wavelet levels of any component, or fewer where colors of less
+     * detail would then start between two of their samples), whether any component uses
      * the irreversible 9/7 wavelet (the COD or COC transform byte 0), which is always [lossy],
-     * else the reversible 5/3 one, the fewest and most bits per sample of any component
-     * ([depth], [deepest]), and whether the image starts at the reference grid's origin
-     * ([atOrigin]: SIZ's XOsiz and YOsiz 0), where decode areas are in the image's own pixels.
+     * else the reversible 5/3 one, the fewest bits per sample of any component or palette channel
+     * ([depth]), the most of any component ([deepest]), and whether the image starts at the
+     * reference grid's origin ([atOrigin]: SIZ's XOsiz and YOsiz 0), where decode areas are in
+     * the image's own pixels.
      * [icc] is the ICC profile the file around it gives the colors in, as stored (empty when cut
      * short or over [IccProfile.MAX_BYTES]); null without one. [space] is the color space it names
      * by number instead ([CMYK], [CIELAB]), 0 without one, with CIELab's [ranges] where the file
-     * gives them. [bits] are those of each component; [plain] when none is signed or of
-     * another resolution, and no palette gives the colors.
+     * gives them. [bits] are those of each component shown; [plain] when none is signed or of
+     * another resolution, and no palette gives the colors. [fit] says how the library can take it,
+     * null when it cannot, and [handed] makes the file it gets of the image's own.
      */
-    class Header(
+    class Header internal constructor(
         val width: Int,
         val height: Int,
         val levels: Int,
@@ -43,8 +47,16 @@ object Jp2 {
         val space: Int = 0,
         ranges: LongArray? = null,
         val bits: List<Int> = emptyList(),
-        plain: Boolean = false
+        plain: Boolean = false,
+        internal val fit: Jp2Fit? = null,
+        internal val handed: (ByteArray) -> ByteArray = { it }
     ) {
+        /** False when the library would read its components wrongly: it is not decoded. */
+        val fits: Boolean get() = fit != null
+
+        /** True when it shows without its transparency, which is of another resolution than its colors. */
+        val opaqued: Boolean get() = fit?.kept != null
+
         /** [icc] where it can be used; null without one, or for one damaged, too large or not of the image's kind of samples (gray for a color image, or CMYK or Lab: [table]). */
         val profile: IccProfile? by lazy { icc?.let(IccProfile::of)?.takeIf { grayOnly || !it.gray } }
 
@@ -96,10 +108,10 @@ object Jp2 {
     /**
      * [bytes] decoded whole, skipping as few resolution levels as brings it within
      * [capPixels] and [heapPixels], as far as its levels allow. Throws [DecodeException]
-     * when it does not decode, still exceeds [heapPixels] at its smallest, or has a
-     * component under 8 bits per sample: the library's JNI then returns an uninitialized
-     * image and crashes the app. With a [coverW] x [coverH] cover box ([Target.coverWidth]),
-     * it skips at least the levels [coverLevels] allows, calling [coverSkips] first when
+     * when it does not decode, still exceeds [heapPixels] at its smallest, has components the
+     * library would read past ([Header.fits]), or one under 8 bits per sample: the library's
+     * JNI then returns an uninitialized image and crashes the app. With a [coverW] x [coverH]
+     * cover box ([Target.coverWidth]), it skips at least the levels [coverLevels] allows, calling [coverSkips] first when
      * that is more than the cap alone would and a [preview] can be made. In sRGB, or with
      * [asStored] in the image's own profile ([Header.profile]); CMYK and Lab in sRGB always.
      */
@@ -164,10 +176,11 @@ object Jp2 {
     /** Levels skipped that make a preview quick whatever is left, as of a tall strip: 3 leave 1/64 of the image's pixels. */
     private const val QUICK_LEVELS = 3
 
-    /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read, has a component under 8 bits or is past [PixelLimits]. */
+    /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read, has a component under 8 bits or ones the library cannot take ([Header.fits]), or is past [PixelLimits]. */
     private fun decodable(bytes: ByteArray): Header {
         val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image", why = DecodeException.Why.NOT_VALID)
         if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported", why = DecodeException.Why.UNSUPPORTED)
+        if (!header.fits) throw DecodeException("JP2 components of these resolutions are not supported", why = DecodeException.Why.UNSUPPORTED)
         PixelLimits.check(ImageKind.JP2, header.width, header.height) { bytes }
         return header
     }
@@ -178,7 +191,7 @@ object Jp2 {
     private fun whole(bytes: ByteArray, reduce: Int, header: Header): Bitmap {
         gate.acquireUninterruptibly()
         try {
-            return openJpeg(bytes, reduce, null, header.table != null) ?: throw DecodeException("Could not decode this JP2 image")
+            return openJpeg(header.handed(bytes), reduce, null, header.table != null) ?: throw DecodeException("Could not decode this JP2 image")
         } finally {
             gate.release()
         }
@@ -223,14 +236,15 @@ object Jp2 {
 
     /**
      * A [RegionReader] over [bytes], a JPEG 2000 image [w] x [h]; null when its header does
-     * not read whole, says another size, puts the image off the grid's origin, or has a
-     * component under 8 bits per sample or too many pixels (refused as in [decode]).
+     * not read whole, says another size, puts the image off the grid's origin, gives it fewer
+     * samples than its size, or has components or too many pixels that [decode] refuses.
      */
     fun regions(bytes: ByteArray, w: Int, h: Int): RegionReader? {
         val header = header(bytes) ?: return null
         if (header.width != w || header.height != h || !header.atOrigin || header.depth < 8) return null
+        if (header.fit?.everyPixel != true) return null
         if (!PixelLimits.allows(ImageKind.JP2, w, h) { bytes }) return null
-        return Regions(bytes, header)
+        return Regions(header.handed(bytes), header)
     }
 
     /**
@@ -288,8 +302,8 @@ object Jp2 {
         val size = siz(bytes, start) ?: return null
         if (size[0] <= 0 || size[1] <= 0) return null
         var components = 0
-        var bits = emptyList<Int>()
-        var alike = false
+        var depths = emptyList<Byte>()
+        var steps = emptyList<Jp2Fit.Step>()
         var levels = -1
         var lossy = false
         var at = start + 2
@@ -301,12 +315,13 @@ object Jp2 {
             if (length < 2 || at + 2 + length > bytes.size) return null
             when (marker) {
                 SIZ -> {
+                    if (components > 0) return null
                     components = be16(bytes, at + 38)
                     // Ssiz per component: bit depth less one in its low 7 bits, the high bit for signed.
                     if (components == 0 || at + 40 + 3 * components > at + 2 + length) return null
-                    bits = (0 until components).map { (bytes[at + 40 + 3 * it].toInt() and 0x7F) + 1 }
+                    depths = (0 until components).map { bytes[at + 40 + 3 * it] }
                     // Then how far apart its samples are, across and down.
-                    alike = (0 until components).all { c -> bytes[at + 40 + 3 * c] >= 0 && (1..2).all { bytes[at + 40 + 3 * c + it] == bytes[at + 40 + it] } }
+                    steps = (0 until components).map { Jp2Fit.Step(bytes[at + 41 + 3 * it].toInt() and 0xFF, bytes[at + 42 + 3 * it].toInt() and 0xFF) }
                 }
                 COD, COC -> {
                     // COC names its component in one byte, two past 256 components.
@@ -319,14 +334,35 @@ object Jp2 {
             }
             at += 2 + length
         }
-        if (levels < 0 || bits.isEmpty()) return null
-        val atOrigin = be32(bytes, start + 16) == 0L && be32(bytes, start + 20) == 0L
+        if (levels < 0 || components == 0) return null
+        val offX = be32(bytes, start + 16)
+        val offY = be32(bytes, start + 20)
         val boxes = layout.boxes
         val palette = boxes?.palette == true
+        val fit = fit(layout, steps)
+            // Even when no level is skipped, the image has to start at a sample of its colors.
+            ?.also { levels = minOf(levels, it.levelsFrom(offX, offY)) }?.takeIf { levels >= 0 }
+        val kept = fit?.kept ?: steps.indices.toList()
+        val bits = depths.map { (it.toInt() and 0x7F) + 1 }
+        val shown = kept.map { bits[it] }
         return Header(
-            size[0], size[1], levels, lossy, bits.min(), bits.max(), atOrigin, boxes?.icc, grayOnly = components <= 2 && !palette,
-            space = boxes?.space ?: 0, ranges = boxes?.ranges, bits = bits, plain = alike && !palette
+            size[0], size[1], levels.coerceAtLeast(0), lossy, minOf(bits.min(), boxes?.paletteBits ?: Int.MAX_VALUE), bits.max(), offX == 0L && offY == 0L, boxes?.icc,
+            grayOnly = components <= 2 && !palette, space = boxes?.space ?: 0, ranges = boxes?.ranges, bits = shown,
+            plain = kept.all { depths[it] >= 0 && steps[it] == steps[kept[0]] } && !palette, fit = fit,
+            handed = if (fit?.kept == null) { file -> file } else { file ->
+                Jp2Fit.refit(file, start until layout.end, size[0], size[1], depths, kept, boxes?.parts.orEmpty())
+            }
         )
+    }
+
+    /** How the library can take components of [steps] in a file of [layout]; null also where its boxes might read otherwise there than here. */
+    private fun fit(layout: Layout, steps: List<Jp2Fit.Step>): Jp2Fit? {
+        val even = steps.all { it == steps[0] }
+        // A second header or a palette outside it: the library may take colors from there.
+        if (layout.strays.any { it == "jp2h" || it == "pclr" } || !even && layout.strays.isNotEmpty()) return null
+        val boxes = layout.boxes ?: return Jp2Fit.of(steps, 0, null, threeColors = true)
+        if (!even && (boxes.palette || boxes.parts == null)) return null
+        return Jp2Fit.of(steps, boxes.space, boxes.channels, boxes.threeColors)
     }
 
     private const val SIZ = 0x51
@@ -338,31 +374,49 @@ object Jp2 {
     /**
      * What a file's JP2 header box holds: the size its image header box gives, if seen, the
      * ICC profile of the color specification box that counts ([Header.icc]) or the color
-     * [space] it names, with CIELab's [ranges], and whether a [palette] gives the colors.
+     * [space] it names, with CIELab's [ranges], and whether a [palette] gives the colors, with the
+     * fewest bits of any of its channels ([paletteBits]). [channels] are its channel definitions,
+     * empty when broken, null without them; [parts] where its boxes but those lie, null when they
+     * do not read to its end.
      */
-    private class Boxes(val ihdr: IntArray?, val icc: ByteArray?, val space: Int, val ranges: LongArray?, val palette: Boolean)
+    private class Boxes(
+        val ihdr: IntArray?, val icc: ByteArray?, val space: Int, val ranges: LongArray?, val palette: Boolean, val paletteBits: Int?,
+        val channels: List<Jp2Fit.Channel>?, val parts: List<IntRange>?
+    ) {
+        /** False for a color space of four colors, or a profile not known to be of up to three. */
+        val threeColors: Boolean get() = space != CMYK && space != YCCK && (icc == null || icc.size >= 20 && String(icc, 16, 4, Charsets.ISO_8859_1) in THREE_COLORS)
+    }
 
-    /** Where a file's parts lie: its header's [boxes], if seen, and where its codestream starts (-1 when past [bytes]). */
-    private class Layout(val boxes: Boxes?, val codestream: Int) {
+    /**
+     * Where a file's parts lie: its header's [boxes], if seen, and where its codestream starts
+     * (-1 when past [bytes]) and ends. [strays] are the types of header boxes outside the header
+     * before the codestream, and of a header after the first: the library takes some of those too.
+     */
+    private class Layout(val boxes: Boxes?, val codestream: Int, val end: Int, val strays: Set<String> = emptySet()) {
         val ihdr: IntArray? get() = boxes?.ihdr
     }
+
+    /** The header boxes OpenJPEG reads outside the header too. */
+    private val HEADER_BOXES = setOf("ihdr", "colr", "bpcc", "pclr", "cmap", "cdef")
 
     /** The [Layout] of a bare codestream or of a JP2 or JPX file's top-level boxes; null for other bytes or broken boxes. */
     private fun layout(bytes: ByteArray): Layout? {
         if (ImageKind.sniff(bytes) != ImageKind.JP2) return null
-        if (bytes[0] == 0xFF.toByte()) return Layout(null, 0)
+        if (bytes[0] == 0xFF.toByte()) return Layout(null, 0, bytes.size)
         var boxes: Boxes? = null
+        val strays = HashSet<String>()
         var at = 0L
         // Not at + 8: a box running to the end of the file ends at Long.MAX_VALUE.
         while (at <= bytes.size - 8) {
             val box = box(bytes, at) ?: return null
             when (box.type) {
-                "jp2h" -> boxes = boxesIn(bytes, box.content, box.end)
-                "jp2c" -> return Layout(boxes, box.content.toInt())
+                "jp2h" -> if (boxes == null) boxes = boxesIn(bytes, box.content, box.end) else strays += box.type
+                "jp2c" -> return Layout(boxes, box.content.toInt(), minOf(box.end, bytes.size.toLong()).toInt(), strays)
+                in HEADER_BOXES -> strays += box.type
             }
             at = box.end
         }
-        return Layout(boxes, -1)
+        return Layout(boxes, -1, bytes.size, strays)
     }
 
     /**
@@ -377,6 +431,9 @@ object Jp2 {
         var space = 0
         var ranges: LongArray? = null
         var palette = false
+        var paletteBits: Int? = null
+        var channels: List<Jp2Fit.Channel>? = null
+        val parts = ArrayList<IntRange>()
         var at = from
         val stop = minOf(end, bytes.size.toLong())
         while (at <= stop - 8) {
@@ -398,11 +455,30 @@ object Jp2 {
                         ranges = if (space == CIELAB && data + 4 != box.end) rangesIn(bytes, data + 4, box.end, stop) else null
                     }
                 }
-                "pclr" -> palette = true
+                "pclr" -> {
+                    palette = true
+                    // Entries in two bytes, channels in one, then each channel's depth as in SIZ.
+                    val depths = start + 3
+                    if (depths <= minOf(box.end, stop)) {
+                        val count = bytes[start.toInt() + 2].toInt() and 0xFF
+                        paletteBits = (depths until minOf(depths + count, box.end, stop)).minOfOrNull { (bytes[it.toInt()].toInt() and 0x7F) + 1 }
+                    }
+                }
+                "cdef" -> channels = channelsIn(bytes, start, minOf(box.end, stop))
             }
+            if (box.type != "cdef") parts += at.toInt() until minOf(box.end, stop).toInt()
             at = box.end
         }
-        return Boxes(ihdr, icc, space, ranges, palette)
+        return Boxes(ihdr, icc, space, ranges, palette, paletteBits, channels, parts.takeIf { at == end && ihdr != null })
+    }
+
+    /** The channel definitions in [bytes] from [from] to [end], six bytes each after their count; empty when cut short. */
+    private fun channelsIn(bytes: ByteArray, from: Long, end: Long): List<Jp2Fit.Channel> {
+        if (from + 2 > end) return emptyList()
+        val first = from.toInt() + 2
+        val count = be16(bytes, from.toInt())
+        if (first + 6L * count > end) return emptyList()
+        return List(count) { Jp2Fit.Channel(be16(bytes, first + 6 * it), be16(bytes, first + 6 * it + 2), be16(bytes, first + 6 * it + 4)) }
     }
 
     /** CIELab's ranges and offsets in [bytes] from [from] to [end]; all 0, which none can be used of, when they are cut short or against a white other than D50. */
@@ -424,6 +500,10 @@ object Jp2 {
     /** The numbers of the color spaces of CMYK, which OpenJPEG makes RGB itself, and CIELab. */
     const val CMYK = 12
     const val CIELAB = 14
+
+    /** The number of YCCK, four colors, which OpenJPEG leaves as they are; and the ICC names of color spaces of up to three. */
+    private const val YCCK = 13
+    private val THREE_COLORS = setOf("RGB ", "GRAY", "Lab ")
 
     /** Range and offset of each of L, a and b, then the white, 4 bytes each; and D50's number. */
     private const val RANGES_BYTES = 28L

@@ -4178,7 +4178,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_dupes -> openCleanup(CleanupActivity.MODE_DUPES)
             R.id.menu_large -> openCleanup(CleanupActivity.MODE_LARGE)
             R.id.menu_add_favorite, R.id.menu_bar_favorite -> toggleFavoriteFolder(currentDir?.absolutePath)
-            R.id.menu_refresh -> refreshCurrent()
+            R.id.menu_refresh -> {
+                // Other apps change what is in folders without the folder's own time telling.
+                folderSizes.clear()
+                refreshCurrent()
+            }
             R.id.menu_settings -> startActivity(Intent(this, SettingsActivity::class.java))
             R.id.menu_about -> startActivity(Intent(this, AboutActivity::class.java))
             R.id.menu_exit -> finish()

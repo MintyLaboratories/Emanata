@@ -201,7 +201,7 @@ internal class FileJobs(
         val there = runCatching { space.stat(Transfer.child(targetDir, plan.name)) }.getOrElse { return plan }
         if (there == null) return plan.copy(replace = false)
         if (plan.replace && same(plan.over, there)) return plan
-        val name = Transfer.keepBothName(plan.item.name, plan.item.isDir) { it.lowercase(Locale.ROOT) in taken.value }
+        val name = Transfer.keepBothName(plan.name, plan.item.isDir) { it.lowercase(Locale.ROOT) in taken.value }
         return plan.copy(name = name, replace = false)
     }
 

@@ -259,6 +259,18 @@ class FileJobsDownloadTest {
     }
 
     @Test
+    fun aDownloadKeepingBothGoesByTheNameItIsToHave() {
+        web.file("books.example", "/a.cbz", image(1), ranges = false)
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook(".What.cbz", "A", "a", url("/a.cbz"))), Follows.BY_NAME)
+        serve(catalog)
+        dir.mkdirs()
+        File(dir, "What.cbz").writeText("old")
+        // Its own name would hide it, and may hold what storage refuses.
+        assertEquals(File(dir, "What (2).cbz").path, (download(CatalogShare.path("f", ".What.cbz"), name = "What.cbz") as FileWork.Outcome.Done).path)
+    }
+
+    @Test
     fun replacingAsksForTheBookNoMoreOnceItIsWhole() {
         val zip = Fixtures.zipBytes(entry("1.jpg", image(1)))
         val catalog = FakeCatalog(web)

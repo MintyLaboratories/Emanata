@@ -149,7 +149,7 @@
     <string name="opds_problem_insecure">https://を使ってください。暗号化なしのhttp://で接続できるのは自分のネットワーク内だけです</string>
     <string name="catalog_not_opds">「%1$s」はOPDSカタログではありません。アドレスを確認してください</string>
     <string name="catalog_no_search">「%1$s」は検索に対応していません</string>
-    <string name="catalog_link_refused">「%1$s」のリンク先は、アプリが開かないアドレスです</string>
+    <string name="catalog_link_refused">「%1$s」のリンク先のアドレスは、このアプリでは開けません</string>
     <string name="catalog_not_allowed">このユーザーには許可されていません</string>
     <string name="catalog_not_allowed_named">「%1$s」では、このユーザーに許可されていません</string>
     <string name="catalog_address_lost">アドレスの再入力が必要</string>
@@ -195,7 +195,7 @@
     <string name="catalog_share_link">リンクを共有</string>
     <string name="catalog_open_browser">ブラウザで開く</string>
     <string name="catalog_closed">ここでは読めません</string>
-    <string name="catalog_closed_named">この本は会員への貸出専用か非公開のため、「%1$s」ではここで読むことが許可されていません</string>
+    <string name="catalog_closed_named">会員への貸出専用か非公開のため、「%1$s」のこの本はここでは読めません</string>
     <string name="catalog_busy">サーバーがアクセスを一時的に制限しています。しばらくしてからもう一度お試しください</string>
     <string name="catalog_busy_named">「%1$s」がアクセスを一時的に制限しています。しばらくしてからもう一度お試しください</string>
     <string name="archive_link_label">Internet Archiveのリンクを開く</string>
@@ -295,7 +295,7 @@
     <string name="search_site_not_web">httpまたはhttpsのアドレスを入力してください</string>
     <string name="search_site_user_info">ホストの前のユーザー名と@を削除してください</string>
     <string name="search_site_no_query">検索語句が入る位置に {q} を入れてください</string>
-    <string name="pref_search_open">検索結果を開く場所</string>
+    <string name="pref_search_open">検索結果の開き方</string>
     <string name="search_open_overlay">アプリに重ねて表示</string>
     <string name="search_open_browser">ブラウザアプリ</string>
     <string name="pref_site_icons_ddg">DuckDuckGoからサイトのアイコンを取得</string>
@@ -314,9 +314,9 @@
     <string name="filter_hide_dropped">断念した本を表示しない</string>
     <string name="more_drop">断念…</string>
     <string name="more_undrop">断念を取り消す</string>
-    <string name="drop_title_one">「%1$s」を断念しますか？</string>
+    <string name="drop_title_one">「%1$s」の読書を断念しますか？</string>
     <plurals name="drop_title_many">
-        <item quantity="other">%1$d冊の本を断念しますか？</item>
+        <item quantity="other">%1$d冊の本の読書を断念しますか？</item>
     </plurals>
     <string name="drop_search">評価するために本を検索する</string>
     <string name="drop_site">検索サイト</string>
@@ -346,7 +346,7 @@
     <string name="menu_search_deep">サブフォルダも検索</string>
     <string name="menu_stats">読書統計</string>
     <string name="pref_stats_desc">統計の確認と消去</string>
-    <string name="stats_body">読んだ本: %1$d\n読んだページ: %2$d\n読書時間: %3$d時間%4$d分\n読書した日数: %5$d\n現在の連続記録: %6$s\n最長の連続記録: %7$s</string>
+    <string name="stats_body">読んだ本: %1$d冊\n読んだページ: %2$dページ\n読書時間: %3$d時間%4$d分\n読書した日数: %5$d日\n現在の連続記録: %6$s\n最長の連続記録: %7$s</string>
     <plurals name="days_count">
         <item quantity="other">%1$d日</item>
     </plurals>
@@ -630,7 +630,7 @@
     </plurals>
     <string name="file_failed_part">%1$s。残りは失敗しました: %2$s</string>
     <string name="file_exists">その名前はすでに使われています</string>
-    <string name="file_denied">そこでは許可されていません</string>
+    <string name="file_denied">その場所での操作が許可されていません</string>
     <string name="file_missing">見つかりません</string>
     <string name="file_holds_source">「%1$s」は対象のアイテムそのものか、それを含むフォルダです</string>
     <string name="file_link">「%1$s」はリンクです。リンクはコピーされません</string>
@@ -659,7 +659,7 @@
     <string name="file_name_too_long">その名前は長すぎます</string>
     <string name="file_no_memory">メモリが足りません</string>
     <string name="file_no_jxl">このデバイスではJPEG XLを利用できません</string>
-    <string name="file_not_done">ファイルを読み取りまたは書き込みできませんでした</string>
+    <string name="file_not_done">ファイルの読み取りまたは書き込みができませんでした</string>
     <string name="file_unexpected">予期しないエラー</string>
     <string name="file_in_use">使用中です。しばらくしてからもう一度お試しください</string>
     <string name="share_titles_copied">タイトルをコピーしました。メッセージに貼り付けてください</string>
@@ -783,7 +783,7 @@
     <string name="compact_title_one">「%1$s」を軽量化しますか？</string>
     <string name="rebuild_no_books">選択したフォルダに本がありません</string>
     <plurals name="rebuild_unread">
-        <item quantity="other">%1$d個のフォルダ（%2$sなど）を読み取れませんでした。その中の本は対象外です</item>
+        <item quantity="other">%1$d個のフォルダを読み取れませんでした（最初は「%2$s」）。読み取れなかったフォルダの本は対象外です</item>
     </plurals>
     <plurals name="compact_title">
         <item quantity="other">%1$d冊の本を軽量化しますか？</item>
@@ -802,7 +802,7 @@
     <string name="repack_started">CBZに再パックしています。進行状況はライブラリに表示されます</string>
     <string name="repack_message">すべてのページとファイルをそのままCBZにコピーします。CBZはどのページもすばやく開けます。変換は行いません。</string>
     <string name="compact_warning">画質はまったく変わらず、元に戻せます。ただし、古いリーダーアプリではJPEG XLのページを開けないことがあります</string>
-    <string name="compatible_message">どのリーダーアプリでも開ける従来の形式にページを変換します。可逆変換ができない場合も、画質は非常に高く保たれます。Emanataで軽量化した本は劣化なしで変換されます。</string>
+    <string name="compatible_message">どのリーダーアプリでも開ける従来の形式にページを変換します。劣化なしで変換できない場合も、画質は非常に高く保たれます。Emanataで軽量化した本は劣化なしで変換されます。</string>
     <string name="compact_in_place">元のファイルを置き換える</string>
     <string name="compact_in_place_hint">新しいファイルの書き込みと確認が済むと、元の本と置き換わります。.cbr、.cb7、.cbtの本は.cbzになります。OFFの場合、新しいファイルは元の本と同じ場所に作成されます。</string>
     <string name="compact_skip_hidden">非表示ページを除く</string>
@@ -827,19 +827,19 @@
     <string name="embed_direction">読む方向</string>
     <string name="embed_direction_none">方向を埋め込まない</string>
     <string name="embed_source_detected">%1$s検出</string>
-    <string name="embed_source_parent">フォルダに設定</string>
+    <string name="embed_source_parent">親フォルダの設定</string>
     <string name="embed_source_none">方向は設定も検出もされていません</string>
     <string name="embed_cover">サムネイル: %1$dページ目</string>
-    <string name="embed_cover_source">この本に選択済み</string>
+    <string name="embed_cover_source">この本用に選択済み</string>
     <string name="embed_spreads">見開きの設定: %1$s</string>
-    <string name="embed_spreads_source">この本に設定</string>
+    <string name="embed_spreads_source">この本の設定</string>
     <string name="embed_spreads_first_alone">先頭ページを単独で表示</string>
     <string name="embed_spreads_first_paired">先頭ページを次のページと並べる</string>
     <plurals name="embed_spreads_alone">
-        <item quantity="other">%1$dページを単独で表示</item>
+        <item quantity="other">単独表示が%1$dページ</item>
     </plurals>
     <plurals name="embed_spreads_paired">
-        <item quantity="other">%1$dページを次のページと並べる</item>
+        <item quantity="other">次のページと並べる表示が%1$dページ</item>
     </plurals>
     <string name="embed_fields">ZIPコメントのComicBookInfoの情報です。「変換」のどの操作でもComicInfo.xmlに移されます:\n%1$s</string>
     <string name="embed_field">%1$s: %2$s</string>
@@ -1011,9 +1011,9 @@
     <string name="info_size">サイズ</string>
     <string name="info_pages">ページ数</string>
     <string name="direction_info">%1$s（%2$s）</string>
-    <string name="direction_source_folder">このフォルダに設定</string>
+    <string name="direction_source_folder">このフォルダの設定</string>
     <string name="direction_source_default">デフォルト</string>
-    <string name="direction_source_book">この本に設定</string>
+    <string name="direction_source_book">この本の設定</string>
     <string name="direction_source_embedded">本に埋め込み済み</string>
     <string name="direction_outdated">ファイル「%1$s」の情報は「%2$s」のままです</string>
     <plurals name="direction_outdated_count">
@@ -1107,7 +1107,7 @@
     <string name="menu_hide_page">このページを非表示にする</string>
     <string name="page_hidden">ページを非表示にしました。⋮メニューの「%1$s」で元に戻せます</string>
     <string name="hide_which_page">どのページを非表示にしますか？</string>
-    <string name="hide_last_page">表示中の最後の1ページは非表示にできません</string>
+    <string name="hide_last_page">表示されている唯一のページは非表示にできません</string>
     <string name="page_share">共有</string>
     <string name="page_save">保存</string>
     <string name="page_crop">切り抜き</string>
@@ -1309,7 +1309,7 @@
     <string name="pref_saver_read_ahead">先読みするページを減らす</string>
     <string name="pref_saver_read_ahead_desc">バッテリー セーバーがONの間、先読みは最大1画面分にし、ネットワーク上の場所からは先読みしません</string>
     <string name="pref_saver_scans">バックグラウンドの読み取りを一時停止</string>
-    <string name="pref_saver_scans_desc">バッテリー セーバーがONの間、ページサイズ、つなぎ目、本の情報を必要になる前に読み取りません</string>
+    <string name="pref_saver_scans_desc">バッテリー セーバーがONの間、ページサイズ、つなぎ目、本の情報を前もって読み取りません</string>
     <string name="pref_saver_ai">画像処理を一時停止</string>
     <string name="pref_saver_ai_desc">バッテリー セーバーがONの間、新しいページは処理しません。処理済みのページは引き続き表示されます</string>
     <string name="pref_keep_simple_desc">詳細なオプションを隠します</string>
@@ -1332,7 +1332,7 @@
     <string name="metered_use_limited">制限あり: 自分で始めた操作だけが通信します</string>
     <string name="metered_use_full">無制限: 何も省きません</string>
     <string name="metered_use_custom">カスタム: バックグラウンド通信の一部を省きます</string>
-    <string name="pref_metered_start">従量制ネットワークで自分が始める操作</string>
+    <string name="pref_metered_start">自分で始めた操作（従量制ネットワーク）</string>
     <string name="metered_start_block">ブロック: 共有フォルダの本を開く操作、ダウンロード、「貼り付け」、「変換」、「比較」を実行しません</string>
     <string name="metered_start_ask">確認する: %1$sを超える場合、共有フォルダの本を開く操作、ダウンロード、「貼り付け」、「変換」の前に確認します</string>
     <string name="metered_start_allow">許可: 共有フォルダの本を開く操作、ダウンロード、「貼り付け」、「変換」、「比較」を常に実行します</string>
@@ -1406,7 +1406,7 @@
     <string name="pref_ai_descreen">網点除去</string>
     <string name="pref_ai_upscale">アップスケール</string>
     <string name="pref_ai_fallback">大きなページ用の代替アップスケーラー</string>
-    <string name="pref_ai_fallback_desc">すでに大きくアップスケールできないページに使います。結果が%1$d MPを超え、選択中のアップスケーラーに上限内に収まる2倍版がない場合が対象です。先にページを縮小することはありません。</string>
+    <string name="pref_ai_fallback_desc">元から大きすぎてアップスケールできないページに使います。結果が%1$d MPを超え、選択中のアップスケーラーに上限内に収まる2倍版がない場合が対象です。先にページを縮小することはありません。</string>
     <string name="ai_fallback_none">なし（スキップ）</string>
     <string name="ai_fallback_main">メインのアップスケーラーをそのまま実行（低速！）</string>
     <string name="ai_fallback_of">%1$s、大きなページ: %2$s</string>
@@ -1421,8 +1421,8 @@
         <item quantity="other">処理が読む速さに追いついていません（直近%2$dページ中%1$dページ）</item>
     </plurals>
     <string name="ai_pace_action">モデルを変更</string>
-    <string name="ai_off_folder">このフォルダでOFFにする</string>
-    <string name="ai_off_book">この本でOFFにする</string>
+    <string name="ai_off_folder">このフォルダではOFFにする</string>
+    <string name="ai_off_book">この本ではOFFにする</string>
     <string name="pref_ai_suggest">モデルを提案</string>
     <string name="pref_ai_suggest_ask">フォルダ内のJPEGページが品質90未満で、まだクリーンアップが設定されていない場合に、高速なクリーンアップを提案します</string>
     <string name="pref_ai_suggest_auto">フォルダ内のJPEGページが品質90未満で、まだクリーンアップが設定されていない場合に、高速なクリーンアップを使います。リーダーにその旨と「元に戻す」が表示されます</string>
@@ -1473,10 +1473,10 @@
     <string name="cover_text_details_ppocr">表紙の文字の位置を検出し、表裏続きの表紙の表側と読む方向を判断します · このデバイス上で動作</string>
     <string name="cover_text_conversion_ppocr">第三者がncnn形式に変換したもの（fp16の重み）です。重みファイルはPaddleOCR-ncnn-CPP v0.3.0のリリースアーカイブに含まれるものです（MIT License）。</string>
     <string name="cover_text_in_use">使用中</string>
-    <string name="cover_text_ppocr_missing">未ダウンロード（%1$s）: 表裏続きの表紙で表側や読む方向の判断に初めて必要になったときにダウンロードされます。それまで、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から本の読む方向は判断されません。</string>
-    <string name="cover_text_ppocr_missing_ask">未ダウンロード（%1$s）: ダウンロードするには「ダウンロード」をタップしてください。それまで、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から本の読む方向は判断されません。</string>
-    <string name="cover_text_ppocr_downloading">ダウンロード中: %1$d%%。完了するまで、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から本の読む方向は判断されません。</string>
-    <string name="cover_text_ppocr_failed">%1$sダウンロードするまで、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から本の読む方向は判断されません。</string>
+    <string name="cover_text_ppocr_missing">未ダウンロード（%1$s）: 表裏続きの表紙で表側や読む方向の判断に初めて必要になったときにダウンロードされます。それまでは、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から読む方向が判断されることもありません。</string>
+    <string name="cover_text_ppocr_missing_ask">未ダウンロード（%1$s）: ダウンロードするには「ダウンロード」をタップしてください。それまでは、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から読む方向が判断されることもありません。</string>
+    <string name="cover_text_ppocr_downloading">ダウンロード中: %1$d%%。完了するまでは、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から読む方向が判断されることもありません。</string>
+    <string name="cover_text_ppocr_failed">%1$sダウンロードするまでは、バーコードのない表裏続きの表紙は全体が表示され、表裏続きの表紙から読む方向が判断されることもありません。</string>
     <string name="ai_models_intro">モデルは「設定」またはここで選択したときにダウンロードされ、このデバイス上でのみ動作します</string>
     <string name="ai_step_artifacts">圧縮ノイズ除去</string>
     <string name="ai_step_descreen">網点除去</string>
@@ -1485,13 +1485,13 @@
     <string name="ai_blurb_waifu2x_denoise">忠実さと補正のバランス型で、細部がくっきりします。質感が少しぼけることがあります</string>
     <string name="ai_blurb_opencomic_upscale">よりくっきりします。原画のノイズやリンギングなどの乱れが除去されることがあります。waifu2xより低速です</string>
     <string name="ai_blurb_real_esrgan_anime">最もくっきり復元します。古いウェブコミックや低解像度のウェブコミック向け。原画には忠実でなく、細部、質感、色を描き直します</string>
-    <string name="ai_blurb_descreen_v2">網点が目立つ印刷物のスキャン向け。きれいな絵は少しぼけます</string>
+    <string name="ai_blurb_descreen_v2">網点が目立つ印刷物のスキャン向け。網点のない絵は少しぼけます</string>
     <string name="ai_blurb_descreen_v3">網点が目立つ印刷物のスキャン向け</string>
     <string name="ai_blurb_jpeg_quick">JPEGページ向け: 高速でほどほどのクリーンアップ。ほとんどぼけません。他のページは処理しません</string>
     <string name="ai_blurb_jpeg_quick_manga">マンガのJPEGページ向け: 高速で効果的なクリーンアップ。白は白のまま保ちます。他のページは処理しません</string>
     <string name="ai_blurb_jpeg_quick_smooth">絵は単純でも圧縮ノイズの多いJPEGページ向け: 高速で徹底的なクリーンアップ。他のページは処理しません</string>
     <string name="ai_blurb_quick_descreen">網点が目立つ印刷物のスキャン向けの、従来方式による高速な網点除去。網点以外の部分は原画のまま残します</string>
-    <string name="ai_blurb_pixel_art">ドット絵向け。ブロック状に拡大されたものにも使えます: ぼかさずに輪郭を滑らかにします。可逆圧縮のページが必要で、他の絵には向きません</string>
+    <string name="ai_blurb_pixel_art">ドット絵向け（ブロック状に拡大されたものも可）。ぼかさずに輪郭を滑らかにします。可逆圧縮のページが必要で、他の絵には向きません</string>
     <string name="ai_blurb_waifu2x_art_auto">JPEGページ向け: 各ページの圧縮の程度に応じた強さで、ブロックノイズとリンギングを除去します。他のページは強さ1で処理します</string>
     <string name="ai_blurb_waifu2x_art">JPEGのブロックノイズとリンギングを一定の強さで除去します（0が最弱）。原画に忠実です</string>
     <string name="ai_model_details_builtin">%1$d× · 内蔵</string>
@@ -1503,16 +1503,16 @@
     <string name="ai_level_auto">自動</string>
     <string name="ai_model_auto">%1$s、自動</string>
     <string name="ai_model_auto_full">%1$s、JPEG品質に応じたノイズ除去レベル</string>
-    <string name="ai_blurb_artifact_removal">ブロックノイズが目立つ、強く圧縮されたページ向け。きれいなページには目立った効果はありません</string>
+    <string name="ai_blurb_artifact_removal">ブロックノイズが目立つ、強く圧縮されたページ向け。ノイズのないページには目立った効果はありません</string>
     <string name="ai_blurb_artifact_removal_v3">圧縮されたページ向け。背景の細部を保ちます。メモリに余裕があれば、ページ全体を一度に処理します</string>
     <string name="ai_blurb_lsdir">圧縮ノイズやぼけのひどい絵の復元に最適です。低速で、細部を描き直すことがあります</string>
     <string name="ai_blurb_cunny">輪郭が甘い、または軽く圧縮されたページ向け。ArtCNNよりすっきりします。忠実さはwaifu2xに劣ります</string>
     <string name="ai_blurb_artcnn">輪郭が甘い、または軽く圧縮されたページ向け。CuNNyよりくっきりします。忠実さはwaifu2xに劣ります</string>
-    <string name="ai_blurb_anime4k_a">線をくっきりさせたいきれいな絵向け。圧縮ノイズも強調されます</string>
+    <string name="ai_blurb_anime4k_a">ノイズがなく、線をくっきりさせたい絵向け。圧縮ノイズも強調されます</string>
     <string name="ai_blurb_anime4k_b">軽く圧縮された絵向け。クリーンアップして線を鮮明にします。ぼやけた絵にはあまり効果がありません</string>
-    <string name="ai_blurb_anime4k_c">きれいな絵や軽く圧縮された絵向けで、細部の保持とクリーンアップのバランス型です。ぼやけた絵にはあまり効果がありません</string>
-    <string name="ai_blurb_anime4k_upscale">きれいな絵向けで、細部を最もよく残します。圧縮ノイズも強調されます</string>
-    <string name="ai_blurb_anime4k_upscale_denoise">ノイズの少ない絵向けで、Anime4K Cに似ています。鮮明さときれいさは少し劣ります</string>
+    <string name="ai_blurb_anime4k_c">ノイズのない絵や軽く圧縮された絵向けで、細部の保持とクリーンアップのバランス型です。ぼやけた絵にはあまり効果がありません</string>
+    <string name="ai_blurb_anime4k_upscale">ノイズのない絵向けで、細部を最もよく残します。圧縮ノイズも強調されます</string>
+    <string name="ai_blurb_anime4k_upscale_denoise">軽いノイズのある絵向けで、Anime4K Cに似ています。鮮明さとノイズの少なさは少し劣ります</string>
     <string name="ai_blurb_anime4k_restore">線をくっきり保ったまま、整えて少し太くします。JPEGのクリーンアップ用ではありません</string>
     <string name="ai_blurb_anime4k_restore_soft">線を整えて少し太くします。Restoreより柔らかい仕上がりです。JPEGのクリーンアップ用ではありません</string>
     <string name="ai_model_default">%1$s（デフォルト）</string>
@@ -1583,7 +1583,7 @@
     <string name="ai_import_discard">破棄</string>
     <string name="ai_import_preview_title">%1$s: 処理前と処理後</string>
     <string name="ai_import_preview_intro">テスト画像の処理結果を同じ大きさで並べています。処理前は2倍以上に拡大し、処理後は縮小せずに表示しています</string>
-    <string name="ai_import_preview_gradients">グラデーションのあるきれいな絵</string>
+    <string name="ai_import_preview_gradients">グラデーションのある、ノイズのない絵</string>
     <string name="ai_import_preview_jpeg">JPEG圧縮された絵</string>
     <string name="ai_import_preview_dots">網点のある絵</string>
     <string name="ai_import_preview_before">処理前</string>
@@ -1629,7 +1629,7 @@
     <string name="resume_ask">確認する</string>
     <string name="resume_yes">はい</string>
     <string name="resume_no">いいえ</string>
-    <string name="pref_prev_chapter_backs">繰り返し戻って前の話へ</string>
+    <string name="pref_prev_chapter_backs">最初のページで繰り返し戻ると前の話へ</string>
     <string name="prev_chapter_backs_off">OFF</string>
     <string name="prev_chapter_backs_2">2回スワイプ</string>
     <string name="prev_chapter_backs_3">3回スワイプ</string>
@@ -1753,7 +1753,7 @@
     <string name="section_sets">セット</string>
     <string name="section_comics">コミック</string>
     <string name="pref_cat_data">データ</string>
-    <string name="pref_auto_crop_desc">ページの空白の余白を取り除きます</string>
+    <string name="pref_auto_crop_desc">ページの周りの余白を取り除きます</string>
     <string name="pref_linear_light">リニアライトで拡大縮小</string>
     <string name="pref_linear_light_desc">ページとサムネイルをリニアライトで縮小します。網点やトーンの明るさは保たれますが、細い黒線は薄くなります</string>
     <string name="pref_per_series">フォルダごとのレイアウト</string>
@@ -1828,7 +1828,7 @@
     <plurals name="confirm_mark_unread_many">
         <item quantity="other">%1$d個のフォルダの直下にあるすべての本の既読マークを消去します。読書の進み具合は保持されます。</item>
     </plurals>
-    <string name="pref_pinch_peek">ピンチで中をのぞく</string>
+    <string name="pref_pinch_peek">ピンチアウトで中をのぞく</string>
     <string name="peek_off">OFF</string>
     <string name="peek_only">中をのぞく</string>
     <string name="peek_open">中をのぞいて開く</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="color_picker_swatches">色見本</string>
     <string name="color_picker_offered">最近使った色とテーマの色</string>
-    <string name="color_picker_hex">16進数コード</string>
+    <string name="color_picker_hex">カラーコード</string>
     <string name="color_picker_hex_helper">例: #4F46E5、#F0A</string>
     <string name="color_picker_hex_error">6桁または3桁の16進数（0～9、A～F）で入力してください（例: #4F46E5、#F0A）</string>
     <string name="color_picker_selected">選択中</string>

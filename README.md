@@ -9,7 +9,7 @@ What sets it apart:
 - **Books stay where they are.** Most open straight from a network share or catalog, without a download first.
 - **Exact scaling.** Each page is scaled to the size it fills on the screen, pixel for pixel.
 - **Spreads stay together.** Pages are paired by their numbers and by pictures that run across them.
-- **New image formats.** JPEG XL, AVIF and JPEG 2000 open like any other.
+- **Uncommon image formats.** JPEG XL, AVIF and JPEG 2000 open like any other.
 - **Smaller books, same pixels.** Compact shrinks a book without loss.
 
 What it isn't: a library manager. It shows your folders as they are and keeps no database of series. It doesn't open EPUB or books that need a password, and doesn't sync your place between devices.

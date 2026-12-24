@@ -124,7 +124,7 @@ class ListActivityDocsTest {
     }
 
     /** Taps "Add location…" and picks [kind] from what it offers. */
-    private fun addLibrary(kind: Int) {
+    private fun addLocation(kind: Int) {
         sheetList().findViewById<View>(R.id.location_add).performClick()
         idle()
         val offer = ShadowDialog.getLatestDialog() as AlertDialog
@@ -140,7 +140,7 @@ class ListActivityDocsTest {
     /** Adds a folder from another app and answers the system's folder picker with the provider's folder. */
     private fun addFromAnotherApp(activity: ListActivity) {
         openSheet(activity)
-        addLibrary(R.string.docs_add)
+        addLocation(R.string.docs_add)
         idle()
         val asked = shadowOf(activity).nextStartedActivityForResult
         assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, asked.intent.action)
@@ -194,7 +194,7 @@ class ListActivityDocsTest {
         Remotes.connector = { asked.incrementAndGet(); throw RemoteException(RemoteException.Reason.UNREACHABLE) }
         val activity = launch()
         openSheet(activity)
-        addLibrary(R.string.catalog_archive)
+        addLocation(R.string.catalog_archive)
         idleUntil("the Internet Archive added") { activity.locations?.shownRoots?.any { it.kind == StorageRoot.Kind.CATALOG } == true }
         idle()
         assertEquals(Share(ArchiveAddress.ID, "Internet Archive", ArchiveAddress, "", "", speed = ShareSpeed.FAST), ShareStore(context).all().single())
@@ -204,7 +204,7 @@ class ListActivityDocsTest {
         assertEquals("nothing is asked of it until it is opened", 0, asked.get())
 
         // Offered no more, and opened on its own screen, the library staying where it was.
-        addLibraryOffers(listOf("Network share…", "From another app…", "OPDS catalog…"))
+        addLocationOffers(listOf("Network share…", "From another app…", "OPDS catalog…"))
         val last = Prefs(context).lastPath
         row("Internet Archive").performClick()
         idle()
@@ -231,7 +231,7 @@ class ListActivityDocsTest {
         Remotes.connector = { asked.incrementAndGet(); throw RemoteException(RemoteException.Reason.UNREACHABLE) }
         val activity = launch()
         openSheet(activity)
-        addLibrary(R.string.opds_add)
+        addLocation(R.string.opds_add)
         val form = CatalogDialog.find(activity)!!.dialog as AlertDialog
         form.findViewById<TextView>(R.id.catalog_address)!!.text = "https://books.example/opds/v1.2/catalog?key=abcd1234"
         form.findViewById<TextView>(R.id.catalog_user)!!.text = "ann"
@@ -261,7 +261,7 @@ class ListActivityDocsTest {
     }
 
     /** Opens "Add location…" and closes it: it offers [labels]. */
-    private fun addLibraryOffers(labels: List<String>) {
+    private fun addLocationOffers(labels: List<String>) {
         sheetList().findViewById<View>(R.id.location_add).performClick()
         idle()
         val offer = ShadowDialog.getLatestDialog() as AlertDialog
@@ -337,7 +337,7 @@ class ListActivityDocsTest {
         val activity = launch()
         openSheet(activity)
         shadowOf(context).checkActivities(true)
-        addLibrary(R.string.docs_add)
+        addLocation(R.string.docs_add)
         idle()
         assertEquals(activity.getString(R.string.docs_no_picker), ShadowToast.getTextOfLatestToast())
         assertTrue(ShareStore(context).all().isEmpty())

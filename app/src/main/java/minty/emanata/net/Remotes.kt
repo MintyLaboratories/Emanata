@@ -421,16 +421,20 @@ object Remotes {
     /** [input], a file on share [shareId], its reads measuring the share's speed ([ShareSpeeds]). */
     private class Measured(override val shareId: String, private val input: RemoteInput) : RemoteInput by input {
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int =
-            timed(count) { input.read(position, buffer, offset, count) }
+            timed(count, here = input.holds(position, 1)) { input.read(position, buffer, offset, count) }
 
         override fun readFully(position: Long, buffer: ByteArray, offset: Int, count: Int, heard: () -> Unit): Int =
-            timed(count) { input.readFully(position, buffer, offset, count, heard) }
+            timed(count, here = input.holds(position, count)) { input.readFully(position, buffer, offset, count, heard) }
 
         override val background: RemoteInput get() = input.background.let { if (it === input) this else Measured(shareId, it) }
 
-        /** Runs [block], a read of [count] bytes: a long one counts toward throughput, a short one toward first-byte latency. Blocked as [call] blocks. */
-        private inline fun timed(count: Int, block: () -> Int): Int {
+        /**
+         * Runs [block], a read of [count] bytes: a long one counts toward throughput, a short one toward first-byte latency,
+         * one answered from what is [here] already toward neither. Blocked as [call] blocks.
+         */
+        private inline fun timed(count: Int, here: Boolean, block: () -> Int): Int {
             blockIfMetered(shareId)
+            if (here) return block()
             val meter = ShareSpeeds.meter(shareId)
             val bulk = count >= SpeedMeter.BULK_BYTES
             val short = count <= SpeedMeter.SHORT_BYTES

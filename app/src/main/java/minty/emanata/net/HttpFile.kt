@@ -86,10 +86,14 @@ class HttpFile(
     private var going: Call? = null
 
     /** The file's first bytes, fetched on opening. */
+    @Volatile
     private var head = ByteArray(0)
 
     /** The bytes a ranged read fetched last, from [runStart]. */
+    @Volatile
     private var run = ByteArray(0)
+
+    @Volatile
     private var runStart = 0L
 
     /** Where the last read ended, and how far the last fetch reached ahead. */
@@ -164,6 +168,14 @@ class HttpFile(
             if (shut) release()
             lock.unlock()
         }
+    }
+
+    /** Asked beside a read under way, it may tell of the bytes before it. */
+    override fun holds(position: Long, count: Int): Boolean {
+        val end = minOf(position + count, length)
+        val run = run
+        val start = runStart
+        return end <= head.size || position >= start && end <= start + run.size
     }
 
     /** What reading a closed file throws: the share's closing, or this file's. */

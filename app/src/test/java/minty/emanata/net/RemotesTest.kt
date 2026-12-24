@@ -486,4 +486,31 @@ class RemotesTest {
             metered(false)
         }
     }
+
+    @Test
+    fun onlyReadsThatAskTheShareMeasureItsSpeed() {
+        val dir = tmp.newFolder("dav")
+        File(dir, "a.cbz").writeBytes(ByteArray(300_000))
+        val clock = java.util.concurrent.atomic.AtomicLong()
+        FakeDavServer(dir).use { server ->
+            Remotes.serve(listOf(server.share())) { DavFs(it) }
+            ShareSpeeds.clock = clock::get
+            // Each answer takes 1.5 s: a slow share.
+            server.drop = { clock.addAndGet(1_500); FakeDavServer.Drop.NONE }
+            try {
+                val buffer = ByteArray(8 * 1024)
+                repeat(SpeedMeter.MIN_SAMPLES) {
+                    Remotes.open("/net/d1/a.cbz").use { input ->
+                        // Its first bytes came as it was opened.
+                        for (i in 0 until 4) assertEquals(buffer.size, input.read(i * 8_192L, buffer, 0, buffer.size))
+                        assertEquals(buffer.size, input.read(200_000, buffer, 0, buffer.size))
+                    }
+                }
+                assertEquals(1_500L, ShareSpeeds.estimate("d1")!!.firstByteMs)
+                assertTrue(ShareSpeeds.slow("d1"))
+            } finally {
+                ShareSpeeds.clock = { System.nanoTime() / 1_000_000 }
+            }
+        }
+    }
 }

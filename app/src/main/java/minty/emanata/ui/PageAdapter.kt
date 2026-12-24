@@ -871,6 +871,7 @@ class PageAdapter(
     private fun makeImage(context: Context): ZoomImageView = ZoomImageView(context).apply {
         doubleTapEnabled = doubleTapZoom
         flingEnabled = fling
+        startAtRight = rtl
         zoomScaling = this@PageAdapter.zoomScaling
         onTap = { x, y -> tapped(this, x, y) }
         this@PageAdapter.tapsAtOnce?.let { at -> tapsAtOnce = { x, y -> inList(this, x, y) { lx, ly -> at(lx, ly) } } }

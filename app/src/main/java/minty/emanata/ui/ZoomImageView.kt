@@ -350,6 +350,9 @@ class ZoomImageView @JvmOverloads constructor(
     /** True when a page taller than the view starts at its bottom rather than its top, as one turned back to. */
     var startAtBottom = false
 
+    /** True when a page wider than the view starts at its right edge rather than its left, as one read right to left. */
+    var startAtRight = false
+
     /** Where a page narrower than the view sits across it: 0 at its left edge, 1 at its right, 0.5 centered. */
     var alignX = 0.5f
         private set
@@ -440,9 +443,13 @@ class ZoomImageView @JvmOverloads constructor(
         val scaledH = drawableH * scale
         // Center what fits; when a page is taller (or wider) than the view start at its
         // top (left) edge so reading begins at the beginning and the rest can be panned to,
-        // or at its bottom when [startAtBottom].
+        // or at its bottom when [startAtBottom], its right edge when [startAtRight].
         // Whole-pixel offsets, so a page at 1:1 lands on the pixel grid.
-        val startX = if (scaledW > viewW) 0f else ((viewW - scaledW) * alignX).roundToInt().toFloat()
+        val startX = when {
+            scaledW <= viewW -> ((viewW - scaledW) * alignX).roundToInt().toFloat()
+            startAtRight -> (viewW - scaledW).roundToInt().toFloat()
+            else -> 0f
+        }
         val startY = when {
             scaledH <= viewH -> ((viewH - scaledH) / 2f).roundToInt().toFloat()
             startAtBottom -> (viewH - scaledH).roundToInt().toFloat()

@@ -183,6 +183,7 @@ In continuous reading, in landscape and in split screen nothing turns.
 
 The fit modes are fit screen, fit width, fit height and stretch.
 
+- A page larger than the screen starts at its top, and at the side read first: the left, or the right in right-to-left.
 - Each page is scaled with Lanczos3 to the exact size it fills on screen (a spread half, or the whole row for a lone page) and drawn pixel for pixel, unfiltered.
 - A new fit shows at once, the page rescaled on the GPU. Its exact bitmap takes over in place when ready.
 - Recent fits of the pages on screen stay cached.

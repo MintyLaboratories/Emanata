@@ -124,7 +124,7 @@
     <string name="share_open">Відкрити</string>
     <string name="share_remove_title">Прибрати мережеву папку?</string>
     <string name="share_remove_msg">«%1$s» зникне з розташувань; файли там залишаться</string>
-    <string name="share_remove_library">Також забути пов\'язані з нею улюблене, історію та закладки</string>
+    <string name="share_remove_library">Також забути улюблене, історію та закладки звідти</string>
     <string name="share_remove_in_use">Операція з файлами використовує «%1$s»: прибрати це розташування можна, коли вона завершиться</string>
     <string name="share_connecting">З\'єднання…</string>
     <string name="share_unreachable">Зараз недоступно</string>

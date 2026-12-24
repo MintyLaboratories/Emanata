@@ -186,6 +186,7 @@
     <string name="share_remove_title">Remove network share?</string>
     <!-- %1$s: a share, an online catalog or a folder from another app. -->
     <string name="share_remove_msg">%1$s is removed from Locations; its files stay</string>
+    <!-- A check box below it, whichever of the three is removed: word "its" without a gender. -->
     <string name="share_remove_library">Also forget its favorites, history and bookmarks</string>
     <!-- %1$s: a share, an online catalog or a folder from another app. "File operation": a copy, move, conversion and so on, running or waiting. -->
     <string name="share_remove_in_use">A file operation is using %1$s: remove it once that ends</string>

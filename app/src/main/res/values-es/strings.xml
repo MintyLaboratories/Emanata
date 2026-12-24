@@ -70,7 +70,7 @@
     <string name="share_user">Usuario</string>
     <string name="share_user_hint">En blanco para entrar como invitado</string>
     <string name="share_password">Contraseña</string>
-    <string name="share_password_keep">En blanco se conserva la guardada</string>
+    <string name="share_password_keep">Déjala en blanco para conservar la guardada</string>
     <string name="share_password_lost">Ya no se puede leer la contraseña guardada; vuelve a introducirla</string>
     <string name="share_password_clear">Borrar contraseña</string>
     <string name="share_password_cleared">La contraseña guardada se borrará al guardar</string>
@@ -91,8 +91,8 @@
     <string name="share_speed_hint_auto">Con «Auto», una carpeta de red es lenta por debajo de 2 MB/s o si tarda más de 1 s en enviar el primer byte</string>
     <string name="share_speed_hint_fast">En las carpetas de red rápidas no se omite nada para ganar velocidad, sea cual sea la medición</string>
     <string name="share_speed_hint_slow">En las carpetas de red lentas se omiten algunas lecturas en segundo plano</string>
-    <string name="share_http_warning">http sin cifrar: los cómics viajan por la red sin protección</string>
-    <string name="share_http_password_warning">http sin cifrar: cualquiera en la misma red puede leer la contraseña</string>
+    <string name="share_http_warning">HTTP sin cifrar: los cómics viajan por la red sin protección</string>
+    <string name="share_http_password_warning">HTTP sin cifrar: cualquiera en la misma red puede leer la contraseña</string>
     <string name="share_save_failed">No se pudo guardar la contraseña de forma segura; inténtalo de nuevo</string>
     <string name="share_problem_empty">Introduce la ruta de la carpeta de red, como nas.local/share/folder</string>
     <string name="share_problem_no_share">Añade el nombre de la carpeta de red después del host: host/carpeta</string>
@@ -140,9 +140,9 @@
     <string name="opds_add_title">Añadir catálogo OPDS</string>
     <string name="opds_edit_title">Editar catálogo OPDS</string>
     <string name="opds_address_hint">La dirección OPDS del catálogo, tal como la muestra su servidor</string>
-    <string name="opds_address_keep">En blanco se conserva la dirección guardada en %1$s</string>
-    <string name="opds_address_lost">Ya no se puede leer la dirección guardada; vuelve a introducirla. Estaba en %1$s</string>
-    <string name="opds_http_address_warning">http sin cifrar: cualquiera en la misma red puede leer la dirección y cualquier clave que contenga</string>
+    <string name="opds_address_keep">Déjala en blanco para conservar la guardada: %1$s</string>
+    <string name="opds_address_lost">Ya no se puede leer la dirección guardada; vuelve a introducirla. Era %1$s</string>
+    <string name="opds_http_address_warning">HTTP sin cifrar: cualquiera en la misma red puede leer la dirección y cualquier clave que contenga</string>
     <string name="opds_user_hint">En blanco si el servidor no lo pide</string>
     <string name="opds_problem_empty">Introduce la dirección del catálogo</string>
     <string name="opds_problem_address">No es una dirección web. El usuario y la contraseña tienen sus propios campos.</string>
@@ -196,7 +196,7 @@
     <string name="download_twice">%1$s ya se está descargando</string>
     <string name="catalog_share_link">Compartir enlace</string>
     <string name="catalog_open_browser">Abrir en el navegador</string>
-    <string name="catalog_closed">Sin lectura libre aquí</string>
+    <string name="catalog_closed">No se puede leer aquí</string>
     <string name="catalog_closed_named">%1$s no permite leer este libro aquí: se presta a miembros o es privado</string>
     <string name="catalog_busy">El servidor pidió una pausa: inténtalo más tarde</string>
     <string name="catalog_busy_named">%1$s pidió una pausa: inténtalo más tarde</string>
@@ -300,7 +300,7 @@
     <string name="pref_search_open">Abrir los resultados de búsqueda en</string>
     <string name="search_open_overlay">Una ventana sobre la app</string>
     <string name="search_open_browser">La app del navegador</string>
-    <string name="pref_site_icons_ddg">Iconos de sitios de DuckDuckGo</string>
+    <string name="pref_site_icons_ddg">Iconos de sitios a través de DuckDuckGo</string>
     <string name="pref_site_icons_ddg_summary">Para los sitios sin icono propio. DuckDuckGo sabrá en qué sitios buscas.</string>
     <string name="search_in_files">Archivos</string>
     <string name="search_in">Buscar en: %1$s</string>
@@ -452,11 +452,11 @@
         <item quantity="many">Copias exactas: %1$d de archivos de carpetas de red sin comprobar. Se omitieron porque las carpetas son lentas.</item>
         <item quantity="other">Copias exactas: %1$d archivos de carpetas de red sin comprobar. Se omitieron porque las carpetas son lentas.</item>
     </plurals>
-    <string name="dupes_similar">Libros parecidos (probable)</string>
+    <string name="dupes_similar">Libros parecidos (probables)</string>
     <plurals name="dupes_similar_partial">
-        <item quantity="one">Libros parecidos (probable; %1$d de %2$d libro comparado)</item>
-        <item quantity="many">Libros parecidos (probable; %1$d de %2$d de libros comparados)</item>
-        <item quantity="other">Libros parecidos (probable; %1$d de %2$d libros comparados)</item>
+        <item quantity="one">Libros parecidos (probables; %1$d de %2$d libro comparado)</item>
+        <item quantity="many">Libros parecidos (probables; %1$d de %2$d de libros comparados)</item>
+        <item quantity="other">Libros parecidos (probables; %1$d de %2$d libros comparados)</item>
     </plurals>
     <string name="similar_progress">Leyendo libros para compararlos: %1$d / %2$d</string>
     <string name="similar_listing">Buscando libros…</string>
@@ -509,9 +509,9 @@
         <item quantity="other">%1$d elementos</item>
     </plurals>
     <plurals name="folder_read_summary">
-        <item quantity="one">%1$d elemento · %2$d leídos</item>
-        <item quantity="many">%1$d de elementos · %2$d leídos</item>
-        <item quantity="other">%1$d elementos · %2$d leídos</item>
+        <item quantity="one">%1$d elemento · leídos: %2$d</item>
+        <item quantity="many">%1$d de elementos · leídos: %2$d</item>
+        <item quantity="other">%1$d elementos · leídos: %2$d</item>
     </plurals>
     <string name="pages_count_short">%1$d p.</string>
     <plurals name="pages_count">
@@ -594,19 +594,19 @@
     <string name="density_extra_large_short">XL</string>
     <string name="detail_comfortable_short">Cómod.</string>
     <string name="title_single_short">1 línea</string>
-    <string name="title_middle_short">Sin centro</string>
+    <string name="title_middle_short">Corte central</string>
     <string name="title_double_short">2 líneas</string>
     <string name="sort_accessed_short">Acceso</string>
     <string name="sort_length_short">Long.</string>
     <string name="sort_type_short">Tipo</string>
     <string name="sort_direction_short">Sentido</string>
-    <string name="sort_newest_short">nuevos</string>
-    <string name="sort_oldest_short">antiguos</string>
-    <string name="sort_recent_short">recientes</string>
-    <string name="sort_largest_short">grandes</string>
-    <string name="sort_smallest_short">pequeños</string>
-    <string name="sort_longest_short">largos</string>
-    <string name="sort_shortest_short">cortos</string>
+    <string name="sort_newest_short">reciente</string>
+    <string name="sort_oldest_short">antiguo</string>
+    <string name="sort_recent_short">reciente</string>
+    <string name="sort_largest_short">mayor</string>
+    <string name="sort_smallest_short">menor</string>
+    <string name="sort_longest_short">mayor</string>
+    <string name="sort_shortest_short">menor</string>
     <string name="sort_archives_short">comprimidos</string>
     <string name="sort_images_short">imágenes</string>
     <string name="sort_ltr_short">I→D</string>
@@ -697,16 +697,16 @@
     <string name="file_originals_left">%1$s; no se pudieron eliminar todos los originales</string>
     <string name="file_canceled">Operación cancelada; no quedó nada a medio escribir</string>
     <string name="file_failed">No se pudo terminar: %1$s</string>
-    <string name="file_canceled_part">%1$s y después se canceló; no quedó nada a medio escribir</string>
+    <string name="file_canceled_part">%1$s antes de cancelar; no quedó nada a medio escribir</string>
     <plurals name="file_canceled_back">
         <item quantity="one">Operación cancelada; el elemento sin mover se puede volver a pegar</item>
         <item quantity="many">Operación cancelada; los %1$d de elementos sin mover se pueden volver a pegar</item>
         <item quantity="other">Operación cancelada; los %1$d elementos sin mover se pueden volver a pegar</item>
     </plurals>
     <plurals name="file_canceled_back_part">
-        <item quantity="one">%1$s y después se canceló; el elemento sin mover se puede volver a pegar</item>
-        <item quantity="many">%1$s y después se canceló; los %2$d de elementos sin mover se pueden volver a pegar</item>
-        <item quantity="other">%1$s y después se canceló; los %2$d elementos sin mover se pueden volver a pegar</item>
+        <item quantity="one">%1$s antes de cancelar; el elemento sin mover se puede volver a pegar</item>
+        <item quantity="many">%1$s antes de cancelar; los %2$d de elementos sin mover se pueden volver a pegar</item>
+        <item quantity="other">%1$s antes de cancelar; los %2$d elementos sin mover se pueden volver a pegar</item>
     </plurals>
     <string name="file_failed_part">%1$s; con los demás hubo un error: %2$s</string>
     <string name="file_exists">Ese nombre ya existe</string>
@@ -943,7 +943,7 @@
     <string name="repack_note">Este archivo comprimido es sólido: para extraer cada página hay que extraer las anteriores, así que saltar de una a otra es lento. ¿Reempaquetarlo como CBZ? Cada página y archivo se copia tal cual.</string>
     <string name="repack_not_now">Ahora no</string>
     <string name="repack_never">No volver a sugerirlo</string>
-    <string name="repack_started">Reempaquetando como CBZ; se ve en la biblioteca</string>
+    <string name="repack_started">Reempaquetando como CBZ; el progreso se ve en la biblioteca</string>
     <string name="repack_message">Copia cada página y archivo tal cual en un CBZ, que se abre rápido por cualquier página. No se convierte nada.</string>
     <string name="compact_warning">Idéntico píxel a píxel y reversible, pero es posible que las apps de lectura más antiguas no abran páginas JPEG XL</string>
     <string name="compatible_message">Convierte las páginas a formatos más antiguos que abren todas las apps de lectura. Cuando no puede ser sin pérdida, la calidad sigue siendo muy alta. Los libros compactados por Emanata se convierten sin pérdida.</string>
@@ -1015,9 +1015,9 @@
         <item quantity="other">%1$d libros compactados, %2$s menos</item>
     </plurals>
     <plurals name="compatible_count">
-        <item quantity="one">%1$d libro hecho compatible</item>
-        <item quantity="many">%1$d de libros hechos compatibles</item>
-        <item quantity="other">%1$d libros hechos compatibles</item>
+        <item quantity="one">%1$d libro convertido a formato compatible</item>
+        <item quantity="many">%1$d de libros convertidos a formato compatible</item>
+        <item quantity="other">%1$d libros convertidos a formato compatible</item>
     </plurals>
     <plurals name="repacked_count">
         <item quantity="one">%1$d libro reempaquetado como CBZ</item>
@@ -1035,9 +1035,9 @@
         <item quantity="other">%1$d de %2$d libros compactados</item>
     </plurals>
     <plurals name="compatible_part">
-        <item quantity="one">%1$d de %2$d libro hecho compatible</item>
-        <item quantity="many">%1$d de %2$d de libros hechos compatibles</item>
-        <item quantity="other">%1$d de %2$d libros hechos compatibles</item>
+        <item quantity="one">%1$d de %2$d libro convertido a formato compatible</item>
+        <item quantity="many">%1$d de %2$d de libros convertidos a formato compatible</item>
+        <item quantity="other">%1$d de %2$d libros convertidos a formato compatible</item>
     </plurals>
     <string name="rebuild_saved">%1$s, %2$s menos</string>
     <string name="compact_nothing">Nada que compactar: ninguna página ocupa menos</string>
@@ -1150,7 +1150,7 @@
     <string name="pack_why_unreadable">No se puede leer</string>
     <string name="pack_why_books">También hay libros seleccionados; selecciona solo carpetas</string>
     <string name="pack_unusual_title">¿Empaquetar también estos archivos inusuales?</string>
-    <string name="pack_unusual_message">%1$s\n\nSi se empaquetan, son archivos, nunca páginas. Si se excluyen, se eliminan con la carpeta.</string>
+    <string name="pack_unusual_message">%1$s\n\nSi se empaquetan, se guardan como archivos, nunca como páginas. Si se excluyen, se eliminan con la carpeta.</string>
     <string name="pack_unusual_yes">Empaquetarlos</string>
     <string name="pack_unusual_no">Excluirlos</string>
     <string name="pack_unusual_hidden">%1$s (oculto)</string>
@@ -1331,10 +1331,10 @@
     <string name="page_info_bytes">Tamaño del archivo</string>
     <string name="page_info_ai">Procesamiento de imagen</string>
     <string name="page_info_ai_shown">Se muestra al %1$d\u00A0%% de su tamaño sin zoom</string>
-    <string name="page_info_ai_printed_manga">Se muestra al %1$d\u00A0%% de su tamaño con el zoom al tamaño impreso de un manga</string>
-    <string name="page_info_ai_printed_web">Se muestra al %1$d\u00A0%% de su tamaño con el zoom al tamaño impreso de un webcómic</string>
-    <string name="page_info_ai_printed_album">Se muestra al %1$d\u00A0%% de su tamaño con el zoom al tamaño impreso de un álbum francobelga</string>
-    <string name="page_info_ai_printed_us">Se muestra al %1$d\u00A0%% de su tamaño con el zoom al tamaño impreso de un cómic estadounidense</string>
+    <string name="page_info_ai_printed_manga">Se muestra al %1$d\u00A0%% de su tamaño al ampliarla hasta el tamaño impreso de un manga</string>
+    <string name="page_info_ai_printed_web">Se muestra al %1$d\u00A0%% de su tamaño al ampliarla hasta el tamaño impreso de un webcómic</string>
+    <string name="page_info_ai_printed_album">Se muestra al %1$d\u00A0%% de su tamaño al ampliarla hasta el tamaño impreso de un álbum francobelga</string>
+    <string name="page_info_ai_printed_us">Se muestra al %1$d\u00A0%% de su tamaño al ampliarla hasta el tamaño impreso de un cómic estadounidense</string>
     <string name="page_info_ai_small">No hace falta a este tamaño: %1$s</string>
     <string name="page_info_ai_half">Ejecución a 2×, pues los resultados se limitan a %1$d MP: %2$s</string>
     <string name="page_info_ai_skipped">Sin reescalar, pues los resultados se limitan a %1$d MP y el reescalador de reserva es «Ninguno»: %2$s</string>
@@ -1555,9 +1555,9 @@
     <string name="metered_use_full">Completo: no se omite nada</string>
     <string name="metered_use_custom">Personalizado: se omite parte del uso de red en segundo plano</string>
     <string name="pref_metered_start">Acciones que inicio yo con conexiones de uso medido</string>
-    <string name="metered_start_block">Bloquear: abrir libros de carpetas de red, las descargas, «Pegar», «Convertir» y «Comparar» no se ejecutan</string>
-    <string name="metered_start_ask">Preguntar: abrir libros de carpetas de red, las descargas, «Pegar» y «Convertir» preguntan antes a partir de %1$s</string>
-    <string name="metered_start_allow">Permitir: abrir libros de carpetas de red, las descargas, «Pegar», «Convertir» y «Comparar» se ejecutan siempre</string>
+    <string name="metered_start_block">Bloquear: no se pueden abrir libros de carpetas de red, hacer descargas ni usar «Pegar», «Convertir» o «Comparar»</string>
+    <string name="metered_start_ask">Preguntar: por encima de %1$s, se pide confirmación para abrir libros de carpetas de red, hacer descargas y usar «Pegar» o «Convertir»</string>
+    <string name="metered_start_allow">Permitir: siempre se pueden abrir libros de carpetas de red, hacer descargas y usar «Pegar», «Convertir» y «Comparar»</string>
     <string name="metered_start_none">Bloqueadas: el uso de red en segundo plano es «Ninguno»</string>
     <string name="pref_metered_warn_mb">Tamaño de libro grande</string>
     <string name="pref_metered_warn_mb_desc">%1$s. «Preguntar» se aplica por encima de este tamaño.</string>
@@ -1569,8 +1569,8 @@
     <string name="net_skip_read_ahead_slow">Precarga de páginas</string>
     <string name="net_skip_downloads">Descargas automáticas de modelos o del detector</string>
     <string name="net_skip_any">Cualquier uso de red que yo no haya iniciado</string>
-    <string name="net_skip_none">Nada: abrir un libro, buscar, «Descargar» y «Comparar» se ejecutan siempre</string>
-    <string name="net_skip_explicit">%1$s. Abrir un libro, buscar, «Descargar» y «Comparar» se ejecutan siempre.</string>
+    <string name="net_skip_none">Nada: siempre se puede abrir un libro, buscar y usar «Descargar» y «Comparar»</string>
+    <string name="net_skip_explicit">%1$s. Siempre se puede abrir un libro, buscar y usar «Descargar» y «Comparar».</string>
     <string name="big_book_title">Libro grande con una conexión de uso medido</string>
     <string name="big_book_msg">%1$s ocupa %2$s. Abrir este libro con esta conexión de uso medido puede consumir hasta esa cantidad de datos.</string>
     <string name="big_book_open">Abrir de todos modos</string>
@@ -1636,7 +1636,7 @@
     <string name="ai_fallback_of">%1$s, páginas grandes: %2$s</string>
     <string name="pref_ai_models">Modelos</string>
     <string name="pref_ai_sizes">Omitir páginas pequeñas</string>
-    <string name="pref_ai_sizes_desc" formatted="false">Las páginas que se muestran mucho más pequeñas de lo que son ganan poco con el procesamiento. 100\u00A0% es un píxel de la pantalla por cada píxel de la página. Las páginas demasiado pequeñas para leerlas sin zoom se miden por su tamaño impreso.</string>
+    <string name="pref_ai_sizes_desc" formatted="false">Las páginas que se muestran mucho más pequeñas de lo que son ganan poco con el procesamiento. El 100\u00A0% equivale a un píxel de la pantalla por cada píxel de la página. Las páginas demasiado pequeñas para leerlas sin zoom se miden por su tamaño impreso.</string>
     <string name="pref_ai_dot">Indicador de procesamiento</string>
     <string name="pref_ai_dot_desc">Un pequeño punto en la esquina inferior derecha del lector mientras se procesan páginas del libro abierto</string>
     <string name="pref_ai_pace_warn">Avisar cuando el procesamiento se quede atrás</string>
@@ -1651,7 +1651,7 @@
     <string name="ai_off_book">Desactivar para este libro</string>
     <string name="pref_ai_suggest">Sugerir modelos</string>
     <string name="pref_ai_suggest_ask">Ofrece una limpieza rápida para una carpeta cuando sus páginas JPEG tienen una calidad inferior a 90 y aún no se limpian de otro modo</string>
-    <string name="pref_ai_suggest_auto">Usa una limpieza rápida en una carpeta cuando sus páginas JPEG tienen una calidad inferior a 90 y aún no se limpian de otro modo; el lector lo avisa, con «Deshacer»</string>
+    <string name="pref_ai_suggest_auto">Usa una limpieza rápida en una carpeta cuando sus páginas JPEG tienen una calidad inferior a 90 y aún no se limpian de otro modo; el lector te avisa y ofrece «Deshacer»</string>
     <string name="pref_ai_suggest_off">Sin sugerencias</string>
     <string name="ai_suggest_ask">Estas páginas JPEG pueden tener artefactos. ¿Limpiar los libros de esta carpeta con %1$s?</string>
     <string name="ai_suggest_used">Limpiando las páginas JPEG de esta carpeta con %1$s</string>
@@ -1709,7 +1709,7 @@
     <string name="ai_step_artifacts">Eliminación de artefactos</string>
     <string name="ai_step_descreen">Destramado</string>
     <string name="ai_step_upscale">Reescalado</string>
-    <string name="ai_blurb_waifu2x">Mejora la claridad de forma fiel, rápida y fiable; hace poco por dibujos borrosos o líneas dentadas</string>
+    <string name="ai_blurb_waifu2x">Mejora la claridad de forma fiel, rápida y fiable; apenas ayuda con dibujos borrosos o líneas dentadas</string>
     <string name="ai_blurb_waifu2x_denoise">Equilibrio entre fidelidad y mejora, con detalles más nítidos; puede difuminar un poco las texturas</string>
     <string name="ai_blurb_opencomic_upscale">Más nítido; puede quitar ruido, halos y defectos similares del original; más lento que waifu2x</string>
     <string name="ai_blurb_real_esrgan_anime">La restauración más nítida, para webcómics antiguos o de baja resolución; poco fiel: reinventa detalles finos, texturas y colores</string>
@@ -1721,7 +1721,7 @@
     <string name="ai_blurb_quick_descreen">Destramado clásico y rápido para escaneos de impresos con tramas de puntos visibles; deja como está el dibujo fuera de las tramas</string>
     <string name="ai_blurb_pixel_art">Para pixel art, también si se amplió en bloques: contornos suaves sin desenfoque; necesita páginas sin pérdida y no está pensado para otros dibujos</string>
     <string name="ai_blurb_waifu2x_art_auto">Para páginas JPEG: quita bloques y halos con la intensidad que pide la compresión de cada página; las demás páginas reciben intensidad 1</string>
-    <string name="ai_blurb_waifu2x_art">Quita bloques y halos de JPEG con una sola intensidad, 0 es la más suave; fiel</string>
+    <string name="ai_blurb_waifu2x_art">Quita bloques y halos de JPEG con una sola intensidad (0 es la más suave); fiel</string>
     <string name="ai_model_details_builtin">%1$d× · integrado</string>
     <string name="ai_model_info_builtin">%1$s\n\nIntegrado en la app; no hay que descargar nada. %2$s</string>
     <string name="ai_builtin_how_jpeg">Se ejecuta en la CPU, con los pasos de compresión guardados en cada archivo JPEG, y solo en páginas JPEG leídas a su tamaño completo.</string>
@@ -1734,13 +1734,13 @@
     <string name="ai_blurb_artifact_removal">Para páginas con bloques y muy comprimidas; sin efecto visible en las limpias</string>
     <string name="ai_blurb_artifact_removal_v3">Para páginas comprimidas; conserva el detalle del fondo; procesa la página de una vez si la memoria lo permite</string>
     <string name="ai_blurb_lsdir">El mejor para restaurar dibujos borrosos o con muchos artefactos; lento, puede reinventar detalles</string>
-    <string name="ai_blurb_cunny">Para páginas suaves o poco comprimidas, más limpio que ArtCNN; menos fiel que waifu2x</string>
-    <string name="ai_blurb_artcnn">Para páginas suaves o poco comprimidas, más nítido que CuNNy; menos fiel que waifu2x</string>
+    <string name="ai_blurb_cunny">Para páginas poco nítidas o con poca compresión, más limpio que ArtCNN; menos fiel que waifu2x</string>
+    <string name="ai_blurb_artcnn">Para páginas poco nítidas o con poca compresión, más nítido que CuNNy; menos fiel que waifu2x</string>
     <string name="ai_blurb_anime4k_a">Para dibujos limpios que necesitan líneas más nítidas; también realza los artefactos de compresión</string>
-    <string name="ai_blurb_anime4k_b">Para dibujos poco comprimidos: los limpia y define mejor las líneas; hace poco por dibujos borrosos</string>
-    <string name="ai_blurb_anime4k_c">Equilibrio entre detalle y limpieza para dibujos limpios o poco comprimidos; hace poco por dibujos borrosos</string>
+    <string name="ai_blurb_anime4k_b">Para dibujos poco comprimidos: los limpia y define mejor las líneas; apenas ayuda con dibujos borrosos</string>
+    <string name="ai_blurb_anime4k_c">Equilibrio entre detalle y limpieza para dibujos limpios o poco comprimidos; apenas ayuda con dibujos borrosos</string>
     <string name="ai_blurb_anime4k_upscale">Para dibujos limpios; es el que más detalle conserva; también realza los artefactos de compresión</string>
-    <string name="ai_blurb_anime4k_upscale_denoise">Para dibujos con poco ruido, como Anime4K C; algo menos definido y limpio</string>
+    <string name="ai_blurb_anime4k_upscale_denoise">Para dibujos con algo de ruido, como Anime4K C; un poco menos definido y limpio</string>
     <string name="ai_blurb_anime4k_restore">Limpia las líneas y las engrosa un poco, sin perder nitidez; no limpia artefactos JPEG</string>
     <string name="ai_blurb_anime4k_restore_soft">Limpia las líneas y las engrosa un poco, más suave que Restore; no limpia artefactos JPEG</string>
     <string name="ai_model_default">%1$s (predeterminado)</string>
@@ -1885,12 +1885,12 @@
     <string name="pref_pair_variants">Emparejar portadas alternativas</string>
     <string name="pref_pair_variants_desc">La lectura a doble página muestra las portadas alternativas de dos en dos</string>
     <string name="pref_cover_fronts">Portadas envolventes: solo el frente</string>
-    <string name="pref_cover_fronts_desc">Muestra solo el frente de una imagen de portada que también incluye la parte de atrás</string>
+    <string name="pref_cover_fronts_desc">Muestra solo el frente de una imagen de portada que también incluye la contraportada</string>
     <string name="pref_scale_pages">Escalado: páginas en reposo</string>
     <string name="pref_scale_zoom">Escalado: zoom</string>
     <string name="pref_scale_thumbs">Escalado: miniaturas</string>
-    <string name="pref_ring_up">Reducción de halos al ampliar (%)</string>
-    <string name="pref_ring_down">Reducción de halos al reducir (%)</string>
+    <string name="pref_ring_up">Atenuación de halos al ampliar (%)</string>
+    <string name="pref_ring_down">Atenuación de halos al reducir (%)</string>
     <string name="pref_ring_desc">Contiene los halos que los filtros nítidos dejan junto a los bordes marcados</string>
     <string name="pref_sharpen">Nitidez tras el escalado (%)</string>
     <string name="pref_sharpen_desc">Un ligero aumento de nitidez con RCAS en las páginas y el zoom; 0 lo desactiva. No se aplica a miniaturas ni a páginas procesadas.</string>
@@ -1901,7 +1901,7 @@
     <string name="tall_strip_no">No</string>
     <string name="pref_join_spreads">Unir dobles páginas por sus bordes</string>
     <string name="pref_join_spreads_desc">Une dos páginas cuando una misma imagen continúa de una a otra</string>
-    <string name="pref_wide_pages">Páginas anchas en vertical</string>
+    <string name="pref_wide_pages">Páginas anchas con la pantalla en vertical</string>
     <string name="wide_pages_nothing">No hacer nada</string>
     <string name="wide_pages_orientation">Cambiar la orientación</string>
     <string name="wide_pages_image">Girar la imagen</string>
@@ -1944,7 +1944,7 @@
     <string name="pref_shorten_prefixes_desc">Dentro de una colección, omite el nombre de la serie que comparten todos los elementos</string>
     <string name="title_hidden">Ocultos</string>
     <string name="title_single">1 línea</string>
-    <string name="title_middle">1 línea, sin el centro</string>
+    <string name="title_middle">1 línea, corte central</string>
     <string name="title_double">2 líneas</string>
     <string name="title_bounce">Vaivén</string>
     <string name="title_marquee">Marquesina</string>
@@ -2064,8 +2064,8 @@
     </plurals>
     <string name="pref_pinch_peek">Pellizcar para echar un vistazo</string>
     <string name="peek_off">Desactivado</string>
-    <string name="peek_only">Vistazo</string>
-    <string name="peek_open">Vistazo y abrir</string>
+    <string name="peek_only">Echar un vistazo</string>
+    <string name="peek_open">Echar un vistazo y abrir</string>
     <string name="menu_peek">Echar un vistazo</string>
     <string name="sort_by">Ordenar por</string>
     <string name="sort_then">Después por</string>
@@ -2179,8 +2179,8 @@
     <string name="background_adjust_right">Mover hacia la derecha</string>
     <string name="background_adjust_up">Mover hacia arriba</string>
     <string name="background_adjust_down">Mover hacia abajo</string>
-    <string name="background_adjust_larger">Más grande</string>
-    <string name="background_adjust_smaller">Más pequeña</string>
+    <string name="background_adjust_larger">Ampliar</string>
+    <string name="background_adjust_smaller">Reducir</string>
     <string name="background_adjust_turn_left">Girar a la izquierda</string>
     <string name="background_adjust_turn_right">Girar a la derecha</string>
     <string name="background_adjust_reset">Restablecer</string>

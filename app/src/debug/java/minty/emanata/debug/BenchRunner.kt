@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import minty.emanata.ai.TileEngine
 import minty.emanata.data.BookCaches
 import minty.emanata.data.BookIds
 import minty.emanata.data.Prefs
@@ -117,6 +118,7 @@ internal class BenchRunner(private val app: Application) {
         plan.decodeThreads?.let { PageAdapter.decodeThreads = it }
         val keptBehind = PageAdapter.screenBehind
         plan.behind?.let { PageAdapter.screenBehind = it }
+        plan.aiShared?.let { TileEngine.sharing = it }
         try {
             return when (plan.what) {
                 BenchPlan.GRID -> listOf(grid(plan))
@@ -140,6 +142,7 @@ internal class BenchRunner(private val app: Application) {
             PlatformPages.readAhead = keptAhead
             PageAdapter.decodeThreads = keptDecoders
             PageAdapter.screenBehind = keptBehind
+            TileEngine.sharing = null
             kept.restore()
             ReadProbes.current = null
             probe.clear()

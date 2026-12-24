@@ -443,6 +443,23 @@ class SessionsTest {
         assertEquals(128, s.size)
     }
 
+    @Test
+    fun aGpuThatGoesWrongWithSharedBuffersIsLeftForTheCpu() {
+        val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(onGpu = onGpu, breaksShared = true) })
+        assertFalse(Sessions.open(runtime, fakeFiles(tmp.root), threads = 4)!!.model.onGpu)
+    }
+
+    @Test
+    fun tilesWhosePooledBuffersMayPassTheBudgetShareThem() {
+        // The 128 tile's 312 MiB fit both budgets, 512 and 400 MiB; the 500 the pool may hold for it only the first.
+        fun open(memoryBytes: Long): Session {
+            val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(onGpu = onGpu, bytesPerPixel = if (onGpu) 20_000 else 0) })
+            return Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, memoryBytes = memoryBytes)!!.also { assertEquals(128, it.size) }
+        }
+        assertFalse(open(Long.MAX_VALUE).shares(1000, 1500, 128))
+        assertTrue(open(400L shl 20).shares(1000, 1500, 128))
+    }
+
     /** [fakeFiles] whose `.bin` is [mb] MB. */
     private fun heavyFiles(mb: Int): ModelFiles = fakeFiles(tmp.root).also { f ->
         java.io.RandomAccessFile(f.bin, "rw").use { it.setLength(mb.toLong() shl 20) }
@@ -509,6 +526,19 @@ class SessionsTest {
         assertTrue(tight.model.onGpu)
         assertFalse(tight.whole(520, 520))
         assertTrue(tight.whole(512, 512))
+    }
+
+    @Test
+    fun anUntiledPageSharesGpuBuffersByItsMemoryNotByTheLargestBuffer() {
+        // 100 MiB buffers at 400 bytes a pixel end a run at 249 kpx, before the 300 MiB do at 314; the pool may pass those from 196 kpx on.
+        val s = untiled(buffer = 400, maxBuffer = 100L shl 20)
+        fun shares(w: Int, h: Int): Boolean {
+            assertTrue(s.whole(w, h))
+            return s.shares(w, h, s.size, s.pieces(w, h))
+        }
+        assertFalse(s.whole(500, 520))
+        assertFalse(shares(400, 450))
+        assertTrue(shares(400, 600))
     }
 
     @Test

@@ -157,6 +157,8 @@ struct Model {
     int64_t weights = 0;
     ncnn::Net net;
     bool gpu = false;
+    /** Runs share GPU buffers by their lifetimes, else take them from ncnn's pool ([CountingVkAllocator]). */
+    bool share = false;
     ncnn::VulkanDevice* vkdev = nullptr;
     CountingVkAllocator* blob_vk = nullptr;
     ncnn::VkStagingAllocator* staging_vk = nullptr;
@@ -370,7 +372,7 @@ Java_minty_emanata_ai_LibNcnn_nRun(JNIEnv* env, jclass, jlong handle, jobject sr
     {
         place(m);
         // Before the extractor: its buffers are freed first.
-        GpuRun run(m->blob_vk, iw, ih);
+        GpuRun run(m->blob_vk, iw, ih, m->share);
         ncnn::Extractor ex = m->net.create_extractor();
         ex.set_blob_allocator(&m->blob);
         ex.set_workspace_allocator(&m->workspace);
@@ -442,7 +444,7 @@ Java_minty_emanata_ai_LibNcnn_nMap(JNIEnv* env, jclass, jlong handle, jobject sr
     ncnn::Mat out;
     {
         place(m);
-        GpuRun run(m->blob_vk, in.w, in.h);
+        GpuRun run(m->blob_vk, in.w, in.h, m->share);
         ncnn::Extractor ex = m->net.create_extractor();
         ex.set_blob_allocator(&m->blob);
         ex.set_workspace_allocator(&m->workspace);
@@ -487,6 +489,12 @@ Java_minty_emanata_ai_LibNcnn_nWeights(JNIEnv*, jclass, jlong handle) {
 JNIEXPORT jlong JNICALL
 Java_minty_emanata_ai_LibNcnn_nLargestBuffer(JNIEnv*, jclass, jlong handle) {
     return (jlong) reinterpret_cast<Model*>(handle)->last_largest;
+}
+
+/** Whether the model's runs from now on share GPU buffers by their lifetimes, or take them from ncnn's pool, as at first. */
+JNIEXPORT void JNICALL
+Java_minty_emanata_ai_LibNcnn_nShare(JNIEnv*, jclass, jlong handle, jboolean on) {
+    reinterpret_cast<Model*>(handle)->share = on;
 }
 
 /** Frees the buffers a model keeps between runs; its weights stay. */

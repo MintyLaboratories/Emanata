@@ -3,8 +3,11 @@ package minty.emanata.debug
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Pure parts of AiCheckService's `a3` bench: stop times and memory peaks. */
+/** Pure parts of AiCheckService's `a3` bench: stop times, memory peaks and the order of pages timed both ways. */
 internal object A3Runs {
+    /** [reps] pages each way, true for shared GPU buffers, in turns (AB BA AB …), so drift falls on both alike. */
+    fun bothWays(reps: Int): List<Boolean> = (0 until reps).flatMap { if (it % 2 == 0) listOf(false, true) else listOf(true, false) }
+
     /** One page canceled [atMs] after it started: it stopped [stopMs] after that, with [tilesRun] tiles done. */
     class Stop(val atMs: Long, val stopMs: Long, val tilesRun: Int)
 

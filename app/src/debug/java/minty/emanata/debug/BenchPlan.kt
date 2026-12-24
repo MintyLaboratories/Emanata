@@ -102,7 +102,9 @@ internal data class BenchPlan(
     /** Sharpening of pages after scaling, the setting in percent (0-100, 0 off); null keeps it. */
     val sharpen: Int? = null,
     /** AI processing: the catalog ids run as the global chain, in step order; empty for off; null keeps it. */
-    val ai: List<String>? = null
+    val ai: List<String>? = null,
+    /** Whether AI pages' tiles share their GPU buffers or take ncnn's pool ([minty.emanata.ai.TileEngine.sharing]); null: as the reader decides. */
+    val aiShared: Boolean? = null
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("what", what).put("label", label).put("share", share != null).put("layout", layout).put("input", input).put("page", page)
@@ -122,6 +124,7 @@ internal data class BenchPlan(
         .put("behind", behind ?: JSONObject.NULL)
         .put("sharpen", sharpen ?: JSONObject.NULL)
         .put("ai", ai?.let { if (it.isEmpty()) "off" else it.joinToString(",") } ?: JSONObject.NULL)
+        .put("aiBuffers", aiShared?.let { if (it) SHARED else POOLED } ?: JSONObject.NULL)
 
     companion object {
         const val READ = "read"
@@ -133,6 +136,8 @@ internal data class BenchPlan(
         const val KEY = "key"
         const val DRAG = "drag"
         const val ZOOM = "zoom"
+        const val SHARED = "shared"
+        const val POOLED = "pooled"
 
         /**
          * Pages shown of every class resampled with [engine], its caller [gpuPinned]; kept on the GPU when [keep] and
@@ -212,7 +217,8 @@ internal data class BenchPlan(
                 wide = intent.getStringExtra("wide")?.let { k -> WidePages.entries.firstOrNull { it.key == k } ?: return null },
                 behind = intent.getStringExtra("behind")?.let { if (it == "on" || it == "off") it == "on" else return null },
                 sharpen = if (intent.hasExtra("sharpen")) intent.getIntExtra("sharpen", 0).coerceIn(0, 100) else null,
-                ai = intent.getStringExtra("ai")?.let { aiOf(it) ?: return null }
+                ai = intent.getStringExtra("ai")?.let { aiOf(it) ?: return null },
+                aiShared = intent.getStringExtra("aibuffers")?.let { if (it == SHARED || it == POOLED) it == SHARED else return null }
             )
         }
     }

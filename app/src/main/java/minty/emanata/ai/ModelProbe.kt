@@ -139,7 +139,9 @@ object ModelProbe {
      * - seams: the page in [size] tiles against the page less its first [TilePlan.ALIGN] rows
      *   and columns in [size] tiles, so tiles meet elsewhere while every pixel keeps its place
      *   in the aligned period. Rounding that differs by where a pixel sits in its tile shows
-     *   here, as do tiles that go wrong by their content;
+     *   here, as do tiles that go wrong by their content. The second page's tiles share GPU
+     *   buffers ([TileModel.shareBuffers]) and the first's do not, so tiles that go wrong when
+     *   they share show too;
      * - against [reference] (the model on the CPU, in fp32), on the page's first
      *   [referenceSize] tile: wrong tiles (a feature map past what the GPU addresses) and wrong
      *   arithmetic show here.
@@ -169,7 +171,12 @@ object ModelProbe {
         val shifted = Bitmap.createBitmap(src, shift, shift, w - shift, h - shift)
         try {
             val a = tiled(m, src, size, geometry)
-            val b = tiled(m, shifted, size, geometry)
+            m.shareBuffers(true)
+            val b = try {
+                tiled(m, shifted, size, geometry)
+            } finally {
+                m.shareBuffers(false)
+            }
             // The CPU runs the first tile alone: the reference is slow, and wrong output is wrong everywhere.
             val first = TilePlan.tiles(w, h, referenceSize, geometry).first()
             val truth = try {

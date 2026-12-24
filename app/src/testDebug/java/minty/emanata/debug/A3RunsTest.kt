@@ -27,6 +27,12 @@ class A3RunsTest {
     }
 
     @Test
+    fun pagesTimedBothWaysTakeTurnsGoingFirst() {
+        assertEquals(listOf(false, true, true, false, false, true), A3Runs.bothWays(3))
+        assertEquals(emptyList<Boolean>(), A3Runs.bothWays(0))
+    }
+
+    @Test
     fun evenCountsTakeTheLowerMiddle() {
         val j = A3Runs.stopsJson(listOf(A3Runs.Stop(500, 30, 1), A3Runs.Stop(500, 10, 1), A3Runs.Stop(500, 20, 1), A3Runs.Stop(500, 40, 1)))
         assertEquals(20L, j.getLong("stopMs"))

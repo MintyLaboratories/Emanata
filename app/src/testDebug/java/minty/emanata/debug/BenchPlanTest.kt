@@ -48,6 +48,18 @@ class BenchPlanTest {
     }
 
     @Test
+    fun howAiTilesTakeGpuBuffersIsReadAndRecorded() {
+        for ((name, shared) in listOf("shared" to true, "pooled" to false)) {
+            val p = BenchPlan.of(read().putExtra("aibuffers", name))!!
+            assertEquals(shared, p.aiShared)
+            assertEquals(name, p.toJson().getString("aiBuffers"))
+        }
+        val p = BenchPlan.of(read())!!
+        assertNull("absent: as the reader decides", p.aiShared)
+        assertEquals(true, p.toJson().isNull("aiBuffers"))
+    }
+
+    @Test
     fun theWidePagesChoiceIsReadAndRecorded() {
         for (w in WidePages.entries) {
             val p = BenchPlan.of(read().putExtra("wide", w.key))!!
@@ -84,6 +96,7 @@ class BenchPlanTest {
         assertNull(BenchPlan.of(read().putExtra("platformahead", "maybe")))
         assertNull(BenchPlan.of(read().putExtra("behind", "maybe")))
         assertNull(BenchPlan.of(read().putExtra("wide", "rotate")))
+        assertNull(BenchPlan.of(read().putExtra("aibuffers", "on")))
     }
 
     @Test

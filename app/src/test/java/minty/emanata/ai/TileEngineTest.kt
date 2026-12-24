@@ -281,6 +281,77 @@ class TileEngineTest {
         assertTrue(model.inputs.all { it.width == 48 })
     }
 
+    @Test
+    fun pagesShareGpuBuffersWhereMemoryNeedsIt() {
+        val g = Geometry(1, 0, 3)
+        val s = Session(FakeModel(scale = 1, reach = 3), g, 48, tight = setOf(48))
+        assertTrue("tiles near the budget", s.shares(1000, 1500, 48))
+        assertFalse(s.shares(1000, 1500, 32))
+        val roomy = Session(FakeModel(scale = 1, reach = 3), g, 48)
+        assertFalse(roomy.shares(1000, 1500, 48))
+        assertFalse(roomy.shares(4096, 4095, 48))
+        assertTrue("16 MP", roomy.shares(4096, 4096, 48))
+        assertTrue(roomy.shares(4000, 5750, 48))
+        // An output larger than its page counts too, and a shrunk one as it is made.
+        val twice = Session(FakeModel(scale = 2, reach = 3), Geometry(2, 0, 3), 48)
+        assertFalse(twice.shares(2000, 3000, 48))
+        assertTrue("8 MP to 32 MP", twice.shares(2048, 4096, 48))
+        val four = Session(FakeModel(scale = 4, reach = 3), Geometry(4, 0, 3), 48)
+        assertFalse(four.shares(1000, 1500, 48))
+        assertTrue(four.shares(1448, 2048, 48, shrinkTo = intArrayOf(4096, 8192)))
+        assertFalse(four.shares(1448, 2048, 48, shrinkTo = intArrayOf(1448, 2048)))
+        // Pieces: near the memory one run may take, or well within it.
+        val untiled = Session(FakeModel(scale = 1, reach = 3), g, 48, untiled = { w, h -> w * h <= 100 * 100 }, crowded = { it * 1.6 > 100 * 100 })
+        fun pieces(w: Int, h: Int) = untiled.pieces(w, h).also { assertNotNull(it) }
+        assertTrue(untiled.shares(130, 211, 48, pieces(130, 211)))
+        assertTrue(untiled.shares(82, 82, 48, pieces(82, 82)))
+        assertFalse(untiled.shares(66, 66, 48, pieces(66, 66)))
+    }
+
+    @Test
+    fun onlyMemoryDecidesWhetherPiecesShareGpuBuffersNotTheLargestBuffer() {
+        // The untiled model as measured on the reference tablet: 295 working bytes and 54 of the largest buffer a pixel, 824 MB, 128 MiB buffers.
+        val budget = 824L shl 20
+        val s = Session(
+            FakeModel(scale = 1, reach = 70, taps = intArrayOf(70)), Geometry(1, 0, 120), 512,
+            untiled = Sessions.wholeFits(295, 54, budget, 128L shl 20), crowded = { TileSizing.tight(it * 295, budget) }
+        )
+        fun shares(w: Int, h: Int, count: Int): Boolean {
+            val p = s.pieces(w, h)!!
+            assertEquals("$w x $h", count, p.size)
+            return s.shares(w, h, 512, p)
+        }
+        // The pool may hold 677, 681 and 818 MB for these, though 1.6 times their largest buffers would pass one buffer.
+        assertFalse(shares(1000, 1500, 1))
+        assertFalse(shares(1350, 2000, 2))
+        assertFalse(shares(2000, 3000, 4))
+        // One piece of 2.3 MP: 648 MB used at once, up to 1,037 in the pool.
+        assertTrue(shares(1350, 1700, 1))
+    }
+
+    @Test
+    fun aPagesTilesTakeBuffersAsItsSessionOrTheBenchSaysAndTheModelIsPutBack() {
+        fun runs(tight: Set<Int>): List<Boolean> {
+            val model = FakeModel(scale = 1, reach = 3)
+            assertNotNull(TileEngine.run(Session(model, Geometry(1, 0, 3), 48, tight = tight), page(97, 61)).bitmap)
+            assertFalse("put back after the page", model.sharing)
+            return model.shared.distinct()
+        }
+        assertEquals(listOf(true), runs(setOf(48)))
+        assertEquals(listOf(false), runs(emptySet()))
+        try {
+            TileEngine.sharing = false
+            assertEquals(listOf(false), runs(setOf(48)))
+            TileEngine.sharing = true
+            assertEquals(listOf(true), runs(emptySet()))
+        } finally {
+            TileEngine.sharing = null
+        }
+        val failing = FakeModel(scale = 1, reach = 3, failAt = 1)
+        assertEquals(Fallback.FAILED, TileEngine.run(Session(failing, Geometry(1, 0, 3), 48, tight = setOf(48)), page(97, 61)).fallback)
+        assertFalse(failing.sharing)
+    }
+
     /** [inner], compiled for one tile size, as LiteRT compiles a model for one input shape. */
     private class OneSize(val inner: FakeModel, override val fixedSize: Int) : TileModel by inner
 

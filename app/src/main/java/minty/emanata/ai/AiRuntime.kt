@@ -122,6 +122,12 @@ internal interface TileModel : AutoCloseable {
     fun trim()
 
     /**
+     * Whether runs from now on take GPU buffers shared by their lifetimes, which hold less
+     * memory, or the runtime's own pool's, as at first. The output is the same to the bit.
+     */
+    fun shareBuffers(on: Boolean) {}
+
+    /**
      * The most bytes of working memory (feature maps and scratch, on the GPU and the CPU; not
      * the weights) held at once since the last call, which starts counting again; 0 where not
      * counted.
@@ -280,6 +286,10 @@ internal object LibNcnn : InferenceRuntime {
             if (handle != 0L) nTrim(handle)
         }
 
+        override fun shareBuffers(on: Boolean) = worker.run {
+            if (handle != 0L) nShare(handle, on)
+        }
+
         override fun takePeak(): Long = worker.run { if (handle != 0L) nPeak(handle) else 0L }
 
         override fun largestBuffer(): Long = worker.run { if (handle != 0L) nLargestBuffer(handle) else 0L }
@@ -312,6 +322,9 @@ internal object LibNcnn : InferenceRuntime {
 
     @JvmStatic
     private external fun nLargestBuffer(handle: Long): Long
+
+    @JvmStatic
+    private external fun nShare(handle: Long, on: Boolean)
 
     @JvmStatic
     private external fun nTrim(handle: Long)

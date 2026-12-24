@@ -12,8 +12,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * side whose taps would leave the tile (their trim). Reads [src] past its edge as the native
  * code does: the nearest edge pixel. Like a GPU can, it may round by a pixel's place in its
  * tile ([phaseNoise], [edgeNoise]), go wrong on tiles wider than [breaksAbove], fail on those
- * wider than [failsAbove], throw [BufferTooLarge] on those wider than [bufferAbove], or compute
- * nonsense ([wrong]). Each run holds [bytesPerPixel] of working memory per input pixel
+ * wider than [failsAbove], throw [BufferTooLarge] on those wider than [bufferAbove], go wrong
+ * where tiles share GPU buffers ([breaksShared]), or compute nonsense ([wrong]). Each run holds [bytesPerPixel] of working memory per input pixel
  * ([takePeak]), and its weights [weights] ([weightBytes]).
  */
 internal class FakeModel(
@@ -40,6 +40,8 @@ internal class FakeModel(
     private val failsAbove: Int = Int.MAX_VALUE,
     /** Throws [BufferTooLarge] on tiles wider than this, as the engine does for a feature map past a GPU buffer. */
     private val bufferAbove: Int = Int.MAX_VALUE,
+    /** Inverts the output of runs that share GPU buffers ([shareBuffers]), as a driver that mishandles them can. */
+    private val breaksShared: Boolean = false,
     /** Writes mid-gray whatever the input. */
     private val wrong: Boolean = false,
     /** Adds this many codes to the red of every output pixel, as a GPU fault can color a gray page. */
@@ -56,6 +58,16 @@ internal class FakeModel(
     val trim: Int get() = if (padded) 0 else reach * scale
     val runs = AtomicInteger()
     val trims = AtomicInteger()
+
+    /** Whether each run was to share GPU buffers ([shareBuffers]), and whether the next is. */
+    val shared = ArrayList<Boolean>()
+    var sharing = false
+        private set
+
+    override fun shareBuffers(on: Boolean) {
+        sharing = on
+    }
+
     val inside = AtomicInteger()
     var mostInside = 0
     var closed = false
@@ -70,7 +82,10 @@ internal class FakeModel(
         try {
             val i = runs.getAndIncrement()
             onRun(i)
-            synchronized(inputs) { inputs += input }
+            synchronized(inputs) {
+                inputs += input
+                shared += sharing
+            }
             synchronized(this) {
                 peak = maxOf(peak, input.width.toLong() * input.height * bytesPerPixel)
                 largest = input.width.toLong() * input.height * bufferBytesPerPixel
@@ -118,7 +133,7 @@ internal class FakeModel(
         if (phaseNoise && px % 4 == 0) v = brighter(v, 3)
         if (edgeNoise && (n - 1 - px) % 5 == 0) v = brighter(v, 3)
         if (n > borderNoiseAbove && minOf(px, py, n - 1 - px, m - 1 - py) < borderNoise) v = brighter(v, 3)
-        if (n > breaksAbove) v = v xor 0xFFFFFF
+        if (n > breaksAbove || breaksShared && sharing) v = v xor 0xFFFFFF
         if (wrong) v = 0xFF808080.toInt()
         if (tint != 0) v = redder(v, tint)
         return v

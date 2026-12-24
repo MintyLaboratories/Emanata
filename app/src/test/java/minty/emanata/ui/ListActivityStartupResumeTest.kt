@@ -16,6 +16,7 @@ import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import org.junit.Assert.assertEquals
@@ -96,6 +97,17 @@ class ListActivityStartupResumeTest {
         assertEquals(book.absolutePath, started.getStringExtra(ViewerActivity.EXTRA_PATH))
         assertEquals(4, started.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
         assertEquals(ResumeMode.ASK, prefs.startupResume)
+    }
+
+    @Test
+    fun aCopyIsOfferedAtItsOwnPageAndPages() {
+        // Read online at page 5 of 10, one its file, downloaded since, leaves out.
+        library.setPageCounts(bookId(book), PageCounts(10, 7, setOf(0, 4, 9)))
+        val controller = start()
+        val dialog = offered()!!
+        assertEquals(book.name + "\n" + context.getString(R.string.resume_progress, 4, 7, 57), dialog.findViewById<TextView>(R.id.dialog_message)!!.text.toString())
+        answer(dialog, yes = true)
+        assertEquals(3, controller.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
     }
 
     @Test

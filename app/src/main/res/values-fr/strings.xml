@@ -91,8 +91,8 @@
     <string name="share_speed_hint_auto">Avec Auto, un partage est lent à moins de 2 Mo/s ou à plus de 1 s avant le premier octet</string>
     <string name="share_speed_hint_fast">Sur un partage rapide, rien n\'est ignoré pour gagner du temps, quelle que soit la mesure</string>
     <string name="share_speed_hint_slow">Sur un partage lent, certaines lectures en arrière-plan sont ignorées</string>
-    <string name="share_http_warning">http simple : les BD circulent sur le réseau sans chiffrement</string>
-    <string name="share_http_password_warning">http simple : toute personne sur le même réseau peut lire le mot de passe</string>
+    <string name="share_http_warning">http non sécurisé : les BD circulent sur le réseau sans chiffrement</string>
+    <string name="share_http_password_warning">http non sécurisé : toute personne sur le même réseau peut lire le mot de passe</string>
     <string name="share_save_failed">Impossible d\'enregistrer le mot de passe de façon sécurisée ; réessayez</string>
     <string name="share_problem_empty">Saisissez le chemin du partage, par exemple nas.local/share/folder</string>
     <string name="share_problem_no_share">Ajoutez le nom du partage après l\'hôte : hôte/partage</string>
@@ -105,7 +105,7 @@
     <string name="share_user_hint_webdav">Vide si le serveur n\'en demande pas</string>
     <string name="share_problem_empty_webdav">Saisissez l\'adresse du serveur, par exemple https://nas.local/comics</string>
     <string name="share_problem_name_webdav">Un nom de dossier ne peut pas être . ou .., ni contenir / ou \\</string>
-    <string name="share_problem_insecure">Utilisez https:// ; le http:// simple n\'est accepté que pour les adresses privées (comme 192.168.x.x ou nas.local)</string>
+    <string name="share_problem_insecure">Utilisez https:// ; http://, non sécurisé, n\'est accepté que pour les adresses privées (comme 192.168.x.x ou nas.local)</string>
     <string name="share_problem_password_again">Saisissez à nouveau le mot de passe pour le nouveau serveur</string>
     <string name="share_problem_encrypt_user">« Toujours chiffrer » exige un nom d\'utilisateur</string>
     <string name="share_edit">Modifier…</string>
@@ -122,7 +122,7 @@
     <string name="facts_slow">Le tri et le filtre peuvent être incomplets : les livres des partages lents ne sont pas lus pour cela</string>
     <string name="share_open">Ouvrir</string>
     <string name="share_remove_title">Retirer le partage réseau ?</string>
-    <string name="share_remove_msg">%1$s disparaîtra des emplacements ; ses fichiers restent en place</string>
+    <string name="share_remove_msg">%1$s sera retiré de la liste « Emplacements » ; ses fichiers restent en place</string>
     <string name="share_remove_library">Oublier aussi ses favoris, son historique et ses signets</string>
     <string name="share_remove_in_use">Une opération sur des fichiers utilise %1$s : vous pourrez le retirer une fois l\'opération terminée</string>
     <string name="share_connecting">Connexion…</string>
@@ -142,11 +142,11 @@
     <string name="opds_address_hint">L\'adresse OPDS du catalogue, telle que son serveur l\'affiche</string>
     <string name="opds_address_keep">Vide pour garder l\'adresse enregistrée sur %1$s</string>
     <string name="opds_address_lost">L\'adresse enregistrée n\'est plus lisible ; saisissez-la à nouveau. Elle était sur %1$s</string>
-    <string name="opds_http_address_warning">http simple : toute personne sur le même réseau peut lire l\'adresse et la clé qu\'elle contient éventuellement</string>
+    <string name="opds_http_address_warning">http non sécurisé : toute personne sur le même réseau peut lire l\'adresse et la clé qu\'elle contient éventuellement</string>
     <string name="opds_user_hint">Vide si le serveur n\'en demande pas</string>
     <string name="opds_problem_empty">Saisissez l\'adresse du catalogue</string>
     <string name="opds_problem_address">Ce n\'est pas une adresse Web. L\'utilisateur et le mot de passe ont leurs propres champs.</string>
-    <string name="opds_problem_insecure">Utilisez https:// ; le http:// simple n\'est accepté que sur votre propre réseau</string>
+    <string name="opds_problem_insecure">Utilisez https:// ; http://, non sécurisé, n\'est accepté que sur votre propre réseau</string>
     <string name="catalog_not_opds">%1$s n\'est pas un catalogue OPDS : vérifiez son adresse</string>
     <string name="catalog_no_search">%1$s ne permet pas la recherche</string>
     <string name="catalog_link_refused">%1$s mène à une adresse que l\'application ne suit pas</string>
@@ -210,8 +210,8 @@
     <string name="share_metered_named">%1$s : bloqué sur une connexion facturée à l\'usage</string>
     <string name="docs_add">Depuis une autre application…</string>
     <string name="docs_add_failed">Impossible d\'ajouter ce dossier</string>
-    <string name="docs_no_picker">Aucune application ne permet ici de choisir un dossier</string>
-    <string name="no_file_picker">Aucune application ne permet ici de choisir des fichiers</string>
+    <string name="docs_no_picker">Aucune application installée ne permet de choisir un dossier</string>
+    <string name="no_file_picker">Aucune application installée ne permet de choisir des fichiers</string>
     <string name="docs_edit_title">Modifier le dossier d\'une autre application</string>
     <string name="docs_remove_title">Retirer le dossier d\'une autre application ?</string>
     <string name="docs_denied">Pas d\'accès : ajoutez-le à nouveau</string>
@@ -300,7 +300,7 @@
     <string name="pref_search_open">Ouvrir les résultats de recherche dans</string>
     <string name="search_open_overlay">Une fenêtre par-dessus l\'application</string>
     <string name="search_open_browser">Le navigateur</string>
-    <string name="pref_site_icons_ddg">Icônes des sites par DuckDuckGo</string>
+    <string name="pref_site_icons_ddg">Icônes de sites fournies par DuckDuckGo</string>
     <string name="pref_site_icons_ddg_summary">Pour les sites sans icône propre. Indique à DuckDuckGo sur quels sites vous cherchez.</string>
     <string name="search_in_files">Fichiers</string>
     <string name="search_in">Rechercher dans : %1$s</string>
@@ -309,7 +309,7 @@
     <string name="search_item_sent">Recherche « %1$s »</string>
     <string name="more_search">Rechercher…</string>
     <string name="search_item_empty">Saisissez le texte à rechercher</string>
-    <string name="search_no_browser">Aucune application n\'ouvre ici les pages Web</string>
+    <string name="search_no_browser">Aucune application installée ne peut ouvrir les pages Web</string>
     <string name="link_not_web">Ce n\'est pas un lien Web</string>
     <string name="dropped_note">Abandonné</string>
     <string name="filter_dropped">Abandonnés</string>
@@ -350,7 +350,7 @@
     <string name="menu_search_deep">Inclure les sous-dossiers</string>
     <string name="menu_stats">Statistiques de lecture</string>
     <string name="pref_stats_desc">Les consulter ou les effacer</string>
-    <string name="stats_body">Livres lus : %1$d\nPages lues : %2$d\nTemps de lecture : %3$d h %4$d min\nJours de lecture : %5$d\nSérie en cours : %6$s\nMeilleure série : %7$s</string>
+    <string name="stats_body">Livres lus : %1$d\nPages lues : %2$d\nTemps de lecture : %3$d h %4$d min\nJours de lecture : %5$d\nSérie de jours en cours : %6$s\nMeilleure série de jours : %7$s</string>
     <plurals name="days_count">
         <item quantity="one">%1$d jour</item>
         <item quantity="many">%1$d de jours</item>
@@ -375,14 +375,14 @@
     <string name="missing_checking">Vérification des livres pas encore trouvés : %1$d sur %2$d</string>
     <string name="missing_none">Tous les livres connus de votre bibliothèque sont encore là</string>
     <plurals name="missing_found">
-        <item quantity="one">%1$d livre est introuvable partout</item>
-        <item quantity="many">%1$d de livres sont introuvables partout</item>
-        <item quantity="other">%1$d livres sont introuvables partout</item>
+        <item quantity="one">%1$d livre est introuvable</item>
+        <item quantity="many">%1$d de livres sont introuvables</item>
+        <item quantity="other">%1$d livres sont introuvables</item>
     </plurals>
     <string name="missing_skipped">Injoignables : %1$s. Les livres vus en dernier à ces emplacements sont conservés.</string>
-    <string name="missing_maybe_moved">Non sélectionné : il est peut-être passé dans un emplacement injoignable</string>
+    <string name="missing_maybe_moved">Non sélectionné : il a peut-être été déplacé vers un emplacement injoignable</string>
     <string name="missing_changed">Non sélectionné : un autre fichier occupe désormais ce chemin, peut-être ce livre modifié</string>
-    <string name="missing_bare">Non sélectionné : son emplacement ne contient plus aucun livre, un disque manque peut-être</string>
+    <string name="missing_bare">Non sélectionné : son emplacement ne contient plus aucun livre ; il manque peut-être un disque</string>
     <string name="missing_unknown_title">Livre inconnu %1$s</string>
     <string name="missing_unknown_place">Non sélectionné : on ne sait pas où il se trouvait</string>
     <string name="missing_forget">Oublier la sélection</string>
@@ -589,7 +589,7 @@
         <item quantity="many">%1$d de colonnes</item>
         <item quantity="other">%1$d colonnes</item>
     </plurals>
-    <string name="view_ring_item_next">%1$s : %2$s, appuyer pour %3$s</string>
+    <string name="view_ring_item_next">%1$s : %2$s, appuyez pour %3$s</string>
     <string name="view_ring_at_end">Limite atteinte</string>
     <string name="view_ring_title_lines">Titres</string>
     <string name="density_extra_large_short">XL</string>
@@ -618,7 +618,7 @@
     <string name="view_ring_folders_first_tab">Dossiers d\'abord (Parcourir)</string>
     <string name="view_ring_sections_tab">Sections (Favoris)</string>
     <string name="select_all">Tout sélectionner</string>
-    <string name="selection_unfavorite">Hors favoris</string>
+    <string name="selection_unfavorite">Ôter favori</string>
     <string name="selection_remove">Retirer</string>
     <plurals name="remove_bookmarks_title">
         <item quantity="one">Retirer %1$d signet ?</item>
@@ -661,7 +661,7 @@
     <string name="share_making_covers">Création de la couverture %1$d sur %2$d…</string>
     <string name="paste">Coller</string>
     <string name="paste_named">Coller %1$s</string>
-    <string name="paste_hint">Appuyer pour coller ici, maintenir pour annuler</string>
+    <string name="paste_hint">Appuyez pour coller ici, maintenez pour annuler</string>
     <string name="paste_dropped">Rien à coller</string>
     <string name="paste_canceled">Collage annulé</string>
     <string name="paste_into_itself">Un dossier ne peut pas être placé dans lui-même</string>
@@ -699,16 +699,16 @@
     <string name="file_originals_left">%1$s ; certains originaux n\'ont pas pu être supprimés</string>
     <string name="file_canceled">Annulé ; aucun fichier incomplet ne subsiste</string>
     <string name="file_failed">Opération inachevée : %1$s</string>
-    <string name="file_canceled_part">%1$s, puis annulé ; aucun fichier incomplet ne subsiste</string>
+    <string name="file_canceled_part">%1$s, puis annulation ; aucun fichier incomplet ne subsiste</string>
     <plurals name="file_canceled_back">
         <item quantity="one">Annulé ; %1$d élément non déplacé peut être collé à nouveau</item>
         <item quantity="many">Annulé ; %1$d d\'éléments non déplacés peuvent être collés à nouveau</item>
         <item quantity="other">Annulé ; %1$d éléments non déplacés peuvent être collés à nouveau</item>
     </plurals>
     <plurals name="file_canceled_back_part">
-        <item quantity="one">%1$s, puis annulé ; %2$d élément non déplacé peut être collé à nouveau</item>
-        <item quantity="many">%1$s, puis annulé ; %2$d d\'éléments non déplacés peuvent être collés à nouveau</item>
-        <item quantity="other">%1$s, puis annulé ; %2$d éléments non déplacés peuvent être collés à nouveau</item>
+        <item quantity="one">%1$s, puis annulation ; %2$d élément non déplacé peut être collé à nouveau</item>
+        <item quantity="many">%1$s, puis annulation ; %2$d d\'éléments non déplacés peuvent être collés à nouveau</item>
+        <item quantity="other">%1$s, puis annulation ; %2$d éléments non déplacés peuvent être collés à nouveau</item>
     </plurals>
     <string name="file_failed_part">%1$s ; échec pour les autres : %2$s</string>
     <string name="file_exists">Ce nom est déjà pris</string>
@@ -726,7 +726,7 @@
     <string name="file_in_read_only">%1$s se trouve dans un emplacement en lecture seule</string>
     <string name="file_large">Transfert volumineux sur une connexion facturée à l\'usage, arrêté avant %1$s ; relancez-le pour confirmer</string>
     <string name="file_read_only">Le partage est en lecture seule</string>
-    <string name="file_no_delete">Le partage accepte de nouveaux fichiers, mais n\'en laisse remplacer ni supprimer aucun</string>
+    <string name="file_no_delete">Le partage accepte de nouveaux fichiers, mais ne permet ni d\'en remplacer ni d\'en supprimer</string>
     <string name="file_full">Espace libre insuffisant à cet endroit</string>
     <string name="file_too_large">Le partage n\'accepte pas de fichiers aussi volumineux</string>
     <string name="file_bad_name">Le partage n\'accepte pas le nom %1$s</string>
@@ -880,7 +880,7 @@
     <string name="upscale_models_hint_many">Chaque livre garde ses propres modèles. Un modèle choisi ici s\'applique à tous, pour cette fois seulement.</string>
     <string name="upscale_quality">Qualité · %1$d</string>
     <string name="upscale_effort">Effort · %1$d</string>
-    <string name="upscale_advanced_hint">Plus de qualité donne des fichiers plus gros. Plus d\'effort prend plus de temps, mais donne des fichiers plus petits.</string>
+    <string name="upscale_advanced_hint">Une qualité supérieure donne des fichiers plus gros. Un effort supérieur prend plus de temps, mais donne des fichiers plus petits.</string>
     <string name="upscale_in_place_folder_hint">Un dossier d\'images devient un CBZ. Avec « Remplacer l\'original », le dossier est supprimé ; sinon, il est conservé.</string>
     <string name="upscale_not_started">Non démarré. %1$s</string>
     <plurals name="upscaled_count">
@@ -911,7 +911,7 @@
     </plurals>
     <string name="unenlarged_title">Pages non agrandies</string>
     <string name="unenlarged_message">Ces pages ont été laissées telles quelles, car trop grandes, animées, transparentes ou illisibles :</string>
-    <string name="unenlarged_broken">Ces pages ont échoué et ont été laissées telles quelles. L\'original est toujours là : agrandissez-le à nouveau, avec le même modèle ou un autre, pour réessayer :</string>
+    <string name="unenlarged_broken">Le traitement de ces pages a échoué ; elles ont été laissées telles quelles. L\'original est toujours là : agrandissez-le à nouveau, avec le même modèle ou un autre, pour réessayer :</string>
     <string name="upscale_stopped_title">Agrandissement inachevé</string>
     <string name="upscale_model_failed">Le modèle a échoué sur %1$s, qui reste tel quel. Réessayez ou choisissez un autre modèle.</string>
     <string name="upscale_model_missing">Un modèle n\'est pas téléchargé</string>
@@ -942,10 +942,10 @@
         <item quantity="many">Réempaqueter %1$d de livres en CBZ ?</item>
         <item quantity="other">Réempaqueter %1$d livres en CBZ ?</item>
     </plurals>
-    <string name="repack_note">Cette archive est solide : pour extraire une page, il faut extraire toutes les précédentes, d\'où des sauts de page lents. La réempaqueter en CBZ ? Toutes les pages et tous les fichiers sont copiés tels quels.</string>
+    <string name="repack_note">Cette archive est solide : pour extraire une page, il faut extraire toutes les précédentes ; aller directement à une page est donc lent. La réempaqueter en CBZ ? Toutes les pages et tous les fichiers sont copiés tels quels.</string>
     <string name="repack_not_now">Pas maintenant</string>
     <string name="repack_never">Ne plus suggérer</string>
-    <string name="repack_started">Réempaquetage en CBZ ; suivi dans la bibliothèque</string>
+    <string name="repack_started">Réempaquetage en CBZ ; progression visible dans la bibliothèque</string>
     <string name="repack_message">Copie toutes les pages et tous les fichiers tels quels dans un CBZ, qui s\'ouvre vite à n\'importe quelle page. Rien n\'est converti.</string>
     <string name="compact_warning">Identique au pixel près et réversible, mais d\'anciennes applications de lecture peuvent ne pas ouvrir les pages JPEG XL</string>
     <string name="compatible_message">Convertit les pages dans des formats plus anciens que toutes les applications de lecture ouvrent. Quand la conversion ne peut pas se faire sans perte, la qualité reste très élevée. Les livres compactés par Emanata sont convertis sans perte.</string>
@@ -953,7 +953,7 @@
     <string name="compact_in_place_hint">Remplace chaque livre une fois son nouveau fichier écrit et vérifié ; les livres .cbr, .cb7 et .cbt deviennent des .cbz. Sinon, le nouveau fichier est placé à côté.</string>
     <string name="compact_skip_hidden">Exclure les pages masquées</string>
     <string name="compact_skip_hidden_hint">Les pages exclues disparaissent du nouveau fichier ; cette partie est irréversible</string>
-    <string name="write_back_to_share">Réécrire sur le partage</string>
+    <string name="write_back_to_share">Enregistrer sur le partage</string>
     <string name="write_back_why_app_folder">Les dossiers d\'autres applications sont ici en lecture seule</string>
     <string name="write_back_why_catalog">Les catalogues en ligne sont en lecture seule</string>
     <string name="write_back_why_password">Saisissez d\'abord à nouveau le mot de passe du partage</string>
@@ -980,18 +980,18 @@
     <string name="embed_spreads">Choix de doubles pages : %1$s</string>
     <string name="embed_spreads_source">Définis pour ce livre</string>
     <string name="embed_spreads_first_alone">première page seule</string>
-    <string name="embed_spreads_first_paired">première page appariée</string>
+    <string name="embed_spreads_first_paired">première page affichée avec la suivante</string>
     <plurals name="embed_spreads_alone">
         <item quantity="one">%1$d page affichée seule</item>
         <item quantity="many">%1$d de pages affichées seules</item>
         <item quantity="other">%1$d pages affichées seules</item>
     </plurals>
     <plurals name="embed_spreads_paired">
-        <item quantity="one">%1$d page appariée à la suivante</item>
-        <item quantity="many">%1$d de pages appariées à la suivante</item>
-        <item quantity="other">%1$d pages appariées à la suivante</item>
+        <item quantity="one">%1$d page affichée avec la suivante</item>
+        <item quantity="many">%1$d de pages affichées avec la suivante</item>
+        <item quantity="other">%1$d pages affichées avec la suivante</item>
     </plurals>
-    <string name="embed_fields">Du ComicBookInfo en commentaire du ZIP, déplacé dans ComicInfo.xml par chaque action du menu « Convertir » :\n%1$s</string>
+    <string name="embed_fields">Métadonnées ComicBookInfo du commentaire ZIP, déplacées dans ComicInfo.xml par chaque action du menu « Convertir » :\n%1$s</string>
     <string name="embed_field">%1$s : %2$s</string>
     <string name="embed_rest">Garder ces réponses pour les suivants</string>
     <string name="embed_confirm">Confirmer</string>
@@ -1007,9 +1007,9 @@
         <item quantity="other">Métadonnées intégrées dans %1$d livres</item>
     </plurals>
     <plurals name="embedded_part">
-        <item quantity="one">Métadonnées intégrées : %1$d sur %2$d livre</item>
-        <item quantity="many">Métadonnées intégrées : %1$d sur %2$d de livres</item>
-        <item quantity="other">Métadonnées intégrées : %1$d sur %2$d livres</item>
+        <item quantity="one">Intégration des métadonnées : %1$d sur %2$d livre</item>
+        <item quantity="many">Intégration des métadonnées : %1$d sur %2$d de livres</item>
+        <item quantity="other">Intégration des métadonnées : %1$d sur %2$d livres</item>
     </plurals>
     <plurals name="compacted_count">
         <item quantity="one">%1$d livre compacté, %2$s de gagnés</item>
@@ -1042,7 +1042,7 @@
         <item quantity="other">Mise en compatibilité : %1$d sur %2$d livres</item>
     </plurals>
     <string name="rebuild_saved">%1$s, %2$s de gagnés</string>
-    <string name="compact_nothing">Rien à compacter : aucune page n\'a rétréci</string>
+    <string name="compact_nothing">Rien à compacter : aucune page ne prendrait moins de place</string>
     <string name="compatible_nothing">Rien à changer : chaque page s\'ouvre déjà dans toutes les applications de lecture</string>
     <string name="repack_nothing">Rien à réempaqueter</string>
     <plurals name="compact_already">
@@ -1096,9 +1096,9 @@
         <item quantity="other">%1$s ; %2$d nouveaux fichiers se trouvent dans %3$s</item>
     </plurals>
     <plurals name="rebuild_saved_instead">
-        <item quantity="one">%1$s ; %2$d nouveau fichier n\'a pas pu être réécrit et se trouve dans %3$s</item>
-        <item quantity="many">%1$s ; %2$d de nouveaux fichiers n\'ont pas pu être réécrits et se trouvent dans %3$s</item>
-        <item quantity="other">%1$s ; %2$d nouveaux fichiers n\'ont pas pu être réécrits et se trouvent dans %3$s</item>
+        <item quantity="one">%1$s ; %2$d nouveau fichier n\'a pas pu être enregistré sur le partage et se trouve dans %3$s</item>
+        <item quantity="many">%1$s ; %2$d de nouveaux fichiers n\'ont pas pu être enregistrés sur le partage et se trouvent dans %3$s</item>
+        <item quantity="other">%1$s ; %2$d nouveaux fichiers n\'ont pas pu être enregistrés sur le partage et se trouvent dans %3$s</item>
     </plurals>
     <string name="rebuild_fell_back">%1$s, car il est actuellement impossible d\'écrire dans « Emplacement de sortie »</string>
     <string name="saved_show">Afficher</string>
@@ -1181,7 +1181,7 @@
     <string name="op_paused_calibration">En pause pendant la mesure de cet appareil</string>
     <string name="op_paused_book">En attente de la fermeture du livre</string>
     <string name="op_paused_model">En attente du téléchargement d\'un modèle</string>
-    <string name="op_paused_memory">En pause jusqu\'à ce que plus de mémoire soit libre</string>
+    <string name="op_paused_memory">En attente de mémoire libre</string>
     <plurals name="op_folded">
         <item quantity="one">%1$d autre</item>
         <item quantity="many">%1$d d\'autres</item>
@@ -1199,7 +1199,7 @@
     <string name="menu_fit_width">Ajuster à la largeur</string>
     <string name="menu_fit_height">Ajuster à la hauteur</string>
     <string name="menu_fit_stretch">Étirer</string>
-    <string name="menu_rotate">Pivoter l\'écran</string>
+    <string name="menu_rotate">Faire pivoter l\'écran</string>
     <string name="menu_bookmark_add">Ajouter un signet</string>
     <string name="menu_bookmark_list">Signets</string>
     <string name="menu_bookmark_remove">Retirer le signet</string>
@@ -1278,7 +1278,7 @@
     <string name="menu_crop">Recadrer la page</string>
     <string name="menu_auto_crop">Rogner les marges automatiquement</string>
     <string name="menu_auto_scroll">Défilement automatique</string>
-    <string name="menu_auto_next">Chapitre suivant automatique</string>
+    <string name="menu_auto_next">Enchaîner les chapitres</string>
     <string name="menu_group_page">Page</string>
     <string name="page_actions_title">Page %1$d</string>
     <string name="menu_group_view">Affichage</string>
@@ -1317,16 +1317,16 @@
     <string name="page_share">Partager</string>
     <string name="page_save">Enregistrer</string>
     <string name="page_crop">Recadrer</string>
-    <string name="page_bookmark">Marquer</string>
+    <string name="page_bookmark">Signet</string>
     <string name="page_unbookmark">Retirer le signet</string>
     <string name="page_set_thumbnail">Définir comme miniature</string>
     <string name="page_reset_thumbnail">Utiliser la première page comme miniature</string>
     <string name="page_thumbnail_set">Miniature définie</string>
-    <string name="page_thumbnail_reset">Miniature rétablie</string>
+    <string name="page_thumbnail_reset">Miniature réinitialisée</string>
     <string name="page_info">Infos sur la page</string>
     <string name="page_show_alone">Afficher seule</string>
-    <string name="page_pair_next">Apparier à la suivante</string>
-    <string name="page_spread_setting">Afficher seule / Apparier à la suivante</string>
+    <string name="page_pair_next">Afficher avec la suivante</string>
+    <string name="page_spread_setting">Afficher seule / Afficher avec la suivante</string>
     <string name="page_info_name">Nom</string>
     <string name="page_info_pixels">Taille en pixels</string>
     <string name="page_info_format">Format</string>
@@ -1420,7 +1420,7 @@
     <string name="str_filter_sepia">Sépia</string>
     <string name="crop_title">Recadrer la page</string>
     <string name="crop_save">Enregistrer</string>
-    <string name="crop_rotate">Pivoter</string>
+    <string name="crop_rotate">Faire pivoter</string>
     <string name="crop_area">Partie à conserver</string>
     <string name="crop_edge_left">Bord gauche</string>
     <string name="crop_edge_top">Bord supérieur</string>
@@ -1574,7 +1574,7 @@
     <string name="net_skip_none">Rien : l\'ouverture d\'un livre, la recherche, « Télécharger » et « Comparer » fonctionnent toujours</string>
     <string name="net_skip_explicit">%1$s. L\'ouverture d\'un livre, la recherche, « Télécharger » et « Comparer » fonctionnent toujours.</string>
     <string name="big_book_title">Gros livre sur une connexion facturée à l\'usage</string>
-    <string name="big_book_msg">%1$s pèse %2$s. L\'ouvrir sur cette connexion facturée à l\'usage peut consommer jusqu\'à autant de données.</string>
+    <string name="big_book_msg">%1$s pèse %2$s. L\'ouvrir sur cette connexion facturée à l\'usage peut aller jusqu\'à consommer autant de données.</string>
     <string name="big_book_open">Ouvrir quand même</string>
     <string name="big_book_blocked">%1$s n\'a pas été ouvert : bloqué sur une connexion facturée à l\'usage. Voir Paramètres › Réseau.</string>
     <string name="compare_blocked">Comparaison bloquée sur une connexion facturée à l\'usage. Voir Paramètres › Réseau.</string>
@@ -1743,8 +1743,8 @@
     <string name="ai_blurb_anime4k_c">Équilibre entre détail et nettoyage pour les dessins propres ou légèrement compressés ; peu d\'effet sur les dessins flous</string>
     <string name="ai_blurb_anime4k_upscale">Pour les dessins propres, garde le plus de détails ; accentue aussi les artefacts de compression</string>
     <string name="ai_blurb_anime4k_upscale_denoise">Pour les dessins légèrement bruités, comme Anime4K C ; un peu moins net et propre</string>
-    <string name="ai_blurb_anime4k_restore">Nettoie et épaissit légèrement les traits en les gardant nets ; ne nettoie pas le JPEG</string>
-    <string name="ai_blurb_anime4k_restore_soft">Nettoie et épaissit légèrement les traits, plus doux que Restore ; ne nettoie pas le JPEG</string>
+    <string name="ai_blurb_anime4k_restore">Nettoie et épaissit légèrement les traits en les gardant nets ; ne supprime pas les artefacts JPEG</string>
+    <string name="ai_blurb_anime4k_restore_soft">Nettoie et épaissit légèrement les traits, plus doux que Restore ; ne supprime pas les artefacts JPEG</string>
     <string name="ai_model_default">%1$s (par défaut)</string>
     <string name="ai_model_slow">Lent (~%1$d s par page)</string>
     <string name="ai_rating_speed">Vitesse</string>
@@ -1758,9 +1758,9 @@
     <string name="ai_rating_detail_hint">Conserve les détails et les textures d\'origine</string>
     <string name="ai_rating_desharp_hint">Corrige les artefacts d\'une netteté trop poussée</string>
     <string name="ai_rating_lines_hint">Clarifie les traits et corrige le crénelage</string>
-    <string name="ai_rating_worse">aggrave</string>
-    <string name="ai_rating_stars">%1$s : %2$s étoiles sur 5</string>
-    <string name="ai_rating_worse_stars">%1$s : aggrave</string>
+    <string name="ai_rating_worse">dégrade l\'image</string>
+    <string name="ai_rating_stars">%1$s : note de %2$s sur 5</string>
+    <string name="ai_rating_worse_stars">%1$s : dégrade l\'image</string>
     <string name="ai_rating_explained">%1$s. %2$s</string>
     <string name="ai_ratings_up_to">Notes de la plus grande taille, %1$s :</string>
     <string name="ai_model_more_info">Plus d\'informations sur %1$s</string>
@@ -1783,7 +1783,7 @@
         <item quantity="many">Télécharger %1$d de modèles ?</item>
         <item quantity="other">Télécharger %1$d modèles ?</item>
     </plurals>
-    <string name="ai_download_ask_msg">%1$s : %2$s depuis Internet. Pour ne plus avoir cette question, voir Paramètres › Traitement des images › Téléchargement des modèles.</string>
+    <string name="ai_download_ask_msg">%1$s : %2$s depuis Internet. Pour que la question ne soit plus posée, voir Paramètres › Traitement des images › Téléchargement des modèles.</string>
     <string name="not_now">Pas maintenant</string>
     <string name="pref_model_ask">Téléchargement des modèles</string>
     <string name="model_ask_ask">Demander avant chaque téléchargement d\'un modèle ou du détecteur de texte des couvertures</string>
@@ -1828,10 +1828,10 @@
     <string name="ai_import_crashed">La vérification de « %1$s » a arrêté l\'application ; le modèle n\'a donc pas été importé</string>
     <string name="ai_refused_runtime">Les modèles importés ne peuvent pas fonctionner sur cet appareil</string>
     <string name="ai_refused_not_loaded">Les fichiers ne se chargent pas comme un modèle ncnn (un .param au format texte et son .bin), ou le .param et le .bin ne vont pas ensemble</string>
-    <string name="ai_refused_whole_tile">Ses couches examinent toute l\'image à la fois ; il ne peut donc pas fonctionner par carreaux sans raccords visibles</string>
+    <string name="ai_refused_whole_tile">Ses couches examinent toute l\'image à la fois ; il ne peut donc pas fonctionner par tuiles sans raccords visibles</string>
     <string name="ai_refused_does_not_run">Son exécution échoue sur une image RGB</string>
     <string name="ai_refused_shape">Son résultat n\'est pas l\'image agrandie un nombre entier de fois (1×, 2×, 3×…)</string>
-    <string name="ai_refused_reach">Son résultat dépend de parties de l\'image trop éloignées pour fonctionner par carreaux sans raccords visibles</string>
+    <string name="ai_refused_reach">Son résultat dépend de parties de l\'image trop éloignées les unes des autres ; il ne peut donc pas fonctionner par tuiles sans raccords visibles</string>
     <string name="ai_refused_memory">L\'exécuter ici demanderait environ %1$s de mémoire, plus que les %2$s qu\'un modèle peut occuper sur cet appareil</string>
     <string name="ai_refused_memory_unknown">Il demande plus de mémoire qu\'un modèle ne peut en occuper sur cet appareil</string>
     <string name="ai_refused_too_slow">Il prendrait environ %1$d s par page sur cet appareil, plus que le lecteur n\'accorde jamais à une page (%2$d s) ; aucune de ses pages ne pourrait donc s\'afficher</string>
@@ -1855,7 +1855,7 @@
     <string name="surround_theme_desc">L\'image d\'arrière-plan du thème autour de la page, ou sa couleur s\'il n\'en a pas</string>
     <string name="surround_page">Couleurs de la page</string>
     <string name="surround_page_desc">Un dégradé autour de la page, à partir de ses propres bords ; noir en mode « En continu »</string>
-    <string name="pref_auto_next">Chapitre suivant automatique</string>
+    <string name="pref_auto_next">Enchaîner les chapitres</string>
     <string name="pref_auto_next_desc">À la fin d\'un chapitre, ouvrir directement le suivant sans demander</string>
     <string name="pref_resume">Reprendre où je me suis arrêté</string>
     <string name="resume_ask">Demander</string>
@@ -1881,10 +1881,10 @@
     <string name="pref_hide_scanner_tags">Masquer les pages de crédits des scans</string>
     <string name="pref_hide_scanner_tags_desc">Laisse de côté les pages de crédits que les auteurs de scans ajoutent à la fin d\'un livre (zzzz, zWater)</string>
     <string name="pref_inserted_pages">Pages intercalées (comme 156b)</string>
-    <string name="inserted_pages_normal">Apparier comme les autres</string>
+    <string name="inserted_pages_normal">Afficher comme les autres</string>
     <string name="inserted_pages_alone">Afficher seules</string>
     <string name="inserted_pages_hide">Masquer</string>
-    <string name="pref_pair_variants">Apparier les couvertures variantes</string>
+    <string name="pref_pair_variants">Couvertures variantes deux par deux</string>
     <string name="pref_pair_variants_desc">La lecture en double page affiche les couvertures variantes deux par deux</string>
     <string name="pref_cover_fronts">Couvertures dépliées : recto seul</string>
     <string name="pref_cover_fronts_desc">Affiche seulement le recto d\'une image de couverture qui contient aussi le verso</string>
@@ -1906,7 +1906,7 @@
     <string name="pref_wide_pages">Pages larges en portrait</string>
     <string name="wide_pages_nothing">Ne rien faire</string>
     <string name="wide_pages_orientation">Changer l\'orientation</string>
-    <string name="wide_pages_image">Pivoter l\'image</string>
+    <string name="wide_pages_image">Faire pivoter l\'image</string>
     <string name="wide_pages_nothing_desc">Affichées telles quelles sur la largeur de l\'écran</string>
     <string name="wide_pages_orientation_desc">L\'écran passe en paysage tant qu\'une page large est affichée</string>
     <string name="wide_pages_image_desc">La page pivote pour remplir l\'écran, qui reste fixe tant qu\'elle est affichée : tournez l\'appareil pour la lire</string>
@@ -1927,7 +1927,7 @@
     <string name="pref_double_tap_zones_off_desc">N\'importe où sur la page, car les zones d\'appui sont désactivées</string>
     <string name="pref_double_tap_anywhere">Appuyer deux fois n\'importe où pour zoomer</string>
     <string name="pref_double_tap_anywhere_desc">Un appui dans les zones d\'appui attend un éventuel second appui ; les pages tournent donc un peu plus tard</string>
-    <string name="pref_fling">Défilement avec élan</string>
+    <string name="pref_fling">Défilement avec inertie</string>
     <string name="pref_fling_desc">Les pages zoomées continuent de glisser après un balayage rapide</string>
     <string name="pref_show_hidden">Afficher les fichiers cachés</string>
     <string name="pref_thumbs">Afficher les miniatures</string>
@@ -1944,12 +1944,12 @@
     <string name="pref_title_display">Affichage des titres</string>
     <string name="pref_shorten_prefixes">Raccourcir les préfixes répétés</string>
     <string name="pref_shorten_prefixes_desc">Dans une collection, omettre le nom de série commun à tous les éléments</string>
-    <string name="title_hidden">Masqué</string>
+    <string name="title_hidden">Masqués</string>
     <string name="title_single">1 ligne</string>
     <string name="title_middle">1 ligne, milieu</string>
     <string name="title_double">2 lignes</string>
     <string name="title_bounce">Va-et-vient</string>
-    <string name="title_marquee">Défilant</string>
+    <string name="title_marquee">Défilement</string>
     <string name="pref_list_pathview">Afficher la barre de chemin</string>
     <string name="pref_list_statusbar">Afficher la barre d\'état dans la bibliothèque</string>
     <string name="pref_list_quickfab">Afficher le bouton grille/liste</string>
@@ -2001,8 +2001,8 @@
     <string name="backup_failed">Impossible d\'enregistrer la sauvegarde</string>
     <string name="backup_readable">Toute personne disposant du fichier peut lire votre historique, les noms de vos livres, dossiers et serveurs, et les noms d\'utilisateur</string>
     <string name="backup_password">Mot de passe de la sauvegarde (facultatif)</string>
-    <string name="backup_password_hint">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans lui, ils ne fonctionnent que sur celui-ci.</string>
-    <string name="backup_password_hint_unsealable">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans lui, ils ne sont pas sauvegardés.</string>
+    <string name="backup_password_hint">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans ce mot de passe, ils ne fonctionnent que sur celui-ci.</string>
+    <string name="backup_password_hint_unsealable">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans ce mot de passe, ils ne sont pas sauvegardés.</string>
     <string name="backup_without_passwords">Sans les mots de passe</string>
     <string name="backup_without_passwords_hint">Après une restauration, à l\'ouverture, les partages demanderont leur mot de passe et les catalogues OPDS leur adresse</string>
     <string name="backup_export">Exporter</string>
@@ -2040,15 +2040,15 @@
     <string name="confirm_clear_cache_msg">Libère %1$s : miniatures, aperçus de pages, pages traitées, copies de fichiers réseau et d\'archives imbriquées, et informations lues dans les livres. Tout est recréé au besoin en relisant les livres, y compris sur les partages.</string>
     <string name="confirm_clear_library_title">Effacer les données de la bibliothèque ?</string>
     <string name="confirm_clear_library_msg">Supprime tout ce qui est conservé sur vos livres et dossiers : favoris, marques de lecture et d\'abandon, historique, signets, pages masquées, paramètres propres à chaque livre et dossier, et liens des livres que vous avez partagés. Cette action est irréversible : pour garder ces données, exportez d\'abord une sauvegarde. Les statistiques de lecture, les paramètres et les partages réseau sont conservés.</string>
-    <string name="confirm_clear_library_check">Les supprimer pour de bon</string>
+    <string name="confirm_clear_library_check">Les supprimer définitivement</string>
     <string name="confirm_clear_library_export">Exporter d\'abord</string>
     <string name="confirm_reset_title">Réinitialiser tous les paramètres ?</string>
     <string name="confirm_reset_msg">Ramène chaque paramètre à sa valeur par défaut, y compris le thème, la langue et l\'emplacement de démarrage. Les réglages de l\'image de chaque livre et la progression de lecture sont conservés, tout comme vos propres thèmes, les favoris, l\'historique, les signets et les mises en page des dossiers.</string>
-    <string name="confirm_clear_stats_msg">Remet à zéro les livres lus, les pages lues, le temps de lecture, les jours de lecture et les séries. Les marques de lecture sont conservées.</string>
+    <string name="confirm_clear_stats_msg">Remet à zéro les livres lus, les pages lues, le temps de lecture, les jours de lecture et les séries de jours. Les marques de lecture sont conservées.</string>
     <string name="confirm_clear_stats_title">Effacer les statistiques de lecture ?</string>
     <string name="confirm_clear_book_bookmarks_title">Effacer les signets de ce livre ?</string>
     <string name="confirm_clear_book_bookmarks_msg">Retire tous les signets de « %1$s »</string>
-    <string name="confirm_reset_adjust_title">Rétablir les réglages de l\'image ?</string>
+    <string name="confirm_reset_adjust_title">Réinitialiser les réglages de l\'image ?</string>
     <string name="confirm_reset_adjust_msg">Ramène la luminosité, le contraste et la saturation de ce livre aux valeurs par défaut définies dans les paramètres</string>
     <string name="confirm_mark_read_title">Tout marquer comme lu ?</string>
     <string name="confirm_mark_read_msg">Marque comme lus tous les livres placés directement dans ^1, en remplaçant leurs marques de lecture actuelles. La progression de lecture est conservée.</string>
@@ -2226,7 +2226,7 @@
     <string name="theme_key_tertiary">Tertiaire</string>
     <string name="theme_key_neutral">Arrière-plan</string>
     <string name="theme_key_error">Erreur</string>
-    <string name="theme_key_read">Lu</string>
+    <string name="theme_key_read">Lus</string>
     <string name="theme_key_progress">En cours</string>
     <string name="theme_key_folder">Dossiers</string>
     <string name="theme_key_archive">Archives</string>

@@ -501,8 +501,9 @@ class Library(context: Context) {
         val rawCovers = sp.getString(KEY_COVERS, "{}") ?: "{}"
         val rawCounts = sp.getString(KEY_PAGE_COUNTS, "{}") ?: "{}"
         val seen = seenAt()
-        val text = raw + "\u0000" + rawCovers + "\u0000" + rawCounts
-        hiddenParsed?.let { (from, hidden) -> if (from == text && hidden.seen === seen) return hidden }
+        // Not joined: asked for each row of a list, and the same texts compare at once.
+        val texts = listOf(raw, rawCovers, rawCounts)
+        hiddenParsed?.let { (from, hidden) -> if (from == texts && hidden.seen === seen) return hidden }
         val all = parse(raw)
         val byId = HashMap<BookId, Set<Int>>()
         all.keys().forEach { k ->
@@ -530,7 +531,7 @@ class Library(context: Context) {
             hidden.hiddenIn(id, online).takeIf { it.isNotEmpty() }?.let { byPath[path] = it }
             hidden.coverIn(id, online)?.let { coversByPath[path] = it }
         }
-        return hidden.also { hiddenParsed = text to it }
+        return hidden.also { hiddenParsed = texts to it }
     }
 
     // ---------------- covers ----------------
@@ -1837,8 +1838,8 @@ class Library(context: Context) {
         @Volatile
         private var seenParsed: Pair<String, Map<BookId, Seen>>? = null
 
-        /** The stored hidden pages and covers [hiddenAll] parsed last, with the text they were parsed from. */
+        /** The stored hidden pages and covers [hiddenAll] parsed last, with the texts they were parsed from. */
         @Volatile
-        private var hiddenParsed: Pair<String, Hidden>? = null
+        private var hiddenParsed: Pair<List<String>, Hidden>? = null
     }
 }

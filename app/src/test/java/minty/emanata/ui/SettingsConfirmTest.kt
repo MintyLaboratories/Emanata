@@ -20,6 +20,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Adjustments
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -187,6 +188,28 @@ class SettingsConfirmTest {
         asked.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.performClick()
         controller.closeRightAfter { asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         idleUntil("the library data cleared") { !library.isRead(one.id) }
+    }
+
+    @Test
+    fun tappedTwiceEachAsksOnce() {
+        for (key in listOf("pref_clear_cache", "pref_backup")) {
+            controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            idle()
+            val fragment = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+            val pref = fragment.findPreference<Preference>(key)!!
+            val before = ShadowDialog.getShownDialogs().size
+            withIoBusy { repeat(2) { pref.onPreferenceClickListener!!.onPreferenceClick(pref) } }
+            idleUntil("$key's dialog") { ShadowDialog.getShownDialogs().size > before }
+            // What the taps handed over has ended by the time every thread is free for this.
+            withIoBusy { }
+            idle()
+            assertEquals(key, 1, ShadowDialog.getShownDialogs().size - before)
+            // Answered, it asks again.
+            (ShadowDialog.getLatestDialog() as AlertDialog).press(DialogInterface.BUTTON_NEGATIVE)
+            pref.onPreferenceClickListener!!.onPreferenceClick(pref)
+            idleUntil("$key's dialog again") { ShadowDialog.getShownDialogs().size - before == 2 }
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test

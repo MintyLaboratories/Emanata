@@ -360,19 +360,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
      * Asks how to export a backup ([BackupDialogs.askExport]), then for the file to write it to, unless
      * that is [picked] already.
      */
-    private fun askBackup(picked: Uri? = null) {
+    private fun askBackup(picked: Uri? = null): Unit = ask {
         val context = requireContext()
-        lifecycleScope.launch {
-            val saved = withContext(AppDispatchers.io) {
-                runCatching { ShareStore(context).all().any { it.hasSecret } }.getOrDefault(false)
-            }
-            BackupDialogs.askExport(context, saved, sealable = ShareBackup.deviceId(context) != null) { withPasswords, password ->
-                if (picked != null) return@askExport export(picked, withPasswords, password)
-                exportPasswords = withPasswords
-                exportLocked = password != null
-                backupPassword.hold(password)
-                exportLauncher.launch(BACKUP_NAME)
-            }
+        val saved = withContext(AppDispatchers.io) {
+            runCatching { ShareStore(context).all().any { it.hasSecret } }.getOrDefault(false)
+        }
+        BackupDialogs.askExport(context, saved, sealable = ShareBackup.deviceId(context) != null) { withPasswords, password ->
+            if (picked != null) return@askExport export(picked, withPasswords, password)
+            exportPasswords = withPasswords
+            exportLocked = password != null
+            backupPassword.hold(password)
+            exportLauncher.launch(BACKUP_NAME)
         }
     }
 
@@ -766,6 +764,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** The question last asked for, until its dialog shows. */
+    private var asking: Job? = null
+
+    /** Runs [question], which reads something before its dialog shows; a tap meanwhile asks nothing more. */
+    private fun ask(question: suspend () -> Unit) {
+        if (asking?.isActive != true) asking = lifecycleScope.launch { question() }
+    }
+
     /** The space the cache takes now, measured off the main thread. */
     private suspend fun cacheUsed(): String {
         val app = requireContext().applicationContext
@@ -782,10 +788,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     /** Clears what the app can make again ([BookCaches]), once confirmed with the space it frees. */
-    private fun askClearCache(pref: Preference) {
-        lifecycleScope.launch {
-            val used = cacheUsed()
-            val context = context ?: return@launch
+    private fun askClearCache(pref: Preference): Unit = ask {
+        val used = cacheUsed()
+        context?.let { context ->
             confirm(context, R.string.confirm_clear_cache_title, getString(R.string.confirm_clear_cache_msg, used), R.string.clear) {
                 val app = context.applicationContext
                 lifecycleScope.launch {

@@ -7,7 +7,7 @@ Emanata is a comic and PDF reader for Android tablets and phones. It opens the b
 What sets it apart:
 
 - **Books stay where they are.** Most open straight from a network share or catalog, without a download first.
-- **Exact scaling.** Each page is scaled to the very pixels it fills on the screen.
+- **Exact scaling.** Each page is scaled to the size it fills on the screen, pixel for pixel.
 - **Spreads stay together.** Pages are paired by their numbers and by pictures that run across them.
 - **New image formats.** JPEG XL, AVIF and JPEG 2000 open like any other.
 - **Smaller books, same pixels.** Compact shrinks a book without loss.
@@ -59,7 +59,7 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 
 - Move, copy, rename, delete and share, on the device and on shares.
 - Compact: make books smaller without changing a pixel. Older reader apps may not open the result; Make compatible reverses it without loss.
-- Make compatible: convert pages to formats every reader app opens. Other lossy formats lose a little quality.
+- Make compatible: convert pages to formats every reader app opens. Lossy AVIF, HEIF, JPEG XL and JPEG 2000 pages lose a little quality.
 - Repack CBR, CB7 and CBT as CBZ. Pack folders of images into CBZ.
 - Embed metadata: write direction, thumbnail and spread choices into a book's ComicInfo.xml.
 - Find duplicate and similar books.

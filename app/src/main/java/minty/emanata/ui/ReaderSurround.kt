@@ -121,7 +121,7 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
     /**
      * Draws "Page colors" in the strips again after the pages moved or changed their colors. The icons fit
      * them once the layout under way is over: in a turn's the pager holds no page for a moment, and
-     * each change of the icons, there and back too, has the system lay the window out again.
+     * they would switch to those of an empty strip and back.
      */
     fun follow() {
         val pages = strips ?: return

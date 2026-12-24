@@ -28,7 +28,7 @@ class CatalogDownloadsTest {
     fun namesAreOnesAnyStorageTakes() {
         for ((name, made) in listOf(
             "Book: One? *.cbz" to "Book_ One_ _.cbz", "A/B\\C.pdf" to "A_B_C.pdf", "Vol. 1..." to "Vol. 1", "Vol. 1. .cbz" to "Vol. 1.cbz", " .hidden.cbz" to "hidden.cbz",
-            "~x.cbr" to "x.cbr", "a\nb<c>|\"d\".cbz" to "a_b_c___d_.cbz", "???" to "___", ".." to "Book", "" to "Book", " .cbz" to "cbz", "ワンピース.cbz" to "ワンピース.cbz"
+            "~x.cbr" to "x.cbr", "a\nb<c>|\"d\".cbz" to "a_b_c___d_.cbz", "???" to "___", ".." to "Book", "" to "Book", " .cbz" to "cbz", "ページ.cbz" to "ページ.cbz"
         )) assertEquals(name, made, FileUtils.portableName(name))
     }
 

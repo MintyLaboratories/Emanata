@@ -315,7 +315,7 @@ class CalibrationTest {
         // Not beyond the spread of the runs: kept.
         val noisy = Calibration.tuning(listOf(cpu.copy(wallSpreadMs = 20.0), Timing(keep, 44.0, 6.0)), before)
         assertEquals(keptBig, noisy.screen[PageClass.PLAIN])
-        // The tablet as batch 25 timed it, each software setup with its 7 ms freeze copy: 32.5 against the copy's 36.6 and kept's 30.1: kept for plain pages, the CPU for the rest.
+        // The reference tablet, each software setup with its 7 ms freeze copy: 32.5 against the copy's 36.6 and kept's 30.1: kept for plain pages, the CPU for the rest.
         val tablet = Calibration.tuning(listOf(Timing(pixels(8, false), 32.5, 110.0), Timing(gpu, 36.6, 25.0), Timing(keep, 30.1, 8.0)), before)
         assertEquals(PixelEngine.NATIVE, tablet.engine)
         assertEquals(mapOf(PageClass.PLAIN to keptBig, PageClass.SHARPENED to nativePlain), tablet.screen)
@@ -351,7 +351,7 @@ class CalibrationTest {
 
     /**
      * The resampling timings of five calibrations on the reference tablet, copied in: two at
-     * version 9, and three on battery by an unmerged version 10 that also measured energy; all
+     * version 9, and three on battery by a trial version that also measured energy; all
      * timed the same setups the same way.
      */
     private val recorded: Map<String, List<Timing>> = run {

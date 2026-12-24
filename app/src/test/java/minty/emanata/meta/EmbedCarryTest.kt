@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** An Emanata element a rebuild without "Embed metadata" carries to the new pages (#369 B). */
+/** An Emanata element a rebuild without "Embed metadata" carries to the new pages. */
 class EmbedCarryTest {
 
     private val match = Verdict(Seam.MATCH, 0.9)

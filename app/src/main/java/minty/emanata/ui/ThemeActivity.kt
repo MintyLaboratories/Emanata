@@ -44,7 +44,7 @@ import minty.emanata.ui.colorpicker.ColorPickerDialog
 import minty.emanata.util.AppDispatchers
 
 /**
- * The Theme screen (F1025): Appearance (System / Light / Dark), the presets, a preview of real components
+ * The Theme screen: Appearance (System / Light / Dark), the presets, a preview of real components
  * in the chosen preset's light and dark, and its key colors. Built-ins are read-only (Save as… copies one);
  * the user's own can be renamed, deleted, exported and changed key by key ([ColorPickerDialog]). Every change
  * applies at once ([LiveTheme]): this screen is made again behind a short fade.

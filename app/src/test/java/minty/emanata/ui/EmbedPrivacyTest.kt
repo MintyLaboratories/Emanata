@@ -40,7 +40,7 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
 /**
- * What "Embed metadata" writes never depends on a book's personal data (F964): two books alike
+ * What "Embed metadata" writes never depends on a book's personal data: two books alike
  * but for every private field the library keeps get the same ComicInfo.xml and mark, unreviewed,
  * through a rebuild and in place.
  */

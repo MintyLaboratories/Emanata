@@ -36,7 +36,7 @@ data class EmbeddedSeed(
     /**
      * Fills [library]'s entries for [book] (of [pageCount] pages) that hold nothing yet, and
      * [store]'s sizes and seams not known yet (a store of the whole book, no page hidden):
-     * - a vetted direction becomes the book's own (beating its folder's, F970), unless the book
+     * - a vetted direction becomes the book's own (beating its folder's), unless the book
      *   has a layout; either way it is kept as [Library.embeddedDirection], what the file says;
      * - the cover, unless one was chosen; the spread choices, unless the book has some; its own
      *   "First page alone", unless it has one.

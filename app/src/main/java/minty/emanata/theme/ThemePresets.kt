@@ -6,7 +6,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 
 /**
- * The built-in presets (F1023), read-only, each handcrafted for light and dark. Infinity is the app's own
+ * The built-in presets, read-only, each handcrafted for light and dark. Infinity is the app's own
  * colors, read from its resources; System follows the wallpaper (Android 12+).
  */
 object ThemePresets {

@@ -2848,7 +2848,7 @@ Built into the app; nothing to download. %2$s</string>
         <item>4</item>
         <item>6</item>
     </string-array>
-    <!-- Theme screen (F1022-F1027) -->
+    <!-- Theme screen -->
     <string name="theme_summary" translatable="false">%1$s · %2$s</string>
     <string name="theme_appearance">Appearance</string>
     <string name="theme_presets">Themes</string>

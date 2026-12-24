@@ -40,7 +40,7 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Compact, Make compatible and Pack compacted with "Embed metadata" unchecked: an Emanata element
- * the book holds follows its pages to their new names and hash (#369 B); a book without one gets none.
+ * the book holds follows its pages to their new names and hash; a book without one gets none.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)

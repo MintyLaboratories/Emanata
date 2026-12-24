@@ -16,7 +16,7 @@ import kotlin.math.sqrt
  * ([ScreenFinder]): the programs of [DescreenShaders] in order, with their textures and uniforms.
  * Pure Kotlin, so the plan is tested on the JVM; [GlesDescreen] runs it.
  *
- * Per screen, coarsest first (prototype "o" with linear light, "p", F883):
+ * Per screen, coarsest first (prototype "o" with linear light, "p"):
  * - line mask M: grayscale openings of K = 1 - luma by segments of [SEG] P in the directions off
  *   the lattice axes ([directions]);
  * - demodulation at the lattice's fundamentals, blurred by [SIG_D] P, on a grid reduced by

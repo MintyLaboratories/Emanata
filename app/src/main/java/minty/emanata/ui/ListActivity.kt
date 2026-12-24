@@ -3563,7 +3563,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
      * recently read book if it is unfinished, else the first unread book after it, else the
-     * first unread book. A dropped book counts as read. Throws when [dir] cannot be listed.
+     * first unread book. One left on its last page is passed over, though marked unread since;
+     * a dropped book counts as read. Throws when [dir] cannot be listed.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = itemsIn(dir)
@@ -3579,8 +3580,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
-            val page = pageOf(last)
-            if (page > 0 && !isRead(last)) return last to page
+            // Left on its first page too, as one just rolled on to.
+            if (!isRead(last) && !history.getValue(ids.getValue(last)!!).atEnd) return last to pageOf(last)
             books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }
                 ?.let { return it to pageOf(it) }
         }

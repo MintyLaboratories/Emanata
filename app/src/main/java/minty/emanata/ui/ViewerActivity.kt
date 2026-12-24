@@ -6169,10 +6169,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         stopAutoScroll()
         val count = source?.pageCount ?: 0
-        val labels = marks.map { getString(R.string.page_indicator, it.page + 1, count) }.toTypedArray()
+        // One on a scanner tag page hidden now stands for the last page shown.
+        val pages = marks.map { it.page.coerceIn(0, (count - 1).coerceAtLeast(0)) }
+        val labels = pages.map { getString(R.string.page_indicator, it + 1, count) }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(R.string.menu_bookmark_list)
-            .setItems(labels) { _, which -> goTo(marks[which].page) }
+            .setItems(labels) { _, which -> goTo(pages[which]) }
             .setNeutralButton(R.string.clear) { _, _ ->
                 val message = getString(R.string.confirm_clear_book_bookmarks_msg, f.name)
                 confirm(this, R.string.confirm_clear_book_bookmarks_title, message, R.string.clear) {

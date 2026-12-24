@@ -561,4 +561,17 @@ class SettingsBackupTest {
         idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
         assertEquals("Couldn't save the backup: Not enough free space", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test
+    fun aRestoreThatFailsOnceSettingsAreLeftOrTurnedIsStillTold() {
+        for ((how, leave) in mapOf<String, () -> Unit>("left" to ::close, "turned" to ::turn)) {
+            val file = HeldFile("no backup")
+            restore(file)
+            awaitUntil("the file read") { file.asked.count == 0L }
+            leave()
+            file.go.countDown()
+            idleUntil("the failure told, $how") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals(how, context.getString(R.string.restore_failed), ShadowToast.getTextOfLatestToast())
+        }
+    }
 }

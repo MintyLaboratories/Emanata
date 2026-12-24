@@ -403,7 +403,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 withContext(NonCancellable) {
                     val content = withContext(AppDispatchers.io) { runCatching { readCapped(app, uri)?.let(Backup::read) }.getOrNull() }
                     when {
-                        content == null -> toast(R.string.restore_failed)
+                        content == null -> tell(app, R.string.restore_failed)
                         !content.needsPassword -> restore(app, content, null, screen)
                         else -> lockedBackup.content.value = content
                     }
@@ -425,7 +425,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
+    /** Restores [content], its share passwords opened by [unlocked] if any, and puts it in force; says so while [screen] is there, and a failure in any case. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
         val done = inTurn(app, AskedWrites.EVERYTHING) {
@@ -481,6 +481,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         setPreferencesFromResource(R.xml.settings, rootKey)
         // No settings has an icon: titles start at the list's small start padding, on a phone as on a tablet.
         // Titles wrap: a long one, or a translation, shows in full on a narrow screen.
+        if (!done) return tell(app, R.string.restore_failed)
         fitRows(preferenceScreen)
         for (list in lists(preferenceScreen)) list.setNegativeButtonText(R.string.cancel)
         val prefs = Prefs(requireContext())
@@ -1304,3 +1305,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         const val FLASH_ALPHA = 0x3D
     }
 }
+    /** Says [res], also once this screen is closed. */
+    private fun tell(app: Context, res: Int) = Toast.makeText(context ?: Locales.localized(app), res, Toast.LENGTH_LONG).show()
+

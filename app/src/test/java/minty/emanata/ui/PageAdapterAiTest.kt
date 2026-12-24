@@ -313,8 +313,8 @@ class PageAdapterAiTest {
             // Page 0 in the cache, the main thread not yet told: reading ahead is not asked for yet.
             awaitUntil("page 0 cached") { adapter.decoded(source).keys.any { it.page == 0 } }
             adapter.reading(0)
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue("page 0's decode handled", 0 in loaded)
+            // Cached before its decode ends: the end may still be on its way to the main thread.
+            idleUntil("page 0's decode handled") { 0 in loaded }
             assertFalse("page 1 still decoding", 1 in loaded)
             assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
             held.countDown()
@@ -559,6 +559,71 @@ class PageAdapterAiTest {
             held.countDown()
         }
     }
+
+    @Test
+    fun theNextPageCachedBeforeItsDecodeEndIsHandledIsProcessedOnce() {
+        // Each page is done at once, before anything queued on the main thread runs.
+        val e = Enhancer(processed, Dispatchers.Unconfined)
+        val (adapter, rv) = reader(enhancer = e)
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        adapter.reading(0)
+        assertEquals(listOf(0, 1), e.asked.toList())
+        // Page 2, read ahead, in the cache, the main thread not yet told.
+        rv.scrollToPosition(1)
+        rv.layOut(600, 900)
+        awaitUntil("page 2's decode to end") { adapter.running == 0 }
+        assertTrue("page 2's decode end not handled", adapter.decoding)
+        adapter.reading(1)
+        settled(adapter)
+        assertEquals(listOf(0, 1, 2), e.asked.toList())
+        adapter.release()
+    }
+
+    @Test
+    fun thePageReadKeptOnDiskCachedBeforeItsDecodeEndIsHandledIsReadBackOnce() {
+        val e = Enhancer(processed, Dispatchers.Unconfined)
+        e.kept += 0
+        val (adapter, _) = reader(preload = 0, enhancer = e)
+        awaitUntil("page 0's decode to end") { adapter.running == 0 }
+        assertTrue("page 0's decode end not handled", adapter.decoding)
+        adapter.reading(0)
+        settled(adapter)
+        assertEquals(listOf(0), e.asked.toList())
+        adapter.release()
+    }
+
+    /**
+     * Turns to item 2 at a turn each [gapMs] with pages taking [pageMs], page 3, kept on disk, in
+     * the cache but its decode's end not handled: it is read back once.
+     */
+    private fun turnsToAKeptPageNotHandled(pageMs: Long, gapMs: Long) {
+        val e = Enhancer(processed, Dispatchers.Unconfined)
+        e.ms = pageMs
+        e.kept += 3
+        val (adapter, rv) = reader(pages = 6, enhancer = e)
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        adapter.reading(0)
+        for (item in 1..2) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(gapMs))
+            rv.scrollToPosition(item)
+            rv.layOut(600, 900)
+            awaitUntil("page ${item + 1}'s decode to end") { adapter.running == 0 }
+            assertTrue("page ${item + 1}'s decode end not handled", adapter.decoding)
+            adapter.reading(item)
+            if (item == 1) settled(adapter)
+        }
+        settled(adapter)
+        assertEquals(1, e.asked.count { it == 3 })
+        adapter.release()
+    }
+
+    @Test
+    fun aKeptPageNotHandledIsReadBackOnceWhileFlipping() = turnsToAKeptPageNotHandled(pageMs = 2_000, gapMs = 100)
+
+    @Test
+    fun aKeptPageNotHandledIsReadBackOnceWhileAiSkipsAhead() = turnsToAKeptPageNotHandled(pageMs = 3_500, gapMs = 2_000)
 
     @Test
     fun debugBuildsLogWhyTheNextPageWaitsAndWhenItGoes() {

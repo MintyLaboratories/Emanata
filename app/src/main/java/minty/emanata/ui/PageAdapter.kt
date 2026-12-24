@@ -2256,8 +2256,7 @@ class PageAdapter(
             val lead = AiLead.of(pageMs, pace.paceMs, pace.dwellMs)
             if (hold > 0) {
                 for (key in read + aiCandidates(e, readingAt + 1).orEmpty()) {
-                    val p = aiPages[key] ?: continue
-                    if (e.stored(p.source, p.index, key.target, p.width, p.height)) keys += key
+                    if (readsBack(e, key)) keys += key
                 }
                 // The skip-ahead starts work at most AiLead.MAX + 1 items past the item before this one.
                 val ahead = (readingAt..readingAt + AiLead.MAX).flatMap { aiCandidates(e, it).orEmpty() }
@@ -2272,8 +2271,7 @@ class PageAdapter(
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }
                 for (key in passed) {
-                    val p = aiPages[key] ?: continue
-                    if (e.stored(p.source, p.index, key.target, p.width, p.height)) keys += key
+                    if (readsBack(e, key)) keys += key
                 }
                 keys += aiAhead(e, readingAt + lead..readingAt + lead + 1)
                 // The page under way is not wasted while the reader may still see it.
@@ -2283,8 +2281,9 @@ class PageAdapter(
         }
         // A zoomed page's processed detail made again goes first; the page read ahead under way stops for it, to run again after.
         // A remake skipped waits like any skipped page (AiQueue.tried), the zoom keeping the plain detail.
+        // None for a page whose decode's end is not handled yet: that end has it processed again.
         if (read != null && remakes.isNotEmpty()) {
-            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && ai?.tried(it) != true }
+            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && it !in pending && ai?.tried(it) != true }
             if (urgent.isNotEmpty()) {
                 keys.removeAll(urgent.toSet())
                 ai?.current?.let { if (it !in urgent && strip.positionOf(it.part) != readingAt) keys.remove(it) }
@@ -2342,19 +2341,25 @@ class PageAdapter(
      */
     private fun aiRead(e: PageEnhancer, read: List<PageKey>): List<PageKey> {
         if (read.none { it in pending } && !decodingNext(readingAt)) return read
-        return read.filter { key ->
-            key == ai?.current || aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
-        }
+        return read.filter { it == ai?.current || readsBack(e, it) }
     }
+
+    /**
+     * True when [key]'s page, noted in [aiPages], is kept on disk and may be read back now: not
+     * while a decode of it has ended but is not handled yet, as handling it has the page read back again.
+     */
+    private fun readsBack(e: PageEnhancer, key: PageKey): Boolean =
+        key !in pending && aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
 
     /**
      * The pages of [items], past the item read, to process: none with [wait] or while a page read
      * ahead of it decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page
-     * under way goes on.
+     * under way goes on. None either while a decode of theirs has ended but is not handled yet, as
+     * in [aiRead]: handling it has the page processed again.
      */
     private fun aiAhead(e: PageEnhancer, items: IntRange, wait: Boolean = false): List<PageKey> {
         val keys = items.flatMap { aiCandidates(e, it).orEmpty() }
-        if (!wait && !decodingAhead(readingAt)) return keys
+        if (!wait && keys.none { it in pending } && !decodingAhead(readingAt)) return keys
         return listOfNotNull(ai?.current?.takeIf { it in keys })
     }
 

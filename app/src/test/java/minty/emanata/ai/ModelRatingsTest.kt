@@ -22,7 +22,7 @@ class ModelRatingsTest {
         assertEquals(of("opencomic-ai-upscale-2x-compact-v2"), of("opencomic-ai-upscale-4x-compact-v2"))
         // Makes it worse.
         assertEquals(ModelRatings.WORSE, of("anime4k-a-ul")[RatingCategory.DESHARP])
-        assertEquals(listOf(2, 10, 7, 3, 5), of("anime4k-upscale-denoise-ul").values.toList())
+        assertEquals(listOf(2, 10, 6, 3, 5), of("anime4k-upscale-denoise-ul").values.toList())
     }
 
     @Test

@@ -13,12 +13,14 @@ import android.os.Looper
 import android.os.PowerManager
 import android.view.View
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
+import minty.emanata.data.Bookmark
 import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -809,5 +811,101 @@ class ViewerActivitySpreadsTest {
     private fun ViewerActivity.previous() {
         findViewById<View>(R.id.btn_prev_page).performClick()
         idle()
+    }
+
+    @Test
+    fun turningTheScreenThereAndBackKeepsThePageRead() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(pages(8)), 4)
+        viewer.sizesRead()
+        assertEquals("5 / 8", viewer.indicator())
+        viewer.turn("land")
+        // [1] [2 3] [4 5] …
+        assertEquals("4 / 8", viewer.indicator())
+        viewer.turn("port")
+        assertEquals("5 / 8", viewer.indicator())
+        // Turned to another pair and back meanwhile, the pair is read from its first page.
+        viewer.turn("land")
+        viewer.next()
+        viewer.previous()
+        viewer.turn("port")
+        assertEquals("4 / 8", viewer.indicator())
+    }
+
+    @Test
+    fun comingBackToASplitLastPageShowsItsSecondHalf() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.autoNext = false
+        val book = book(numbered(1, 10), setOf("Tale 001-010"))
+        // As from the next book's start.
+        val viewer = openAt(book, Int.MAX_VALUE)
+        assertEquals(11, viewer.items())
+        assertEquals("11 / 11", viewer.indicator())
+        assertEquals(10, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        // Not read to the end by that alone.
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_end).visibility)
+        assertFalse(Library(context).isRead(bookId(book)))
+        viewer.previous()
+        assertEquals("10 / 11", viewer.indicator())
+    }
+
+    @Test
+    fun comingBackToASolidBookShowsItsLastPagesSecondHalfOnceItsSizeIsKnown() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.autoNext = false
+        prefs.suggestRepack = false
+        val pages = numbered(1, 6).map { Fixtures.entry("$it.png", if (it.endsWith("6")) wide else portrait) }
+        val book = File(dir, "Tale 001.cbr").apply { writeBytes(Fixtures.rar5Bytes(*pages.toTypedArray(), solid = true)) }
+        val viewer = openAt(book, Int.MAX_VALUE)
+        assertEquals("6 / 6", viewer.indicator())
+        idleUntil("the wide page learned", step = { idleFor(100) }) { viewer.items() == 7 }
+        assertEquals("7 / 7", viewer.indicator())
+        assertEquals(6, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        // Not read to the end by that alone.
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_end).visibility)
+        assertFalse(Library(context).isRead(bookId(book)))
+        viewer.previous()
+        assertEquals("6 / 7", viewer.indicator())
+    }
+
+    @Test
+    fun aReaderMadeAnewOrOpenedAgainKeepsTheHalfShown() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        val intent = Intent(context, ViewerActivity::class.java)
+            .putExtra(ViewerActivity.EXTRA_PATH, book(numbered(1, 6), setOf("Tale 001-003")).absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        fun open() = idleUntil("the book open") {
+            controller.get().let { it.findViewById<ViewPager2>(R.id.viewer_pager).adapter != null && it.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        }
+        open()
+        for (shown in listOf("3 / 7", "4 / 7")) {
+            assertEquals(shown, controller.get().indicator())
+            controller.recreate()
+            open()
+            assertEquals("made anew", shown, controller.get().indicator())
+            val before = controller.get().pageAdapter
+            prefs.hideScannerTags = !prefs.hideScannerTags
+            idleUntil("the book open again") { controller.get().pageAdapter.let { it != null && it !== before } }
+            open()
+            assertEquals("opened again", shown, controller.get().indicator())
+            controller.get().next()
+        }
+        assertEquals("5 / 7", controller.get().indicator())
+    }
+
+    @Test
+    fun theBookmarkListNumbersSplitPagesAsTheReaderDoes() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        val book = book(numbered(1, 8), setOf("Tale 001-003"))
+        for (page in listOf(1, 4)) Library(context).addBookmark(Bookmark(book.absolutePath, book.name, page, "", 1, bookId(book)))
+        val viewer = openAt(book, 0)
+        assertEquals("1 / 9", viewer.indicator())
+        shadowOf(viewer).clickMenuItem(R.id.menu_bookmark_list)
+        idle()
+        val list = (latestDialogOf(viewer) as AlertDialog).listView
+        assertEquals(listOf("2 / 9", "6 / 9"), (0 until 2).map { list.adapter.getItem(it).toString() })
+        list.performItemClick(null, 1, 1)
+        idle()
+        assertEquals("6 / 9", viewer.indicator())
     }
 }

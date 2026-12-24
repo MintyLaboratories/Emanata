@@ -410,4 +410,23 @@ class PageAdapterTargetTest {
         assertEquals(0, holder.container.paddingTop)
         adapter.release()
     }
+
+    /** How far right of its place the first page's left edge shows, at fit height on a screen narrower than the page. */
+    private fun leftEdgeAtFitHeight(rtl: Boolean): Float {
+        val source = RecordingSource(1)
+        val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, rtl = rtl, preload = 0)
+        adapter.fitMode = ZoomImageView.FitMode.HEIGHT
+        val rv = recycler(adapter, 1000, 3000)
+        idleUntil("the page shown") { source.requests.isNotEmpty() && !adapter.decoding }
+        rv.layOut(1000, 3000)
+        val image = (rv.findViewHolderForAdapterPosition(0) as PageAdapter.PageHolder).images[0]
+        assertEquals(2000, image.drawable.intrinsicWidth)
+        return FloatArray(9).also { image.imageMatrix.getValues(it) }[Matrix.MTRANS_X].also { adapter.release() }
+    }
+
+    @Test
+    fun aPageWiderThanTheScreenStartsAtTheSideReadFirst() {
+        assertEquals(0f, leftEdgeAtFitHeight(rtl = false), 0f)
+        assertEquals(-1000f, leftEdgeAtFitHeight(rtl = true), 0f)
+    }
 }

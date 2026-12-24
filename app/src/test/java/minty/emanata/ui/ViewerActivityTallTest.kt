@@ -22,6 +22,7 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.ref
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -399,5 +400,33 @@ class ViewerActivityTallTest {
         swipe(pager, -1)
         assertEquals(1, pager.currentItem)
         assertEquals(0f, viewer.shownTop().first, 1f)
+    }
+
+    @Test
+    fun pagedPickedAfterAYesPagesInTheDefaultDirectionAtOnce() {
+        val tall = book("Tall 04.cbz", listOf(400, 900, 600, 140, 700))
+        library.setTallStrip(ref(tall), true)
+        val viewer = launch(tall)
+        assertTrue(viewer.continuous())
+        ReaderSheet(viewer).tap(R.id.btn_mode_paged).dialog.dismiss()
+        assertFalse(viewer.continuous())
+        assertEquals(ViewPager2.ORIENTATION_HORIZONTAL, viewer.findViewById<ViewPager2>(R.id.viewer_pager).orientation)
+        assertEquals(false, library.tallStrip(bookId(tall)))
+        // As the next open shows it.
+        val again = launch(tall)
+        assertFalse(again.continuous())
+        assertEquals(ViewPager2.ORIENTATION_HORIZONTAL, again.findViewById<ViewPager2>(R.id.viewer_pager).orientation)
+    }
+
+    @Test
+    fun aDirectionPickedAfterAYesPagesInItAtOnce() {
+        val tall = book("Tall 05.cbz", listOf(400, 900, 600, 140, 700))
+        prefs.perSeries = false
+        library.setTallStrip(ref(tall), true)
+        val viewer = launch(tall)
+        assertTrue(viewer.continuous())
+        ReaderSheet(viewer).tap(R.id.btn_dir_ltr)
+        assertFalse(viewer.continuous())
+        assertEquals(ViewPager2.ORIENTATION_HORIZONTAL, viewer.findViewById<ViewPager2>(R.id.viewer_pager).orientation)
     }
 }

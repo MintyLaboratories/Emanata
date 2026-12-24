@@ -74,7 +74,7 @@ Manga-style page names (`c001 (v01) - p000`) do not decide on their own, as west
 A page is tall when it is at least 1.2 times as tall for its width as the upright screen ([Tall page threshold](settings.md#tall-page-threshold)).
 
 - Page by page, a tall page shows alone, at fit width, from its top.
-- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image.
+- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image. Another layout or direction picked later takes a Yes back, and with it Top to bottom.
 - It is not asked where the folder keeps a layout or direction.
 
 ### Apply to: This folder / All books
@@ -183,13 +183,14 @@ In continuous reading, in landscape and in split screen nothing turns.
 
 The fit modes are fit screen, fit width, fit height and stretch.
 
+- A page larger than the screen starts at its top, and at the side read first: the left, or the right in right-to-left.
 - Each page is scaled with Lanczos3 to the exact size it fills on screen (a spread half, or the whole row for a lone page) and drawn pixel for pixel, unfiltered.
 - A new fit shows at once, the page rescaled on the GPU. Its exact bitmap takes over in place when ready.
 - Recent fits of the pages on screen stay cached.
 
 ### Zoom / pan
 
-- Pinch to zoom, drag to pan, double-tap to zoom or reset.
+- Pinch to zoom, drag to pan, double-tap to zoom or reset. A reset keeps the place on a page larger than the screen.
 - Where tap zones turn pages, double-tap works only between them, so turning never waits for a second tap.
 - **Double-tap to zoom anywhere** (advanced, off by default) makes a tap in a turn zone wait to rule out a second tap (the system's double-tap timeout) before it turns; a double tap there zooms as in the middle. With tap zones off, double-tap zooms anywhere whatever this setting says.
 
@@ -359,7 +360,7 @@ In a book with chapters, the bottom bar names the one on screen. The top bar nam
 
 - Reaching the last page rolls straight into the next chapter, and the end-of-chapter card is skipped entirely.
 - The card still appears when the setting is off, or on the last chapter of a folder.
-- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off. A begun book isn't laid in: it opens where you left it once you go on past the end.
+- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off. A begun book isn't laid in: it opens where you left it once you go on past the end. Nor is one that opens in another layout or direction by itself: by a choice of its own, its Emanata data, detection, or a No to the tall pages question.
 - A swipe opens the next chapter only from the end of this one, and not when it panned a zoomed page.
 
 ### Previous chapter on repeated back

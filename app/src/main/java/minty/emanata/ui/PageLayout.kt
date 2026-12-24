@@ -74,6 +74,12 @@ class PageLayout(
         }
     }
 
+    /** The last item showing [page]: its second half's, once it is split in two. */
+    fun lastItemOf(page: Int): Int {
+        val item = itemOf(page)
+        return if (views?.getOrNull(item + 1)?.first()?.page == page) item + 1 else item
+    }
+
     /** [page], or the first page of the item standing for it when it is [leftOut]. */
     fun shownPage(page: Int): Int = if (page in leftOut) firstPage(itemOf(page)) else page
 

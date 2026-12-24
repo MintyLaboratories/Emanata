@@ -25,6 +25,7 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -225,5 +226,26 @@ class ViewerActivityHiddenPagesTest {
         val item = library.historyFor(bookId(book))!!
         assertEquals(4, item.total)
         assertEquals(3, item.page)
+    }
+
+    @Test
+    fun aBookmarkOnAHiddenScannerTagPageGoesToTheLastPageNotTheNextBook() {
+        val dir = tmp.newFolder("marked")
+        val names = (1..5).map { "Book 04-%03d.png".format(it) } + "zzzz.png"
+        val book = Fixtures.zip(File(dir, "Book 04.cbz"), *names.map { Fixtures.entry(it, byteArrayOf(0)) }.toTypedArray())
+        Fixtures.zip(File(dir, "Book 05.cbz"), Fixtures.entry("p01.png", byteArrayOf(0)), Fixtures.entry("p02.png", byteArrayOf(1)))
+        library.addBookmark(Bookmark(book.absolutePath, book.name, 5, "", 1, bookId(book)))
+        Prefs(context).autoNext = true
+        Prefs(context).hideScannerTags = true
+        val viewer = launch(book, 1)
+        assertEquals(5, viewer.pager().adapter!!.itemCount)
+        shadowOf(viewer).clickMenuItem(R.id.menu_bookmark_list)
+        idle()
+        val list = (latestDialogOf(viewer) as AlertDialog).listView
+        assertEquals("5 / 5", list.adapter.getItem(0).toString())
+        list.performItemClick(null, 0, 0)
+        idle()
+        assertNull(shadowOf(viewer).nextStartedActivity)
+        assertEquals(4, viewer.pager().currentItem)
     }
 }

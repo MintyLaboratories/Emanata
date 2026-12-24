@@ -504,4 +504,78 @@ class ViewerActivityKeepsPlaceTest {
         viewer.drag(200f, 120f)
         assertEquals(next.absolutePath, shadowOf(viewer).nextStartedActivity?.getStringExtra(ViewerActivity.EXTRA_PATH))
     }
+
+    /** A touch event [at] ms into a gesture begun at [t], with [fingers] as (pointer id, x), in pointer index order. */
+    private fun touch(t: Long, at: Long, action: Int, vararg fingers: Pair<Int, Float>): MotionEvent {
+        val props = Array(fingers.size) { MotionEvent.PointerProperties().apply { id = fingers[it].first; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = Array(fingers.size) { MotionEvent.PointerCoords().apply { x = fingers[it].second; y = 235f; pressure = 1f; size = 1f } }
+        return MotionEvent.obtain(t, t + at, action, fingers.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+    }
+
+    private fun second(action: Int, index: Int) = action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+
+    /** Two fingers down on the page shown, the first at [a], the second at [b]; the first lifts, the second moves [by] and lifts. */
+    private fun ViewerActivity.twoFingers(a: Float, b: Float, by: Float = 0f) {
+        val list = pager().getChildAt(0)
+        val t = SystemClock.uptimeMillis()
+        list.dispatchTouchEvent(touch(t, 0, MotionEvent.ACTION_DOWN, 0 to a))
+        list.dispatchTouchEvent(touch(t, 16, second(MotionEvent.ACTION_POINTER_DOWN, 1), 0 to a, 1 to b))
+        list.dispatchTouchEvent(touch(t, 48, second(MotionEvent.ACTION_POINTER_UP, 0), 0 to a, 1 to b))
+        if (by != 0f) list.dispatchTouchEvent(touch(t, 64, MotionEvent.ACTION_MOVE, 1 to b + by))
+        list.dispatchTouchEvent(touch(t, 80, MotionEvent.ACTION_UP, 1 to b + by))
+        pass(500)
+    }
+
+    @Test
+    fun twoFingersOnTheLastPageAreNoSwipeToTheNextBook() {
+        val next = book("b.cbz", List(3) { 140 })
+        val viewer = launch(book("a.cbz", List(3) { 140 }), page = 2)
+        viewer.awaitImage()
+        viewer.twoFingers(260f, 60f)
+        assertNull(shadowOf(viewer).nextStartedActivity)
+        // Nor on the page zoomed in, at the edge past which there is nothing to pan to.
+        viewer.image().zoomTo(1.3f, 320f, 235f)
+        viewer.drag(200f, 60f)
+        shadowOf(viewer).nextStartedActivity
+        viewer.twoFingers(260f, 60f, by = -3f)
+        assertNull(shadowOf(viewer).nextStartedActivity)
+        // One finger still swipes on.
+        viewer.drag(260f, 60f)
+        assertEquals(next.absolutePath, viewer.opened())
+    }
+
+    @Test
+    fun aStripOpenedAtItsLastPageShowsThatPageFromItsTop() {
+        strips()
+        for ((i, shape) in listOf(3 to 800, 8 to 800, 12 to 250).withIndex()) {
+            val (count, height) = shape
+            for (page in listOf(count - 1, Int.MAX_VALUE)) {
+                val viewer = launch(book("last $i $page.cbz", List(count) { height }), page)
+                assertEquals("$count pages: ${viewer.placed()}", 0 to height * 320 / 100, viewer.placed()[count - 1])
+                assertEquals("$count / $count", viewer.indicator())
+                assertNull(viewer.placed()[count - 2])
+            }
+        }
+    }
+
+    @Test
+    fun aStripOpenedAtAShortLastPageShowsItWholeAtTheBottom() {
+        strips()
+        val viewer = launch(book("a.cbz", List(4) { 90 }), page = 3)
+        assertEquals(470 - 288 to 288, viewer.placed()[3])
+        assertEquals("4 / 4", viewer.indicator())
+    }
+
+    @Test
+    fun aStripScrolledSinceItOpenedStaysThere() {
+        strips()
+        val viewer = launch(book("a.cbz", List(4) { 800 }), page = 3)
+        viewer.strip().scrollBy(0, -100)
+        idle()
+        assertEquals(100, viewer.placed()[3]?.first)
+        // Its heights learned anew, as with a wider gap.
+        viewer.pageAdapter!!.notifyItemRangeChanged(0, 4)
+        viewer.settle()
+        assertEquals(100, viewer.placed()[3]?.first)
+    }
 }

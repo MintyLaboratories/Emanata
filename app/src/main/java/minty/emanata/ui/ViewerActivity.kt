@@ -175,6 +175,7 @@ import minty.emanata.util.listed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -4177,16 +4178,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Reader ⋮ "Drop…" or "Undrop" for the open book. Undrop takes the Dropped mark off at once.
-     * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, searching
-     * it first when asked; or, with Delete the file, closes the book and hands it to the library,
-     * which asks as Delete does.
+     * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, then
+     * searches it when asked; or, with Delete the file, closes the book and hands it to the library,
+     * which asks as Delete does. Either mark is made even when the reader closes meanwhile.
      */
     private fun dropOrUndrop() {
         val ref = keptBook() ?: return
         val f = file ?: return
         if (library.isDropped(ref.id)) {
             lifecycleScope.launch {
-                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), false) }
+                withContext(NonCancellable + AppDispatchers.io) { library.setDropped(listOf(ref), false) }
                 toast(R.string.marked_undropped)
                 invalidateOptionsMenu()
             }
@@ -4205,6 +4206,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val site = choice.siteIn(prefs.searchSites)
             lifecycleScope.launch {
                 val deleting = choice.does == DropDoes.DELETE
+                if (!deleting) {
+                    withContext(NonCancellable + AppDispatchers.io) { library.setDropped(listOf(ref), true) }
+                    toast(R.string.marked_dropped)
+                    invalidateOptionsMenu()
+                }
                 val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, name, f, prefs, cacheDir, deleting) }
                 if (deleting) {
                     val intent = Intent(this@ViewerActivity, ListActivity::class.java)
@@ -4214,9 +4220,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     finish()
                     return@launch
                 }
-                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), true) }
-                toast(R.string.marked_dropped)
-                invalidateOptionsMenu()
                 if (site != null && query != null) WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
             }
         }

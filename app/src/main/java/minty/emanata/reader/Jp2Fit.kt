@@ -9,11 +9,15 @@ import java.nio.ByteBuffer
  * one. Its color conversions make up for less color detail in two layouts alone: 4:2:0 and
  * 4:2:2. [kept] are the components to leave it by a changed file header ([refit]) where the
  * others, transparency, are of another resolution than the colors; null for all, as they are.
- * Colors have a sample every [across] pixels and [down] rows, 1 or 2: a decode must start at a
+ * [colors] is how far apart the colors' samples are, 1 or 2 each way: a decode must start at a
  * multiple of that at the resolution decoded, or the conversion pairs samples wrongly, and
- * may read a row past the last. [everyPixel]: the first component has a sample for each pixel.
+ * may read a row past the last. Rectangles start at a sample of every one of [steps], those left
+ * out too: the library decodes them all, and fails where one has no sample.
+ * [everyPixel]: the first component has a sample for each pixel.
  */
-internal class Jp2Fit private constructor(val kept: List<Int>?, val across: Int, val down: Int, val everyPixel: Boolean) {
+internal class Jp2Fit private constructor(val kept: List<Int>?, private val colors: Step, val everyPixel: Boolean, steps: List<Step>) {
+    private val across = common(steps.map { it.across })
+    private val down = common(steps.map { it.down })
 
     /** Where to start decoding for the image's pixel column [left] or an earlier one, [reduce] levels skipped. */
     fun startX(left: Int, reduce: Int): Int = start(left, across, reduce)
@@ -21,10 +25,10 @@ internal class Jp2Fit private constructor(val kept: List<Int>?, val across: Int,
     /** As [startX], for row [top]. */
     fun startY(top: Int, reduce: Int): Int = start(top, down, reduce)
 
-    private fun start(edge: Int, step: Int, reduce: Int): Int = if (step == 1) edge else edge - (edge % (step.toLong() shl reduce)).toInt()
+    private fun start(edge: Int, step: Long, reduce: Int): Int = if (step == 1L) edge else edge - (edge % (step shl reduce)).toInt()
 
     /** The most levels to skip of an image starting at [x], [y] of its grid; -1 when it does not start at a sample of its colors. */
-    fun levelsFrom(x: Long, y: Long): Int = minOf(levelsFrom(x, across), levelsFrom(y, down))
+    fun levelsFrom(x: Long, y: Long): Int = minOf(levelsFrom(x, colors.across), levelsFrom(y, colors.down))
 
     private fun levelsFrom(offset: Long, step: Int): Int = if (step == 1 || offset == 0L) Int.MAX_VALUE else java.lang.Long.numberOfTrailingZeros(offset) - 1
 
@@ -39,22 +43,31 @@ internal class Jp2Fit private constructor(val kept: List<Int>?, val across: Int,
         private const val SYCC = 18
         private const val UNASSIGNED = 0xFFFF
 
+        /** Past any edge of an image. */
+        private const val FAR = 1L shl 31
+
+        /** The least common multiple of [steps], at most [FAR]: then only the image's own edge is at a sample of all. */
+        private fun common(steps: List<Int>): Long = steps.distinct().fold(1L) { all, step -> minOf(all / gcd(all, step.toLong()) * step, FAR) }
+
+        private tailrec fun gcd(a: Long, b: Long): Long = if (b == 0L) a else gcd(b, a % b)
+
         /**
          * The fit of an image whose components have these [steps], in the color space its file names
          * by number ([space], 0 without one), with its channel definitions ([channels], null without
          * them); null when the library reads it wrongly and leaving out its transparency does not
-         * help. [threeColors] is false when it has, or may have, more than three.
+         * help, or a step is 0. [threeColors] is false when it has, or may have, more than three.
          */
         fun of(steps: List<Step>, space: Int, channels: List<Channel>?, threeColors: Boolean): Jp2Fit? {
-            if (steps.all { it == steps[0] }) return Jp2Fit(null, 1, 1, steps[0] == EACH)
+            if (steps.any { it.across == 0 || it.down == 0 }) return null
+            if (steps.all { it == steps[0] }) return Jp2Fit(null, EACH, steps[0] == EACH, steps)
             val order = if (channels == null) steps.indices.toList() else ordered(steps.size, channels) ?: return null
             val placed = order.map { steps[it] }
-            colorStep(placed, space)?.let { return Jp2Fit(null, it.across, it.down, placed[0] == EACH) }
+            colorStep(placed, space)?.let { return Jp2Fit(null, it, placed[0] == EACH, steps) }
             val colors = if (steps.size < 3) 1 else if (threeColors) 3 else 4
             if (steps.size <= colors) return null
             val rest = order.drop(colors)
             if (channels != null && channels.any { it.type == 0 && it.channel in rest }) return null
-            return colorStep(placed.take(colors), space)?.let { Jp2Fit(order.take(colors), it.across, it.down, placed[0] == EACH) }
+            return colorStep(placed.take(colors), space)?.let { Jp2Fit(order.take(colors), it, placed[0] == EACH, steps) }
         }
 
         /** The [Step] of the colors of components of [steps], in the order the library takes them, where it reads within each; else null. */

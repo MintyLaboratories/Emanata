@@ -252,8 +252,8 @@ object Jp2 {
      * levels as the sample's power of two, fewer where the image has fewer levels or the
      * rectangle would shrink under a pixel, more where it would exceed [heapPixels]: the
      * bitmap then differs from the size the sample asks ([RegionRead.local] scales by its size).
-     * Where colors have less detail, less than two samples more are decoded left of and above the
-     * rectangle, for it to start at one of theirs ([Jp2Fit]), and cut off after.
+     * Where a component has less detail, pixels left of and above the rectangle are decoded too,
+     * for it to start at a sample of each ([Jp2Fit]), and cut off after.
      */
     private class Regions(private val bytes: ByteArray, private val header: Header, private val fit: Jp2Fit) : RegionReader {
         override val width: Int get() = header.width

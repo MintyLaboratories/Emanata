@@ -222,6 +222,8 @@ class Jp2FitTest {
             "CMYK, 4:2:0" to named(12, listOf(each, half, half, half)),
             "small fourth color" to named(16, rgb + half, Jp2Streams.channels(Triple(0, 0, 1), Triple(1, 0, 2), Triple(2, 0, 3), Triple(3, 0, 4))),
             "palette, small alpha" to Jp2Streams.boxed(stream(listOf(each, half)), listOf(Jp2Streams.space(16)), more = listOf(Jp2Streams.palette(8, 8, 8))),
+            "a sample every 0 pixels" to stream(rgb + (0 to 1)),
+            "a sample every 0 rows" to stream(List(3) { 1 to 0 }),
             "definitions cut short" to named(18, listOf(each, half, half), Jp2Streams.box("cdef", byteArrayOf(0, 3, 0, 0))),
             "definitions not of all" to named(18, listOf(each, half, half), Jp2Streams.channels(Triple(0, 0, 1))),
             "definitions of no component" to named(18, listOf(each, half, half), Jp2Streams.channels(Triple(0, 0, 1), Triple(1, 0, 2), Triple(2, 0, 3), Triple(3, 1, 0)))
@@ -278,11 +280,17 @@ class Jp2FitTest {
     }
 
     @Test
-    fun partsOfAPageWithLessColorDetailStartAtAColorSample() {
+    fun partsStartAtASampleOfEveryComponent() {
         val area = intArrayOf(101, 203, 341, 503)
         for ((steps, start) in mapOf(
             listOf(each, half, half) to listOf(100 to 202, 100 to 200, 96 to 200),
             listOf(each, 2 to 1, 2 to 1) to listOf(100 to 203, 100 to 203, 96 to 203),
+            // Transparency left out is still decoded, as is a component past it.
+            listOf(each, half) to listOf(100 to 202, 100 to 200, 96 to 200),
+            rgb + (8 to 4) to listOf(96 to 200, 96 to 200, 96 to 192),
+            rgb + each + half to listOf(100 to 202, 100 to 200, 96 to 200),
+            listOf(each, half, half, 3 to 3) to listOf(96 to 198, 96 to 192, 96 to 192),
+            rgb + (255 to 254) + (253 to 251) + (247 to 241) + (239 to 233) + (229 to 227) to List(3) { 0 to 0 },
             rgb to List(3) { 101 to 203 }
         )) {
             val regions = Jp2.regions(stream(steps), 2001, 3001)!!

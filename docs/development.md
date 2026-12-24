@@ -291,7 +291,10 @@ The GPU tied the chosen setup within the runs' spread and was not over 20% faste
 
 ### PNG check
 
-`tools/bench/png_check.py` compares the candidate PNG decoder ([formats.md](formats.md#png-candidate-decoder)) with the platform's on a device with a bench build, and judges it by the bound for adopting it, written down before any run: on typical pages (1000×1500 to 2000×3000) at most 85% of the time at the median (8-bit pages, as most are), on no page over 105%, and equal pixels on all.
+`tools/bench/png_check.py` compares the candidate PNG decoder ([formats.md](formats.md#png-candidate-decoder)) with the platform's on a device with a bench build, and judges it by the bound for adopting it, written down before any run:
+
+- Gray pages first and on their own, as most PNG pages are manga: at most 85% of the time at the median, and no gray page it takes slower than with the platform's. Color pages can't make up for gray ones, nor synthetic pages for your own.
+- Typical pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median, no page over 105%, and equal pixels on all.
 
 ```bash
 py tools/bench/png_check.py make --out <dir>
@@ -300,7 +303,10 @@ py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<a folder
 
 - It drives `PngCheckService` (debug and bench builds, shell only): each page by both in turns, the wall time to a finished bitmap, CPU time, most memory held, and whether pixels, alpha and color space are equal. It also tells why a page was left to the platform.
 - A page shown at its own size takes one copy more by the candidate, whose bitmap is mutable (Android 13 on). This is measured as a third turn, `shown`, and may not go over 105% either.
-- The synthetic pages cover every kind of PNG: 1 to 16 bits, transparent and translucent ones, color keys, interlaced ones. The run fails when a page is left out, or when the candidate leaves one of these to the platform, other than 16-bit color.
+- A page is gray when all its pixels are, however it is stored; those of 16 bits have the 105% bound alone. A gray page left to the platform counts at its time.
+- The synthetic manga pages have line art, screentones, black areas, and as scanned also noise and black borders, in three sizes and as a double page. They are stored as gray of 8, 4, 2 and 1 bits, gray with alpha and RGB, with zlib's default level, the best one, and as PNG optimizers do. Some have a color profile: a gray gamma, dot gain, sRGB.
+- With `--from` it tells how many of your pages have a color profile and how many were left to the platform for it, naming none.
+- The other synthetic pages cover every kind of PNG: 1 to 16 bits, transparent and translucent ones, color keys, interlaced ones. The run fails when a page is left out, or when the candidate leaves one of these to the platform, other than 16-bit color.
 - `--es do on` sends the reader's PNG pages through the candidate until the app's process ends; the bench script's `"png"` does so for a session (`plans/png.json`).
 - On a PC, `png_page_bench <rounds> <file.png>...` times the same native code against libpng and zlib; it is built with the host tests, for this configured with `-DCMAKE_BUILD_TYPE=Release`.
 

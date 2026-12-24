@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -29,6 +30,8 @@ class PngRunsTest {
         assertEquals(listOf(40, 30, "RGBA 16"), listOf(page.width, page.height, page.kind))
         val interlaced = TestImages.png(8, 9).also { it[28] = 1 }
         assertEquals("RGBA 8 interlaced", PngRuns.page(interlaced)!!.kind)
+        assertFalse(page.profiled)
+        assertTrue(PngRuns.page(TestImages.png(8, 9, extra = listOf(TestImages.iccp(ByteArray(9)))))!!.profiled)
         assertNull(PngRuns.page(TestImages.bmp(4, 4, 0)))
         assertNull(PngRuns.page(TestImages.png(4, 4).copyOf(20)))
     }
@@ -53,6 +56,15 @@ class PngRunsTest {
             assertEquals(listOf(1, 2), widths(source, 2))
         }
         assertEquals(emptyList<Int?>(), widths(File(temp.root, "none"), 9))
+    }
+
+    @Test
+    fun aPageIsGrayWhenEachPixelIs() {
+        fun gray(vararg channels: Int) = PngRuns.gray(ByteBuffer.wrap(ByteArray(channels.size) { channels[it].toByte() }))
+        assertTrue(gray(0, 0, 0, 255, 200, 200, 200, 9))
+        assertTrue(gray(200, 201, 200, 255))
+        assertFalse(gray(0, 0, 0, 255, 200, 202, 201, 255))
+        assertFalse(gray(255, 255, 253, 255))
     }
 
     @Test

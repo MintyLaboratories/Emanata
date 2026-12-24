@@ -1,9 +1,11 @@
 package minty.emanata.debug
 
 import android.graphics.ColorSpace
+import minty.emanata.compact.PageProbe
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.zip.ZipFile
 import kotlin.math.abs
 
@@ -19,8 +21,10 @@ internal object PngRuns {
         SHOWN("shown")
     }
 
-    /** A PNG page: what [kind] it is ("RGB 8"), its size, its file. */
-    class Page(val bytes: ByteArray, val width: Int, val height: Int, val kind: String)
+    /** A PNG page: what [kind] it is ("RGB 8"), its size, its file, whether it has a color profile. */
+    class Page(val bytes: ByteArray, val width: Int, val height: Int, val kind: String) {
+        val profiled: Boolean = PageProbe.pngChunk(bytes, "iCCP") != null
+    }
 
     private val COLORS = mapOf(0 to "gray", 2 to "RGB", 3 to "palette", 4 to "gray+alpha", 6 to "RGBA")
 
@@ -49,6 +53,17 @@ internal object PngRuns {
     }
 
     private fun isPngName(name: String) = name.endsWith(".png", ignoreCase = true)
+
+    /** True when each of [pixels], RGBA, is gray, its channels a conversion's rounding apart at most. */
+    fun gray(pixels: ByteBuffer): Boolean {
+        for (i in 0 until pixels.capacity() step 4) {
+            val r = pixels.get(i).toInt() and 0xFF
+            val g = pixels.get(i + 1).toInt() and 0xFF
+            val b = pixels.get(i + 2).toInt() and 0xFF
+            if (abs(r - g) > 1 || abs(g - b) > 1 || abs(r - b) > 1) return false
+        }
+        return true
+    }
 
     /** True when [a] and [b] are one color space, or two of the same curve whose matrices are a rounding apart. */
     fun alike(a: ColorSpace?, b: ColorSpace?): Boolean {

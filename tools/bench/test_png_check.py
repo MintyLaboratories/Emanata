@@ -1,27 +1,163 @@
 """Tests for png_check.py's reading of results and its criteria: `py -m unittest discover tools/bench` from the repository root."""
+import contextlib
+import io
 import json
 import struct
+import tempfile
+import types
 import unittest
 import zlib
+from pathlib import Path
 
 import png_check as pc
 
 
-def page(n: int, ratio: float = 0.7, w: int = 1400, h: int = 2000, **changes) -> list[dict]:
+def page(n: int, ratio: float = 0.7, w: int = 1400, h: int = 2000, source: int = 0, **changes) -> list[dict]:
     named = {"kind": changes.get("kind", "RGB 8"), "w": w, "h": h}
+    of = {"gray": changes.get("gray", False), "profiled": changes.get("profiled", False)}
     times = {"wallMs": {"median": 10.0}, "cpuMs": {"median": 9.0}}
     return [
-        {"check": f"0/{n}", **named, "taken": changes.get("taken", True), "refused": changes.get("refused"), "equal": changes.get("equal", True)},
-        {"time": f"0/{n}", **named, "platform": times, "libdeflate": times, "ratio": ratio, "shownRatio": changes.get("shown", ratio), "valid": changes.get("valid", True)},
-        {"memory": f"0/{n}", **named, "platform": {"peakMb": 11.0}, "libdeflate": {"peakMb": 12.0}, "shown": {"peakMb": 23.0}},
-        {"cancel": f"0/{n}", **named, "canceled": True, "afterMs": 4.0},
+        {"check": f"{source}/{n}", **named, **of, "taken": changes.get("taken", True), "refused": changes.get("refused"), "equal": changes.get("equal", True)},
+        {"time": f"{source}/{n}", **named, "platform": times, "libdeflate": times, "ratio": ratio, "shownRatio": changes.get("shown", ratio), "valid": changes.get("valid", True)},
+        {"memory": f"{source}/{n}", **named, "platform": {"peakMb": 11.0}, "libdeflate": {"peakMb": 12.0}, "shown": {"peakMb": 23.0}},
+        {"cancel": f"{source}/{n}", **named, "canceled": True, "afterMs": 4.0},
     ]
+
+
+def gray(n: int, ratio: float = 0.7, **changes) -> list[dict]:
+    return page(n, ratio, **{"kind": "gray 8", "gray": True, **changes})
+
+
+def result(*pages: list[dict], sent: int = 0) -> str:
+    """The lines of a run over [pages], of which the first [sent] are synthetic."""
+    counts = {}
+    for lines in pages:
+        source = int(lines[0]["check"].split("/")[0])
+        counts[source] = counts.get(source, 0) + 1
+    lines = [{"sent": sent}, *({"source": s, "pages": n} for s, n in counts.items()), *(line for lines in pages for line in lines)]
+    return "\n".join(map(json.dumps, lines))
 
 
 def failed(*pages: list[dict], more: tuple = (), sent: int = 0, count: int | None = None) -> list[str]:
     lines = [{"sent": sent}, {"source": 0, "pages": len(pages) if count is None else count}, *(line for lines in pages for line in lines), *more]
     text = "\n".join(map(json.dumps, lines))
-    return [v["criterion"] for v in pc.judge(pc.parse(text)) if not v["pass"]]
+    return [v["criterion"] for v in pc.judge(pc.parse(text))[2:] if not v["pass"]]
+
+
+class GrayPages(unittest.TestCase):
+    def passes(self, *pages: list[dict], sent: int = 0) -> list[bool]:
+        """Whether the median and the slowest gray page pass."""
+        verdicts = pc.judge(pc.parse(result(*pages, sent=sent)))[:2]
+        self.assertTrue(all("gray" in v["criterion"] for v in verdicts))
+        return [v["pass"] for v in verdicts]
+
+    def test_the_median_is_at_most_85_percent(self):
+        self.assertEqual([True, True], self.passes(gray(0, 0.85)))
+        self.assertEqual([False, True], self.passes(gray(0, 0.86)))
+        self.assertEqual([True, True], self.passes(gray(0, 0.99), gray(1, 0.8), gray(2, 0.5)))
+
+    def test_no_gray_page_is_slower(self):
+        self.assertEqual([True, True], self.passes(gray(0, 1.0), gray(1, 0.8), gray(2, 0.5)))
+        self.assertEqual([True, False], self.passes(gray(0, 1.001), gray(1, 0.8), gray(2, 0.5)))
+
+    def test_color_pages_do_not_make_up_for_them(self):
+        self.assertEqual([False, False], self.passes(gray(0, 1.01), *(page(n, 0.3) for n in range(1, 20))))
+        self.assertEqual([True, True], self.passes(gray(0, 0.8), *(page(n, 1.04) for n in range(1, 20))))
+        # However they are stored: what counts is their pixels.
+        for kind in ("gray 1", "gray 2", "gray 4", "gray+alpha 8", "RGB 8", "palette 4"):
+            self.assertEqual([False, False], self.passes(gray(0, 1.01, kind=kind), page(1, 0.3)), kind)
+        self.assertEqual([False, False], self.passes(page(0), page(1)))
+        self.assertEqual([False, False], self.passes(gray(0, 0.5, kind="gray 16")))
+
+    def test_synthetic_pages_do_not_make_up_for_ones_own(self):
+        made = [gray(n, 0.5) for n in range(20)]
+        self.assertEqual([False, True], self.passes(*made, gray(0, 0.9, source=1), sent=20))
+        self.assertEqual([True, True], self.passes(*made, gray(0, 0.85, source=1), sent=20))
+        self.assertEqual([False, True], self.passes(*(gray(n, 0.9) for n in range(3)), *(gray(n, 0.5, source=1) for n in range(9)), sent=3))
+
+    def test_pages_left_to_android_gain_nothing(self):
+        left = [gray(n, 1.0, taken=False, refused="chunk iCCP") for n in range(3)]
+        self.assertEqual([False, True], self.passes(*left, gray(3, 0.5), gray(4, 0.5)))
+        # Nor are they slower for a timing's spread; the bound of any page holds.
+        self.assertEqual([True, True], self.passes(gray(0, 1.02, taken=False), gray(1, 0.5), gray(2, 0.5)))
+
+    def test_adopted_only_when_all_criteria_hold(self):
+        def adopted(*pages: list[dict]) -> tuple[bool, str]:
+            with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()) as told:
+                Path(tmp, "results.jsonl").write_text(result(*pages), encoding="utf-8")
+                try:
+                    pc.report(types.SimpleNamespace(out=tmp))
+                    return True, told.getvalue()
+                except SystemExit as e:
+                    self.assertEqual(1, e.code)
+                    return False, told.getvalue()
+
+        ok, told = adopted(gray(0), page(1))
+        self.assertTrue(ok)
+        self.assertTrue(told.startswith("gray pages: pass\n"))
+        self.assertIn("the candidate: adopt it\n", told)
+        ok, told = adopted(gray(0, 0.9), page(1, 0.3), page(2, 0.3))
+        self.assertFalse(ok)
+        self.assertTrue(told.startswith("gray pages: FAIL\n"))
+        self.assertIn("the candidate: do not adopt it\n", told)
+        # Good gray pages alone do not do either.
+        ok, told = adopted(gray(0), page(1, 1.06))
+        self.assertFalse(ok)
+        self.assertTrue(told.startswith("gray pages: pass\n"))
+        self.assertIn("the candidate: do not adopt it\n", told)
+
+
+class Profiles(unittest.TestCase):
+    def test_ones_own_pages_left_for_a_profile_are_counted(self):
+        own = [
+            page(0, source=1, profiled=True, taken=False, refused="profile"),
+            gray(1, source=1, profiled=True, taken=False, refused="chunk iCCP"),
+            gray(2, source=2, profiled=True),
+            page(3, source=1, profiled=True, taken=False, refused="16-bit color"),
+            page(4, source=1, taken=False, refused="color space"),
+        ]
+        made = gray(0, profiled=True, taken=False, refused="chunk iCCP")
+        self.assertEqual("your pages: 5, with a color profile 4, left to Android for it 2 (1 gray)", pc.profiles(pc.parse(result(made, *own, sent=1))))
+        self.assertIsNone(pc.profiles(pc.parse(result(made, sent=1))))
+
+    def test_a_profile_goes_after_the_header(self):
+        data = pc.png(2, 2, pc.GRAY, 8, [[0, 1], [2, 3]])
+        profile = pc.icc(b"GRAY", pc.dot_gain())
+        got = pc.with_profile(data, profile)
+        size = struct.unpack(">I", got[33:37])[0]
+        chunk = got[37:41 + size]
+        self.assertEqual(b"iCCP", chunk[:4])
+        self.assertEqual(profile, zlib.decompress(chunk[chunk.index(b"\0") + 2:]))
+        self.assertEqual(zlib.crc32(chunk), struct.unpack(">I", got[41 + size:45 + size])[0])
+        self.assertEqual(data, got[:33] + got[45 + size:])
+
+    def test_profiles_are_whole(self):
+        for name, stored, profile in pc.PROFILED:
+            data = profile()
+            size, count = struct.unpack(">I", data[:4])[0], struct.unpack(">I", data[128:132])[0]
+            self.assertEqual((len(data), b"mntr", b"RGB " if stored == "rgb" else b"GRAY", b"XYZ ", b"acsp"), (size, data[12:16], data[16:20], data[20:24], data[36:40]), name)
+            tags = [struct.unpack(">4s2I", data[132 + 12 * i:144 + 12 * i]) for i in range(count)]
+            self.assertEqual(7 if stored == "rgb" else 2, count)
+            for tag, at, length in tags:
+                self.assertEqual(0, at % 4)
+                self.assertIn(data[at:at + 4], (b"XYZ ", b"curv"))
+                self.assertLessEqual(at + length, len(data))
+
+
+class MangaPages(unittest.TestCase):
+    def test_a_tone_is_as_dark_as_asked(self):
+        for pitch in (6, 8, 11):
+            for dark in (0.1, 0.3, 0.5):
+                rows = pc.tone(pitch, dark)
+                self.assertEqual((pitch, {pitch}), (len(rows), {len(r) for r in rows}))
+                self.assertAlmostEqual(dark, 1 - sum(map(sum, rows)) / 255 / pitch ** 2, delta=0.06)
+
+    def test_a_page_has_tones_and_ink(self):
+        rows, art = pc.manga_art(280, 200, 3)
+        self.assertEqual((200, {280}), (len(rows), {len(r) for r in rows}))
+        self.assertGreater(len({v for r in rows for v in r}), 4)
+        self.assertTrue(all(kind in art for kind in ("line ", "path ", "ellipse ", "rectangle ")))
+        self.assertEqual((rows, art), pc.manga_art(280, 200, 3))
 
 
 class Criteria(unittest.TestCase):
@@ -65,6 +201,9 @@ class Criteria(unittest.TestCase):
         self.assertEqual(1, len(failed(page(0), page(1, valid=False))))
         self.assertEqual(1, len(failed(page(0), more=({"failed": "IOException: x"},))))
         self.assertEqual([], failed(page(0), more=({"memory": "0/1", "failed": "peak not reset"},)))
+
+    def test_a_synthetic_page_left_for_its_profile_fails(self):
+        self.assertEqual(1, len(failed(page(0), page(1, taken=False, refused="profile"), sent=2)))
 
     def test_nothing_measured_passes_nothing(self):
         verdicts = pc.judge(pc.parse(""))

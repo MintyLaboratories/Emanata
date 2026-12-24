@@ -52,7 +52,8 @@ import kotlin.math.max
  * large ones by default, as the reader's pages are).
  *
  * - check: each page by both: whether the candidate took it (else `refused` says why, and both ran
- *   the platform's), and whether size, pixels, alpha, color space and density are equal.
+ *   the platform's), whether size, pixels, alpha, color space and density are equal, whether the
+ *   page's pixels are `gray`, and whether it is `profiled`.
  * - time: each page by both in turns (A B, B A...), one warm-up round and `reps` timed ones, `gap` ms
  *   of rest before each: the median and spread of the wall time to a finished bitmap and of the
  *   thread's CPU time, and `ratio`, the candidate's median wall time over the platform's. `shown` is
@@ -149,7 +150,7 @@ class PngCheckService : Service() {
         val got = decode(page, Arm.LIBDEFLATE, mask)
         val refused = PngPages.refusal.get()
         try {
-            line.put("taken", refused == null).put("refused", refused ?: JSONObject.NULL)
+            line.put("taken", refused == null).put("refused", refused ?: JSONObject.NULL).put("gray", PngRuns.gray(raw(want))).put("profiled", page.profiled)
             val sized = got.width == want.width && got.height == want.height && got.config == want.config
             // sameAs tells apart color spaces a float's rounding apart too: then the bytes decide.
             val diff = if (!sized || got.sameAs(want)) null else diff(got, want)
@@ -169,9 +170,10 @@ class PngCheckService : Service() {
         }
     }
 
+    private fun raw(bitmap: Bitmap): ByteBuffer = ByteBuffer.allocateDirect(bitmap.byteCount).also { bitmap.copyPixelsToBuffer(it) }
+
     /** How the bytes of two bitmaps of a size differ: the largest difference, and how many pixels differ. */
     private fun diff(a: Bitmap, b: Bitmap): JSONObject {
-        fun raw(bitmap: Bitmap) = ByteBuffer.allocateDirect(bitmap.byteCount).also { bitmap.copyPixelsToBuffer(it) }
         val x = raw(a)
         val y = raw(b)
         var worst = 0

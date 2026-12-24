@@ -28,7 +28,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -44,6 +43,7 @@ import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.awaitJob
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
@@ -471,6 +471,22 @@ class SettingsBackupTest {
         whileMarkedRead(R.string.restore_done) { restore(backup.byteInputStream()) }
         assertTrue(Prefs(context).volumeKeys)
         assertFalse(Library(context).isRead(one.id))
+    }
+
+    @Test
+    fun aMarkStillOnItsWayIsInTheBackupAskedForAfterItAndAClearComesAfterBoth() {
+        Library(context).clearLibraryData()
+        tapBackup().press(DialogInterface.BUTTON_POSITIVE)
+        val out = output()
+        var clear: Job? = null
+        whileMarkedRead(R.string.backup_done) {
+            pick()
+            clear = CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(AskedWrites.EVERYTHING) { Library(context).clearLibraryData() } }
+        }
+        awaitJob("the clear", clear!!)
+        assertFalse(Library(context).isRead(one.id))
+        assertTrue(Backup.import(context, out.toString("UTF-8")))
+        assertTrue(Library(context).isRead(one.id))
     }
 
     @Test

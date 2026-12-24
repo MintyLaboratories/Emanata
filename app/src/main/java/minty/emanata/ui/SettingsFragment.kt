@@ -150,11 +150,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val app = requireContext().applicationContext
         lifecycleScope.launch {
             // Sealing share passwords takes a moment; the file is written even when the screen closes meanwhile.
-            val failure = withContext(NonCancellable + AppDispatchers.io) {
+            val failure = withContext(NonCancellable) {
                 runCatching {
-                    // Made whole before the file is opened, which empties it.
-                    val backup = Backup.export(app, withPasswords, password = password).toByteArray(Charsets.UTF_8)
-                    app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) }
+                    // Made whole before the file is opened, which empties it; and before a clear asked for after it.
+                    val backup = inTurn(app, AskedWrites.EVERYTHING) { Backup.export(app, withPasswords, password = password).toByteArray(Charsets.UTF_8) }
+                    withContext(AppDispatchers.io) { app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) } }
                 }.also { password?.fill('\u0000') }.exceptionOrNull()
             }
             if (failure == null) return@launch toast(R.string.backup_done)

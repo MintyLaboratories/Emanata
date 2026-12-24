@@ -624,8 +624,8 @@ internal object TileTiming {
     /**
      * Whether tiles of [size] at [geometry] may take a [page] through sooner than those of every
      * larger size [passed], each at its own margin, by the screen's times per tile [tileMs]: at
-     * the time per pixel of the smallest size timed, as smaller tiles seldom run cheaper per
-     * pixel. Only a reason to let pages try it: they rank the sizes ([commit]). False with
+     * the time per pixel of the smallest size timed, about its best case: smaller tiles seldom
+     * run cheaper per pixel and may cost far more ([TileSizing.DEFAULT_MAX]). Only a reason to let pages try it: they rank the sizes ([commit]). False with
      * nothing timed to compare.
      */
     fun maySooner(tileMs: Map<Int, Long>, size: Int, geometry: Geometry, passed: Map<Int, Geometry>, page: Dims = PAGE): Boolean {

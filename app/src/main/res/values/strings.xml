@@ -1381,6 +1381,8 @@
     <string name="direction_update">Update…</string>
     <!-- As direction_info; %3$s: the direction set for the folder. -->
     <string name="direction_info_over">%1$s (%2$s; the folder\'s is %3$s)</string>
+    <!-- As direction_info; %3$s: the reading direction it overrides; %4$s: where that one comes from, a direction_from_… text, as "the cover". -->
+    <string name="direction_info_overriding">%1$s (%2$s, overriding %3$s from %4$s)</string>
     <string name="menu_keep_on">Keep screen on</string>
     <!-- A warm tint over the pages. -->
     <string name="menu_night">Night filter</string>

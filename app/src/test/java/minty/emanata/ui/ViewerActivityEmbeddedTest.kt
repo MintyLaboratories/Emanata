@@ -119,7 +119,7 @@ class ViewerActivityEmbeddedTest {
         ReaderSheet(viewer).tap(R.id.btn_dir_ttb).dialog.dismiss()
         assertEquals(FolderLayout.Direction("ttb"), library.bookLayout(bookId(book)))
         assertEquals(FolderLayout.Direction("ltr"), library.folderLayout(dir.absolutePath))
-        assertEquals("Top to bottom (set for this book; the folder's is Left to right)", viewer.dirHint())
+        assertEquals("Top to bottom (set for this book, overriding Right to left from the book's embedded data)", viewer.dirHint())
         // Not read in again: the book keeps the reader's choice.
         open(book)
         assertEquals(FolderLayout.Direction("ttb"), library.bookLayout(bookId(book)))

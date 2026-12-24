@@ -1443,25 +1443,42 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * The direction on screen and where it comes from: the book's own (set for it, or from its
-     * embedded data), with the folder's when that differs, which it overrides; the folder; the
-     * book's contents; or the default.
+     * embedded data), its folder, its contents, or the default. One set for the book or folder
+     * names what it overrides: the strongest of those below it that says otherwise, of the book's
+     * embedded data, its folder, and what its contents tell ([told]; null when not looked at).
      */
-    private fun directionInfo(): String {
+    private fun directionInfo(told: DirectionDetection.Detected? = null): String {
         val found = found()
         val name = directionName(readingDir)
-        return when {
-            folderDirection() && layoutOwn -> {
-                val id = bookId
-                val embedded = id != null && library.embeddedDirection(id)?.key == readingDir
-                val source = getString(if (embedded) R.string.direction_source_embedded else R.string.direction_source_book)
-                val folder = layoutFolder()?.let { library.folderLayout(it) }?.takeIf { it.dirChosen }?.dir
-                if (folder != null && folder != readingDir) getString(R.string.direction_info_over, name, source, directionName(folder))
-                else getString(R.string.direction_info, name, source)
-            }
-            folderDirection() -> getString(R.string.direction_info, name, getString(R.string.direction_source_folder))
-            detectedActive && found != null -> getString(R.string.direction_detected, name, detectedFrom(found))
-            else -> getString(R.string.direction_info, name, getString(R.string.direction_source_default))
+        if (!folderDirection()) {
+            return if (detectedActive && found != null) getString(R.string.direction_detected, name, detectedFrom(found))
+            else getString(R.string.direction_info, name, getString(R.string.direction_source_default))
         }
+        val embedded = bookId?.let { library.embeddedDirection(it) }?.key
+        val source = getString(
+            when {
+                !layoutOwn -> R.string.direction_source_folder
+                embedded == readingDir -> R.string.direction_source_embedded
+                else -> R.string.direction_source_book
+            }
+        )
+        val folder = if (layoutOwn) layoutFolder()?.let { library.folderLayout(it) }?.takeIf { it.dirChosen }?.dir else null
+        return when {
+            embedded != null && embedded != readingDir ->
+                getString(R.string.direction_info_overriding, name, source, directionName(embedded), getString(R.string.direction_from_embedded))
+            folder != null && folder != readingDir -> getString(R.string.direction_info_over, name, source, directionName(folder))
+            told != null && told.direction.key != readingDir ->
+                getString(R.string.direction_info_overriding, name, source, directionName(told.direction.key), detectedFrom(told))
+            else -> getString(R.string.direction_info, name, source)
+        }
+    }
+
+    /** What detection reads from [book], open as [src] with ComicInfo [info]: its data and names, and its cover where looked at before. Blocking. */
+    private fun contentsTell(book: File, src: PageSource, info: ComicInfo?, siblings: List<File>): DirectionDetection.Detected? {
+        if (!BookDirection.hasCover(book)) return BookDirection.fromContents(book, src, siblings).detected
+        factsCache.load()
+        val names = (0 until src.pageCount).mapNotNull { src.pageName(it) }
+        return DirectionDetection.withCover(DirectionDetection.fromContents(info, book.name, names), knownCover(book, src)?.half)
     }
 
     /**
@@ -5592,9 +5609,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     // ------------------------------------------------------------------ book info
 
+    /** What Book info reads of the book: its [kind], [info] and [size], and the direction its contents tell where a setting decides. */
+    private data class BookLook(val kind: ArchiveKind?, val info: ComicInfo?, val size: Long, val told: DirectionDetection.Detected?)
+
     /**
      * Book info: the file, its format (from its leading bytes), size and pages, the
-     * direction on screen with where it comes from, and every ComicInfo field.
+     * direction on screen with where it comes from and what it overrides, and every ComicInfo field.
      */
     private fun showBookInfo() {
         if (bookInfoJob?.isActive == true) return
@@ -5602,7 +5622,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         val pages = src.pageCount
         val hidden = hiddenCount()
-        val direction = directionInfo()
+        val siblings = chapters
+        // Detection looked at nothing where a setting decides.
+        val set = folderDirection() && prefs.detectDirection
         val known = bookComicInfo?.takeIf { it.first === src }
         holdProgress()
         bookInfoJob = lifecycleScope.launch {
@@ -5611,12 +5633,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     val kind = runCatching { ArchiveKind.detect(f) }.getOrNull()
                     // Through the open book: no second handle, and a solid archive's ComicInfo is read once.
                     val info = if (known != null) known.second else runCatching { src.comicInfo() }.getOrNull()
-                    Triple(kind, info, f.length())
+                    BookLook(kind, info, f.length(), if (set) runCatching { contentsTell(f, src, info, siblings) }.getOrNull() else null)
                 }
             } finally {
                 releaseProgress()
             }
-            val (kind, info, size) = facts
+            val (kind, info, size, told) = facts
             if (isFinishing || source !== src) return@launch
             bookComicInfo = src to info
             if (bookMarked?.takeIf { it.first === src }?.second == null && info != null) {
@@ -5637,7 +5659,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             row(R.string.info_size, FileUtils.formatSize(this@ViewerActivity, size))
             val count = if (hidden > 0) resources.getQuantityString(R.plurals.info_pages_hidden, hidden, pages, hidden) else pages.toString()
             row(R.string.info_pages, if (src.incomplete) count + "\n" + getString(R.string.book_incomplete) else count)
-            row(R.string.menu_reading_dir, direction)
+            row(R.string.menu_reading_dir, directionInfo(told))
             val read = src.nameCharset
             val book = favoriteFile()?.absolutePath
             if (read != null && book != null) row(R.string.info_name_charset, NameCharsetDialog.describe(this@ViewerActivity, library, bookId, prefs.charset, read))

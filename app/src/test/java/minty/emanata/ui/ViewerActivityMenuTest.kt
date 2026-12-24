@@ -16,6 +16,8 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
+import minty.emanata.data.FolderLayout
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.TwoPage
@@ -160,6 +162,24 @@ class ViewerActivityMenuTest {
         val text = viewer.bookInfo()
         assertTrue(text, text.contains("Right to left (set for this folder)"))
         assertTrue(text, !text.contains(context.getString(R.string.info_comic_info)))
+    }
+
+    @Test
+    fun bookInfoNamesTheBooksOwnContentsWhereASettingOverridesThem() {
+        val library = Library(context)
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("ltr"))
+        val viewer = launch(book())
+        val text = viewer.bookInfo()
+        assertTrue(text, text.contains("Left to right (set for this folder, overriding Right to left from ComicInfo)"))
+        // With detection off, ComicInfo would not have decided.
+        latestDialogOf(viewer).dismiss()
+        Prefs(context).detectDirection = false
+        assertTrue(viewer.bookInfo().contains("Left to right (set for this folder)"))
+        latestDialogOf(viewer).dismiss()
+        Prefs(context).detectDirection = true
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("rtl"))
+        val same = launch(book()).bookInfo()
+        assertTrue(same, same.contains("Right to left (set for this folder)"))
     }
 
     @Test

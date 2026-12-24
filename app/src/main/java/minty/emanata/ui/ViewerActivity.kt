@@ -115,6 +115,7 @@ import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
+import minty.emanata.data.StorageAccess
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.data.Surround
@@ -1974,8 +1975,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }.getOrNull() ?: return@withContext null
                 ensureActive()
                 val match = CopyMatch.note(store, library, id, likeness, book.name, fresh) ?: return@withContext null
-                // A book on this device still where it was may be another of the same name; shares are not asked.
-                val stillThere = library.pathOf(match.id)?.let { !Remotes.isRemote(it) && File(it).isFile } == true
+                // A book on this device still where it was may be another of the same name, and one not to be seen
+                // without access to storage counts as there; shares are not asked.
+                val stillThere = library.pathOf(match.id)?.let { !Remotes.isRemote(it) && (File(it).isFile || !StorageAccess.granted(app)) } == true
                 Triple(store, match, Triple(likeness, raw.pageCount, stillThere))
             } ?: return@launch
             if (source !== src || file != book || bookId != id) return@launch

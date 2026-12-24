@@ -518,4 +518,20 @@ class ListActivityMissingTest {
             assertFalse("tab $tab", controller.get().laidOut().hasRow("here.cbz"))
         }
     }
+
+    /** Access taken away in Android's settings: books there cannot be seen, which says nothing of them. */
+    @Test
+    fun withoutAccessToStorageBooksCannotBeReachedAndNoneIsOfferedToClear() {
+        fillHistory()
+        shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        shown = activity
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        assertEquals(View.VISIBLE, activity.laidOut().row("gone.cbz").findViewById<View>(R.id.offline).visibility)
+        assertFalse(activity.menuItem(R.id.menu_clear_missing).isVisible)
+        activity.laidOut().row("gone.cbz").performClick()
+        idle()
+        assertNull(activity.missingSheet)
+    }
 }

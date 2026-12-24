@@ -13,6 +13,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
@@ -420,6 +421,9 @@ class ModelsActivity : ThemedActivity() {
     private var shownImport: ImportState? = null
     private var importDialog: AlertDialog? = null
 
+    /** What was typed and picked in the naming dialog ([fitDialog]) before a recreate, until it shows again. */
+    private var naming: Bundle? = null
+
     private val pick = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         when {
             uris.isNotEmpty() -> ModelImports.start(this, uris)
@@ -437,6 +441,7 @@ class ModelsActivity : ThemedActivity() {
         store = ModelStore.of(this)
         prefs = Prefs(this)
         savedInstanceState?.getStringArrayList(OPENED)?.let(opened::addAll)
+        naming = savedInstanceState?.getBundle(NAMING)
         findViewById<MaterialButton>(R.id.models_import).setOnClickListener { pickFiles() }
         build()
 
@@ -459,7 +464,19 @@ class ModelsActivity : ThemedActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putStringArrayList(OPENED, ArrayList(opened))
+        (namingNow() ?: naming)?.let { outState.putBundle(NAMING, it) }
     }
+
+    /** What the naming dialog holds now, for the model it names; null while it does not show. */
+    private fun namingNow(): Bundle? {
+        val fit = shownImport as? ImportState.Fit ?: return null
+        val name = importDialog?.findViewById<TextInputEditText>(R.id.import_name) ?: return null
+        val group = importDialog?.findViewById<RadioGroup>(R.id.import_steps) ?: return null
+        return bundleOf(NAMED_ID to fit.id, NAMED to name.text?.toString(), NAMED_STEP to stepOf(group)?.key)
+    }
+
+    /** The step picked in the naming dialog's [group]. */
+    private fun stepOf(group: RadioGroup): AiStep? = group.findViewById<View>(group.checkedRadioButtonId)?.tag as? AiStep
 
     override fun onDestroy() {
         importDialog?.dismiss()
@@ -753,16 +770,19 @@ class ModelsActivity : ThemedActivity() {
         view.findViewById<TextView>(R.id.import_found).text =
             if (s.scale == 1) getString(R.string.ai_import_found_keeps, seconds) else getString(R.string.ai_import_found_enlarges, s.scale, seconds)
         val name = view.findViewById<TextInputEditText>(R.id.import_name)
-        name.setText(s.suggested)
+        val before = naming?.takeIf { it.getString(NAMED_ID) == s.id }
+        naming = null
+        name.setText(before?.getString(NAMED) ?: s.suggested)
         val group = view.findViewById<RadioGroup>(R.id.import_steps)
         val steps = ModelImports.steps(s.scale)
-        for ((i, step) in steps.withIndex()) {
+        val picked = steps.firstOrNull { it.key == before?.getString(NAMED_STEP) } ?: steps.first()
+        for (step in steps) {
             group.addView(MaterialRadioButton(this).apply {
                 id = View.generateViewId()
                 tag = step
                 text = ModelText.step(this@ModelsActivity, step)
                 minHeight = (48 * resources.displayMetrics.density).toInt()
-                isChecked = i == 0
+                isChecked = step == picked
             })
         }
         val dialog = AlertDialog.Builder(this)
@@ -779,7 +799,7 @@ class ModelsActivity : ThemedActivity() {
                 view.findViewById<TextInputLayout>(R.id.import_name_box).error = getString(R.string.ai_import_name)
                 return@setOnClickListener
             }
-            val step = group.findViewById<View>(group.checkedRadioButtonId)?.tag as? AiStep ?: steps.first()
+            val step = stepOf(group) ?: steps.first()
             ModelImports.save(this, text, step)
         }
         return dialog
@@ -798,5 +818,11 @@ class ModelsActivity : ThemedActivity() {
     private companion object {
         /** The saved state's ids of the rows showing what is known of their models. */
         const val OPENED = "opened"
+
+        /** The saved state's naming dialog: the model's id, its name as typed, and the key of its step. */
+        const val NAMING = "naming"
+        const val NAMED_ID = "id"
+        const val NAMED = "name"
+        const val NAMED_STEP = "step"
     }
 }

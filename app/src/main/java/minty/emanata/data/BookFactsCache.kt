@@ -3,7 +3,9 @@ package minty.emanata.data
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Slices
 import minty.emanata.reader.Wraparound
@@ -14,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
  * renamed or copied, and a changed book (another ID) never reads stale ones. Stored
  * one row per book in a small database, and held in memory once [load]ed. Those only
  * [BookFacts.listed] by a catalog are kept apart, for this session ([listed]): they never stand
- * for a copy of the book, whose contents tell more.
+ * for a copy of the book, whose contents tell more. Where the database cannot be written or
+ * opened, as with no space left, what is read serves this run alone.
  */
 class BookFactsCache(context: Context) {
     private val store = storeFor(context.applicationContext)
@@ -37,10 +40,14 @@ class BookFactsCache(context: Context) {
         synchronized(store) {
             if (store.loaded != null) return
             val map = ConcurrentHashMap<Long, BookFacts>()
-            store.helper.readableDatabase.query(TABLE, arrayOf(ID, PAGES, YEAR, DIRECTION, SLICES, COVER, COVER_VERSION), null, null, null, null, null).use { c ->
-                while (c.moveToNext()) {
-                    map[c.getLong(0)] = BookFacts(c.getInt(1), c.getInt(2), DirectionDetection.Detected.decode(c.getInt(3)), decodeSlices(c.getInt(4)), decodeCover(c.getInt(5), c.getString(6)))
+            try {
+                store.helper.readableDatabase.query(TABLE, arrayOf(ID, PAGES, YEAR, DIRECTION, SLICES, COVER, COVER_VERSION), null, null, null, null, null).use { c ->
+                    while (c.moveToNext()) {
+                        map[c.getLong(0)] = BookFacts(c.getInt(1), c.getInt(2), DirectionDetection.Detected.decode(c.getInt(3)), decodeSlices(c.getInt(4)), decodeCover(c.getInt(5), c.getString(6)))
+                    }
                 }
+            } catch (e: SQLiteException) {
+                Log.w(TAG, "Not read", e)
             }
             store.loaded = map
         }
@@ -93,7 +100,7 @@ class BookFactsCache(context: Context) {
             put(COVER, encodeCover(facts.cover))
             put(COVER_VERSION, facts.cover?.version.orEmpty())
         }
-        store.helper.writableDatabase.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE)
+        store.helper.write { it.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE) }
     }
 
     /**
@@ -107,7 +114,7 @@ class BookFactsCache(context: Context) {
             write(to, known)
             if (move) {
                 store.loaded?.remove(from.value)
-                store.helper.writableDatabase.delete(TABLE, "$ID = ?", arrayOf(from.value.toString()))
+                store.helper.write { it.delete(TABLE, "$ID = ?", arrayOf(from.value.toString())) }
             }
         }
     }
@@ -120,25 +127,18 @@ class BookFactsCache(context: Context) {
         if (ids.isEmpty()) return
         load()
         synchronized(store) {
-            val db = store.helper.writableDatabase
-            db.beginTransaction()
-            try {
-                for (id in ids) {
-                    store.loaded?.remove(id.value)
-                    store.listed.remove(id.value)
-                    db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString()))
-                }
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
+            for (id in ids) {
+                store.loaded?.remove(id.value)
+                store.listed.remove(id.value)
             }
+            store.helper.write { db -> for (id in ids) db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString())) }
         }
     }
 
     /** Forgets the facts of every book; each is read again when next needed. Blocking. */
     fun clear() {
         synchronized(store) {
-            store.helper.writableDatabase.delete(TABLE, null, null)
+            store.helper.write { it.delete(TABLE, null, null) }
             store.loaded = ConcurrentHashMap()
             store.listed.clear()
         }
@@ -170,6 +170,7 @@ class BookFactsCache(context: Context) {
     }
 
     companion object {
+        private const val TAG = "BookFactsCache"
         private const val FILE = "book_facts.db"
         private const val TABLE = "facts"
         private const val ID = "id"

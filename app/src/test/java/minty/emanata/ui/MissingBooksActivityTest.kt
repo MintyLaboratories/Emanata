@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.os.Environment
 import android.os.Looper
+import android.view.View
 import android.widget.CheckBox
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -15,10 +16,13 @@ import minty.emanata.R
 import minty.emanata.data.BookId
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
+import minty.emanata.data.StorageRoots
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
+import minty.emanata.testing.allFilesAccess
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.refuseDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -173,6 +177,21 @@ class MissingBooksActivityTest {
     }
 
     @Test
+    fun aBookIsForgottenAndItsRowGoesThoughTheLikenessesCannotBeOpened() {
+        refuseDatabase(context, "likeness.db")
+        val gone = BookRef(BookId(0x0b03), File(Environment.getExternalStorageDirectory(), "Comics/c.cbz").path)
+        library.setRead(gone, true)
+        val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+        val forget = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
+        idleUntil("the missing book ticked") { forget.isEnabled }
+        forget.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("its row gone") { activity.findViewById<RecyclerView>(R.id.cleanup_list).adapter!!.itemCount == 0 }
+        assertFalse(library.hasData(gone.id))
+    }
+
+    @Test
     fun aRecreateKeepsTheScanAndWhatIsTicked() {
         val root = Environment.getExternalStorageDirectory()
         val gone = BookRef(BookId(0x0b01), File(root, "Comics/a.cbz").path)
@@ -187,5 +206,22 @@ class MissingBooksActivityTest {
         idleUntil("the row after the recreate") { list.childCount == 1 }
         assertFalse(list.getChildAt(0).findViewById<CheckBox>(R.id.check).isChecked)
         assertEquals(context.getString(R.string.missing_select_all), controller.get().findViewById<MaterialButton>(R.id.cleanup_select).text.toString())
+    }
+
+    /** Android then lists the device's folders without the books in them. */
+    @Test
+    fun withoutAccessToStorageNoBookOnTheDeviceCountsAsMissing() {
+        allFilesAccess(context as Application, given = false)
+        val root = Environment.getExternalStorageDirectory()
+        val unseen = BookRef(BookId(0x0321), File(root, "Comics/unseen.cbz").path)
+        library.setRead(unseen, true)
+        val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+        val summary = activity.findViewById<TextView>(R.id.cleanup_summary)
+        val skipped = context.getString(R.string.missing_skipped, StorageRoots.deviceName(context))
+        idleUntil("the scan's end") { activity.findViewById<View>(R.id.cleanup_progress).visibility == View.GONE }
+        assertEquals(skipped, summary.text.toString())
+        assertEquals(0, activity.findViewById<RecyclerView>(R.id.cleanup_list).adapter!!.itemCount)
+        assertFalse(activity.findViewById<MaterialButton>(R.id.cleanup_delete).isEnabled)
+        assertTrue(library.isRead(unseen.id))
     }
 }

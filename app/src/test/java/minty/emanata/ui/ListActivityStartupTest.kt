@@ -12,6 +12,7 @@ import android.os.Environment
 import android.provider.Settings
 import android.view.View
 import android.widget.TextView
+import androidx.lifecycle.ViewModelProvider
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -21,6 +22,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.StartupLocation
+import minty.emanata.files.BookUris
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
@@ -274,7 +277,7 @@ class ListActivityStartupTest {
     fun aBookThisAppSharedOpensWhereItIsAndOnlyFromStorage() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val book = File(root, "b.cbz").apply { writeBytes(ByteArray(10)) }
-        val own = Intent(Intent.ACTION_VIEW, minty.emanata.files.BookUris.of(context, book.absolutePath))
+        val own = Intent(Intent.ACTION_VIEW, BookUris.of(context, book.absolutePath))
         val activity = Robolectric.buildActivity(ListActivity::class.java, own).setup().get()
         activity.settle()
         assertEquals(ViewerActivity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
@@ -282,13 +285,13 @@ class ListActivityStartupTest {
         assertFalse(File(context.cacheDir, "incoming").exists())
 
         val private = File(context.filesDir, "c.cbz").apply { writeBytes(ByteArray(10)) }
-        val issued = Intent(Intent.ACTION_VIEW, minty.emanata.files.BookUris.of(context, private.absolutePath))
+        val issued = Intent(Intent.ACTION_VIEW, BookUris.of(context, private.absolutePath))
         val other = Robolectric.buildActivity(ListActivity::class.java, issued).setup().get()
         other.settle()
         assertNull(shadowOf(other).nextStartedActivity)
 
         // A URI of ours this app never issued opens nothing, even for a book in storage.
-        val made = android.net.Uri.parse("content://${minty.emanata.files.BookUris.authority(context.packageName)}/AAAAAAAAAAAAAAAAAAAAAA/b.cbz")
+        val made = android.net.Uri.parse("content://${BookUris.authority(context.packageName)}/AAAAAAAAAAAAAAAAAAAAAA/b.cbz")
         val third = Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, made)).setup().get()
         third.settle()
         assertNull(shadowOf(third).nextStartedActivity)
@@ -309,5 +312,125 @@ class ListActivityStartupTest {
         val second = Robolectric.buildActivity(ListActivity::class.java).setup(state)
         second.get().settle()
         assertEquals(3, second.get().tab())
+    }
+
+    private fun access(given: Boolean) {
+        val app = shadowOf(ApplicationProvider.getApplicationContext<Application>())
+        if (given) app.grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE) else app.denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    /** The library made anew from [state], as after a rotation or once Android stopped the app. */
+    private fun again(state: Bundle?, intent: Intent = Intent()): ActivityController<ListActivity> =
+        Robolectric.buildActivity(ListActivity::class.java, intent).let { if (state == null) it.setup() else it.setup(state) }
+
+    private fun ActivityController<ListActivity>.saved() = Bundle().also { saveInstanceState(it) }
+
+    /** Android's own screen for all files access is often left turned, which makes the library anew before it has access. */
+    @Test
+    fun whatWaitsForAccessSurvivesARotation() {
+        val kept = File(root, "Kept").apply { mkdirs() }
+        prefs.lastPath = kept.absolutePath
+        val first = again(null)
+        first.get().settle()
+        first.get().findViewById<TabLayout>(R.id.tabs).getTabAt(3)!!.select()
+        first.get().settle()
+        val state = first.saved()
+
+        prefs.lastPath = File(root, "Other").apply { mkdirs() }.absolutePath
+        access(false)
+        val waiting = again(state)
+        waiting.get().answer(PackageManager.PERMISSION_DENIED)
+        waiting.get().assertNoAccessShown()
+        val turned = waiting.saved()
+        access(true)
+        val back = again(turned).get()
+        back.settle()
+        assertEquals(3, back.tab())
+        back.findViewById<TabLayout>(R.id.tabs).getTabAt(0)!!.select()
+        back.settle()
+        assertEquals(kept.absolutePath, back.crumbPaths().last())
+    }
+
+    @Test
+    fun theStartupTabStillOpensWhenTurnedBeforeAccess() {
+        prefs.startupTab = Prefs.TAB_FAVORITES
+        access(false)
+        val turned = again(null).saved()
+        access(true)
+        val activity = again(turned).get()
+        activity.settle()
+        assertEquals(1, activity.tab())
+    }
+
+    /** Without access Android shows no file: a book or folder handed in is looked at once it is given. */
+    @Test
+    fun whatAnotherAppHandsInByPathOpensOnceAccessIsGiven() {
+        val folder = File(root, "Incoming")
+        val book = File(root, "a.cbz")
+        access(false)
+        val books = again(null, viewIntent(book.absolutePath))
+        val turned = again(books.saved(), viewIntent(book.absolutePath))
+        val folders = again(null, viewIntent(folder.absolutePath))
+        folder.mkdirs()
+        book.createNewFile()
+        access(true)
+        turned.pause().resume()
+        turned.get().settle()
+        assertEquals(book.canonicalPath, turned.get().opened().single().getStringExtra(ViewerActivity.EXTRA_PATH))
+        folders.pause().resume()
+        folders.get().settle()
+        assertEquals(0, folders.get().tab())
+        assertEquals(folder.absolutePath, folders.get().crumbPaths().last())
+    }
+
+    @Test
+    fun aBookHandedInWhileAccessIsAwaitedOpensOnceGiven() {
+        val book = File(root, "a.cbz")
+        access(false)
+        val library = again(null)
+        library.newIntent(viewIntent(book.absolutePath))
+        book.createNewFile()
+        access(true)
+        library.pause().resume()
+        library.get().settle()
+        assertEquals(book.canonicalPath, library.get().opened().single().getStringExtra(ViewerActivity.EXTRA_PATH))
+        library.pause().resume()
+        library.get().settle()
+        assertEquals("once", emptyList<Intent>(), library.get().opened())
+    }
+
+    @Test
+    fun aBookThisAppSharedOpensOnceAccessIsGiven() {
+        val book = File(root, "b.cbz")
+        val own = BookUris.of(ApplicationProvider.getApplicationContext(), book.absolutePath)
+        access(false)
+        val library = again(null, Intent(Intent.ACTION_VIEW, own))
+        assertEquals(emptyList<Intent>(), library.get().opened())
+        book.createNewFile()
+        access(true)
+        library.pause().resume()
+        library.get().settle()
+        assertEquals(book.canonicalPath, library.get().opened().single().getStringExtra(ViewerActivity.EXTRA_PATH))
+    }
+
+    /** The copy being made of a book handed in as content; null once it is opened. */
+    private fun ListActivity.copying() = ViewModelProvider(this)[IncomingCopy::class.java].copy
+
+    @Test
+    fun aBookHandedInAsContentTakesThePlaceOfOneThatWaitsAndOpensOnce() {
+        val uri = Uri.parse("content://elsewhere.documents/document/b.cbz")
+        shadowOf(ApplicationProvider.getApplicationContext<Application>().contentResolver).registerInputStreamSupplier(uri) { ByteArray(10).inputStream() }
+        val waits = File(root, "a.cbz")
+        access(false)
+        val library = again(null, viewIntent(waits.absolutePath))
+        library.newIntent(Intent(Intent.ACTION_VIEW, uri))
+        idleUntil("the copy opened") { library.get().copying() == null }
+        assertEquals(ViewerActivity::class.java.name, library.get().opened().single().component?.className)
+        waits.createNewFile()
+        access(true)
+        library.pause().resume()
+        library.get().settle()
+        idleUntil("no copy being made") { library.get().copying() == null }
+        assertEquals("once", emptyList<Intent>(), library.get().opened())
     }
 }

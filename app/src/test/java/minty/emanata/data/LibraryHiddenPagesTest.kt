@@ -219,4 +219,22 @@ class LibraryHiddenPagesTest {
         assertEquals(1, library.pageFor(a.id))
         assertEquals(2, library.historyFor(a.id)!!.total)
     }
+
+    /** Lists ask once for every row they show, on the main thread. */
+    @Test
+    fun askingAgainForAllHiddenPagesCopiesNothingStored() {
+        library.setHiddenPages(a, (0 until 2000).toSet(), 4000)
+        library.hiddenAll()
+        val before = allocated()
+        repeat(1000) { library.hiddenAll() }
+        val each = (allocated() - before) / 1000
+        assertTrue("$each bytes each", each < 2000)
+    }
+
+    /** The bytes this thread allocated so far. */
+    private fun allocated(): Long {
+        val threads = Class.forName("java.lang.management.ManagementFactory", true, null).getMethod("getThreadMXBean").invoke(null)
+        val counts = Class.forName("com.sun.management.ThreadMXBean", true, null).getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+        return counts.invoke(threads, Thread.currentThread().id) as Long
+    }
 }

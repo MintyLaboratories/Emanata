@@ -15,6 +15,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /** The lists of books the library shows in their own tabs ([Library.watchLists]). */
 enum class LibraryList { FAVORITES, HISTORY, BOOKMARKS }
@@ -500,8 +501,9 @@ class Library(context: Context) {
         val rawCovers = sp.getString(KEY_COVERS, "{}") ?: "{}"
         val rawCounts = sp.getString(KEY_PAGE_COUNTS, "{}") ?: "{}"
         val seen = seenAt()
-        val text = raw + "\u0000" + rawCovers + "\u0000" + rawCounts
-        hiddenParsed?.let { (from, hidden) -> if (from == text && hidden.seen === seen) return hidden }
+        // Not joined: asked for each row of a list, and the same texts compare at once.
+        val texts = listOf(raw, rawCovers, rawCounts)
+        hiddenParsed?.let { (from, hidden) -> if (from == texts && hidden.seen === seen) return hidden }
         val all = parse(raw)
         val byId = HashMap<BookId, Set<Int>>()
         all.keys().forEach { k ->
@@ -529,7 +531,7 @@ class Library(context: Context) {
             hidden.hiddenIn(id, online).takeIf { it.isNotEmpty() }?.let { byPath[path] = it }
             hidden.coverIn(id, online)?.let { coversByPath[path] = it }
         }
-        return hidden.also { hiddenParsed = text to it }
+        return hidden.also { hiddenParsed = texts to it }
     }
 
     // ---------------- covers ----------------
@@ -1147,18 +1149,20 @@ class Library(context: Context) {
     }
 
     // ---------------- reading statistics ----------------
-    /** Adds [seconds] of reading time and [pages] newly seen pages to today's totals. */
-    fun addReading(seconds: Long, pages: Int) {
+    /** Adds [seconds] of reading time up to [until] and [pages] newly seen pages to the totals, each day it touched as one read. */
+    fun addReading(seconds: Long, pages: Int, until: ZonedDateTime = ZonedDateTime.now()) {
         synchronized(LOCK) {
             if (seconds <= 0 && pages <= 0) return@synchronized
             val o = readObject(KEY_STATS)
             o.put("seconds", o.optLong("seconds") + seconds.coerceAtLeast(0))
             o.put("pages", o.optLong("pages") + pages.coerceAtLeast(0))
             val days = o.optJSONArray("days") ?: JSONArray()
-            val today = LocalDate.now().toString()
-            var has = false
-            for (i in 0 until days.length()) if (days.optString(i) == today) has = true
-            if (!has) days.put(today)
+            val known = (0 until days.length()).mapTo(HashSet()) { days.optString(it) }
+            var day = until.minusSeconds(seconds.coerceAtLeast(0)).toLocalDate()
+            while (day <= until.toLocalDate()) {
+                if (known.add(day.toString())) days.put(day.toString())
+                day = day.plusDays(1)
+            }
             // Keep roughly ten years of days.
             val trimmed = JSONArray()
             for (i in (days.length() - MAX_DAYS).coerceAtLeast(0) until days.length()) trimmed.put(days.get(i))
@@ -1836,8 +1840,8 @@ class Library(context: Context) {
         @Volatile
         private var seenParsed: Pair<String, Map<BookId, Seen>>? = null
 
-        /** The stored hidden pages and covers [hiddenAll] parsed last, with the text they were parsed from. */
+        /** The stored hidden pages and covers [hiddenAll] parsed last, with the texts they were parsed from. */
         @Volatile
-        private var hiddenParsed: Pair<String, Hidden>? = null
+        private var hiddenParsed: Pair<List<String>, Hidden>? = null
     }
 }

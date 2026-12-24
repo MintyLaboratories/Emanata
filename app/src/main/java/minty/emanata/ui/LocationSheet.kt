@@ -378,13 +378,16 @@ class LocationSheet : BottomSheetDialogFragment() {
                 owner.lifecycleScope.launch {
                     // Finishes even when the screen closes meanwhile.
                     withContext(NonCancellable) {
-                        val removed = withContext(AppDispatchers.io) { ShareRemoval.remove(app, id, dropLibrary) }
+                        val removed = withContext(AppDispatchers.io) { ShareRemoval.remove(app, id) }
                         when {
                             owner.isDestroyed -> Unit
                             removed -> (owner as? Host)?.onSharesChanged()
                             else -> inUse()
                         }
-                        if (removed) withContext(AppDispatchers.io) { ShareRemoval.clearCaches(app, id) }
+                        if (removed) {
+                            if (dropLibrary) ShareRemoval.forgetLists(app, id)
+                            withContext(AppDispatchers.io) { ShareRemoval.clearCaches(app, id) }
+                        }
                     }
                 }
             }

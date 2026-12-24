@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="color_picker_swatches">Muestras de color</string>
+    <string name="color_picker_offered">Colores recientes y del tema</string>
+    <string name="color_picker_hex">Código hexadecimal</string>
+    <string name="color_picker_hex_helper">Como #4F46E5 o #F0A</string>
+    <string name="color_picker_hex_error">Usa 6 o 3 dígitos hexadecimales (0–9, A–F), como #4F46E5 o #F0A</string>
+    <string name="color_picker_selected">Seleccionado</string>
+    <string name="color_picker_contrast">Contraste %1$s:1</string>
+    <string name="color_picker_contrast_low">Contraste %1$s:1, bajo</string>
+    <string name="color_picker_tone">Luminosidad e intensidad</string>
+    <string name="color_picker_tone_state">Luminosidad %1$d\u00A0%%, intensidad %2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s; las teclas arriba y abajo cambian la luminosidad</string>
+    <string name="color_picker_tone_keys">Teclas: izquierda y derecha para la intensidad. Enter y después arriba y abajo para la luminosidad.</string>
+    <string name="color_picker_lighter">Más claro</string>
+    <string name="color_picker_darker">Más oscuro</string>
+    <string name="color_picker_more_vivid">Más intenso</string>
+    <string name="color_picker_less_vivid">Menos intenso</string>
+    <string name="color_picker_hue">Tono</string>
+    <string name="color_picker_hue_state">%1$s, %2$d°</string>
+    <string name="color_described">%1$s, %2$s</string>
+    <string name="color_light">%1$s claro</string>
+    <string name="color_dark">%1$s oscuro</string>
+    <string name="color_muted">%1$s grisáceo</string>
+    <string name="color_white">blanco</string>
+    <string name="color_black">negro</string>
+    <string name="color_gray">gris</string>
+    <string name="color_light_gray">gris claro</string>
+    <string name="color_dark_gray">gris oscuro</string>
+    <string name="color_pink">rosa</string>
+    <string name="color_red">rojo</string>
+    <string name="color_orange">naranja</string>
+    <string name="color_yellow">amarillo</string>
+    <string name="color_yellow_green">verde lima</string>
+    <string name="color_green">verde</string>
+    <string name="color_teal">verde azulado</string>
+    <string name="color_cyan">cian</string>
+    <string name="color_blue">azul</string>
+    <string name="color_violet">violeta</string>
+    <string name="color_purple">morado</string>
+    <string name="color_magenta">magenta</string>
+</resources>

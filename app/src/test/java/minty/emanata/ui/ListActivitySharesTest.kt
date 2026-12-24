@@ -44,6 +44,7 @@ import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.ServerFailure
 import minty.emanata.net.SecretBox
 import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareSpeeds
@@ -869,18 +870,29 @@ class ListActivitySharesTest {
     }
 
     @Test
-    fun booksOfAShareThatWentOutOfReachAreReadForTheirPagesOnceItIsBack() {
+    fun booksOfAShareThatWentOutOfReachAreReadForTheirPagesOnceItIsBack() = assertPagesReadOnceBack { fake.offline = true }
+
+    @Test
+    fun booksABusyServerRefusedAreReadForTheirPagesOnceItAnswers() = assertPagesReadOnceBack { throw ServerFailure("HTTP 429") }
+
+    /** Books that could not be read, as [fails] has it when one is opened, are read once their share answers again. */
+    private fun assertPagesReadOnceBack(fails: () -> Unit) {
         BookIds.hasher = Xxh3Port
         try {
             for (name in listOf("One", "Two")) Fixtures.zip(File(tmp.root, "share/$name.cbz"), Fixtures.entry("1.jpg"), Fixtures.entry("2.jpg"))
             ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
             Remotes.init(context)
             Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.LENGTH)))
-            // Out of reach as the first book is read.
-            fake.step = { what, _ -> if (what.startsWith("open ")) fake.offline = true }
+            var failed = false
+            fake.step = { what, _ ->
+                if (what.startsWith("open ")) {
+                    failed = true
+                    fails()
+                }
+            }
             val activity = launch()
             comeBack(activity)
-            assertTrue(fake.offline)
+            assertTrue(failed)
             fun pages() = listOf("One", "Two").map { name -> BookIds.last("/net/s1/$name.cbz")?.let { BookFactsCache(context).get(it) }?.pages }
             assertEquals(listOf(null, null), pages())
             fake.step = { _, _ -> }

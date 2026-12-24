@@ -141,6 +141,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
+import minty.emanata.net.ServerFailure
 import minty.emanata.net.WriteBack
 import minty.emanata.reader.BookFactsReader
 import minty.emanata.util.AppDispatchers
@@ -1975,9 +1976,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return out.withDetectedDirection(facts, prefs.detectDirection)
     }
 
-    /** True when [failure] is a share's that may pass, such as its being out of reach: it says nothing of the book read. */
-    private fun passes(failure: Throwable): Boolean = FileFault.chain(failure).filterIsInstance<RemoteException>().any {
-        it.lasting || it.reason != RemoteException.Reason.DENIED && it.reason != RemoteException.Reason.MISSING
+    /** True when [failure] is a share's that may pass, such as its being out of reach or busy: it says nothing of the book read. */
+    private fun passes(failure: Throwable): Boolean = FileFault.chain(failure).any {
+        it is ServerFailure || it is RemoteException && (it.lasting || it.reason != RemoteException.Reason.DENIED && it.reason != RemoteException.Reason.MISSING)
     }
 
     /** The facts known of [entry], book [id]; those only a catalog lists serve the book read online alone. */

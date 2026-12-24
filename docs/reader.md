@@ -74,7 +74,7 @@ Manga-style page names (`c001 (v01) - p000`) do not decide on their own, as west
 A page is tall when it is at least 1.2 times as tall for its width as the upright screen ([Tall page threshold](settings.md#tall-page-threshold)).
 
 - Page by page, a tall page shows alone, at fit width, from its top.
-- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image.
+- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image. Another layout or direction picked later takes a Yes back, and with it Top to bottom.
 - It is not asked where the folder keeps a layout or direction.
 
 ### Apply to: This folder / All books

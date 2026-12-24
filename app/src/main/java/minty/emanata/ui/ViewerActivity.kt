@@ -4643,11 +4643,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The layout picked in the sheet: kept, and shown while the direction allows it (continuous reads top to bottom only). */
     private fun setPageMode(newMode: String) {
         if (newMode == chosenMode && newMode == mode) return
+        val leaves = newMode != MODE_CONTINUOUS && tallStripOn()
         if (newMode != MODE_CONTINUOUS) leaveTallStrip()
         chosenMode = newMode
         layoutPicked = true
         val oldMode = mode
-        mode = shownMode()
+        // The strip was read top to bottom for its tall pages alone: its direction goes with it.
+        if (leaves) {
+            readingDir = ReaderLayout.of(prefs).dir
+            applyDetection()
+        } else {
+            mode = shownMode()
+        }
         persistLayout()
         if (mode == oldMode) return
         stopAutoScroll()

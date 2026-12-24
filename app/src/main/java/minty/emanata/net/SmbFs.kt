@@ -813,7 +813,8 @@ class SmbFs(private val share: Share) : RemoteFs {
 
     /**
      * A file open for reading; it opens again on a new connection when the old one dropped, and
-     * fails to read when another version of it is there by then: its bytes never mix with the first's.
+     * fails to read when another version of it is there by then. One replaced by another file goes on
+     * being read as it was; one written over in place is not noticed while it stays open.
      * Once closed it never opens again: reads still under way fail as closed, never as a
      * dropped connection, so they leave no handle behind and never drop the connection.
      */

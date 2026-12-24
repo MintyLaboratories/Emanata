@@ -1039,6 +1039,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onPause() {
         super.onPause()
         if (!isFinishing) return
+        openJob?.cancel()
         persistAdjustments()
         saveHistory()
         flushStats()

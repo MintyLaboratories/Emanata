@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import org.junit.Assert.assertEquals
@@ -34,8 +35,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
 
 /** Where a book opens under each "Resume where I left off" choice, and the Ask dialog. */
 @RunWith(RobolectricTestRunner::class)
@@ -195,5 +199,38 @@ class ViewerActivityResumeTest {
             assertNull("$mode", askDialog())
             assertFalse("$mode", library.isRead(bookId(book)))
         }
+    }
+
+    /** Left as it opens, by Back or the arrow; it is let go at once, and the screen ends a little later. */
+    @Test
+    fun aBookLeftWhileItOpensAsksNothing() {
+        savePosition(5)
+        val begun = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val main = Thread.currentThread()
+        val handler = main.uncaughtExceptionHandler
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        main.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e -> uncaught += e }
+        // Its opening waits for a file taking its place.
+        val placing = thread { OpenBooks.unlessOpen(book.path) { begun.countDown(); go.await() } }
+        try {
+            begun.await()
+            val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+            val viewer = controller.get()
+            assertFalse(viewer.openSettled())
+            viewer.finish()
+            controller.pause()
+            go.countDown()
+            idleUntil("the opening ended") { viewer.openSettled() }
+            assertEquals(emptyList<Throwable>(), uncaught.toList())
+            assertNull(askDialog())
+            controller.stop().destroy()
+        } finally {
+            main.uncaughtExceptionHandler = handler
+            go.countDown()
+            placing.join()
+        }
+        assertEquals(5, library.pageFor(bookId(book)))
     }
 }

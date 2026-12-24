@@ -149,10 +149,10 @@ class FileActionsRebuildTest {
         val short = UpscaleStopped(Why.MODEL_MISSING, "A.cbz")
         val two = FileWork.Summary(0, stopped = listOf(short, UpscaleStopped(Why.NO_UPSCALER, "B.cbz")))
         assertEquals(
-            listOf("Couldn't finish: An AI model isn't downloaded.", "No AI model that enlarges is chosen."),
+            listOf("Couldn't finish: A model isn't downloaded.", "No model that enlarges is chosen."),
             dialog(FileWork.Outcome.Failed(short, 0, 2, summary = two)).split("\n\n")
         )
-        assertEquals("Couldn't finish: An AI model isn't downloaded", dialog(FileWork.Outcome.Failed(short, 0, 1)))
+        assertEquals("Couldn't finish: A model isn't downloaded", dialog(FileWork.Outcome.Failed(short, 0, 1)))
         assertEquals(
             context.getString(R.string.file_canceled_part, "Upscaled 1 of 3 books"),
             upscaled(FileWork.Outcome.Canceled(1, 3, summary = FileWork.Summary(0)))

@@ -58,6 +58,15 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /** How near a page is to the one read, lower nearer; null for one too far to keep a made detail of. */
     var rank: (K) -> Int? = { null }
 
+    /** A made detail on its way: about [bytes] for [key]. */
+    class Coming<K>(val key: K, val bytes: Long)
+
+    /**
+     * The detail being made elsewhere now, null for none. [trim] counts it as held already, in
+     * place of any held for its page, so those its [offer] would let go of go while it is made.
+     */
+    var coming: () -> Coming<K>? = { null }
+
     /** The pages the last [prepare] or [render] named: the item zoomed, whose made details go last. */
     private var zoomed: Set<K> = emptySet()
 
@@ -156,31 +165,24 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /**
      * Lets go of made details to keep what is held within [budget]: those of pages too far
      * ([rank] null) at once, then the farthest first while over it, the item zoomed last and
-     * the page zoomed ([focus]) never. Call when what [rank] says may have changed.
+     * the page zoomed ([focus]) never. Call when what [rank] or [coming] says may have changed.
      */
-    fun trim() = trim(null, 0)
-
-    /**
-     * Lets go now of the made details that [offer]ing [key] one of [bytes] would, so they do not
-     * take memory while it is made. None for a detail held already, or one that would not stay itself.
-     */
-    fun makeRoom(key: K, bytes: Long) {
-        if (key !in entries && (key in zoomed || rank(key) != null)) trim(key, bytes)
-    }
-
-    /** [trim], with a made detail of [bytes] for [coming] (null: none) counted as held. */
-    private fun trim(coming: K?, bytes: Long) {
+    fun trim() {
         for ((key, entry) in entries.entries.toList()) {
             if (entry.made && key !in zoomed && rank(key) == null) drop(key)
         }
-        var held = heldBytes + bytes
+        // One for a page too far would not stay.
+        val next = coming()?.takeIf { it.key in zoomed || rank(it.key) != null }
+        fun bytes(key: K): Long = if (next != null && key == next.key) next.bytes else entries[key]?.let { synchronized(it) { it.detail?.byteCount } } ?: 0L
+        val counted = entries.keys + listOfNotNull(next?.key)
+        var held = counted.sumOf(::bytes)
         if (held <= budget) return
-        val farthestFirst = (entries.filter { it.value.made }.keys + listOfNotNull(coming)).filter { it != focus }
+        val farthestFirst = counted.filter { it != focus && (it == next?.key || made(it)) }
             .sortedWith(compareBy<K>({ it in zoomed }, { -(rank(it) ?: 0) }))
         for (key in farthestFirst) {
-            if (held <= budget || key == coming) break
-            held -= entries[key]?.let { synchronized(it) { it.detail?.byteCount } } ?: 0L
-            drop(key)
+            if (held <= budget) break
+            held -= bytes(key)
+            if (made(key)) drop(key)
         }
     }
 

@@ -88,6 +88,9 @@ internal class AiQueue<K : Any>(
     /** The page being worked on; null when none is. */
     val current: K? get() = running
 
+    /** The page whose models said they started; null when none runs, or none of its has yet. */
+    val modeled: K? get() = running.takeIf { reported }
+
     /** True while put off ([AiOutcome.Later]). */
     val waiting: Boolean get() = wait?.isActive == true
 

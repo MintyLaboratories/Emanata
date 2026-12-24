@@ -215,6 +215,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     override fun pageCount(path: String): Int = keptBook(path)?.pages?.count ?: -1
 
+    /** Which of the pages the book at [path] is read from its file, of [filePages] pages, leaves out ([Catalog.leftOut]). */
+    fun leftOut(path: String, filePages: () -> Int): Set<Int>? = keptBook(path)?.let { catalog.leftOut(path.substringBefore('/'), it, filePages) }
+
     override fun identity(path: String): String? = keptBook(path)?.takeIf { it.pages != null }?.let { book ->
         book.fileId?.let { "id:$it" } ?: listOf(catalog.web.site.host, catalog.web.site.port, book.identity, book.pages!!.count).joinToString("\n")
     }

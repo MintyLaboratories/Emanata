@@ -61,7 +61,7 @@ class PagesActivity : ThemedActivity() {
             val result = withContext(AppDispatchers.io) {
                 // Backing out stops fetching a book from a share.
                 val fetch = PageSources.Fetch(canceled = { !isActive })
-                val hidden = Library(this@PagesActivity).hiddenPages(BookIds.find(Remotes.file(path)))
+                val hidden = Library(this@PagesActivity).hiddenIn(BookIds.find(Remotes.file(path)), online = Remotes.isCatalog(path))
                 val opened = runCatching { HiddenPages.wrap(PageSources.open(Remotes.file(path), prefs.charset, cacheDir, fetch = fetch), hidden, prefs.hideScannerTags) }
                 try {
                     ensureActive()

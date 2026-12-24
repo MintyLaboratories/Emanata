@@ -718,6 +718,29 @@ class ThumbsTest {
     }
 
     @Test
+    fun aCopyReadOnlineSinceShowsItsOwnPages() {
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW, Color.MAGENTA)
+        val file = Fixtures.zip(File(context.cacheDir, "copy.cbz"), *colors.mapIndexed { i, c -> Fixtures.entry("0$i.png", png(c)) }.toTypedArray())
+        val copy = BookRef(bookId(file), file.path)
+        val book = BookEntry(file, file.name, false, EntryType.ARCHIVE, file.length(), file.lastModified(), id = copy.id)
+        val library = Library(context)
+        fun cover(entry: BookEntry = book) = Thumbs.load(context, entry, "UTF-8", 100, 150, CoverStyle(ThumbFit.FILL))!!
+        // Online it has one page more, the first.
+        library.setPageCounts(copy.id, PageCounts(6, 5, setOf(0)))
+        library.countPages(copy.id, 5)
+        library.setCoverPage(copy, 2)
+        library.countPages(copy.id, 6)
+        assertEquals(Color.BLUE, cover().getPixel(50, 75))
+        library.setCoverPage(copy, null)
+        library.countPages(copy.id, 5)
+        library.setHiddenPages(copy, setOf(0), 5)
+        library.countPages(copy.id, 6)
+        assertEquals(Color.GREEN, cover().getPixel(50, 75))
+        // Bookmarked online: page 5 there, hidden page 1 not counted.
+        assertEquals(Color.MAGENTA, cover(book.copy(bookmarkPage = 4)).getPixel(99, 149))
+    }
+
+    @Test
     fun aBookmarkPagePastTheEndShowsTheLastPage() {
         val file = Fixtures.zip(
             File(context.cacheDir, "short.cbz"), Fixtures.entry("01.png", png(Color.RED)), Fixtures.entry("02.png", png(Color.GREEN))

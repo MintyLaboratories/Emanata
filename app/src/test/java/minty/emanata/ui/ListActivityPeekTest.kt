@@ -18,7 +18,11 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookRef
 import minty.emanata.data.EntryType
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
+import minty.emanata.data.PageCounts
 import minty.emanata.data.LibraryFilter
 import minty.emanata.data.MoreAction
 import minty.emanata.data.MoreActions
@@ -139,6 +143,24 @@ class ListActivityPeekTest {
         assertEquals(View.GONE, peek.visibility)
         // Back closed the peek, not the folder.
         assertEquals(book.parentFile!!.absolutePath, Prefs(activity).lastPath)
+    }
+
+    @Test
+    fun aCopyReadOnlineSincePeeksAtItsOwnPages() {
+        // Online, pages 0 and 2 are not in the file; page 0 is hidden there, and page 3 was read last.
+        val id = bookId(book)
+        val library = Library(ApplicationProvider.getApplicationContext<Application>())
+        library.setPageCounts(id, PageCounts(5, 3, setOf(0, 2)))
+        library.setHiddenPages(BookRef(id, book.path), setOf(0), 5)
+        library.addHistory(HistoryItem(book.path, book.name, 2, 4, 1L, id))
+        val activity = launch()
+        activity.longPress(book)
+        idle()
+        activity.more(MoreAction.PEEK)
+        idle(500)
+        fun grid(v: View): RecyclerView? = v as? RecyclerView ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { grid(g.getChildAt(it)) } }
+        val pages = grid(activity.peek())!!.adapter as ThumbAdapter
+        assertEquals(3 to 1, pages.itemCount to pages.currentPage)
     }
 
     /** A touch with a finger at each of [points]. */

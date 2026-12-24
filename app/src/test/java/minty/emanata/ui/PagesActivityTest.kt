@@ -10,6 +10,10 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import minty.emanata.R
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
+import minty.emanata.data.PageCounts
+import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -73,6 +77,18 @@ class PagesActivityTest {
             shadowOf(Looper.getMainLooper()).idle()
         }
         assertEquals(60, pages.first())
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aCopyShowsThePagesHiddenInItNotThoseOnline() {
+        val controller = build()
+        val book = File(tmp.root, "long.cbz")
+        val library = Library(ApplicationProvider.getApplicationContext<Application>())
+        library.setPageCounts(bookId(book), PageCounts(201, 200, setOf(0)))
+        library.setHiddenPages(BookRef(bookId(book), book.path), setOf(0), 201)
+        controller.setup().get().awaitPages()
+        assertEquals(200, controller.get().grid().adapter!!.itemCount)
         controller.pause().stop().destroy()
     }
 

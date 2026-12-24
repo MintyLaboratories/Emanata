@@ -21,6 +21,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryFilter
 import minty.emanata.data.MoreAction
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
@@ -506,6 +507,24 @@ class ListActivityDropTest {
         }
         assertEquals(three.absolutePath, started!!.getStringExtra(ViewerActivity.EXTRA_PATH))
         assertEquals(4, started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
+
+    @Test
+    fun continueReadingOpensACopyAtItsOwnPage() {
+        // Read online at page 5 of 9; its file leaves out two pages before that.
+        library.setRead(ref(one), true)
+        library.setDropped(listOf(ref(tagged)), true)
+        library.addHistory(HistoryItem(three.absolutePath, three.name, 4, 9, 3L, bookId(three)))
+        library.setPageCounts(bookId(three), PageCounts(9, 7, setOf(0, 2)))
+        library.addHistory(HistoryItem(one.absolutePath, one.name, 1, 2, 5L, bookId(one)))
+        val activity = launch()
+        shadowOf(activity).clickMenuItem(R.id.menu_continue)
+        var started: android.content.Intent? = null
+        idleUntil("the next book opened") {
+            started = started ?: shadowOf(activity).nextStartedActivity
+            started != null
+        }
+        assertEquals(three.absolutePath to 2, started!!.getStringExtra(ViewerActivity.EXTRA_PATH) to started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
     }
 
     @Test

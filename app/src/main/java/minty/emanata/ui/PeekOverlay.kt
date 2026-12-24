@@ -28,6 +28,7 @@ import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.PeekMode
 import minty.emanata.data.Prefs
+import minty.emanata.net.Remotes
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.PageSources
@@ -169,10 +170,17 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
         val started = SystemClock.elapsedRealtime()
         val timing = FillTiming(started)
         loadJob = scope.launch {
+            var at = entry.progressPage
             val opened = withContext(AppDispatchers.io) {
                 runCatching {
-                    val hidden = Library(context).hiddenPages(entry.id ?: BookIds.find(entry.file))
-                    HiddenPages.wrap(PageSources.open(entry.file, charset, cacheDir), hidden, Prefs(context).hideScannerTags)
+                    val library = Library(context)
+                    val id = entry.id ?: BookIds.find(entry.file)
+                    val online = Remotes.isCatalog(entry.path)
+                    if (id != null && at > 0) {
+                        at = if (entry.bookmarkPage >= 0) library.pageIn(id, at, online)
+                        else library.historyFor(id)?.let { library.placeIn(it, online).page } ?: at
+                    }
+                    HiddenPages.wrap(PageSources.open(entry.file, charset, cacheDir), library.hiddenIn(id, online), Prefs(context).hideScannerTags)
                 }.getOrNull()
             }
             if (opened == null || this@PeekOverlay.entry !== entry) {
@@ -183,7 +191,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
             source = opened
             spinner.visibility = GONE
             if (opened.pageCount == 0) showMessage(R.string.peek_no_pages)
-            val a = ThumbAdapter(opened, entry.progressPage, linear, Prefs(context).thumbScaling, thumbHeight = (cell * PAGE_ASPECT).roundToInt()) { page ->
+            val a = ThumbAdapter(opened, at, linear, Prefs(context).thumbScaling, thumbHeight = (cell * PAGE_ASPECT).roundToInt()) { page ->
                 onOpen?.invoke(entry, page)
                 hide()
             }
@@ -191,7 +199,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
             if (debuggable) a.onShown = { position, exact -> logFill(timing, position, exact) { "pages: opened $openMs ms" } }
             adapter = a
             grid.adapter = a
-            if (entry.progressPage > 0) grid.scrollToPosition(entry.progressPage)
+            if (at > 0) grid.scrollToPosition(at)
         }
     }
 

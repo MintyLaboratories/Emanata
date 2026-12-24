@@ -212,8 +212,9 @@ An online catalog is browsed on its own screen, and its books open in the reader
 Share an archive.org link from a browser or any other app to **Open Internet Archive link** (Emanata's entry in the share sheet).
 
 - The book the link names opens at the link's page, or where you left it when the link has no page.
+- Each link opens its own book, on top of one being read. Back leads to the link's item, then to that book.
 - An item with several books, or a collection, is listed when the link names no book of it.
-- The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them.
+- The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them. In a downloaded copy too; a page the copy leaves out leads to the next one it has.
 - While the Internet Archive is not a library yet, the app asks before it adds it and contacts archive.org.
 - On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
 - Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.
@@ -272,6 +273,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - A book the server gives only as pages has no file: it can't be downloaded, copied or converted, and Share sends its title and cover.
 - A downloaded book says **Downloaded** on its cover and opens from the device. Long-press it → **Read online** opens it from the server.
 - It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
+- A scan's file leaves out the color cards and other leaves the Archive's web reader hides, so the copy has fewer pages than the book read online. The download asks the Archive which, and your place, bookmarks, hidden pages and thumbnail lead to the same pages in both. Where the Archive doesn't tell, only your place is moved: the copy opens as many pages back as it lacks, so you may see some pages again but skip none. Until you read on there, the book online still opens where you left it. Bookmarks, hidden pages and the thumbnail keep their numbers then.
 
 ### Network use
 

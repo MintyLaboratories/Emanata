@@ -135,6 +135,52 @@ class FileJobsDownloadTest {
         assertTrue(web.asked.none { it.path.endsWith("_jp2.zip") })
     }
 
+    /** Item `item-s`, a scan of 10 leaves whose file, a ZIP here, has 7 of them. */
+    private fun scan(archive: FakeArchive) = archive.scan(
+        "item-s", Fixtures.zipBytes(*Array(10) { entry("p%02d.jpg".format(it), image(it)) }), 10,
+        Fixtures.zipBytes(*listOf(1, 2, 3, 5, 6, 7, 8).map { entry("p%02d.jpg".format(it), image(it)) }.toTypedArray())
+    )
+
+    private fun leavesAsked() = web.paths("archive.org").count { it.endsWith("_scandata.xml") }
+
+    @Test
+    fun aScansCopyIsReadOnAtTheSamePage() {
+        val archive = FakeArchive(web)
+        scan(archive)
+        archive.scandata("item-s", "scan", List(10) { it to (it !in setOf(0, 4, 9)) })
+        serve(archive.catalog)
+        val path = CatalogShare.path("item-s", "scan.pdf")
+        val id = BookIds.of(Remotes.file(path))
+        library.addHistory(HistoryItem(path, "scan.pdf", 6, 10, 1000L, id))
+        library.addBookmark(Bookmark(path, "scan.pdf", 2, "", 1000L, id))
+        assertTrue(download(path) is FileWork.Outcome.Done)
+        assertEquals(setOf(0, 4, 9), library.pageCounts(id)!!.out)
+        assertEquals("asked for once", 1, leavesAsked())
+        library.countPages(id, 7)
+        assertEquals(4, library.pageFor(id))
+        assertEquals(listOf(1), library.bookmarksFor(id).map { it.page })
+        library.countPages(id, 10)
+        assertEquals(6, library.pageFor(id))
+        // Known by now.
+        assertTrue(download(path, name = "again.pdf") is FileWork.Outcome.Done)
+        assertEquals(1, leavesAsked())
+    }
+
+    @Test
+    fun withoutScanDataTheCopyIsNeverOpenedTooFarOn() {
+        val archive = FakeArchive(web)
+        scan(archive)
+        web.status("archive.org", "/download/item-s/scan_scandata.xml", 404)
+        serve(archive.catalog)
+        val path = CatalogShare.path("item-s", "scan.pdf")
+        val id = BookIds.of(Remotes.file(path))
+        library.addHistory(HistoryItem(path, "scan.pdf", 6, 10, 1000L, id))
+        assertTrue("downloaded all the same", download(path) is FileWork.Outcome.Done)
+        assertNull(library.pageCounts(id)!!.out)
+        library.countPages(id, 7)
+        assertEquals(3, library.pageFor(id))
+    }
+
     @Test
     fun aConnectionLostMidwayLeavesNothing() {
         val archive = FakeArchive(web)

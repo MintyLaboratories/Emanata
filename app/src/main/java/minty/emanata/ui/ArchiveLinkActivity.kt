@@ -22,20 +22,39 @@ import minty.emanata.util.AppDispatchers
  * Takes text another app shares and opens the Internet Archive item, book and page the first
  * address in it names ([ArchiveLink]), on the catalog's screen ([CatalogActivity]). Any app can
  * start this one, so nothing is asked of the Archive before the user agreed to it: not added as
- * a library yet, it asks whether to add it. It has no screen of its own.
+ * a library yet, it asks whether to add it. It has no screen of its own, nor a place in the app's
+ * task: each link opens there on top of what is read, which Back leads to again. There is one of
+ * it at most (`singleTask`), also where an app asks for a task of its own for it, as the share
+ * sheet does.
  */
 class ArchiveLinkActivity : ThemedActivity() {
     private var dialog: AlertDialog? = null
 
+    /** What to open: the link shared last. */
+    private var link: ArchiveLink? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        take(intent)
+    }
+
+    /** Another link while the question for the one before waits: asked about in its place. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dialog?.dismiss()
+        take(intent)
+    }
+
+    private fun take(intent: Intent) {
         val link = linkIn(intent)
+        this.link = link
         when {
             link == null -> end(R.string.archive_link_none)
             // Finding what a link names is an action the user starts, as opening a book is.
             NetPolicy.startNow(0, Prefs(this).netRules) == NetPolicy.Start.BLOCK -> end(R.string.archive_link_blocked)
             Remotes.share(ArchiveAddress.ID) != null -> open(link)
-            else -> ask(link)
+            else -> ask()
         }
     }
 
@@ -44,20 +63,20 @@ class ArchiveLinkActivity : ThemedActivity() {
         finish()
     }
 
-    private fun ask(link: ArchiveLink) {
+    private fun ask() {
         dialog = AlertDialog.Builder(this)
             .setTitle(R.string.archive_link_title)
             .setMessage(R.string.archive_link_msg)
-            .setPositiveButton(R.string.share_open) { _, _ -> addAndOpen(link) }
+            .setPositiveButton(R.string.share_open) { _, _ -> addAndOpen() }
             .setNegativeButton(R.string.cancel) { _, _ -> finish() }
             .setOnCancelListener { finish() }
             .show()
     }
 
-    private fun addAndOpen(link: ArchiveLink) {
+    private fun addAndOpen() {
         lifecycleScope.launch {
             withContext(NonCancellable + AppDispatchers.io) { ShareStore(applicationContext).put(Catalogs.archive(applicationContext)) }
-            open(link)
+            if (!isFinishing) link?.let(::open)
         }
     }
 

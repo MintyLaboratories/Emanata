@@ -207,13 +207,14 @@ class ArchiveOrg(
 
     /**
      * What [link] leads to, [folder] being its item's books as listed now: the book it names,
-     * else the only one, at the page it names. A page that cannot be told is left out.
+     * else the only one, at the page it names. A page that cannot be told is left out. A book
+     * [copied] to the device is opened from its file, whose pages the page then counts.
      */
-    fun find(link: ArchiveLink, folder: CatalogFolder): Found {
+    fun find(link: ArchiveLink, folder: CatalogFolder, copied: (CatalogBook) -> Boolean = { false }): Found {
         val (book, page) = link.bookIn(folder.books.map { setOf(fileOf(it, folder.key).removeSuffix(ArchiveItem.PAGES), stemOf(it, folder.key)) })
         val at = book ?: if (folder.books.size == 1) 0 else return Found(null, null)
         val chosen = folder.books[at]
-        return Found(chosen, page?.let { runCatching { indexOf(it, folder.key, chosen) }.getOrNull() })
+        return Found(chosen, page?.let { runCatching { indexOf(it, folder.key, chosen, copied(chosen)) }.getOrNull() })
     }
 
     /** What a link leads to: a [book], null for the item itself, at page [page] from 0, null for where it was left. */
@@ -227,19 +228,36 @@ class ArchiveOrg(
     private fun isScan(file: String) = file.endsWith(ArchiveItem.PAGES)
 
     /**
-     * Where page [page] of the Archive's web reader is in [book] of item [id]: its scan data is
-     * asked for only for a scan, which may have leaves the web reader leaves out, or a leaf by number.
+     * Where page [page] of the Archive's web reader is in [book] of item [id], or in its file with
+     * [inFile]. A scan's file has the leaves the web reader shows, its page images have all: its scan data
+     * is asked for only to tell the two apart, or for a leaf by number.
      */
-    private fun indexOf(page: ArchiveLink.Page, id: String, book: CatalogBook): Int? {
+    private fun indexOf(page: ArchiveLink.Page, id: String, book: CatalogBook, inFile: Boolean): Int? {
         val stem = stemOf(book, id)
-        return when (page) {
-            is ArchiveLink.Page.Index -> if (!isScan(fileOf(book, id))) page.index else {
-                val leaves = leaves(id, stem)
-                leaves.withIndex().filter { it.value.second }.getOrNull(page.index)?.index
+        val scan = isScan(fileOf(book, id))
+        val leaf = when (page) {
+            is ArchiveLink.Page.Index -> {
+                if (inFile || !scan) return page.index
+                return leaves(id, stem).withIndex().filter { it.value.second }.getOrNull(page.index)?.index
             }
-            is ArchiveLink.Page.Leaf -> leaves(id, stem).indexOfFirst { it.first == page.leaf }.takeIf { it >= 0 }
-            is ArchiveLink.Page.Label -> leafLabeled(id, stem, page.label)?.let { leaf -> leaves(id, stem).indexOfFirst { it.first == leaf }.takeIf { it >= 0 } }
+            is ArchiveLink.Page.Leaf -> page.leaf
+            is ArchiveLink.Page.Label -> leafLabeled(id, stem, page.label) ?: return null
         }
+        val leaves = leaves(id, stem)
+        val at = leaves.indexOfFirst { it.first == leaf }.takeIf { it >= 0 } ?: return null
+        // A leaf the file leaves out leads to the next one it has.
+        return if (inFile && scan) leaves.take(at).count { it.second } else at
+    }
+
+    /** A scan's PDF has the leaves the web reader shows, as its scan data tells: taken only where that has a leaf for each page image, and the file as many pages as leaves shown. */
+    override fun leftOut(folder: String, book: CatalogBook, filePages: () -> Int): Set<Int>? {
+        val pages = book.pages ?: return emptySet()
+        if (!isScan(fileOf(book, folder))) return emptySet()
+        val count = filePages()
+        if (count == pages.count) return emptySet()
+        val leaves = leaves(folder, stemOf(book, folder))
+        if (pages.count > 0 && leaves.size != pages.count) return null
+        return leaves.indices.filterTo(HashSet()) { !leaves[it].second }.takeIf { leaves.size - it.size == count }
     }
 
     companion object {

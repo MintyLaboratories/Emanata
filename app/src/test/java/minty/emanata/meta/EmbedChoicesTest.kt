@@ -8,6 +8,7 @@ import minty.emanata.data.BookRef
 import minty.emanata.data.Bookmark
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
+import minty.emanata.data.PageCounts
 import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ReadingDirection
 import minty.emanata.data.SpreadOverrides
@@ -79,6 +80,20 @@ class EmbedChoicesTest {
         // With every page hidden the reader shows them all.
         library.setHiddenPages(book, names.indices.toSet(), names.size)
         assertEquals("001.jpg", choices().firstShown)
+    }
+
+    @Test
+    fun choicesMadeOnlineNameTheFilesOwnPages() {
+        // Online, pages 0 and 3 are not in the file.
+        library.setPageCounts(book.id, PageCounts(7, 5, setOf(0, 3)))
+        library.setHiddenPages(book, setOf(1), 7)
+        library.setCoverPage(book, 4)
+        library.setFirstPageAlone(book, true)
+        library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(2), paired = setOf(5)))
+        val made = BookMetadata(cover = "003.jpg", alone = setOf("002.jpg"), pairedWithNext = setOf("004.jpg"), firstAlone = true, firstShown = "002.jpg")
+        assertEquals(made, choices())
+        library.countPages(book.id, 5)
+        assertEquals(made, choices())
     }
 
     @Test

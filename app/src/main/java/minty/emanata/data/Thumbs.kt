@@ -20,6 +20,7 @@ import minty.emanata.reader.PdfSource
 import minty.emanata.reader.Target
 import minty.emanata.reader.Wraparound
 import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
@@ -407,8 +408,12 @@ object Thumbs {
     }
 
     /** The book index of [entry]'s bookmarked page, which counts pages as shown ([Library.hiddenPages]). */
-    private fun bookPage(context: Context, entry: BookEntry): Int =
-        HiddenPages.toBook(entry.bookmarkPage, Library(context).hiddenPages(idOf(entry)))
+    private fun bookPage(context: Context, entry: BookEntry): Int {
+        val id = idOf(entry) ?: return entry.bookmarkPage
+        val library = Library(context)
+        val online = Remotes.isCatalog(entry.path)
+        return HiddenPages.toBook(library.pageIn(id, entry.bookmarkPage, online), library.hiddenIn(id, online))
+    }
 
     /** The ID of book [entry] as listed, else as the index knows it now; null for a folder or while unknown. */
     private fun idOf(entry: BookEntry): BookId? =
@@ -468,19 +473,30 @@ object Thumbs {
         return page
     }
 
-    /** The book index of the cover of book [id], else of the book last seen at [path], as [hidden] says. */
-    fun coverPage(hidden: Library.Hidden, id: BookId?, path: String?): Int =
-        if (id != null && (id in hidden.byId || id in hidden.covers)) coverPage(hidden.byId[id].orEmpty(), hidden.covers[id])
-        else coverPage(path?.let { hidden.byPath[it] }.orEmpty(), path?.let { hidden.coversByPath[it] })
+    /** The book index of the cover of book [id] in its version at [path], else of the book last seen there, as [hidden] says. */
+    fun coverPage(hidden: Library.Hidden, id: BookId?, path: String): Int =
+        if (id != null && (id in hidden.byId || id in hidden.covers || hidden.hasTwo(id))) coverOf(hidden, id, online(hidden, id, path))
+        else coverPage(hidden.byPath[path].orEmpty(), hidden.coversByPath[path])
+
+    /** The book index of the cover of book [id] in its version read [online] or its file. */
+    private fun coverOf(hidden: Library.Hidden, id: BookId, online: Boolean): Int = coverPage(hidden.hiddenIn(id, online), hidden.coverIn(id, online))
+
+    /** True when book [id] at [path] is the version of two read online ([Library.setPageCounts]). */
+    private fun online(hidden: Library.Hidden, id: BookId, path: String): Boolean = hidden.hasTwo(id) && Remotes.isCatalog(path)
 
     /**
      * What [hidden] adds to the key of [entry]'s cover: a book's cover page when it is not the
-     * first, and for a folder, which books below it (where last seen) start later. Empty when
-     * neither hidden pages nor a cover given move the cover, so such keys stay as they were.
+     * first, and that it is read online when its file has other pages; for a folder, which books
+     * below it (where last seen) start later. Empty when neither hidden pages nor a cover given
+     * move the cover, so such keys stay as they were.
      */
     internal fun hiddenTag(entry: BookEntry, hidden: Library.Hidden): String {
         if (hidden.isEmpty() || (!entry.isDir && entry.type == EntryType.IMAGE)) return ""
-        if (!entry.isDir) return coverPage(hidden, idOf(entry), null).takeIf { it > 0 }?.let { "|c$it" }.orEmpty()
+        if (!entry.isDir) {
+            val id = idOf(entry) ?: return ""
+            val online = online(hidden, id, entry.path)
+            return coverOf(hidden, id, online).takeIf { it > 0 }?.let { "|c$it" }.orEmpty() + if (online) "|o" else ""
+        }
         val dir = entry.path
         val moved = (hidden.byPath.keys + hidden.coversByPath.keys)
             .filter { path -> path.length > dir.length && path.startsWith(dir) && isSeparator(path[dir.length]) }

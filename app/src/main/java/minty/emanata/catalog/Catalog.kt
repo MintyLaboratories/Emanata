@@ -198,6 +198,12 @@ interface Catalog : Closeable {
     /** The pages the manifest at [address] lists; null when they are none the app reads. Blocks on the network. */
     fun pagesAt(address: String): BookPages.Listed? = null
 
+    /**
+     * Which of the pages [book] of folder [folder] is read from online its file leaves out, by place;
+     * null when that is not known. [filePages] counts the file's own. Blocks on the network.
+     */
+    fun leftOut(folder: String, book: CatalogBook, filePages: () -> Int): Set<Int>? = emptySet()
+
     /** A public address of [entry] to share or open in a browser; null when it has none. */
     fun linkOf(entry: CatalogEntry): String? = null
 

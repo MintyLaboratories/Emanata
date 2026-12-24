@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="uk">
+    <string name="color_picker_swatches">Зразки кольорів</string>
+    <string name="color_picker_offered">Недавні кольори й кольори теми</string>
+    <string name="color_picker_hex">Шістнадцятковий код</string>
+    <string name="color_picker_hex_helper">Наприклад, #4F46E5 або #F0A</string>
+    <string name="color_picker_hex_error">Введіть 6 або 3 шістнадцяткові цифри (0–9, A–F), наприклад #4F46E5 або #F0A</string>
+    <string name="color_picker_selected">Вибрано</string>
+    <string name="color_picker_contrast">Контраст %1$s:1</string>
+    <string name="color_picker_contrast_low">Контраст %1$s:1, низький</string>
+    <string name="color_picker_tone">Світлість і насиченість</string>
+    <string name="color_picker_tone_state">Світлість %1$d%%, насиченість %2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s, клавіші вгору та вниз змінюють світлість</string>
+    <string name="color_picker_tone_keys">Клавіші: ліворуч і праворуч — насиченість. Enter, а потім угору та вниз — світлість.</string>
+    <string name="color_picker_lighter">Світліше</string>
+    <string name="color_picker_darker">Темніше</string>
+    <string name="color_picker_more_vivid">Насиченіше</string>
+    <string name="color_picker_less_vivid">Менш насичено</string>
+    <string name="color_picker_hue">Відтінок</string>
+    <string name="color_picker_hue_state">%1$s, %2$d°</string>
+    <string name="color_described">%1$s, %2$s</string>
+    <string name="color_light">світло-%1$s</string>
+    <string name="color_dark">темно-%1$s</string>
+    <string name="color_muted">сірувато-%1$s</string>
+    <string name="color_white">білий</string>
+    <string name="color_black">чорний</string>
+    <string name="color_gray">сірий</string>
+    <string name="color_light_gray">світло-сірий</string>
+    <string name="color_dark_gray">темно-сірий</string>
+    <string name="color_pink">рожевий</string>
+    <string name="color_red">червоний</string>
+    <string name="color_orange">помаранчевий</string>
+    <string name="color_yellow">жовтий</string>
+    <string name="color_yellow_green">жовто-зелений</string>
+    <string name="color_green">зелений</string>
+    <string name="color_teal">бірюзовий</string>
+    <string name="color_cyan">блакитний</string>
+    <string name="color_blue">синій</string>
+    <string name="color_violet">фіолетовий</string>
+    <string name="color_purple">ліловий</string>
+    <string name="color_magenta">пурпуровий</string>
+</resources>

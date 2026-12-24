@@ -289,6 +289,19 @@ The GPU tied the chosen setup within the runs' spread and was not over 20% faste
 - As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open.
 - Under that rule the verdict was the same behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) was slower than 8 unpinned threads (24.5 to 26.6 ms).
 
+### PNG check
+
+`tools/bench/png_check.py` compares the candidate PNG decoder ([formats.md](formats.md#png-candidate-decoder)) with the platform's on a device with a bench build, and judges it by the bound for adopting it, written down before any run: on typical pages (1000×1500 to 2000×3000) at most 85% of the time at the median, on no page over 105%, and equal pixels on all.
+
+```bash
+py tools/bench/png_check.py make --out <dir>
+py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<a folder or .cbz of PNG pages>
+```
+
+- It drives `PngCheckService` (debug and bench builds, shell only): each page by both in turns, the wall time to a finished bitmap, CPU time, most memory held, and whether pixels, alpha and color space are equal. It also tells why a page was left to the platform.
+- `--es do on` sends the reader's PNG pages through the candidate until the app's process ends; the bench script's `"png"` does so for a session (`plans/png.json`).
+- On a PC, `png_page_bench <rounds> <file.png>...` times the same native code against libpng and zlib; it is built with the host tests, for this configured with `-DCMAKE_BUILD_TYPE=Release`.
+
 ### Sharpening check
 
 `SharpenCheckService` (debug and bench builds, shell only) checks native sharpening against its Kotlin model and times it; see its KDoc.

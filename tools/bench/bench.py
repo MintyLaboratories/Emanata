@@ -24,7 +24,8 @@ cores) pick how pages are resampled, so one build A/Bs them (plans/engines.json 
 setups per book); with "engine" gpu, "gpukeep" ("on"/"off") keeps the GPU's output on the GPU
 for pages shown (plans/gpu-keep.json). "jxl" ("native"/"coder") picks how JPEG XL pages decode (plans/jxl.json);
 "jxllaterthreads", "jxllater" ("big"/"little") and "jxllaternice" (0-19) place native JPEG XL
-decodes of pages read ahead (plans/jxl-later.json). "platformcores" ("any", "big", "prime") pins
+decodes of pages read ahead (plans/jxl-later.json). "png" ("libdeflate"/"platform") picks the PNG
+decoder (plans/png.json; tools/bench/png_check.py compares the two alone). "platformcores" ("any", "big", "prime") pins
 the platform's one-thread decodes (JPEG, PNG, WebP), "platformahead" ("on"/"off") pins those of
 pages read ahead too, "decoders" sets how many pages decode at
 once, "preload" the pages read ahead, "seams" ("on"/"off") joining spreads by their seams,

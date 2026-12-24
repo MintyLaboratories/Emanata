@@ -85,6 +85,8 @@ internal data class BenchPlan(
     val jxlLaterOnLittle: Boolean? = null,
     /** Their Linux nice ([JxlPages.laterNice]); null keeps it. */
     val jxlLaterNice: Int? = null,
+    /** PNG pages decoded by the candidate decoder ([minty.emanata.reader.PngPages.enabled]) or the platform's; null keeps it. */
+    val pngCandidate: Boolean? = null,
     /** The cores platform decodes run on ([minty.emanata.reader.PlatformPages.cores]); null keeps them. */
     val platformCores: CoreSet? = null,
     /** Whether pages read ahead are pinned too ([minty.emanata.reader.PlatformPages.readAhead]); null keeps it. */
@@ -117,6 +119,7 @@ internal data class BenchPlan(
         .put("jxl", jxlNative?.let { if (it) "native" else "coder" } ?: JSONObject.NULL)
         .put("jxlLaterThreads", jxlLaterThreads ?: JSONObject.NULL).put("jxlLaterOnLittle", jxlLaterOnLittle ?: JSONObject.NULL)
         .put("jxlLaterNice", jxlLaterNice ?: JSONObject.NULL)
+        .put("png", pngCandidate?.let { if (it) LIBDEFLATE else PLATFORM } ?: JSONObject.NULL)
         .put("platformCores", platformCores?.key ?: JSONObject.NULL).put("decodeThreads", decodeThreads ?: JSONObject.NULL)
         .put("platformAhead", platformAhead ?: JSONObject.NULL)
         .put("preload", preload ?: JSONObject.NULL).put("seams", seams ?: JSONObject.NULL)
@@ -138,6 +141,8 @@ internal data class BenchPlan(
         const val ZOOM = "zoom"
         const val SHARED = "shared"
         const val POOLED = "pooled"
+        const val LIBDEFLATE = "libdeflate"
+        const val PLATFORM = "platform"
 
         /**
          * Pages shown of every class resampled with [engine], its caller [gpuPinned]; kept on the GPU when [keep] and
@@ -209,6 +214,7 @@ internal data class BenchPlan(
                 jxlLaterThreads = if (intent.hasExtra("jxllaterthreads")) intent.getIntExtra("jxllaterthreads", 4).coerceIn(1, 16) else null,
                 jxlLaterOnLittle = intent.getStringExtra("jxllater")?.let { if (it == "little" || it == "big") it == "little" else return null },
                 jxlLaterNice = if (intent.hasExtra("jxllaternice")) intent.getIntExtra("jxllaternice", 0).coerceIn(0, 19) else null,
+                pngCandidate = intent.getStringExtra("png")?.let { if (it == LIBDEFLATE || it == PLATFORM) it == LIBDEFLATE else return null },
                 platformCores = platformCores,
                 platformAhead = intent.getStringExtra("platformahead")?.let { if (it == "on" || it == "off") it == "on" else return null },
                 decodeThreads = if (intent.hasExtra("decoders")) intent.getIntExtra("decoders", 2).coerceIn(1, 8) else null,

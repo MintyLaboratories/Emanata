@@ -740,6 +740,7 @@ class ListActivitySharesTest {
 
     @Test
     fun aLostPasswordIsAskedForWithoutReplacingAFormBeingFilled() {
+        ShareStore(context, box).remove("s1")
         ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
         val activity = launch()
         openSheet(activity)

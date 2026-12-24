@@ -141,6 +141,8 @@ class ShareBackupTest {
         assertEquals("an older password", smb.copy(password = "pw-here"), ShareBackup.merged(smb, local))
         assertEquals("nothing here", lost, ShareBackup.merged(lost, null))
         assertEquals("lost here too", lost, ShareBackup.merged(lost, local.copy(password = "", passwordLost = true)))
+        assertEquals("lost here, not in the backup", lost, ShareBackup.merged(smb.copy(password = ""), local.copy(password = "", passwordLost = true)))
+        assertEquals("lost here, had in the backup", smb, ShareBackup.merged(smb, local.copy(password = "", passwordLost = true)))
         val elsewhere = lost.copy(path = SharePath("nas2.local", 445, "books", "comics"))
         assertEquals("another server", elsewhere, ShareBackup.merged(elsewhere, local))
         val someone = lost.copy(user = "someone")

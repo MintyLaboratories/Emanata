@@ -49,7 +49,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
             KIND_DOCUMENTS -> DocTree(o.optString(KEY_URI).takeIf { it.isNotEmpty() } ?: return null)
             else -> SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
         }
-        val password = unseal(o.optString("secret"))
+        val password = unseal(o.optString(KEY_SECRET))
         val lost = password == null || o.optBoolean(KEY_LOST)
         return Share(
             idOf(o), o.optString("name"), path, o.optString("user"), password.orEmpty(),
@@ -62,7 +62,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     /**
      * Adds [share], or replaces the one with its id in place; the others stay as stored, also while their
-     * secrets cannot be opened. What is kept of a catalog's
+     * secrets cannot be opened, as does what [share] itself lost ([keepLost]). What is kept of a catalog's
      * books goes when it becomes another one ([another]). Throws, changing nothing, when it cannot be stored.
      */
     fun put(share: Share) {
@@ -71,6 +71,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
             val at = list.indexOfFirst { idOf(it) == share.id }
             val row = rowOf(share)
             val before = list.getOrNull(at)?.let(::shareOf)
+            if (before != null) keepLost(row, share, list[at], before)
             if (at >= 0) list[at] = row else list.add(row)
             write(list)
             if (before != null && another(before.path, share.path)) {
@@ -80,6 +81,20 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
             }
         }
         Remotes.changed(share.id)
+    }
+
+    /**
+     * Leaves in [row], which stores [now], the password and address [now] lost as [stored] has them sealed
+     * for the same server, the password for the same user too: they may open again. [stored] reads as [was].
+     */
+    private fun keepLost(row: JSONObject, now: Share, stored: JSONObject, was: Share) {
+        if (ShareForm.serverOf(was.path) != ShareForm.serverOf(now.path)) return
+        if (now.addressLost) row.put(KEY_FEED, stored.optString(KEY_FEED))
+        val secret = stored.optString(KEY_SECRET)
+        if (now.passwordLost && was.user == now.user && secret.isNotEmpty()) {
+            row.put(KEY_SECRET, secret)
+            row.remove(KEY_LOST)
+        }
     }
 
     /**
@@ -117,7 +132,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                 is OpdsAddress -> put(KEY_KIND, KIND_OPDS).put(KEY_SECURE, p.secure).put(KEY_FEED, seal(p.feed.orEmpty()))
             }
         }
-        .put("user", s.user).put("secret", seal(s.password))
+        .put("user", s.user).put(KEY_SECRET, seal(s.password))
         .apply { if (s.passwordLost) put(KEY_LOST, true) }
         .apply { if (!s.thumbnails) put(KEY_THUMBNAILS, false) }
         .apply { if (s.speed != ShareSpeed.AUTO) put(KEY_SPEED, s.speed.key) }
@@ -143,6 +158,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
     companion object {
         private const val FILE = "shares"
         private const val KEY_LIST = "list"
+        private const val KEY_SECRET = "secret"
         private const val KEY_LOST = "lost"
         private const val KEY_THUMBNAILS = "thumbnails"
         private const val KEY_SPEED = "speed"

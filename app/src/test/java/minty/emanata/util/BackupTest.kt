@@ -15,8 +15,10 @@ import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.OpdsAddress
 import minty.emanata.net.Share
 import minty.emanata.net.ShareBackup
+import minty.emanata.net.SecretBox
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
 import org.json.JSONObject
@@ -288,6 +290,38 @@ class BackupTest {
             assertEquals(listOf(share.copy(password = "pw-new")), ShareStore(context).all())
             assertTrue(Backup.import(context, sealed, deviceId = "device-1"))
             assertEquals(listOf(share.copy(password = "pw-new")), ShareStore(context).all())
+        } finally {
+            ShareStore.defaultBox = before
+        }
+    }
+
+    /** The keystore may fail for a moment, as while the system updates. */
+    @Test
+    fun aRestoreWhileSecretsCannotBeOpenedKeepsThoseHere() {
+        val before = ShareStore.defaultBox
+        val box = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        var down = false
+        ShareStore.defaultBox = object : SecretBox {
+            override fun seal(plain: ByteArray) = box.seal(plain)
+
+            override fun open(sealed: ByteArray) = if (down) error("busy") else box.open(sealed)
+        }
+        try {
+            context.getSharedPreferences("shares", Context.MODE_PRIVATE).edit().clear().commit()
+            val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+            val opds = Share("c1", "Books", OpdsAddress(true, "books.example", 443, "/opds/key"), "ann", "pw-o")
+            val store = ShareStore(context)
+            // Before a password was set for it, too.
+            store.put(share.copy(password = ""))
+            val older = Backup.export(context, deviceId = "device-1")
+            for (s in listOf(share, opds)) store.put(s)
+            val backups = listOf(older, Backup.export(context, withPasswords = false), Backup.export(context, deviceId = "elsewhere"))
+            for (json in backups) {
+                down = true
+                assertTrue(Backup.import(context, json, deviceId = "device-1"))
+                down = false
+                assertEquals(listOf(share, opds), store.all())
+            }
         } finally {
             ShareStore.defaultBox = before
         }

@@ -250,6 +250,7 @@ class ListActivityDocsTest {
         CatalogDialog.find(activity)!!.dismiss()
         idle()
         // As after a restore on another device.
+        ShareStore(context).remove(share.id)
         ShareStore(context).put(share.copy(path = share.path.copy(feed = null)))
         activity.onSharesChanged()
         idle()

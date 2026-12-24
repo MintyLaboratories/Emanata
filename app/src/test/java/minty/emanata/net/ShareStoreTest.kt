@@ -139,7 +139,38 @@ class ShareStoreTest {
         assertTrue(other.exists())
     }
 
+    /** The keystore may fail for a moment, as while the system updates. */
+    private var down = false
+    private val shaky = object : SecretBox {
+        override fun seal(plain: ByteArray) = box.seal(plain)
+
+        override fun open(sealed: ByteArray) = if (down) error("busy") else box.open(sealed)
+    }
     private val opds = Share("f6", "Books", OpdsAddress(true, "b.example", 443, "/opds/key-1"), "ann", "pw-o")
+
+    @Test
+    fun changingAShareKeepsItsOwnSecretsThatCannotBeOpenedNow() {
+        val store = ShareStore(context, shaky)
+        val a = share("a1", "Share A", "pw-a")
+        store.put(a)
+        store.put(opds)
+        down = true
+        for (id in listOf("a1", "f6")) store.put(store.get(id)!!.copy(name = "New $id"))
+        assertTrue("still lost for now", store.get("a1")!!.passwordLost && store.get("f6")!!.addressLost)
+        down = false
+        assertEquals(listOf(a.copy(name = "New a1"), opds.copy(name = "New f6")), store.all())
+        // Another password typed, none, another user or another server: the one kept is not for them.
+        down = true
+        val lost = store.get("a1")!!
+        store.put(lost.copy(password = "typed", passwordLost = false))
+        down = false
+        assertEquals("typed", store.get("a1")!!.password)
+        for (now in listOf(lost.copy(passwordLost = false), lost.copy(user = "someone"), lost.copy(path = SharePath("nas2.local", 445, "books", "")))) {
+            store.put(a)
+            store.put(now)
+            assertEquals(now, store.get("a1"))
+        }
+    }
 
     @Test
     fun whatCannotBeStoredThrowsAndChangesNothing() {
@@ -163,15 +194,8 @@ class ShareStoreTest {
         assertEquals(listOf(a.copy(name = "New"), opds), store.all())
     }
 
-    /** The keystore may fail for a moment, as while the system updates. */
     @Test
     fun changingOneShareKeepsTheSecretsOfOthersThatCannotBeOpenedNow() {
-        var down = false
-        val shaky = object : SecretBox {
-            override fun seal(plain: ByteArray) = box.seal(plain)
-
-            override fun open(sealed: ByteArray) = if (down) error("busy") else box.open(sealed)
-        }
         val store = ShareStore(context, shaky)
         val a = share("a1", "Share A", "pw-a")
         store.put(a)

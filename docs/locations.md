@@ -273,7 +273,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - A book the server gives only as pages has no file: it can't be downloaded, copied or converted, and Share sends its title and cover.
 - A downloaded book says **Downloaded** on its cover and opens from the device. Long-press it → **Read online** opens it from the server.
 - It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
-- A scan's file leaves out the color cards and other leaves the Archive's web reader hides, so the copy has fewer pages than the book read online. The download asks the Archive which, and your place, bookmarks and hidden pages lead to the same pages in both. Where the Archive doesn't tell, only your place is moved: back by as many pages as the copy lacks, so you may see some pages again but skip none. Bookmarks and hidden pages keep their numbers then.
+- A scan's file leaves out the color cards and other leaves the Archive's web reader hides, so the copy has fewer pages than the book read online. The download asks the Archive which, and your place, bookmarks, hidden pages and thumbnail lead to the same pages in both. Where the Archive doesn't tell, only your place is moved: the copy opens as many pages back as it lacks, so you may see some pages again but skip none. Until you read on there, the book online still opens where you left it. Bookmarks, hidden pages and the thumbnail keep their numbers then.
 
 ### Network use
 

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
+import minty.emanata.net.Remotes
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
@@ -497,8 +498,9 @@ class Library(context: Context) {
     fun hiddenAll(): Hidden {
         val raw = sp.getString(KEY_HIDDEN, "{}") ?: "{}"
         val rawCovers = sp.getString(KEY_COVERS, "{}") ?: "{}"
+        val rawCounts = sp.getString(KEY_PAGE_COUNTS, "{}") ?: "{}"
         val seen = seenAt()
-        val text = raw + "\u0000" + rawCovers
+        val text = raw + "\u0000" + rawCovers + "\u0000" + rawCounts
         hiddenParsed?.let { (from, hidden) -> if (from == text && hidden.seen === seen) return hidden }
         val all = parse(raw)
         val byId = HashMap<BookId, Set<Int>>()
@@ -506,17 +508,28 @@ class Library(context: Context) {
             val id = BookId.parse(k) ?: return@forEach
             parseHidden(all.optJSONArray(k)).takeIf { it.isNotEmpty() }?.let { byId[id] = it }
         }
-        val byPath = HashMap<String, Set<Int>>()
-        for ((id, pages) in byId) seen[id]?.let { byPath[it.path] = pages }
         val coverAll = parse(rawCovers)
         val covers = HashMap<BookId, Int>()
         coverAll.keys().forEach { k ->
             val id = BookId.parse(k) ?: return@forEach
             coverAll.optInt(k, -1).takeIf { it > 0 }?.let { covers[id] = it }
         }
+        val countsAll = parse(rawCounts)
+        val others = HashMap<BookId, Hidden.Other>()
+        countsAll.keys().forEach { k ->
+            val id = BookId.parse(k) ?: return@forEach
+            countsAll.optJSONObject(k)?.let { otherOf(it, byId[id].orEmpty(), covers[id]) }?.let { others[id] = it }
+        }
+        val byPath = HashMap<String, Set<Int>>()
         val coversByPath = HashMap<String, Int>()
-        for ((id, page) in covers) seen[id]?.let { coversByPath[it.path] = page }
-        return Hidden(byId, byPath, seen, covers, coversByPath).also { hiddenParsed = text to it }
+        val hidden = Hidden(byId, byPath, seen, covers, coversByPath, others)
+        for (id in byId.keys + covers.keys + others.keys) {
+            val path = seen[id]?.path ?: continue
+            val online = id in others && Remotes.isCatalog(path)
+            hidden.hiddenIn(id, online).takeIf { it.isNotEmpty() }?.let { byPath[path] = it }
+            hidden.coverIn(id, online)?.let { coversByPath[path] = it }
+        }
+        return hidden.also { hiddenParsed = text to it }
     }
 
     // ---------------- covers ----------------
@@ -526,15 +539,18 @@ class Library(context: Context) {
     /** Makes book page [page] [book]'s cover; null or 0 gives it back its first page shown. */
     fun setCoverPage(book: BookRef, page: Int?) {
         synchronized(LOCK) {
-            val all = readObject(KEY_COVERS)
-            if (page == null || page <= 0) {
-                if (all.remove(book.id.hex) == null) return@synchronized
-            } else {
-                all.put(book.id.hex, page)
-                keep(book)
-            }
-            sp.edit().putString(KEY_COVERS, all.toString()).apply()
+            // Chosen anew: the one given online ([countPages]) is not given back.
+            countsOf(book.id)?.row?.let { if (it.remove(COVER_ONLINE) != null) putCounts(book.id, it) }
+            putCover(book.id, page?.takeIf { it > 0 })
+            if (page != null && page > 0) keep(book)
         }
+    }
+
+    /** [setCoverPage] for book [id]: null for its first page shown. Called under [LOCK]. */
+    private fun putCover(id: BookId, page: Int?) {
+        val all = readObject(KEY_COVERS)
+        if (page != null) all.put(id.hex, page) else if (all.remove(id.hex) == null) return
+        sp.edit().putString(KEY_COVERS, all.toString()).apply()
     }
 
     /** How many pages each book leaves out, by ID. */
@@ -608,91 +624,142 @@ class Library(context: Context) {
     }
 
     // ---------------- pages read online and in a copy ----------------
-    /** The two page counts of book [id], and whether what is kept for it goes by its file's; null when its file has all pages, as far as known. */
-    private fun countsOf(id: BookId): Pair<PageCounts, Boolean>? {
+    /** A book whose file leaves out pages: its two [counts], and whether what is kept for it goes by its file's ([inFile]); [row] is how that is stored. */
+    private class Counted(val counts: PageCounts, val row: JSONObject) {
+        val inFile: Boolean = row.optBoolean(IN_FILE)
+    }
+
+    /** Book [id]'s page counts as noted; null when its file has all pages, as far as known. */
+    private fun countsOf(id: BookId): Counted? {
         // Asked for as pages turn and lists open: parsed only for a book it names.
         if (sp.getString(KEY_PAGE_COUNTS, null)?.contains(id.hex) != true) return null
         val row = readObject(KEY_PAGE_COUNTS).optJSONObject(id.hex) ?: return null
-        return PageCounts.of(row)?.let { it to row.optBoolean(IN_FILE) }
+        return PageCounts.of(row)?.let { Counted(it, row) }
     }
 
     /** The two page counts of book [id] ([setPageCounts]); null when none are noted. */
-    fun pageCounts(id: BookId): PageCounts? = countsOf(id)?.first
+    fun pageCounts(id: BookId): PageCounts? = countsOf(id)?.counts
 
     /**
-     * Notes that the file of book [id] leaves out pages it is read from online. Its place, bookmarks
-     * and hidden pages go by one of the two [counts], the one it was read last in ([countPages]).
+     * Notes that the file of book [id] leaves out pages it is read from online. Its place, bookmarks,
+     * hidden pages, thumbnail and spread choices go by one of the two [counts], the one it was read
+     * last in ([countPages]).
      */
     fun setPageCounts(id: BookId, counts: PageCounts) {
         synchronized(LOCK) {
-            val inFile = countsOf(id)?.second ?: historyFor(id)?.let { it.total + hiddenPages(id).size == counts.file } ?: false
-            val all = readObject(KEY_PAGE_COUNTS).put(id.hex, counts.toJson().put(IN_FILE, inFile))
-            sp.edit().putString(KEY_PAGE_COUNTS, all.toString()).apply()
+            val row = countsOf(id)?.row ?: JSONObject().put(IN_FILE, historyFor(id)?.let { it.total + hiddenPages(id).size == counts.file } ?: false)
+            if (counts.out != null) forgetOrigin(row)
+            counts.writeTo(row)
+            putCounts(id, row)
         }
+    }
+
+    private fun putCounts(id: BookId, row: JSONObject) = sp.edit().putString(KEY_PAGE_COUNTS, readObject(KEY_PAGE_COUNTS).put(id.hex, row).toString()).apply()
+
+    private fun forgetOrigin(row: JSONObject) {
+        row.remove(CAME_FROM)
+        row.remove(CAME_TO)
     }
 
     /**
      * Has what is kept for book [id] go by the version of it with [count] pages, opened now: online or
      * its file ([setPageCounts]). Not known which pages the file leaves out, its place alone
-     * moves, to the first page it may be. Nothing changes for any other book or count.
+     * moves ([placeIn]). Nothing changes for any other book or count.
      */
     fun countPages(id: BookId, count: Int) {
         if (countsOf(id) == null) return
         synchronized(LOCK) {
-            val (counts, inFile) = countsOf(id) ?: return
+            val counted = countsOf(id) ?: return
+            val counts = counted.counts
             val toFile = when (count) {
                 counts.file -> true
                 counts.online -> false
                 else -> return
             }
-            if (toFile == inFile) return
-            val all = readObject(KEY_PAGE_COUNTS)
-            val row = all.getJSONObject(id.hex).put(IN_FILE, toFile)
+            if (toFile == counted.inFile) return
+            val row = counted.row.put(IN_FILE, toFile)
             val was = historyFor(id)
+            val placed = was?.let { placeIn(it, online = !toFile) }
             val hidden = hiddenPages(id)
+            val cover = coverPage(id)
+            val hiddenThere = hiddenIn(id, online = !toFile)
+            val coverThere = coverIn(id, online = !toFile)
+            forgetOrigin(row)
             if (counts.out != null) {
-                // Pages hidden online that the file lacks are hidden again once it is read online.
-                val apart = parseHidden(row.optJSONArray(HIDDEN_ONLINE))
-                if (toFile) row.put(HIDDEN_ONLINE, JSONArray(hidden.filter { it in counts.out }.sorted())) else row.remove(HIDDEN_ONLINE)
-                movePages(id, counts.moves(toFile), count, onward = true)
-                if (!toFile && apart.isNotEmpty()) hiddenPages(id).let { leaveOut(id, it, it + apart, count) }
-            }
-            all.put(id.hex, row)
-            sp.edit().putString(KEY_PAGE_COUNTS, all.toString()).apply()
-            if (was == null) return
-            val total = HiddenPages.shown(count, hiddenPages(id)).size
-            writeHistory(history().map { h ->
-                when {
-                    h.id != id -> h
-                    // Read to its end, it still is.
-                    was.total > 0 && was.page >= was.total - 1 -> h.copy(page = total - 1, total = total)
-                    counts.out != null -> h
-                    else -> h.copy(page = moved(counts, toFile, h.page, hidden, hidden).coerceIn(0, total - 1), total = total)
+                // What is chosen for pages the file lacks comes back once the book is read online.
+                row.remove(HIDDEN_ONLINE)
+                row.remove(COVER_ONLINE)
+                if (toFile) {
+                    row.put(HIDDEN_ONLINE, JSONArray(hidden.filter { it in counts.out }.sorted()))
+                    if (cover != null && coverThere == null) row.put(COVER_ONLINE, cover)
                 }
-            })
+                movePages(id, counts.moves(toFile), count, onward = true)
+                leaveOut(id, hiddenPages(id), hiddenThere, count)
+                putCover(id, coverThere)
+            } else if (was != null && placed != null && !was.atEnd) {
+                row.put(CAME_FROM, HiddenPages.toBook(was.page, hidden)).put(CAME_TO, HiddenPages.toBook(placed.page, hidden))
+            }
+            putCounts(id, row)
+            if (placed != null) writeHistory(history().map { h -> if (h.id == id) h.copy(page = placed.page, total = placed.total) else h })
         }
     }
 
-    /** Page [shown] of a book without its pages [hidden], as the version its file is ([toFile]) or is not counts it without those [then] hidden there. */
-    private fun moved(counts: PageCounts, toFile: Boolean, shown: Int, hidden: Set<Int>, then: Set<Int>): Int {
-        val page = HiddenPages.toBook(shown, hidden)
-        return HiddenPages.toShown(if (toFile) counts.toFile(page) else counts.toOnline(page), then)
+    /**
+     * [item] with its page and pages as its book's version read [online], or its file, counts them.
+     * One read to its end still is. Not known which pages the file leaves out, its page is the first
+     * it may be there, or the one it came from while nothing was read on since.
+     */
+    fun placeIn(item: HistoryItem, online: Boolean): HistoryItem {
+        val counted = countsOf(item.id) ?: return item
+        if (counted.inFile != online) return item
+        val counts = counted.counts
+        val there = hiddenIn(item.id, online)
+        val last = HiddenPages.shown(if (online) counts.online else counts.file, there).size - 1
+        val page = HiddenPages.toBook(item.page, hiddenPages(item.id))
+        val to = counted.row.optInt(CAME_TO, -1)
+        val moved = when {
+            item.atEnd -> last
+            // Two pages shown together are left at their first.
+            to >= 0 && page in to - 1..to -> HiddenPages.toShown(counted.row.optInt(CAME_FROM), there)
+            else -> HiddenPages.toShown(if (online) counts.toOnline(page) else counts.toFile(page), there)
+        }
+        return item.copy(page = moved.coerceIn(0, last), total = last + 1)
     }
 
-    /** Page [shown] of book [id], as kept for it, in its version read [online] or its file. */
+    /** Bookmarked page [shown] of book [id] in its version read [online] or its file; the same number while it is not known which pages the file leaves out. */
     fun pageIn(id: BookId, shown: Int, online: Boolean): Int {
-        val (counts, inFile) = countsOf(id) ?: return shown
-        return if (inFile != online) shown else moved(counts, !online, shown, hiddenPages(id), hiddenIn(id, online))
+        val counted = countsOf(id) ?: return shown
+        val counts = counted.counts
+        if (counted.inFile != online || counts.out == null) return shown
+        val page = HiddenPages.toBook(shown, hiddenPages(id))
+        return HiddenPages.toShown(if (online) counts.toOnline(page) else counts.toFile(page), hiddenIn(id, online))
     }
 
     /** The pages hidden in book [id] ([hiddenPages]), by place in its version read [online] or its file. */
-    fun hiddenIn(id: BookId, online: Boolean): Set<Int> {
-        val hidden = hiddenPages(id)
-        val (counts, inFile) = countsOf(id) ?: return hidden
-        if (inFile != online || counts.out == null) return hidden
-        val apart = if (online) parseHidden(readObject(KEY_PAGE_COUNTS).optJSONObject(id.hex)?.optJSONArray(HIDDEN_ONLINE)) else emptySet()
+    fun hiddenIn(id: BookId?, online: Boolean): Set<Int> = id?.let { hiddenAll().hiddenIn(it, online) }.orEmpty()
+
+    /** The page book [id] was given as its thumbnail ([coverPage]), by place in its version read [online] or its file. */
+    fun coverIn(id: BookId?, online: Boolean): Int? = id?.let { hiddenAll().coverIn(it, online) }
+
+    /** Book [id]'s spread choices ([spreadOverrides]), by place in its version read [online] or its file. */
+    fun spreadsIn(id: BookId, online: Boolean): SpreadOverrides {
+        val stored = spreadOverrides(id)
+        val counted = countsOf(id) ?: return stored
+        val counts = counted.counts
+        if (counted.inFile != online || counts.out == null) return stored
+        return stored.moved(counts.moves(toFile = !online), if (online) counts.online else counts.file)
+    }
+
+    /** The version of a book whose page counts [row] notes that its pages [hidden] and its [cover] do not go by, as it has them; null when [row] notes none. */
+    private fun otherOf(row: JSONObject, hidden: Set<Int>, cover: Int?): Hidden.Other? {
+        val counts = PageCounts.of(row) ?: return null
+        val online = row.optBoolean(IN_FILE)
+        if (counts.out == null) return Hidden.Other(online, hidden, cover)
         val moves = counts.moves(toFile = !online)
-        return hidden.mapNotNullTo(HashSet()) { h -> moves.getOrNull(h)?.takeIf { it >= 0 } } + apart
+        val moved = hidden.mapNotNullTo(HashSet()) { h -> moves.getOrNull(h)?.takeIf { it >= 0 } }
+        if (online) moved += parseHidden(row.optJSONArray(HIDDEN_ONLINE))
+        val to = if (cover != null) moves.getOrNull(cover) else row.optInt(COVER_ONLINE).takeIf { online }
+        return Hidden.Other(online, moved, to?.takeIf { it > 0 })
     }
 
     /**
@@ -1576,17 +1643,36 @@ class Library(context: Context) {
 
     /**
      * The pages books leave out by [BookId], and by the path each was last seen at ([seen]);
-     * and the pages books were given as covers ([coverPage]), likewise.
+     * and the pages books were given as covers ([coverPage]), likewise. By ID they go by the version of
+     * a book read last ([setPageCounts]), its [Other] one having its own; by path, by the one at that path.
      */
     class Hidden(
         val byId: Map<BookId, Set<Int>>,
         val byPath: Map<String, Set<Int>>,
         internal val seen: Map<BookId, Seen>,
         val covers: Map<BookId, Int> = emptyMap(),
-        val coversByPath: Map<String, Int> = emptyMap()
+        val coversByPath: Map<String, Int> = emptyMap(),
+        private val others: Map<BookId, Other> = emptyMap()
     ) {
-        /** True when no page is hidden and no cover given: every book's cover is its first page. */
-        fun isEmpty(): Boolean = byId.isEmpty() && covers.isEmpty()
+        /** What a book hides and its cover in its version not read last: the one [online], or its file. */
+        class Other(val online: Boolean, val hidden: Set<Int>, val cover: Int?)
+
+        /** True when no page is hidden and no cover given, and each book has one version: every book's cover is its first page. */
+        fun isEmpty(): Boolean = byId.isEmpty() && covers.isEmpty() && others.isEmpty()
+
+        /** True for a book whose file leaves out pages it is read from online. */
+        fun hasTwo(id: BookId): Boolean = id in others
+
+        /** The pages hidden in book [id], by place in its version read [online] or its file. */
+        fun hiddenIn(id: BookId, online: Boolean): Set<Int> = other(id, online)?.hidden ?: byId[id].orEmpty()
+
+        /** The page book [id] was given as cover, by place in its version read [online] or its file. */
+        fun coverIn(id: BookId, online: Boolean): Int? {
+            val other = other(id, online) ?: return covers[id]
+            return other.cover
+        }
+
+        private fun other(id: BookId, online: Boolean): Other? = others[id]?.takeIf { it.online == online }
     }
 
     companion object {
@@ -1654,10 +1740,13 @@ class Library(context: Context) {
         /** Between the notes of bookmarks joined on one page. */
         private const val NOTE_JOIN = "\n"
 
-        /** Books whose file leaves out pages read online ([setPageCounts]): a [PageCounts], whether what is kept goes by the file's ([IN_FILE]), and the pages hidden online that the file lacks ([HIDDEN_ONLINE]). */
+        /** Books whose file leaves out pages read online ([setPageCounts]): a [PageCounts], whether what is kept goes by the file's ([IN_FILE]), the pages hidden online that the file lacks ([HIDDEN_ONLINE]), the cover given online that the file has not or first ([COVER_ONLINE]), and while it is not known which pages are left out, the book page its place [CAME_FROM] and the one it [CAME_TO]. */
         private const val KEY_PAGE_COUNTS = "page_counts"
         private const val IN_FILE = "in_file"
         private const val HIDDEN_ONLINE = "hidden_online"
+        private const val COVER_ONLINE = "cover_online"
+        private const val CAME_FROM = "came_from"
+        private const val CAME_TO = "came_to"
 
         /** Books marked Dropped ([setDropped]): when, and whether marking it first noted where it was seen ([DROP_SEEN]). */
         private const val KEY_DROPPED = "dropped"

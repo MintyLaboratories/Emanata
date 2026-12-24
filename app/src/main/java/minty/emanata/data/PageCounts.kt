@@ -27,14 +27,15 @@ class PageCounts(val online: Int, val file: Int, val out: Set<Int>?) {
     fun moves(toFile: Boolean): IntArray =
         if (toFile) IntArray(online) { if (out != null && it in out) -1 else toFile(it) } else IntArray(file) { toOnline(it) }
 
-    fun toJson(): JSONObject = JSONObject().put(ONLINE, online).put(FILE, file).apply { if (out != null) put(OUT, JSONArray(out.sorted())) }
+    /** Puts these into [o], in place of those it has. */
+    fun writeTo(o: JSONObject): JSONObject = o.put(ONLINE, online).put(FILE, file).put(OUT, out?.let { JSONArray(it.sorted()) })
 
     companion object {
         private const val ONLINE = "online"
         private const val FILE = "file"
         private const val OUT = "out"
 
-        /** What [toJson] wrote; null for anything that does not add up. */
+        /** What [writeTo] wrote; null for anything that does not add up. */
         fun of(o: JSONObject): PageCounts? {
             val online = o.optInt(ONLINE)
             val file = o.optInt(FILE)

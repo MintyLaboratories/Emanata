@@ -798,11 +798,8 @@
         app:title="@string/pref_cat_data">
         <Preference
             app:key="pref_stats"
+            app:summary="@string/pref_stats_desc"
             app:title="@string/menu_stats" />
-        <Preference
-            app:key="pref_clear_stats"
-            app:persistent="false"
-            app:title="@string/pref_clear_stats" />
         <Preference
             app:key="pref_backup"
             app:summary="@string/pref_backup_desc"

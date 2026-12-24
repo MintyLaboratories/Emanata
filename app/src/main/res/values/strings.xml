@@ -442,6 +442,7 @@
     <string name="done_part">%1$s: %2$d of %3$d</string>
     <string name="menu_search_deep">Search subfolders</string>
     <string name="menu_stats">Reading statistics</string>
+    <string name="pref_stats_desc">See or clear them</string>
     <!-- h and min: hours and minutes. %6$s and %7$s: days, as "3 days". -->
     <string name="stats_body">Books read: %1$d\nPages read: %2$d\nTime reading: %3$d h %4$d min\nDays read: %5$d\nCurrent streak: %6$s\nBest streak: %7$s</string>
     <plurals name="days_count">
@@ -2329,7 +2330,6 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_cache_used">%1$s, all made again as needed</string>
     <string name="pref_clear_library">Clear library data</string>
     <string name="pref_clear_library_desc">Everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages and layouts</string>
-    <string name="pref_clear_stats">Clear reading statistics</string>
     <string name="pref_forget_missing">Forget missing books</string>
     <string name="pref_forget_missing_desc">Find books kept in your library that no location holds anymore, and choose which to forget</string>
     <string name="pref_reset">Reset all settings</string>

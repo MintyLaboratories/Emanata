@@ -587,20 +587,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         findPreference<Preference>("pref_stats")?.setOnPreferenceClickListener {
-            val st = library.stats()
-            AlertDialog.Builder(requireContext())
-                .setTitle(R.string.menu_stats)
-                .setMessage(requireContext().statsText(st))
-                .setPositiveButton(R.string.ok, null)
-                .show()
-            true
-        }
-
-        findPreference<Preference>("pref_clear_stats")?.setOnPreferenceClickListener {
-            confirm(requireContext(), R.string.confirm_clear_stats_title, R.string.confirm_clear_stats_msg, R.string.clear) {
-                library.clearStats()
-                toast(R.string.pref_cleared)
-            }
+            showStats(requireContext(), library)
             true
         }
 

@@ -296,7 +296,7 @@ Below the duplicates, the finder lists **similar books** in other files, such as
 
 ### Statistics
 
-Reading **statistics**: books read, pages read, time reading, days read, streaks.
+Reading **statistics**: books read, pages read, time reading, days read, streaks. **Clear** in their dialog sets them back to zero, after asking; read marks stay.
 
 - A book is a PDF, a CB* archive, or a folder of loose images.
 - A folder of loose images counts once when all its images are read or it is marked read.

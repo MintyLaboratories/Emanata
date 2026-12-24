@@ -169,11 +169,17 @@ class SettingsConfirmTest {
     fun clearReadingStatisticsWaitsForConfirmationAndKeepsReadMarks() {
         library.setRead(one, true)
         library.addReading(60, 4)
-        val canceled = tap("pref_clear_stats")
+        /** The question Clear in the statistics opens. */
+        fun clear(): AlertDialog {
+            tap("pref_stats").press(DialogInterface.BUTTON_NEUTRAL)
+            return ShadowDialog.getLatestDialog() as AlertDialog
+        }
+        val canceled = clear()
         assertEquals(context.getString(R.string.confirm_clear_stats_title), canceled.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
         canceled.press(DialogInterface.BUTTON_NEGATIVE)
         assertEquals(60, library.stats().seconds)
-        tap("pref_clear_stats").press(DialogInterface.BUTTON_POSITIVE)
+        clear().press(DialogInterface.BUTTON_POSITIVE)
+        assertEquals(context.getString(R.string.pref_cleared), ShadowToast.getTextOfLatestToast())
         assertEquals(0, library.stats().seconds)
         assertEquals(0, library.stats().pages)
         assertEquals(0, library.stats().books)

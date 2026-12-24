@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.CheckBox
 import android.widget.TextView
@@ -163,6 +164,25 @@ class SettingsSearchSitesTest {
         assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
         assertFalse("no further than the end", handle(2).performAccessibilityAction(R.id.order_move_down, null))
         assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
+    }
+
+    @Test
+    fun aKeyboardMovesASiteByItsFocusedHandle() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}")))
+        val dialog = open(settings())
+        fun handle(at: Int) = dialog.rows().site(at)!!.itemView.findViewById<View>(R.id.search_site_handle)
+        fun press(at: Int, code: Int, meta: Int) = handle(at).dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta)).also { idle() }
+        fun order() = prefs.searchSites.all.joinToString("") { it.name }
+        assertTrue(handle(0).isFocusable)
+        assertTrue(press(0, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.META_ALT_ON))
+        assertEquals("BA", order())
+        assertTrue(press(1, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.META_CTRL_ON))
+        assertEquals("AB", order())
+        press(0, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.META_ALT_ON)
+        press(1, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.META_ALT_ON)
+        assertEquals("no further than the ends", "AB", order())
+        assertFalse("without Alt or Ctrl the focus moves", press(0, KeyEvent.KEYCODE_DPAD_DOWN, 0))
+        assertEquals("AB", order())
     }
 
     @Test

@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -20,7 +21,8 @@ import minty.emanata.R
 
 /**
  * The rows of a setting's list put in order by their handles: dragged, or moved a row at a time by
- * a screen reader's "Move up" and "Move down". Each step hands its positions to [move].
+ * a screen reader's "Move up" and "Move down" or, with a handle focused, Alt or Ctrl with the up and
+ * down keys. Each step hands its positions to [move].
  */
 internal class RowOrder(private val move: (from: Int, to: Int) -> Unit) {
 
@@ -56,6 +58,17 @@ internal class RowOrder(private val move: (from: Int, to: Int) -> Unit) {
             if (e.actionMasked == MotionEvent.ACTION_DOWN) helper.startDrag(holder)
             false
         }
+        handle.isFocusable = true
+        handle.setOnKeyListener { _, code, e ->
+            val action = when (code) {
+                KeyEvent.KEYCODE_DPAD_UP -> R.id.order_move_up
+                KeyEvent.KEYCODE_DPAD_DOWN -> R.id.order_move_down
+                else -> null
+            }
+            if (action == null || !e.isAltPressed && !e.isCtrlPressed) return@setOnKeyListener false
+            if (e.action == KeyEvent.ACTION_DOWN) step(holder, action)
+            true
+        }
         ViewCompat.setAccessibilityDelegate(handle, object : AccessibilityDelegateCompat() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
@@ -64,12 +77,19 @@ internal class RowOrder(private val move: (from: Int, to: Int) -> Unit) {
                 }
             }
 
-            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
-                val to = target(holder, action) ?: return super.performAccessibilityAction(host, action, args)
-                move(holder.bindingAdapterPosition, to)
-                return true
-            }
+            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean =
+                step(holder, action) || super.performAccessibilityAction(host, action, args)
         })
+    }
+
+    /** Moves the row of [holder] as [action] says, and keeps it in view; false where it goes no further. */
+    private fun step(holder: RecyclerView.ViewHolder, action: Int): Boolean {
+        val to = target(holder, action) ?: return false
+        val at = holder.bindingAdapterPosition
+        val shown = holder.absoluteAdapterPosition - at + to
+        move(at, to)
+        (holder.itemView.parent as? RecyclerView)?.scrollToPosition(shown)
+        return true
     }
 
     /** Where [action] moves the row of [holder]; null at that end of the list, or for any other action. */

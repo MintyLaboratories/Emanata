@@ -4,12 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.view.menu.ListMenuItemView
 import androidx.appcompat.view.menu.MenuBuilder
-import androidx.appcompat.view.menu.MenuItemImpl
+import androidx.appcompat.view.menu.MenuPopupHelper
 import androidx.core.graphics.Insets
 import androidx.core.view.children
 import androidx.preference.ListPreference
@@ -27,9 +25,12 @@ import minty.emanata.data.SortLevel
 import minty.emanata.data.TitleDisplay
 import minty.emanata.testing.FakeCalibration
 import minty.emanata.util.Languages
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -120,23 +121,54 @@ class LanguageFitTest : WholeTextsCase() {
 
     // ------------------------------------------------------------------ menus
 
-    /** The menus behind ⋮, no wider than a menu gets. */
+    /** The rows [menu] opens with, all its items visible and no wider than a menu gets. Phones and tablets have different ones. */
+    private fun rows(activity: Activity, menu: MenuBuilder): List<View> {
+        for (item in menu.children) item.isVisible = true
+        val popup = MenuPopupHelper(activity, menu, activity.findViewById(android.R.id.content))
+        popup.show()
+        val list = popup.listView
+        val widest = maxOf(activity.resources.displayMetrics.widthPixels / 2, activity.resources.getDimensionPixelSize(androidx.appcompat.R.dimen.abc_config_prefDialogWidth))
+        val rows = (0 until list.adapter.count).map { list.adapter.getView(it, null, list) }
+        for (row in rows) {
+            row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            layOut(row, minOf(row.measuredWidth, widest))
+        }
+        popup.dismiss()
+        assertEquals(menu.size(), rows.size)
+        return rows
+    }
+
+    /** The menus behind ⋮ and their submenus. */
     @Test
     fun everyMenuItemShowsWhole() = everywhere(Place.DIALOGS) { found ->
         val activity = open(AboutActivity::class.java)
-        val metrics = activity.resources.displayMetrics
-        val widest = maxOf(metrics.widthPixels / 2, activity.resources.getDimensionPixelSize(androidx.appcompat.R.dimen.abc_config_prefDialogWidth))
         for (id in listOf(R.menu.menu_list, R.menu.menu_viewer, R.menu.menu_settings, R.menu.menu_catalog)) {
             val menu = MenuBuilder(activity).also { activity.menuInflater.inflate(id, it) }
-            for (item in (0 until menu.size()).map { menu.getItem(it) as MenuItemImpl }.flatMap { listOf(it) + (it.subMenu?.children?.map { sub -> sub as MenuItemImpl }.orEmpty()) }) {
-                val row = activity.layoutInflater.inflate(androidx.appcompat.R.layout.abc_popup_menu_item_layout, FrameLayout(activity), false) as ListMenuItemView
-                row.initialize(item, 0)
-                row.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-                layOut(row, minOf(row.measuredWidth, widest))
-                cut(row).mapTo(found) { "menu: $it" }
-            }
+            for (each in listOf(menu) + menu.children.mapNotNull { it.subMenu as MenuBuilder? }) rows(activity, each).flatMap(::cut).mapTo(found) { "menu: $it" }
         }
         activity.finish()
+    }
+
+    /** Plain, ticked and with a submenu, on a phone and a tablet. */
+    @Test
+    fun aLongMenuItemTakesMoreLines() {
+        val long = "Clear the bookmarks of books missing now"
+        for (screen in listOf(PHONE, TABLET)) {
+            RuntimeEnvironment.setQualifiers(screen)
+            RuntimeEnvironment.setFontScale(LARGEST)
+            val activity = open(AboutActivity::class.java)
+            val menu = MenuBuilder(activity).apply {
+                add(long)
+                add(long).setCheckable(true).isChecked = true
+                addSubMenu(long).add(long)
+            }
+            for (row in rows(activity, menu)) {
+                assertEquals(screen, emptyList<String>(), cut(row))
+                assertTrue(screen, row.findViewById<TextView>(androidx.appcompat.R.id.title).lineCount > 1)
+            }
+            activity.finish()
+            idle()
+        }
     }
 
     // ------------------------------------------------------------------ first launch

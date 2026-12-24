@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AppCompat's row of a menu on tablets (see abc_popup_menu_item_layout.xml), its title on up to three lines too. -->
+<androidx.appcompat.view.menu.ListMenuItemView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minWidth="196dp"
+    android:orientation="vertical"
+    tools:override="true">
+
+    <ImageView
+        android:id="@id/group_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="4dp"
+        android:background="@drawable/abc_list_divider_material"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:id="@id/content"
+        style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:duplicateParentState="true"
+        android:minHeight="?attr/dropdownListPreferredItemHeight">
+
+        <TextView
+            android:id="@id/title"
+            style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem.Title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_weight="1"
+            android:duplicateParentState="true"
+            android:ellipsize="end"
+            android:maxLines="3"
+            android:textAppearance="?attr/textAppearanceLargePopupMenu" />
+
+        <TextView
+            android:id="@id/shortcut"
+            style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem.Shortcut"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:duplicateParentState="true"
+            android:singleLine="true"
+            android:textAppearance="?attr/textAppearanceSmallPopupMenu" />
+
+        <ImageView
+            android:id="@id/submenuarrow"
+            style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem.SubmenuArrow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:scaleType="center"
+            android:visibility="gone" />
+    </LinearLayout>
+</androidx.appcompat.view.menu.ListMenuItemView>

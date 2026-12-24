@@ -353,6 +353,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 For a lossless JPEG XL and a lossless AVIF, the result is checked pixel for pixel, and its color profile is embedded unless sRGB. Lossless WebP needs Android 11+. The page becomes PNG instead:
 
 - before Android 11,
+- for a gray color profile, which Android ignores in a WebP,
 - for 16-bit pages,
 - for a side over WebP's 16,383 px,
 - where the WebP does not decode back the same.

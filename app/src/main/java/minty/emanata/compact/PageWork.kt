@@ -229,13 +229,14 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
     }
 
     /**
-     * A lossless JPEG XL as lossless WebP, else PNG (the WebP encoder may change the color
-     * of pixels fully transparent); its profile embedded unless sRGB.
+     * A lossless JPEG XL as lossless WebP, else PNG (a gray profile, which Android ignores in a
+     * WebP; the WebP encoder may change the color of pixels fully transparent); its profile
+     * embedded unless sRGB.
      */
     private fun losslessOut(page: ByteArray, info: JxlInfo): Made? {
         val icc = if (info.srgb) null else jxl.iccOfPixels(page) ?: return null
         val bits = info.sampleBits
-        if (bits == 8) {
+        if (bits == 8 && (icc == null || iccSpace(icc) != ICC_GRAY)) {
             val rgba = jxl.decode(page, 4, 8)?.let { Pixels(info.width, info.height, 4, 8, it) } ?: return null
             if (info.srgb) rgba.seenIn(page)
             losslessWebp(rgba, icc)?.let { return it }

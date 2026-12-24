@@ -5,12 +5,16 @@ import android.app.Dialog
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import androidx.core.view.children
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.Fixtures
+import minty.emanata.testing.assertTyping
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +82,15 @@ class ViewerActivityFullscreenTest {
             dialog.dismiss()
             idle()
         }
+    }
+
+    @Test
+    fun jumpToPageOpensForTyping() {
+        launched = launch()
+        val dialog = open(R.id.menu_jump)
+        val input = generateSequence(listOf<View>(dialog.window!!.decorView)) { views -> views.filterIsInstance<ViewGroup>().flatMap { it.children }.ifEmpty { null } }
+            .flatten().filterIsInstance<EditText>().single()
+        dialog.assertTyping(input, selected = "")
     }
 
     @Test

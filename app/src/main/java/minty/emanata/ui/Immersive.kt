@@ -51,7 +51,7 @@ object Immersive {
 }
 
 /**
- * [showKeepingFullscreen] for a dialog that asks for a name: [input], in its view, has the cursor and
+ * [showKeepingFullscreen] for a dialog that asks for a name or a number: [input], in its view, has the cursor and
  * the keyboard is up, so typing replaces what is selected in it. In touch mode no field gets the focus by itself.
  */
 fun AlertDialog.Builder.showTyping(input: EditText): AlertDialog = Immersive.follow(create()).also { dialog ->

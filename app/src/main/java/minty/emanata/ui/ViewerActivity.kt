@@ -6030,7 +6030,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 else goTo((n - 1).coerceIn(0, count - 1))
             }
             .setNegativeButton(R.string.cancel, null)
-            .showKeepingFullscreen()
+            .showTyping(input)
     }
 
     // ------------------------------------------------------------------ crop / pages

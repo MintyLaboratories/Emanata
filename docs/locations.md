@@ -174,16 +174,16 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ### Passwords and backups
 
-- Passwords are sealed with a key in the Android Keystore. Server names, folders and user names are not.
-- Backups include the shares. Their passwords are sealed, bound to the share's server and user. The rest is readable in the file, as the export says: history, book names, folders, servers and user names.
+- Passwords are sealed with a key in the Android Keystore. So is the part of an OPDS address after the server. Server names, folders and user names are not.
+- Backups include the shares and catalogs. The same is sealed there, bound to the server and user. The rest is readable in the file, as the export says: history, book names, folders, servers and user names.
 - **Backup password (optional)** in the export locks them with a password you type:
     - They restore on any device, once you enter it. A wrong one is told, and restores nothing.
-    - **Skip** restores the rest. Each share then asks for its password when opened.
-    - Emanata does not keep it. If you forget it, the share passwords in that file are lost.
+    - **Skip** restores the rest. Shares then ask for their password, and OPDS catalogs for their address, when opened.
+    - Emanata does not keep it. If you forget it, the share passwords and catalog addresses in that file are lost.
 - Without a backup password, the key is derived from the device ID Android gives the app (`ANDROID_ID`):
-    - A restore on the same device, even after a reinstall, keeps the passwords.
-    - On another device each share asks for its password when opened. So does one after a factory reset, or in an Emanata signed with another key: both change the ID.
-    - A device that gives no ID leaves the passwords out.
+    - A restore on the same device, even after a reinstall, keeps the passwords and addresses.
+    - On another device each share asks for its password, and each OPDS catalog for its address, when opened. So do they after a factory reset, or in an Emanata signed with another key: both change the ID.
+    - A device that gives no ID leaves the passwords and addresses out.
 - "Without passwords" in the export leaves them out.
 - Both keys are made with PBKDF2-HMAC-SHA256 and a random salt, and seal with AES-256-GCM. A typed password takes 600,000 iterations, the device ID (64 random bits) 120,000. The file states the number; a restore accepts at most 1,000,000.
 - A restore never replaces a password that works with one left out or older.

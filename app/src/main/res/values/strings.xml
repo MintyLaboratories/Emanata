@@ -2309,14 +2309,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="backup_readable">Anyone with the file can read your history, book names, folders, servers and user names</string>
     <!-- The hint of the field for a new password that protects a backup file; it may stay empty. -->
     <string name="backup_password">Backup password (optional)</string>
-    <!-- Under that field. "Locks": encrypts. "One" is the backup password; "they" are the passwords of network shares. -->
-    <string name="backup_password_hint">Locks your share passwords so they work on any device. Without one, they work only on this device.</string>
+    <!-- Under that field. "Locks": encrypts. "One" is the backup password; "they" are the passwords of network shares and the addresses of OPDS catalogs. -->
+    <string name="backup_password_hint">Locks your share passwords and catalog addresses so they work on any device. Without one, they work only on this device.</string>
     <!-- As above, on a device that has no key of its own to protect them with. -->
-    <string name="backup_password_hint_unsealable">Locks your share passwords so they work on any device. Without one, they\'re left out.</string>
-    <!-- A checkbox: leaves the passwords of network shares out of the backup. -->
+    <string name="backup_password_hint_unsealable">Locks your share passwords and catalog addresses so they work on any device. Without one, they\'re left out.</string>
+    <!-- A checkbox: leaves the passwords of network shares, and the addresses of OPDS catalogs, out of the backup. -->
     <string name="backup_without_passwords">Without passwords</string>
     <!-- Under the password field while "Without passwords" is ticked. -->
-    <string name="backup_without_passwords_hint">After a restore, each share asks for its password when opened</string>
+    <string name="backup_without_passwords_hint">After a restore, shares ask for their password and OPDS catalogs for their address when opened</string>
     <string name="backup_export">Export</string>
     <string name="restore_done">Backup restored</string>
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
@@ -2325,10 +2325,10 @@ Built into the app; nothing to download. %2$s</string>
     <string name="restore_choose">Choose file…</string>
     <!-- Asked while restoring a backup that was exported with a password. -->
     <string name="backup_locked_title">Enter the backup\'s password</string>
-    <string name="backup_locked_msg">It opens the share passwords. Skip it, and each share asks for its password when opened.</string>
+    <string name="backup_locked_msg">It opens the share passwords and catalog addresses. Skip it, and shares ask for their password and OPDS catalogs for their address when opened.</string>
     <!-- A button: restores the backup, with the password just typed. -->
     <string name="backup_unlock">Restore</string>
-    <!-- A button: restores the backup without the passwords of its shares. -->
+    <!-- A button: restores the backup without the passwords of its shares and the addresses of its OPDS catalogs. -->
     <string name="backup_unlock_skip">Skip</string>
     <string name="backup_password_wrong">Wrong password</string>
     <string name="pref_clear_history">Clear all history</string>

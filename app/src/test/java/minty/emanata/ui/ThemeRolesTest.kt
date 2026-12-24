@@ -53,7 +53,9 @@ class ThemeRolesTest {
 
     private fun isLiteral(value: String): Boolean {
         val v = value.trim()
-        return v.startsWith("#") || v.startsWith("@color/") || (v.startsWith("@android:color/") && v != "@android:color/transparent")
+        // A file in res/color is scanned itself, so a reference to one is as good as what it holds.
+        val scanned = v.startsWith("@color/") && File(res, "color/${v.removePrefix("@color/")}.xml").exists()
+        return v.startsWith("#") || (v.startsWith("@color/") && !scanned) || (v.startsWith("@android:color/") && v != "@android:color/transparent")
     }
 
     private fun isWhite(value: String) = value.trim().uppercase() in setOf("#FFFFFFFF", "#FFFFFF", "#FFF", "@ANDROID:COLOR/WHITE")

@@ -767,6 +767,7 @@ class ListActivitySharesTest {
 
     @Test
     fun aFolderRefusedIsListedOnceItsShareIsPutRight() {
+        ShareStore(context, box).remove("s1")
         ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
         fake.refuse = RemoteException.Reason.DENIED
         val activity = launch()

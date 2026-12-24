@@ -2,7 +2,7 @@
 <!-- The texts of values/strings.xml in German. docs/translating.md says how to translate them. -->
 <resources>
     <string name="list_separator">", "</string>
-    <string name="two_sentences">%1$s %2$s</string>
+    <string name="two_sentences">%1$s %2$s</string>
     <string name="sentence_ended">%1$s.</string>
     <string name="settings">Einstellungen</string>
     <string name="about">Info</string>
@@ -133,7 +133,7 @@
     <string name="share_no_guest">Keine Gäste erlaubt</string>
     <string name="share_no_encryption">Kann nicht verschlüsseln</string>
     <string name="share_unreachable_named">%1$s ist nicht erreichbar</string>
-    <string name="share_denied_named">%1$s hat Nutzername oder Passwort nicht akzeptiert</string>
+    <string name="share_denied_named">%1$s hat den Nutzernamen oder das Passwort nicht akzeptiert</string>
     <string name="share_no_guest_named">%1$s lässt keine Gäste zu: Gib einen Nutzernamen an</string>
     <string name="share_missing_named">%1$s wurde auf dem Server nicht gefunden: Prüfe den Pfad</string>
     <string name="share_no_encryption_named">%1$s kann die Verbindung nicht verschlüsseln: Schalte „Immer verschlüsseln“ aus, um die Freigabe trotzdem zu verwenden</string>
@@ -142,7 +142,7 @@
     <string name="opds_edit_title">OPDS-Katalog bearbeiten</string>
     <string name="opds_address_hint">Die OPDS-Adresse des Katalogs, wie sein Server sie anzeigt</string>
     <string name="opds_address_keep">Leer lassen, um die gespeicherte Adresse zu behalten: %1$s</string>
-    <string name="opds_address_lost">Die gespeicherte Adresse ist nicht mehr lesbar; gib sie noch einmal ein. Sie lag auf %1$s</string>
+    <string name="opds_address_lost">Die gespeicherte Adresse ist nicht mehr lesbar; gib sie noch einmal ein. Server: %1$s</string>
     <string name="opds_http_address_warning">Einfaches http: Alle im selben Netzwerk können die Adresse und jeden Schlüssel darin lesen</string>
     <string name="opds_user_hint">Leer lassen, wenn der Server keinen verlangt</string>
     <string name="opds_problem_empty">Gib die Adresse des Katalogs ein</string>
@@ -503,11 +503,11 @@
     <string name="menu_clear_all_history">Gesamten Verlauf löschen…</string>
     <string name="menu_clear_missing_history">Fehlende aus Verlauf löschen…</string>
     <string name="menu_clear_all_bookmarks">Alle Lesezeichen löschen…</string>
-    <string name="menu_clear_missing_bookmarks">Fehlende Lesezeichen löschen…</string>
+    <string name="menu_clear_missing_bookmarks">Lesezeichen fehlender Bücher löschen…</string>
     <string name="menu_clear_all_favorites">Alle Favoriten löschen…</string>
     <string name="menu_clear_missing_favorites">Fehlende Favoriten löschen…</string>
     <string name="confirm_clear_missing_history_title">Fehlende aus Verlauf löschen?</string>
-    <string name="confirm_clear_missing_bookmarks_title">Fehlende Lesezeichen löschen?</string>
+    <string name="confirm_clear_missing_bookmarks_title">Lesezeichen fehlender Bücher löschen?</string>
     <string name="confirm_clear_missing_favorites_title">Fehlende Favoriten löschen?</string>
     <plurals name="confirm_clear_missing_history_msg">
         <item quantity="one">Entfernt %1$d Buch, das nicht mehr dort ist, wo es zuletzt war.</item>
@@ -571,7 +571,7 @@
     <string name="sort_direction_short">Richt.</string>
     <string name="sort_newest_short">neueste</string>
     <string name="sort_oldest_short">älteste</string>
-    <string name="sort_recent_short">jüngste</string>
+    <string name="sort_recent_short">neueste</string>
     <string name="sort_largest_short">größte</string>
     <string name="sort_smallest_short">kleinste</string>
     <string name="sort_longest_short">längste</string>
@@ -811,7 +811,7 @@
         <item quantity="other">%1$d von %2$d Seiten werden nicht vergrößert und bleiben, wie sie sind: zu groß, animiert oder nicht lesbar</item>
     </plurals>
     <string name="upscale_kept_fallback">Um große Seiten zu vergrößern, lege „Ersatzmodell für große Seiten“ unter Einstellungen › Bildverarbeitung fest</string>
-    <string name="upscale_each_own">Eigenes je Buch</string>
+    <string name="upscale_each_own">Je nach Buch</string>
     <string name="upscale_models_hint_one">Hier gewählte Modelle gelten nur für diesen Durchgang</string>
     <string name="upscale_models_hint_many">Jedes Buch behält seine eigenen Modelle. Ein hier gewähltes wird für alle verwendet, aber nur in diesem Durchgang.</string>
     <string name="upscale_quality">Qualität · %1$d</string>
@@ -842,7 +842,7 @@
     </plurals>
     <string name="unenlarged_title">Nicht vergrößerte Seiten</string>
     <string name="unenlarged_message">Diese Seiten blieben unverändert, weil sie zu groß, animiert, durchsichtig oder nicht lesbar sind:</string>
-    <string name="unenlarged_broken">Bei diesen Seiten ist es fehlgeschlagen, sie blieben unverändert. Das Original ist noch da: Skaliere es noch einmal hoch, auch mit einem anderen Modell, um es erneut zu versuchen:</string>
+    <string name="unenlarged_broken">Diese Seiten konnten nicht hochskaliert werden und blieben unverändert. Das Original ist noch da: Skaliere es noch einmal hoch, eventuell mit einem anderen Modell, um es erneut zu versuchen:</string>
     <string name="upscale_stopped_title">Hochskalieren nicht abgeschlossen</string>
     <string name="upscale_model_failed">Das Modell ist bei %1$s gescheitert, das Buch bleibt unverändert. Versuche es noch einmal oder wähle ein anderes Modell.</string>
     <string name="upscale_model_missing">Ein Modell ist nicht heruntergeladen</string>
@@ -887,12 +887,12 @@
     <string name="convert_saved_in">Neue Dateien von Büchern auf Freigaben kommen nach %1$s; die Bücher dort bleiben unverändert</string>
     <string name="convert_saved_in_packed">CBZs von Ordnern auf Freigaben kommen nach %1$s; die Ordner dort bleiben unverändert</string>
     <string name="convert_blocked">Konvertieren bei kostenpflichtiger Verbindung blockiert. Siehe Einstellungen › Netzwerk.</string>
-    <string name="convert_large_title">Umfangreiches Konvertieren über kostenpflichtige Verbindung</string>
+    <string name="convert_large_title">Große Konvertierung über kostenpflichtige Verbindung</string>
     <string name="convert_large_msg">Das Konvertieren dieser Elemente kann über diese kostenpflichtige Verbindung %1$s an Daten verbrauchen, einschließlich Uploads</string>
     <string name="convert_large_go">Trotzdem konvertieren</string>
     <string name="embed_metadata">Metadaten einbetten</string>
-    <string name="embed_review">Durchsehen…</string>
-    <string name="embed_metadata_hint">Schreibt Leserichtung, Vorschaubild und Doppelseitenauswahl in die ComicInfo.xml jeder neuen Datei. Eine erkannte Richtung, die du nicht durchsiehst, wird als unbestätigt markiert.</string>
+    <string name="embed_review">Prüfen…</string>
+    <string name="embed_metadata_hint">Schreibt Leserichtung, Vorschaubild und Doppelseiten-Einstellungen in die ComicInfo.xml jeder neuen Datei. Eine erkannte Richtung, die du nicht prüfst, wird als unbestätigt markiert.</string>
     <string name="embed_title">Metadaten einbetten</string>
     <string name="embed_title_of">Metadaten einbetten (%1$d von %2$d)</string>
     <string name="embed_share_note">Auf einer Freigabe: Das ganze Buch (%1$s) wird geladen und dann an derselben Stelle wieder hochgeladen</string>
@@ -904,7 +904,7 @@
     <string name="embed_source_none">Keine Richtung festgelegt oder erkannt</string>
     <string name="embed_cover">Vorschaubild: Seite %1$d</string>
     <string name="embed_cover_source">Für dieses Buch ausgewählt</string>
-    <string name="embed_spreads">Doppelseitenauswahl: %1$s</string>
+    <string name="embed_spreads">Doppelseiten: %1$s</string>
     <string name="embed_spreads_source">Für dieses Buch festgelegt</string>
     <string name="embed_spreads_first_alone">erste Seite einzeln</string>
     <string name="embed_spreads_first_paired">erste Seite kombiniert</string>
@@ -923,7 +923,7 @@
     <string name="embed_repack_title">Zum Einbetten in CBZ umpacken</string>
     <string name="embed_repack_message">CBR-, CB7- und CBT-Bücher können so, wie sie sind, keine Metadaten aufnehmen. „In CBZ umpacken“ bettet sie in die neue Datei ein.\n\n%1$s</string>
     <string name="embed_nothing">Keine Metadaten eingebettet</string>
-    <string name="embed_refused_not_zip">%1$s ist im Inneren kein ZIP; „In CBZ umpacken“ bettet die Metadaten ein</string>
+    <string name="embed_refused_not_zip">%1$s ist kein echtes ZIP; „In CBZ umpacken“ bettet die Metadaten in die neue Datei ein</string>
     <string name="embed_refused_encrypted">%1$s enthält verschlüsselte Dateien</string>
     <string name="embed_refused_spanned">%1$s ist auf mehrere Dateien verteilt</string>
     <plurals name="embedded_count">
@@ -1045,8 +1045,8 @@
         <item quantity="one">%1$d Ordner packen?</item>
         <item quantity="other">%1$d Ordner packen?</item>
     </plurals>
-    <string name="pack_message_one">Aus den Bildern des Ordners wird eine CBZ daneben. Der Ordner wird entfernt, sobald die CBZ geprüft ist.</string>
-    <string name="pack_message">Aus den Bildern jedes Ordners wird eine CBZ daneben. Der Ordner wird entfernt, sobald die CBZ geprüft ist.</string>
+    <string name="pack_message_one">Aus den Bildern des Ordners entsteht daneben eine CBZ. Der Ordner wird entfernt, sobald die CBZ geprüft ist.</string>
+    <string name="pack_message">Aus den Bildern jedes Ordners entsteht daneben eine CBZ. Der Ordner wird entfernt, sobald die CBZ geprüft ist.</string>
     <string name="pack_message_away_one">Aus den Bildern des Ordners wird eine CBZ</string>
     <string name="pack_message_away">Aus den Bildern jedes Ordners wird eine CBZ</string>
     <string name="pack_why_subfolders">Enthält Ordner</string>
@@ -1108,7 +1108,7 @@
     <string name="info_file">Datei</string>
     <string name="info_folder">Ordner</string>
     <string name="info_format">Format</string>
-    <string name="info_format_mismatch">%1$s (eigentlich %2$s)</string>
+    <string name="info_format_mismatch">%1$s (tatsächlich %2$s)</string>
     <string name="info_size">Größe</string>
     <string name="info_pages">Seiten</string>
     <string name="direction_info">%1$s (%2$s)</string>
@@ -1123,7 +1123,7 @@
     </plurals>
     <string name="direction_update">Aktualisieren…</string>
     <string name="direction_info_over">%1$s (%2$s; für den Ordner gilt %3$s)</string>
-    <string name="direction_info_overriding">%1$s (%2$s, statt %3$s %4$s)</string>
+    <string name="direction_info_overriding">%1$s (%2$s, statt %3$s %4$s)</string>
     <string name="menu_keep_on">Bildschirm anlassen</string>
     <string name="menu_night">Nachtfilter</string>
     <string name="menu_reading_dir">Leserichtung</string>
@@ -1274,7 +1274,7 @@
     <string name="chapters_in_book">Kapitel in diesem Buch</string>
     <string name="chapters_in_folder">In diesem Ordner</string>
     <string name="chapter_read">Gelesen</string>
-    <string name="chapter_loose">Andere Seiten</string>
+    <string name="chapter_loose">Weitere Seiten</string>
     <string name="chapter_page">Seite %1$d</string>
     <string name="chapter_pages">Seiten %1$d–%2$d</string>
     <string name="reading_ltr">Links nach rechts</string>
@@ -1305,7 +1305,7 @@
     <string name="chapter_end_msg">Du hast „%1$s“ zu Ende gelesen</string>
     <string name="open_next_chapter">Nächstes Kapitel</string>
     <string name="open_prev_chapter">Vorheriges Kapitel</string>
-    <string name="no_next_chapter">Kein nächstes Kapitel in diesem Ordner</string>
+    <string name="no_next_chapter">Kein weiteres Kapitel in diesem Ordner</string>
     <string name="no_prev_chapter">Kein vorheriges Kapitel in diesem Ordner</string>
     <string name="finished_last_chapter">Das war das letzte Kapitel in diesem Ordner</string>
     <string name="str_filter_none">Keiner</string>
@@ -1445,9 +1445,9 @@
     <string name="metered_use_full">Vollständig: Nichts wird übersprungen</string>
     <string name="metered_use_custom">Benutzerdefiniert: Ein Teil der Netzwerknutzung im Hintergrund wird übersprungen</string>
     <string name="pref_metered_start">Selbst gestartete Aktionen bei kostenpflichtigen Verbindungen</string>
-    <string name="metered_start_block">Blockieren: Bücher auf Freigaben öffnen, Downloads, „Einfügen“, „Konvertieren“ und „Vergleichen“ werden nicht ausgeführt</string>
-    <string name="metered_start_ask">Fragen: Bücher auf Freigaben öffnen, Downloads, „Einfügen“ und „Konvertieren“ fragen über %1$s zuerst nach</string>
-    <string name="metered_start_allow">Zulassen: Bücher auf Freigaben öffnen, Downloads, „Einfügen“, „Konvertieren“ und „Vergleichen“ werden immer ausgeführt</string>
+    <string name="metered_start_block">Blockieren: Downloads, das Öffnen von Büchern auf Freigaben, „Einfügen“, „Konvertieren“ und „Vergleichen“ werden nicht ausgeführt</string>
+    <string name="metered_start_ask">Fragen: Vor Downloads, dem Öffnen von Büchern auf Freigaben, „Einfügen“ und „Konvertieren“ wird bei mehr als %1$s nachgefragt</string>
+    <string name="metered_start_allow">Zulassen: Downloads, das Öffnen von Büchern auf Freigaben, „Einfügen“, „Konvertieren“ und „Vergleichen“ werden immer ausgeführt</string>
     <string name="metered_start_none">Blockiert: Die Netzwerknutzung im Hintergrund steht auf „Keine“</string>
     <string name="pref_metered_warn_mb">Grenze für große Bücher</string>
     <string name="pref_metered_warn_mb_desc">%1$s. „Fragen“ gilt oberhalb dieser Größe.</string>
@@ -1462,12 +1462,12 @@
     <string name="net_skip_none">Nichts: Das Öffnen von Büchern, Suchen, „Herunterladen“ und „Vergleichen“ werden immer ausgeführt</string>
     <string name="net_skip_explicit">%1$s. Das Öffnen von Büchern, Suchen, „Herunterladen“ und „Vergleichen“ werden immer ausgeführt.</string>
     <string name="big_book_title">Großes Buch über kostenpflichtige Verbindung</string>
-    <string name="big_book_msg">%1$s ist %2$s groß. Das Öffnen über diese kostenpflichtige Verbindung kann bis zu ebenso viele Daten verbrauchen.</string>
+    <string name="big_book_msg">%1$s ist %2$s groß. Das Öffnen über diese kostenpflichtige Verbindung verbraucht höchstens ebenso viele Daten.</string>
     <string name="big_book_open">Trotzdem öffnen</string>
     <string name="big_book_blocked">%1$s nicht geöffnet: bei kostenpflichtiger Verbindung blockiert. Siehe Einstellungen › Netzwerk.</string>
     <string name="compare_blocked">Vergleichen bei kostenpflichtiger Verbindung blockiert. Siehe Einstellungen › Netzwerk.</string>
     <string name="paste_blocked">Einfügen bei kostenpflichtiger Verbindung blockiert. Siehe Einstellungen › Netzwerk.</string>
-    <string name="paste_large_title">Umfangreiches Einfügen über kostenpflichtige Verbindung</string>
+    <string name="paste_large_title">Große Datenmenge über kostenpflichtige Verbindung</string>
     <string name="paste_large_msg">%1$s ist %2$s groß. Das Einfügen über diese kostenpflichtige Verbindung kann ebenso viele Daten verbrauchen.</string>
     <plurals name="paste_large_many_msg">
         <item quantity="one">%1$d Element ist %2$s groß. Das Einfügen über diese kostenpflichtige Verbindung kann ebenso viele Daten verbrauchen.</item>
@@ -1496,7 +1496,7 @@
     <string name="pref_brightness_gesture_desc">Ändert „Bildschirmhelligkeit“ und schaltet dort „Auto“ aus</string>
     <string name="pref_reading_dir">Standard-Leserichtung</string>
     <string name="pref_detect_direction">Leserichtung erkennen</string>
-    <string name="pref_detect_direction_desc">Liest Webtoon-Teilstücke von oben nach unten und Manga von rechts nach links, anhand von Seitenformen und Nähten, ComicInfo, Cover oder Verlag. Die eigene Richtung eines Ordners hat Vorrang.</string>
+    <string name="pref_detect_direction_desc">Zeigt Webtoon-Teilstücke von oben nach unten und Manga von rechts nach links; erkennt sie an Seitenformen und Nähten, ComicInfo, Cover oder Verlag. Die eigene Richtung eines Ordners hat Vorrang.</string>
     <string name="direction_rtl">Rechts nach links</string>
     <string name="direction_ltr">Links nach rechts</string>
     <string name="direction_ttb">Oben nach unten</string>
@@ -1596,15 +1596,15 @@
     <string name="ai_step_artifacts">Artefaktentfernung</string>
     <string name="ai_step_descreen">Entrastern</string>
     <string name="ai_step_upscale">Hochskalieren</string>
-    <string name="ai_blurb_waifu2x">Originalgetreue, schnelle und zuverlässige Verbesserung der Klarheit; hilft wenig bei unscharfen Zeichnungen oder Treppchenlinien</string>
+    <string name="ai_blurb_waifu2x">Originalgetreue, schnelle und zuverlässige Verbesserung der Klarheit; hilft wenig bei unscharfen Zeichnungen oder gezackten Linien</string>
     <string name="ai_blurb_waifu2x_denoise">Mittelweg zwischen originalgetreu und verbessert, schärft Details; kann Texturen leicht verwischen</string>
     <string name="ai_blurb_opencomic_upscale">Schärfer; kann Rauschen, Ringing und ähnliche Fehler des Originals entfernen; langsamer als waifu2x</string>
     <string name="ai_blurb_real_esrgan_anime">Schärfste Restaurierung, für alte oder niedrig aufgelöste Webcomics; nicht originalgetreu: erfindet feine Details, Texturen und Farben neu</string>
     <string name="ai_blurb_descreen_v2">Für gescannte Drucke mit sichtbaren Punktmustern; macht saubere Zeichnungen weicher</string>
     <string name="ai_blurb_descreen_v3">Für gescannte Drucke mit sichtbaren Punktmustern</string>
-    <string name="ai_blurb_jpeg_quick">Für JPEG-Seiten: schnelle, brauchbare Bereinigung mit wenig Unschärfe; andere Seiten lassen es aus</string>
-    <string name="ai_blurb_jpeg_quick_manga">Für JPEG-Seiten von Manga: schnelle und wirksame Bereinigung, Weiß bleibt weiß; andere Seiten lassen es aus</string>
-    <string name="ai_blurb_jpeg_quick_smooth">Für einfache JPEG-Seiten mit starken Artefakten: schnelle und gründliche Bereinigung; andere Seiten lassen es aus</string>
+    <string name="ai_blurb_jpeg_quick">Für JPEG-Seiten: schnelle, brauchbare Bereinigung mit wenig Unschärfe; wird bei anderen Seiten übersprungen</string>
+    <string name="ai_blurb_jpeg_quick_manga">Für Manga-Seiten im JPEG-Format: schnelle und wirksame Bereinigung, Weiß bleibt weiß; wird bei anderen Seiten übersprungen</string>
+    <string name="ai_blurb_jpeg_quick_smooth">Für einfache JPEG-Seiten mit starken Artefakten: schnelle und gründliche Bereinigung; wird bei anderen Seiten übersprungen</string>
     <string name="ai_blurb_quick_descreen">Schnelles klassisches Entrastern für gescannte Drucke mit sichtbaren Punktmustern; Zeichnungen außerhalb der Punktflächen bleiben, wie sie sind</string>
     <string name="ai_blurb_pixel_art">Für Pixel-Art, auch wenn sie in Blöcken vergrößert wurde: glatte Umrisse ohne Unschärfe; braucht verlustfreie Seiten, nicht für andere Zeichnungen gedacht</string>
     <string name="ai_blurb_waifu2x_art_auto">Für JPEG-Seiten: entfernt Blöcke und Ringing so stark, wie es die Komprimierung der jeweiligen Seite erfordert; andere Seiten erhalten Stärke 1</string>
@@ -1612,7 +1612,7 @@
     <string name="ai_model_details_builtin">%1$d× · integriert</string>
     <string name="ai_model_info_builtin">%1$s\n\nIn die App integriert; kein Download nötig. %2$s</string>
     <string name="ai_builtin_how_jpeg">Läuft auf der CPU und nutzt die in jeder JPEG-Datei gespeicherten Komprimierungsstufen, nur bei JPEG-Seiten, die in voller Größe gelesen werden.</string>
-    <string name="ai_builtin_how_descreen">Findet die Punktmuster jeder Seite auf der CPU und läuft dann auf der GPU; eine Seite ohne Punktmuster, oder wenn die GPU es nicht ausführen kann, bleibt unverändert.</string>
+    <string name="ai_builtin_how_descreen">Findet die Punktmuster jeder Seite auf der CPU und läuft dann auf der GPU; Seiten ohne Punktmuster und Seiten, die die GPU nicht verarbeiten kann, bleiben unverändert.</string>
     <string name="ai_builtin_how_pixel_art">xBRZ von Zenju (GPL 3.0), auf der CPU. In ganzen Blöcken vergrößerte Zeichnungen werden zuerst auf ihre eigenen Pixel zurückgeführt. Schon ein abweichender Pixel verdeckt die Blöcke, daher werden JPEG-Seiten so skaliert, wie sie sind, ebenso Seiten, die ein Modell für „Artefaktentfernung“ oder „Entrastern“ zuvor verändert hat.</string>
     <string name="ai_builtin">Integriert</string>
     <string name="ai_level_auto">auto</string>
@@ -1625,17 +1625,17 @@
     <string name="ai_blurb_artcnn">Für weiche oder leicht komprimierte Seiten, schärfer als CuNNy; weniger originalgetreu als waifu2x</string>
     <string name="ai_blurb_anime4k_a">Für saubere Zeichnungen, die schärfere Linien brauchen; schärft auch Komprimierungsartefakte</string>
     <string name="ai_blurb_anime4k_b">Für leicht komprimierte Zeichnungen, bereinigt sie und verdeutlicht Linien; hilft wenig bei unscharfen Zeichnungen</string>
-    <string name="ai_blurb_anime4k_c">Mittelweg zwischen Detail und Bereinigung für saubere oder leicht komprimierte Zeichnungen; hilft wenig bei unscharfen Zeichnungen</string>
+    <string name="ai_blurb_anime4k_c">Mittelweg zwischen Details und Bereinigung für saubere oder leicht komprimierte Zeichnungen; hilft wenig bei unscharfen Zeichnungen</string>
     <string name="ai_blurb_anime4k_upscale">Für saubere Zeichnungen, bewahrt die meisten Details; schärft auch Komprimierungsartefakte</string>
     <string name="ai_blurb_anime4k_upscale_denoise">Für leicht verrauschte Zeichnungen, wie Anime4K C; etwas weniger scharf und sauber</string>
-    <string name="ai_blurb_anime4k_restore">Bereinigt und verdickt Linien leicht und hält sie scharf; keine JPEG-Bereinigung</string>
-    <string name="ai_blurb_anime4k_restore_soft">Bereinigt und verdickt Linien leicht, weicher als Restore; keine JPEG-Bereinigung</string>
+    <string name="ai_blurb_anime4k_restore">Bereinigt Linien, verdickt sie leicht und hält sie scharf; keine JPEG-Bereinigung</string>
+    <string name="ai_blurb_anime4k_restore_soft">Bereinigt Linien und verdickt sie leicht, weicher als Restore; keine JPEG-Bereinigung</string>
     <string name="ai_model_default">%1$s (Standard)</string>
     <string name="ai_model_slow">Langsam (~%1$d s pro Seite)</string>
     <string name="ai_rating_speed">Tempo</string>
     <string name="ai_rating_crisp">Schärfe</string>
     <string name="ai_rating_color">Farbe</string>
-    <string name="ai_rating_detail">Detail</string>
+    <string name="ai_rating_detail">Details</string>
     <string name="ai_rating_desharp">Entschärfen</string>
     <string name="ai_rating_lines">Linien</string>
     <string name="ai_rating_crisp_hint">Macht unscharfe oder mit Artefakten belastete Zeichnungen scharf</string>
@@ -1694,7 +1694,7 @@
     <string name="ai_import_heavy">Aufwendige Modelle sind beim Lesen vielleicht zu langsam: Eine nicht rechtzeitig fertige Seite wird unverarbeitet angezeigt, und langsame Modelle kosten mehr Akku und erzeugen mehr Wärme</string>
     <string name="ai_import_save">Importieren</string>
     <string name="ai_import_warn_title">%1$s trotzdem importieren?</string>
-    <string name="ai_import_warn_slow">Eine Seite würde auf diesem Gerät etwa %1$d s dauern, mehr als %2$d s: Seiten warten lange darauf, und es kostet mehr Akku und erzeugt mehr Wärme</string>
+    <string name="ai_import_warn_slow">Eine Seite würde auf diesem Gerät etwa %1$d s dauern, mehr als %2$d s: Du wartest lange auf jede Seite, und es kostet mehr Akku und erzeugt mehr Wärme</string>
     <string name="ai_import_anyway">Trotzdem importieren</string>
     <string name="ai_import_discard">Verwerfen</string>
     <string name="ai_import_preview_title">%1$s: vorher und nachher</string>
@@ -1716,7 +1716,7 @@
     <string name="ai_refused_does_not_run">Es scheitert an einem RGB-Bild</string>
     <string name="ai_refused_shape">Seine Ausgabe ist nicht das um einen ganzzahligen Faktor vergrößerte Bild (1×, 2×, 3×…)</string>
     <string name="ai_refused_reach">Seine Ausgabe hängt von zu weit entfernten Teilen des Bildes ab, um in Kacheln ohne sichtbare Nähte zu laufen</string>
-    <string name="ai_refused_memory">Es hier auszuführen, würde etwa %1$s Arbeitsspeicher belegen, mehr als die %2$s, die ein Modell auf diesem Gerät belegen darf</string>
+    <string name="ai_refused_memory">Es bräuchte hier etwa %1$s Arbeitsspeicher, mehr als die %2$s, die ein Modell auf diesem Gerät belegen darf</string>
     <string name="ai_refused_memory_unknown">Es braucht mehr Arbeitsspeicher, als ein Modell auf diesem Gerät belegen darf</string>
     <string name="ai_refused_too_slow">Es bräuchte auf diesem Gerät etwa %1$d s pro Seite, länger, als die Leseansicht je auf eine Seite wartet (%2$d s), daher könnte keine seiner Seiten angezeigt werden</string>
     <string name="ai_refused_too_slow_check">Die Prüfung dauerte über %1$d s: Es wäre hier viel zu langsam</string>
@@ -1923,7 +1923,7 @@
     <string name="confirm_clear_cache_title">Cache leeren?</string>
     <string name="confirm_clear_cache_msg">Gibt %1$s frei: Vorschaubilder, Seitenvorschauen, verarbeitete Seiten, Kopien von Netzwerkdateien und verschachtelten Archiven sowie aus Büchern gelesene Daten. Alles wird bei Bedarf neu erstellt; dafür werden Bücher erneut gelesen, auch auf Freigaben.</string>
     <string name="confirm_clear_library_title">Bibliotheksdaten löschen?</string>
-    <string name="confirm_clear_library_msg">Löscht alles, was zu deinen Büchern und Ordnern gespeichert ist: Favoriten, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten, die eigenen Einstellungen aller Bücher und Ordner und die Links geteilter Bücher. Das kann nicht rückgängig gemacht werden: Exportiere vorher eine Sicherung, um sie zu behalten. Lesestatistik, Einstellungen und Netzwerkfreigaben bleiben erhalten.</string>
+    <string name="confirm_clear_library_msg">Löscht alles, was zu deinen Büchern und Ordnern gespeichert ist: Favoriten, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten, die eigenen Einstellungen aller Bücher und Ordner und die Links geteilter Bücher. Das kann nicht rückgängig gemacht werden: Exportiere vorher eine Sicherung, um diese Daten zu behalten. Lesestatistik, Einstellungen und Netzwerkfreigaben bleiben erhalten.</string>
     <string name="confirm_clear_library_check">Endgültig löschen</string>
     <string name="confirm_clear_library_export">Zuerst exportieren</string>
     <string name="confirm_reset_title">Alle Einstellungen zurücksetzen?</string>
@@ -1946,7 +1946,7 @@
         <item quantity="one">Entfernt die Gelesen-Markierung aller Bücher direkt in %1$d Ordner. Der Lesefortschritt bleibt erhalten.</item>
         <item quantity="other">Entfernt die Gelesen-Markierung aller Bücher direkt in %1$d Ordnern. Der Lesefortschritt bleibt erhalten.</item>
     </plurals>
-    <string name="pref_pinch_peek">Zum Hineinschauen aufziehen</string>
+    <string name="pref_pinch_peek">Zum Hineinschauen Finger spreizen</string>
     <string name="peek_off">Aus</string>
     <string name="peek_only">Hineinschauen</string>
     <string name="peek_open">Hineinschauen &amp; öffnen</string>
@@ -1968,7 +1968,7 @@
     <string name="sort_z_a">Z → A</string>
     <string name="sort_newest">neueste zuerst</string>
     <string name="sort_oldest">älteste zuerst</string>
-    <string name="sort_recent">jüngste zuerst</string>
+    <string name="sort_recent">neueste zuerst</string>
     <string name="sort_largest">größte zuerst</string>
     <string name="sort_smallest">kleinste zuerst</string>
     <string name="sort_longest">längste zuerst</string>

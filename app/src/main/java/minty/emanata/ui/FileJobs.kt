@@ -1533,7 +1533,6 @@ internal class FileJobs(
                         is Compactor.Result.Unchanged -> {
                             if (upscaling == null) throw IOException("Not packed: ${dir.name}")
                             unchanged++
-                            if (made.failed.isEmpty()) without.needless(plan.folder)
                             if (made.failed.isNotEmpty()) failedPages[dir.name] = made.failed
                             if (made.broken.isNotEmpty()) broken[dir.name] = made.broken
                             continue

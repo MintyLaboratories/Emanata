@@ -15,6 +15,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /** The lists of books the library shows in their own tabs ([Library.watchLists]). */
 enum class LibraryList { FAVORITES, HISTORY, BOOKMARKS }
@@ -1145,18 +1146,20 @@ class Library(context: Context) {
     }
 
     // ---------------- reading statistics ----------------
-    /** Adds [seconds] of reading time and [pages] newly seen pages to today's totals. */
-    fun addReading(seconds: Long, pages: Int) {
+    /** Adds [seconds] of reading time up to [until] and [pages] newly seen pages to the totals, each day it touched as one read. */
+    fun addReading(seconds: Long, pages: Int, until: ZonedDateTime = ZonedDateTime.now()) {
         synchronized(LOCK) {
             if (seconds <= 0 && pages <= 0) return@synchronized
             val o = readObject(KEY_STATS)
             o.put("seconds", o.optLong("seconds") + seconds.coerceAtLeast(0))
             o.put("pages", o.optLong("pages") + pages.coerceAtLeast(0))
             val days = o.optJSONArray("days") ?: JSONArray()
-            val today = LocalDate.now().toString()
-            var has = false
-            for (i in 0 until days.length()) if (days.optString(i) == today) has = true
-            if (!has) days.put(today)
+            val known = (0 until days.length()).mapTo(HashSet()) { days.optString(it) }
+            var day = until.minusSeconds(seconds.coerceAtLeast(0)).toLocalDate()
+            while (day <= until.toLocalDate()) {
+                if (known.add(day.toString())) days.put(day.toString())
+                day = day.plusDays(1)
+            }
             // Keep roughly ten years of days.
             val trimmed = JSONArray()
             for (i in (days.length() - MAX_DAYS).coerceAtLeast(0) until days.length()) trimmed.put(days.get(i))

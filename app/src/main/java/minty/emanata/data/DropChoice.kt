@@ -1,6 +1,5 @@
 package minty.emanata.data
 
-import org.json.JSONException
 import org.json.JSONObject
 
 /** What Drop does to a book's file: marks it Dropped (the file stays), or deletes the file. */
@@ -45,12 +44,7 @@ data class DropChoice(val does: DropDoes = DropDoes.MARK, val search: Boolean = 
         /** Reads [encode]'s text; null or unreadable text gives [DEFAULT]. */
         fun decode(text: String?): DropChoice {
             if (text.isNullOrBlank()) return DEFAULT
-            val o = try {
-                JSONObject(text)
-            } catch (e: JSONException) {
-                return DEFAULT
-            }
-            return of(o)
+            return runCatching { JSONObject(text) }.getOrNull()?.let(::of) ?: DEFAULT
         }
 
         /** Reads [toJson]'s object; missing fields take their defaults. */

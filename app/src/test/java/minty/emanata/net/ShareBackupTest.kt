@@ -2,13 +2,15 @@ package minty.emanata.net
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Shares in backups: passwords sealed for this device, lost anywhere else. */
+/** Shares in backups: passwords sealed with a typed password, or for this device and lost anywhere else. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class ShareBackupTest {
@@ -145,6 +147,62 @@ class ShareBackupTest {
         val restored = ShareBackup.import(json, "device-1").single()
         assertTrue("capped", System.nanoTime() - started < 60_000_000_000L)
         assertTrue("another key", restored.passwordLost)
+    }
+
+    private fun chars(text: String) = text.toCharArray()
+
+    @Test
+    fun aTypedPasswordOpensThemOnAnyDevice() {
+        val json = ShareBackup.export(listOf(smb, dav, open, opds), "device-1", withPasswords = true, password = chars("correct horse"))
+        for (secret in listOf("pw-a", "pw-d", "personal-key", "correct horse")) assertFalse(secret, json.toString().contains(secret))
+        assertEquals(ShareBackup.PASSWORD_ITERATIONS, json.getInt("iterations"))
+        assertTrue(ShareBackup.needsPassword(json))
+        val unlocked = ShareBackup.unlock(json, chars("correct horse"))
+        assertEquals(listOf(smb, dav, open, opds), ShareBackup.import(json, "device-2", unlocked))
+        assertEquals(listOf(smb, dav, open, opds), ShareBackup.import(json, null, unlocked))
+    }
+
+    @Test
+    fun aWrongPasswordOpensNothingAndSkippingLeavesThemLost() {
+        val json = ShareBackup.export(listOf(smb, open, opds), "device-1", withPasswords = true, password = chars("right"))
+        for (wrong in listOf("Right", "right ", "")) assertNull(wrong, ShareBackup.unlock(json, chars(wrong)))
+        // The device it was made on opens them no more than another.
+        val skipped = ShareBackup.import(json, "device-1")
+        assertEquals(listOf(true, false, false), skipped.map { it.passwordLost })
+        assertEquals(listOf(false, false, true), skipped.map { it.addressLost })
+        assertEquals(smb.path, skipped[0].path)
+    }
+
+    @Test
+    fun aTypedPasswordNeedsNoDeviceId() {
+        val json = ShareBackup.export(listOf(smb), null, withPasswords = true, password = chars("right"))
+        assertEquals(listOf(smb), ShareBackup.import(json, null, ShareBackup.unlock(json, chars("right"))))
+    }
+
+    @Test
+    fun anAccentedPasswordOpensHoweverTheKeyboardWritesIt() {
+        val json = ShareBackup.export(listOf(smb), null, withPasswords = true, password = chars("caf\u00e9"))
+        assertNotNull(ShareBackup.unlock(json, chars("cafe\u0301")))
+    }
+
+    @Test
+    fun noPasswordIsAskedForWhereNoneOpensAnything() {
+        fun locked(share: Share, with: Boolean = true) = ShareBackup.export(listOf(share), "device-1", withPasswords = with, password = chars("right"))
+        assertFalse("sealed for the device", ShareBackup.needsPassword(ShareBackup.export(listOf(smb), "device-1", withPasswords = true)))
+        assertFalse("an empty one is none", ShareBackup.needsPassword(ShareBackup.export(listOf(smb), "device-1", withPasswords = true, password = chars(""))))
+        assertFalse("left out", ShareBackup.needsPassword(locked(smb, with = false)))
+        assertFalse("no secrets", ShareBackup.needsPassword(locked(open)))
+        val edits = mapOf<String, (org.json.JSONObject) -> Unit>(
+            "too many iterations" to { it.put("iterations", 1_000_001) }, "none" to { it.put("iterations", 0) }, "below none" to { it.put("iterations", -5) },
+            "iterations of another type" to { it.put("iterations", "many") }, "no salt" to { it.put("salt", "") }, "no check" to { it.remove("check") },
+            "no list" to { it.remove("list") }
+        )
+        for ((what, edit) in edits) {
+            val json = locked(smb).also(edit)
+            assertFalse(what, ShareBackup.needsPassword(json))
+            assertTrue(what, ShareBackup.import(json, "device-1").all { it.passwordLost })
+        }
+        assertNull(ShareBackup.unlock(locked(smb).put("iterations", Int.MAX_VALUE), chars("right")))
     }
 
     @Test

@@ -17,6 +17,7 @@ import minty.emanata.net.NetSkip
 import minty.emanata.net.Remotes
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.AutoScroll
+import minty.emanata.reader.Filters
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.ScaleFilter
 import minty.emanata.reader.Scaling
@@ -93,9 +94,9 @@ class Prefs(context: Context) {
         get() = str(KEY_LOCALE, Languages.SYSTEM)
         set(v) = put(KEY_LOCALE, v)
 
-    /** What archive file names are read in: [NameCharset.AUTO] or a charset's name. */
+    /** What archive file names are read in: [NameCharset.AUTO] or the name of a charset this device has. */
     var charset: String
-        get() = str(KEY_CHARSET, NameCharset.AUTO)
+        get() = str(KEY_CHARSET, NameCharset.AUTO).takeIf { it == NameCharset.AUTO || NameCharset.charset(it) != null } ?: NameCharset.AUTO
         set(v) = put(KEY_CHARSET, v)
 
     // ---------------------------------------------------------------- reader
@@ -133,12 +134,12 @@ class Prefs(context: Context) {
 
     /** screen | width | height | stretch */
     var fit: String
-        get() = str(KEY_FIT, "screen")
+        get() = ReaderLayout.fitOf(sp.getString(KEY_FIT, null))
         set(v) = put(KEY_FIT, v)
 
     /** none | invert | grayscale | contrast | sepia */
     var filter: String
-        get() = str(KEY_FILTER, "none")
+        get() = Filters.of(sp.getString(KEY_FILTER, null))
         set(v) = put(KEY_FILTER, v)
 
     /** The adjustments every book starts with; a book's own replace them. */
@@ -368,7 +369,7 @@ class Prefs(context: Context) {
 
     /** How much the local copies of books on network shares may take, in bytes. */
     val networkCacheBytes: Long
-        get() = (str(KEY_NETWORK_CACHE, DEFAULT_NETWORK_CACHE_MB).toLongOrNull() ?: DEFAULT_NETWORK_CACHE_MB.toLong()).coerceAtLeast(1) shl 20
+        get() = (sp.getString(KEY_NETWORK_CACHE, null)?.toLongOrNull()?.takeIf { it > 0 }?.coerceAtMost(MAX_NETWORK_CACHE_MB) ?: DEFAULT_NETWORK_CACHE_MB) shl 20
 
     /** How long a request to a network share waits for an answer ([Remotes.answerMs]), in milliseconds. */
     var networkTimeoutMs: Long
@@ -590,7 +591,7 @@ class Prefs(context: Context) {
 
     /** The user's name for the device's storage; null for "Device" ([StorageRoots.deviceName]). */
     var deviceName: String?
-        get() = sp.getString(KEY_DEVICE_NAME, null)?.takeIf { it.isNotBlank() }
+        get() = sp.getString(KEY_DEVICE_NAME, null)?.take(DEVICE_NAME_MAX)?.takeIf { it.isNotBlank() }
         set(v) = put(KEY_DEVICE_NAME, v?.trim()?.takeIf { it.isNotEmpty() })
 
     /** Re-points the startup folder, the output location, the libraries' Locations and the last folder browsed after [old] moved to [new]. */
@@ -877,6 +878,19 @@ class Prefs(context: Context) {
         e.apply()
     }
 
+    /**
+     * Removes settings stored as another type than theirs, so each reads as its default: SharedPreferences,
+     * and the settings screen's rows, throw on them. Called as the app starts, before any is read.
+     */
+    fun dropMistyped() {
+        val filters = TABS.map(::filterKey)
+        val odd = sp.all.filter { (k, v) -> if (k in filters) v !is String else k in KNOWN_KEYS && !fits(k, v) }.keys
+        if (odd.isEmpty()) return
+        val e = sp.edit()
+        odd.forEach(e::remove)
+        e.apply()
+    }
+
     /** Every stored setting, for backup; one never changed from its default may be absent. */
     fun exportAll(): Map<String, Any> = sp.all.filter { (k, v) -> fits(k, v) }.mapValues { it.value as Any }
 
@@ -905,6 +919,9 @@ class Prefs(context: Context) {
 
         /** The widest page gap, in dp. */
         const val PAGE_SPACING_MAX = 48
+
+        /** The longest name [deviceName] gives. */
+        private const val DEVICE_NAME_MAX = 100
 
         /** Space between grid covers, in dp: the default and the most. */
         const val COVER_SPACING_DEFAULT = 8
@@ -969,7 +986,10 @@ class Prefs(context: Context) {
         private const val KEY_SHOW_HIDDEN = "pref_show_hidden"
         private const val KEY_THUMBS = "pref_thumbs"
         const val KEY_NETWORK_CACHE = "pref_network_cache"
-        private const val DEFAULT_NETWORK_CACHE_MB = "2048"
+        private const val DEFAULT_NETWORK_CACHE_MB = 2048L
+
+        /** 1 TB: a larger number is no size. */
+        private const val MAX_NETWORK_CACHE_MB = 1L shl 20
         const val KEY_NETWORK_TIMEOUT = "pref_network_timeout"
         const val KEY_SIMILAR_SHARES = "pref_similar_shares"
         const val KEY_METERED_SKIP = "pref_metered_skip"

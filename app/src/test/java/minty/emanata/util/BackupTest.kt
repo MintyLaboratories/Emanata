@@ -16,6 +16,7 @@ import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.Share
+import minty.emanata.net.ShareBackup
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
 import org.json.JSONObject
@@ -155,6 +156,27 @@ class BackupTest {
     }
 
     @Test
+    fun aBackupNestedTooDeepIsNone() {
+        fun nested(depth: Int) = JSONObject(backup("Emanata")).toString().dropLast(1) + ",\"x\":" + "[".repeat(depth) + "]".repeat(depth) + "}"
+        assertNull(Backup.read(nested(64)))
+        assertTrue(Backup.read(nested(63)) != null)
+        val text = JSONObject(backup("Emanata")).put("note", "\"" + "[".repeat(100) + "\\").toString()
+        assertTrue("brackets in a text", Backup.read(text) != null)
+    }
+
+    /** Android reads such a number as an infinite one, and throws when it is written again. */
+    @Test
+    fun aBackupWithANumberNoJsonHasRestoresNothing() {
+        val odd = listOf("\"series\":{},\"odd\":[1e999]", "\"page_counts\":{\"${BookId(0x1a).hex}\":1e999}")
+        for (app in listOf("Emanata", "ComicReader")) for (row in odd) {
+            val json = "{\"app\":\"$app\",\"version\":1,\"library\":{\"favorites\":[\"/books/attic\"],$row},\"prefs\":{\"pref_volume_keys\":true}}"
+            assertFalse(Backup.import(context, json))
+            assertFalse("a setting of $app stored with $row", Prefs(context).volumeKeys)
+            assertTrue(Library(context).favorites().isEmpty())
+        }
+    }
+
+    @Test
     fun rejectsOtherApps() {
         assertFalse(Backup.import(context, backup("SomethingElse")))
         assertTrue(Library(context).favorites().isEmpty())
@@ -174,6 +196,53 @@ class BackupTest {
         assertEquals(FolderLayout.Direction("rtl"), library.folderLayout("/books/a"))
         assertTrue(library.folderLayout("/books/b") is FolderLayout.Frozen)
         assertTrue(JSONObject(context.getSharedPreferences("library", Context.MODE_PRIVATE).getString("series", "{}")!!).getJSONObject("/books/b").has("all"))
+    }
+
+    @Test
+    fun aTypedPasswordBringsSharesToAnotherDeviceAndReadingStoresNothing() {
+        val before = ShareStore.defaultBox
+        ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        try {
+            val shares = context.getSharedPreferences("shares", Context.MODE_PRIVATE)
+            shares.edit().clear().commit()
+            val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+            ShareStore(context).put(share)
+            Prefs(context).volumeKeys = true
+            val json = Backup.export(context, deviceId = "device-1", password = "zebra".toCharArray())
+            assertFalse(json.contains("zebra"))
+
+            shares.edit().clear().commit()
+            Prefs(context).volumeKeys = false
+            val content = Backup.read(json)!!
+            assertTrue(content.needsPassword)
+            val typed = listOf("wrong", "zebra").map(String::toCharArray)
+            assertNull(content.unlock(typed[0]))
+            val unlocked = content.unlock(typed[1])
+            for (password in typed) assertTrue("the password wiped", password.all { it == '\u0000' })
+            assertFalse("nothing stored yet", Prefs(context).volumeKeys)
+            assertTrue(ShareStore(context).all().isEmpty())
+
+            Backup.restore(context, content, deviceId = "device-2", unlocked = unlocked)
+            assertTrue(Prefs(context).volumeKeys)
+            assertEquals(listOf(share), ShareStore(context).all())
+        } finally {
+            ShareStore.defaultBox = before
+        }
+    }
+
+    @Test
+    fun theSharesAreOpenedBeforeAnythingIsStored() {
+        val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+        val shares = ShareBackup.export(listOf(share), null, withPasswords = true, password = "zebra".toCharArray())
+        val content = Backup.read(JSONObject(backup("Emanata")).put("prefs", JSONObject().put("pref_volume_keys", true)).put("shares", shares).toString())!!
+        val stored = ArrayList<Boolean>()
+        val opening = AesGcmBox {
+            stored += Prefs(context).volumeKeys || Library(context).favorites().isNotEmpty()
+            SecretKeySpec(ByteArray(32), "AES")
+        }
+        Backup.restore(context, content, unlocked = opening)
+        assertEquals("stored when the password was opened", listOf(false), stored)
+        assertTrue(Prefs(context).volumeKeys)
     }
 
     @Test

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A backup's password, as it is exported or restored: the dialog's message, the field, and for an export the choice to leave passwords out. The dialog sets the texts. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="?attr/dialogPreferredPadding"
+        android:paddingTop="@dimen/space_1">
+
+        <include layout="@layout/view_dialog_message" />
+
+        <com.google.android.material.textfield.TextInputLayout
+            android:id="@+id/backup_password_layout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            app:endIconMode="password_toggle">
+
+            <!-- Never saved with the screen: a typed password stays in memory. -->
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/backup_password"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textPassword"
+                android:maxLines="1"
+                android:saveEnabled="false" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.checkbox.MaterialCheckBox
+            android:id="@+id/dialog_check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start"
+            android:layout_marginStart="-6dp"
+            android:checked="false"
+            android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

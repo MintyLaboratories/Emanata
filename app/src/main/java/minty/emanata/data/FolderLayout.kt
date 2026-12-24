@@ -31,6 +31,12 @@ data class ReaderLayout(
         /** [value] when it names a mode, else paged. */
         fun modeOf(value: String?): String = value?.takeIf { it in MODES } ?: MODE_PAGED
 
+        const val FIT_SCREEN = "screen"
+        val FITS = listOf(FIT_SCREEN, "width", "height", "stretch")
+
+        /** [value] when it names a fit, else the whole page on the screen. */
+        fun fitOf(value: String?): String = value?.takeIf { it in FITS } ?: FIT_SCREEN
+
         /** [value] when it names a direction, else left to right. */
         fun dirOf(value: String?): String = value?.takeIf { it in DIRS } ?: DIR_LTR
 
@@ -104,7 +110,7 @@ sealed class FolderLayout {
                 ReaderLayout(
                     mode = ReaderLayout.modeOf(o.optString(MODE)),
                     dir = dir,
-                    fit = o.optString(FIT, "screen").ifEmpty { "screen" },
+                    fit = ReaderLayout.fitOf(o.optString(FIT)),
                     twoPage = TwoPage.of(o.optString(TWO)),
                     autoCrop = o.optBoolean(CROP),
                     spacing = o.optInt(GAP).coerceIn(0, Prefs.PAGE_SPACING_MAX),

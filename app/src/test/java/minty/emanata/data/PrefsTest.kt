@@ -8,6 +8,7 @@ import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.reader.Adjustments
+import minty.emanata.reader.Filters
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -145,5 +146,28 @@ class PrefsTest {
     fun layoutsAndDirectionsMatchTheirSettings() {
         assertEquals(ReaderLayout.MODES, context.resources.getStringArray(R.array.page_mode_values).toList())
         assertEquals(ReaderLayout.DIRS, context.resources.getStringArray(R.array.reading_dir_values).toList())
+        assertEquals(ReaderLayout.FITS, context.resources.getStringArray(R.array.fit_values).toList())
+        val filters = context.resources.getStringArray(R.array.filter_values).toList()
+        assertEquals(filters, filters.map(Filters::of))
+    }
+
+    /** What [read] gives with [value] stored under [key]. */
+    private fun <T> with(key: String, value: String, read: (Prefs) -> T): T {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putString(key, value).commit()
+        return read(Prefs(context))
+    }
+
+    @Test
+    fun nonsenseReadsAsTheDefaultOrTheNearestValue() {
+        assertEquals("screen", with("pref_fit", "sideways") { it.fit })
+        assertEquals("height", with("pref_fit", "height") { it.fit })
+        assertEquals("none", with("pref_filter", "x") { it.filter })
+        assertEquals("auto", with("pref_name_charset", "no such") { it.charset })
+        assertEquals("Shift_JIS", with("pref_name_charset", "Shift_JIS") { it.charset })
+        val gb2 = 2048L shl 20
+        for (odd in listOf("", "x", "0", "-1", "99999999999999999999")) assertEquals(odd, gb2, with("pref_network_cache", odd) { it.networkCacheBytes })
+        assertEquals(1L shl 40, with("pref_network_cache", Long.MAX_VALUE.toString()) { it.networkCacheBytes })
+        assertEquals(100, with("pref_device_name", "x".repeat(5000)) { it.deviceName }!!.length)
+        assertEquals("screen", FolderLayout.decode(org.json.JSONObject().put("all", true).put("fit", "sideways")).over(ReaderLayout()).fit)
     }
 }

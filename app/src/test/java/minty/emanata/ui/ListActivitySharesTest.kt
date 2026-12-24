@@ -34,6 +34,7 @@ import minty.emanata.files.ShareUpload
 import minty.emanata.files.UploadJournal
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.SecretBox
 import minty.emanata.net.ShareSpeed
@@ -714,6 +715,25 @@ class ListActivitySharesTest {
         idle()
         assertTrue("the form being filled stays", typing === ShareDialog.find(activity))
         assertEquals("Half typed", (typing.dialog as AlertDialog).findViewById<TextView>(R.id.share_name)!!.text.toString())
+    }
+
+    @Test
+    fun aFolderRefusedIsListedOnceItsShareIsPutRight() {
+        ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
+        fake.refuse = RemoteException.Reason.DENIED
+        val activity = launch()
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.empty_retry).visibility)
+        val form = ShareDialog.find(activity)!!.dialog as AlertDialog
+        form.findViewById<TextView>(R.id.share_password)!!.text = "secret"
+        fake.refuse = null
+        form.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the form closed") { !form.isShowing }
+        idle()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.empty_view).visibility)
+        assertEquals(listOf("Loose.cbz", "Series"), rows(activity.findViewById(R.id.recycler)).sorted())
     }
 
     /** The subtitle of the row titled [name]. */

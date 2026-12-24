@@ -622,6 +622,7 @@ internal class LiveSharesTest(private val server: LiveServer) {
         override fun sameAs(other: FileSpace) = other is Stepped && space.sameAs(other.space)
         override fun stat(path: String) = before("stat").let { space.stat(path) }
         override fun list(path: String) = before("list").let { space.list(path) }
+        override fun listWhole(path: String) = before("list").let { space.listWhole(path) }
         override fun mkdir(path: String) = before("mkdir").let { space.mkdir(path) }
         override fun open(path: String) = before("open").let { space.open(path) }
         override fun create(path: String, input: InputStream, length: Long, modified: Long) = before("create").let { space.create(path, input, length, modified) }

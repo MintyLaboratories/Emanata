@@ -177,7 +177,18 @@ internal class FileActions(
             onConfirmed()
             val jobs = this.jobs
             val chosen = jobs.look(items.map { it.path })
-            start(FileWork.Kind.DELETE, first.name, items.map { it.path }) { p -> jobs.delete(items, chosen, p) }
+            val asked = FileJobs.WaitingDeletes.ask()
+            val unrun = {
+                FileJobs.WaitingDeletes.done(asked)
+                0
+            }
+            start(FileWork.Kind.DELETE, first.name, items.map { it.path }, unrun = unrun) { p ->
+                try {
+                    jobs.delete(items, chosen, p, asked)
+                } finally {
+                    FileJobs.WaitingDeletes.done(asked)
+                }
+            }
         }
     }
 
@@ -869,7 +880,12 @@ internal class FileActions(
         ) {
             val first = paths.firstOrNull() ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(how.kind, File(first).name, paths.size, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+            val asked = FileWork.nextOrder()
+            val unrun = {
+                if (!inPlace) FileJobs.WaitingDeletes.left(paths, asked)
+                0
+            }
+            FileWork.start(how.kind, File(first).name, paths.size, unrun = unrun, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
         }
 
         /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */

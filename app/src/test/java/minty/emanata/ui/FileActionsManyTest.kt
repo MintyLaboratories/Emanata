@@ -337,6 +337,60 @@ class FileActionsManyTest {
         assertEquals(context.getString(R.string.file_failed, context.getString(R.string.file_altered, "a.cbz")), ShadowToast.getTextOfLatestToast())
     }
 
+    /** Deletes [file] behind the operation [queue] queues, which then ends as [end] has it. */
+    private fun deleteBehind(file: File, queue: () -> Unit, end: (id: Long) -> Unit) = lookingUpAtOnce {
+        finished.clear()
+        val go = holdQueue()
+        queue()
+        idleUntil("the operation queued") { FileWork.operations.value.size == 2 }
+        val id = FileWork.operations.value.last().id
+        actions.delete(listOf(item(file)))
+        answer(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("the delete queued") { FileWork.operations.value.size == 3 }
+        end(id)
+        go.release()
+        settle()
+        FileClipboard.clear()
+    }
+
+    /** Whoever deletes an original behind its copy counts on the copy. */
+    @Test
+    fun aDeleteBehindACopyOrMoveThatFailedLeavesTheOriginal() {
+        val series = tmp.newFolder("Series")
+        val book = File(series, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        for (move in listOf(false, true)) for (canceled in listOf(false, true)) for ((picked, deleted) in listOf(series to series, book to series, book to book, series to book)) {
+            val case = "move $move, canceled $canceled, ${picked.name}, ${deleted.name}"
+            val dest = tmp.newFolder()
+            deleteBehind(deleted, {
+                actions.pickUp(listOf(item(picked)), move)
+                actions.paste(dest)
+            }) { id -> if (canceled) FileWork.cancel(id) else assertTrue(dest.delete()) }
+            assertTrue(case, book.exists())
+            assertEquals(case, context.getString(R.string.file_altered, deleted.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
+        }
+        // Once copied, it goes; so it does when asked again.
+        val dest = tmp.newFolder("Dest")
+        deleteBehind(book, {
+            actions.pickUp(listOf(item(book)), move = false)
+            actions.paste(dest)
+        }) {}
+        assertFalse(book.exists())
+        assertTrue(File(dest, "x.cbz").exists())
+        actions.delete(listOf(item(series)))
+        answer(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("deleted") { !series.exists() }
+    }
+
+    @Test
+    fun aDeleteBehindAConversionThatMadeNothingLeavesTheBook() {
+        val book = File(tmp.root, "x.cbr").apply { writeBytes(ByteArray(10)) }
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        for (canceled in listOf(false, true)) {
+            deleteBehind(book, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) { id -> if (canceled) FileWork.cancel(id) }
+            assertTrue("canceled $canceled", book.exists())
+        }
+    }
+
     @Test
     fun cancelBetweenDeletesSaysHowManyWereDone() {
         val (fake, dir) = share()

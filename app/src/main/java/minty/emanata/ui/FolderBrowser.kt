@@ -27,6 +27,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.ComicFolders
 import minty.emanata.data.Crumb
 import minty.emanata.data.Crumbs
@@ -373,7 +374,7 @@ class FolderBrowser(
     var newFolderDialog: AlertDialog? = null
         private set
 
-    /** Makes folder [name] in [dir] and moves into it; a newer move wins over it. */
+    /** Makes folder [name] in [dir], even when the dialog closes meanwhile, and moves into it; a newer move wins over it. */
     private fun makeFolder(dir: File, name: String) {
         if (name.isEmpty()) return
         if (!FileUtils.isSafeName(name)) {
@@ -383,7 +384,7 @@ class FolderBrowser(
         stop()
         val path = Transfer.child(dir.absolutePath, name)
         reading = scope.launch {
-            val failure = withContext(AppDispatchers.io) {
+            val failure = AskedWrites.make {
                 val space = FileSpaces.of(path)
                 when {
                     runCatching { space.stat(path) }.getOrNull() != null -> context.getString(R.string.file_exists)

@@ -907,7 +907,7 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 
 - A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over.
 - What is kept by page follows the page of the same name, else of the same place.
-- What the new book got before you answered stays: its own marks and bookmarks, and its progress where that is further on.
+- What the new book got before you answered stays: its own marks and bookmarks, and its progress where that is further on. Of its settings, only those the other book has none of stay.
 - It is never automatic.
 - Backups carry the likeness of each book with data kept, so a copy still matches after a restore.
 

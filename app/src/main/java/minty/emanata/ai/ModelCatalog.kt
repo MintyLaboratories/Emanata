@@ -188,7 +188,7 @@ object ModelCatalog {
 
     /** The repository of conversions made for the app, with their sources, and the revision they are fetched at. */
     const val HOSTED_REPOSITORY = "https://huggingface.co/MadameMinty/Emanata"
-    const val HOSTED_REVISION = "463aa564f2700ca8cf31cffbda36ae29fcd769fe"
+    const val HOSTED_REVISION = "b185958e7feee51b07bf29a1c204488f818704f2"
     const val HOSTED_BASE = "$HOSTED_REPOSITORY/resolve/$HOSTED_REVISION/"
 
     private fun file(path: String, bytes: Long, sha256: String) = ModelFile(path.substringAfterLast('/'), BASE + path, bytes, sha256)

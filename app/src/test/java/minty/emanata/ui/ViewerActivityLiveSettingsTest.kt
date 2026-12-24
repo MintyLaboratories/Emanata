@@ -25,6 +25,7 @@ import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.OfflineDownloads
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
@@ -37,6 +38,10 @@ import minty.emanata.reader.ZipReader
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.muteSettingsFeed
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileOnItsWay
+import minty.emanata.util.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import minty.emanata.theme.ThemeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -507,6 +512,23 @@ class ViewerActivityLiveSettingsTest {
         // Still book page 2, now with no page hidden.
         assertEquals(2, c.get().page())
         // The book's own settings stay cleared.
+        assertTrue(Library(context).hiddenPages(ref(book).id).isEmpty())
+    }
+
+    @Test
+    fun aClearMadeOnlyOnceTheReaderShowsAgainOpensTheBookAgainThen() {
+        val book = book()
+        Library(context).setHiddenPages(ref(book), setOf(1), 3)
+        val c = launch(book, page = 1)
+        whileOnItsWay(AskedWrites.Kind.READ, "/net/s1/a.cbz", {}) {
+            c.pause().stop()
+            CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(AskedWrites.EVERYTHING) { Library(context).clearLibraryData() } }
+            c.start().resume()
+            idle()
+            assertEquals("not cleared yet", 2, c.get().pageAdapter!!.itemCount)
+        }
+        idleUntil("the book open again") { c.get().openSettled() && c.get().pageAdapter?.itemCount == 3 }
+        assertEquals(2, c.get().page())
         assertTrue(Library(context).hiddenPages(ref(book).id).isEmpty())
     }
 

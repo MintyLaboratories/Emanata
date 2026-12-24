@@ -32,6 +32,8 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.data.Thumbs
 import minty.emanata.data.Xxh3
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
@@ -475,6 +477,28 @@ class ListActivityPeekTest {
         awaitLeftoverWork()
         assertFalse(peek.busy)
         assertEquals(emptyList<String>(), entries.filter { Thumbs.cached(activity, it, box.width, box.height, Prefs(activity).coverStyle) != null }.map { it.name })
+    }
+
+    @Test
+    fun aPeekClosedWhileItsBookOpensLeavesNoFileOpen() {
+        val shareDir = File(book.parentFile, "share").apply { mkdirs() }
+        Fixtures.zip(File(shareDir, "far.cbz"), "01.png" to TestImages.png(9, 6), "02.png" to TestImages.png(9, 6))
+        val fake = FakeRemoteFs(shareDir)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            val prefs = Prefs(ApplicationProvider.getApplicationContext())
+            prefs.lastPath = "/net/s1"
+            prefs.thumbnails = false
+            val activity = launch()
+            val slow = CountDownLatch(1)
+            val peek = activity.peekHeld("/net/s1/far.cbz", { fake.slow = slow }) { fake.held.get() > 0 }
+            peek.hide()
+            slow.countDown()
+            awaitLeftoverWork()
+            assertEquals(0, fake.openFiles.get())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

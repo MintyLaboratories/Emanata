@@ -12,6 +12,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.LikenessStore
 import minty.emanata.files.FileWork
+import minty.emanata.files.SharedKeys
 import minty.emanata.files.UpscaleJournal
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.joined
@@ -155,7 +156,7 @@ class AppTest {
     }
 
     @Test
-    fun startDeletesWhatAConversionLeftAndExpiredPages() {
+    fun startDeletesWhatAConversionLeftAndExpiredPagesAndLinks() {
         val go = CountDownLatch(1)
         App.startGate = { name -> if (name == "cache-cleanup") go.await() }
         try {
@@ -176,12 +177,16 @@ class AppTest {
             }
             val expired = page("a-0.jxl", UpscaledPages.KEEP_MS + 60_000)
             val kept = page("b-0.jxl", 60_000)
+            val links = File(app.filesDir, SharedKeys.FILE)
+            SharedKeys(links) { System.currentTimeMillis() - SharedKeys.LIFE_MS }.issue("/books/a.cbz")
+            assertEquals(1, links.readLines().size)
             go.countDown()
             app.onTerminate()
             assertFalse(old.exists())
             assertTrue(File(new, "0").exists())
             assertFalse(expired.exists())
             assertTrue(kept.exists())
+            assertEquals(emptyList<String>(), links.readLines())
         } finally {
             go.countDown()
             App.startGate = {}

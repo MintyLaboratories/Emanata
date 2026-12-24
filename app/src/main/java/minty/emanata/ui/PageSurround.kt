@@ -15,6 +15,8 @@ import android.view.ViewGroup
 import androidx.core.graphics.ColorUtils
 import minty.emanata.reader.Look
 import minty.emanata.reader.Oklab
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * The background of a paged item for "Page colors" ([minty.emanata.data.Surround.PAGE]): a
@@ -60,11 +62,17 @@ class PageSurround(private val container: ViewGroup, private val images: List<Zo
         val out = ArrayList<RectF>()
         for ((i, cell) in cells.withIndex()) {
             if (cell.edges.any { it == null } || !fitted(cell.image, page)) continue
-            // A pixel under the page: its edge may land between two.
-            page.inset(1f, 1f)
             val left = if (i == 0) 0f else cell.image.left.toFloat()
             val right = if (i == cells.lastIndex) w else cells[i + 1].image.left.toFloat()
-            out += ZoomImageView.bandsAround(left, 0f, right, h, page).filter { it.width() > SEAM && it.height() > SEAM }
+            // Where the page leaves room, up to a pixel under it, as its edge may land between two; elsewhere up to
+            // the slot's edge. In whole pixels: the parts meet without a seam.
+            page.set(
+                if (page.left - left > ROUNDING) floor(page.left) + 1f else left,
+                if (page.top > ROUNDING) floor(page.top) + 1f else 0f,
+                if (right - page.right > ROUNDING) ceil(page.right) - 1f else right,
+                if (h - page.bottom > ROUNDING) ceil(page.bottom) - 1f else h
+            )
+            out += ZoomImageView.bandsAround(left, 0f, right, h, page)
         }
         return out
     }
@@ -152,7 +160,7 @@ class PageSurround(private val container: ViewGroup, private val images: List<Zo
 
     companion object {
         /** Room up to this many pixels beside a page is a rounding of its size, not room. */
-        private const val SEAM = 1.5f
+        private const val ROUNDING = 0.5f
 
         /** The share of a page's side its edge strips are wide. */
         private const val STRIP = 0.04f

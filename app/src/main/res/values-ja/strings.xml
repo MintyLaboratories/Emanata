@@ -492,7 +492,7 @@
     <plurals name="confirm_clear_missing_favorites_msg">
         <item quantity="other">最後に確認した場所にない%1$d件をお気に入りから外します。</item>
     </plurals>
-    <string name="confirm_clear_missing_note">現在接続できない共有フォルダやストレージにあるものは残ります。アプリの外で移動した本は、移動先のフォルダをもう一度開くまで「見つからない」と扱われます。</string>
+    <string name="confirm_clear_missing_note">現在接続できない共有フォルダやストレージにあるものは残ります。アプリの外で移動した本は、移動先のフォルダをもう一度開くまで「見つかりません」と表示されます。</string>
     <string name="find_moved_first">先に移動した本を探す</string>
     <plurals name="remove_history_title">
         <item quantity="other">%1$d冊の本を履歴から外しますか？</item>

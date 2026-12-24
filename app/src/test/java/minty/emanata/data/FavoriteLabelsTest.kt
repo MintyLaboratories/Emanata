@@ -52,6 +52,14 @@ class FavoriteLabelsTest {
     }
 
     @Test
+    fun aFolderNamedTwiceAboveOneItemIsNotAnothers() {
+        assertEquals(
+            listOf("stacks…Comics", "books…Comics"),
+            labels("stacks/stacks/stuff/Comics", "books/stuff/Comics")
+        )
+    }
+
+    @Test
     fun differentRootsShowTheRoot() {
         assertEquals(
             listOf("Share A…Comics", "Share B…Comics", "Device…Comics"),

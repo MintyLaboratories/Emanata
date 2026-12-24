@@ -49,6 +49,7 @@ import minty.emanata.ai.PageTimes
 import minty.emanata.ai.UserModels
 import minty.emanata.data.AiSuggest
 import minty.emanata.data.BookCaches
+import minty.emanata.data.CoverShape
 import minty.emanata.data.CropAnchor
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
@@ -437,9 +438,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<ListPreference>("pref_locale")?.let { setUpLanguage(it, prefs) }
 
-        // An unknown stored anchor shows as the one it reads as.
+        // An unknown stored choice shows as the one it reads as.
         findPreference<ListPreference>("pref_crop_anchor")?.apply {
             if (findIndexOfValue(value) < 0) value = CropAnchor.of(value).key
+        }
+        findPreference<ListPreference>("pref_cover_shape")?.apply {
+            entries = CoverShape.entries.map(::shapeName).toTypedArray()
+            entryValues = CoverShape.entries.map { it.key }.toTypedArray()
+            if (findIndexOfValue(value) < 0) value = CoverShape.of(value).key
         }
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
@@ -1073,6 +1079,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
             showTapZoneState()
             true
         }
+    }
+
+    /** [shape]'s ratio and its name. */
+    private fun shapeName(shape: CoverShape): String = when (shape) {
+        CoverShape.STANDARD -> getString(R.string.thumb_shape_standard, shape.key)
+        CoverShape.MANGA -> getString(R.string.thumb_shape_manga, shape.key)
+        CoverShape.DIGITAL -> getString(R.string.thumb_shape_digital, shape.key)
+        CoverShape.SQUARE -> getString(R.string.thumb_shape_square, shape.key)
+        CoverShape.AUTO -> getString(R.string.thumb_shape_auto)
     }
 
     /** Names the choices that are sizes, times and page counts, as the language writes them. */

@@ -313,10 +313,14 @@
     <string name="density_large">Large</string>
     <string name="density_extra_large">Extra large</string>
     <string name="density_huge">Huge</string>
-    <string name="pref_cover_shape">Cover shape</string>
-    <string name="cover_shape_book" translatable="false">2:3</string>
-    <string name="cover_shape_wide" translatable="false">3:4</string>
-    <string name="cover_shape_cell">Cell shape</string>
+    <string name="pref_thumb_shape">Thumbnail shape</string>
+    <!-- Here and in the three below, %1$s: width to height, as "2:3"; the word in parentheses says what has that shape. Digital: comics made for screens. -->
+    <string name="thumb_shape_standard">%1$s (standard)</string>
+    <string name="thumb_shape_manga">%1$s (manga)</string>
+    <string name="thumb_shape_digital">%1$s (digital)</string>
+    <string name="thumb_shape_square">%1$s (square)</string>
+    <!-- The shape follows the room a grid cell or list row has. -->
+    <string name="thumb_shape_auto">Auto</string>
     <string name="pref_thumb_fit">Thumbnail fit</string>
     <!-- Actions: Fill crops a thumbnail to its shape, Fit shows it whole. -->
     <string name="thumb_fit_fill">Fill</string>
@@ -2777,17 +2781,6 @@ Built into the app; nothing to download. %2$s</string>
         <item>right_left</item>
         <item>top_bottom</item>
         <item>bottom_top</item>
-    </string-array>
-
-    <string-array name="cover_shape_entries">
-        <item>@string/cover_shape_book</item>
-        <item>@string/cover_shape_wide</item>
-        <item>@string/cover_shape_cell</item>
-    </string-array>
-    <string-array name="cover_shape_values" translatable="false">
-        <item>2:3</item>
-        <item>3:4</item>
-        <item>cell</item>
     </string-array>
 
     <string-array name="thumb_fit_entries">

@@ -401,7 +401,7 @@ Good to know:
 - **Show hidden files** (off).
 - **Show thumbnails** (on) in lists and grids. Off, icons show.
 - [Suggest repacking solid archives](file-operations.md#solid-archives).
-- [Cover shape, Cover fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
+- [Thumbnail shape, Thumbnail fit, Crop anchor (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
 - [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 

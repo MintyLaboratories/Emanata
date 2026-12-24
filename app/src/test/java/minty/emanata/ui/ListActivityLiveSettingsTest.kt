@@ -184,10 +184,10 @@ class ListActivityLiveSettingsTest {
     fun coverShapeAndTitlesApplyWhileVisible() {
         val list = launch()
         val adapter = list.recycler().adapter as BookAdapter
-        prefs.coverShape = CoverShape.WIDE
+        prefs.coverShape = CoverShape.DIGITAL
         prefs.titleDisplay = TitleDisplay.HIDDEN
         idle()
-        assertEquals(CoverShape.WIDE, adapter.options.shape)
+        assertEquals(CoverShape.DIGITAL, adapter.options.shape)
         assertEquals(TitleDisplay.HIDDEN, adapter.options.title)
     }
 
@@ -196,10 +196,10 @@ class ListActivityLiveSettingsTest {
         val list = launch()
         val adapter = list.recycler().adapter as BookAdapter
         list.pause().stop()
-        prefs.coverShape = CoverShape.CELL
+        prefs.coverShape = CoverShape.AUTO
         list.start().resume()
         idle()
-        assertEquals(CoverShape.CELL, adapter.options.shape)
+        assertEquals(CoverShape.AUTO, adapter.options.shape)
     }
 
     @Test

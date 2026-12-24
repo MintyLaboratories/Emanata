@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
 
-/** Cover boxes take the cover shape inside grid cells and the density's size in list rows. */
+/** Cover boxes take the thumbnail shape inside grid cells and the density's size in list rows. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w800dp-h1280dp")
 class ListActivityCoversTest {
@@ -97,8 +97,23 @@ class ListActivityCoversTest {
     }
 
     @Test
+    fun gridAndListTakeEveryShape() {
+        for (shape in CoverShape.entries - CoverShape.AUTO) {
+            prefs.coverShape = shape
+            prefs.setGrid(Prefs.TAB_BROWSE, true)
+            // Free rows, then set ones.
+            for (rows in listOf(0, 3)) {
+                prefs.setGridSize(Prefs.TAB_BROWSE, 3, rows)
+                boxes().also { assertEquals(3, it.size) }.forEach { assertTrue("$shape, $rows rows: ${it.width}x${it.height}", abs(ratio(it) - shape.ratio) < 0.01f) }
+            }
+            prefs.setGrid(Prefs.TAB_BROWSE, false)
+            boxes().forEach { assertTrue("$shape in a list: ${it.width}x${it.height}", abs(ratio(it) - shape.ratio) < 0.02f) }
+        }
+    }
+
+    @Test
     fun fixedRowsCenterTheShapeInTheCell() {
-        prefs.coverShape = CoverShape.WIDE
+        prefs.coverShape = CoverShape.DIGITAL
         prefs.setGridSize(Prefs.TAB_BROWSE, 2, 3)
         val box = boxes().first()
         val cover = box.parent as View

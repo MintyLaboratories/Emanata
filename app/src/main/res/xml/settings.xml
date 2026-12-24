@@ -619,12 +619,11 @@
             app:key="pref_suggest_repack"
             app:summary="@string/pref_suggest_repack_desc"
             app:title="@string/pref_suggest_repack" />
+        <!-- Its choices are CoverShape's (SettingsFragment). -->
         <ListPreference
             app:defaultValue="2:3"
-            app:entries="@array/cover_shape_entries"
-            app:entryValues="@array/cover_shape_values"
             app:key="pref_cover_shape"
-            app:title="@string/pref_cover_shape"
+            app:title="@string/pref_thumb_shape"
             app:useSimpleSummaryProvider="true" />
         <ListPreference
             app:defaultValue="auto"

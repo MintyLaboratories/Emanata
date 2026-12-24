@@ -148,15 +148,16 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 
 | Setting | Options |
 |---|---|
-| **Cover shape** | 2:3 (default), 3:4 or the cell's own shape |
+| **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital), 1:1 (square) or Auto |
 | **Thumbnail fit** | Fill, Fit or Auto (default) |
 | **Crop anchor** | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
-- Covers sit in the largest box of the cover shape that fits the cell, centered.
-- Fill crops the cover to its box.
-- Fit shows the whole cover over a blurred, filled copy of itself.
-- Auto fills when the cover's shape is within 10% of the box's, else fits.
+- Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.
+- The Auto shape takes all the room there is: with set rows, what the cell leaves above its text; with Auto rows, a fixed height; in a list, 3:4.
+- Fill crops the thumbnail to its box.
+- Fit shows it whole over a blurred, filled copy of itself.
+- The Auto fit fills when the page's shape is within 10% of the box's, else fits.
 - Crop anchor keeps the top or the center of a thumbnail cropped for height.
 - Thumbnail spacing sets the gap between thumbnails in the grid.
 

@@ -57,10 +57,10 @@ import java.util.WeakHashMap
 import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
 
-/** How rows look beyond grid or list: list thumbnail size, cover shape, titles and details. */
+/** How rows look beyond grid or list: list thumbnail size, thumbnail shape, titles and details. */
 data class RowOptions(
     val density: ListDensity = ListDensity.NORMAL,
-    val shape: CoverShape = CoverShape.BOOK,
+    val shape: CoverShape = CoverShape.STANDARD,
     val title: TitleDisplay = TitleDisplay.DOUBLE,
     val detail: DetailDisplay = DetailDisplay.COMFORTABLE,
     /** Space between grid cells, in dp. */
@@ -735,7 +735,7 @@ class BookAdapter(
      * With a row count set, the card takes the cell height and the cover gets what
      * the text below leaves; the text keeps its size. Otherwise the cover is as tall
      * as its shape asks for the cell width (a fixed height for the cell's shape) and
-     * the card wraps it. Either way the box inside is the cover shape's largest fit.
+     * the card wraps it. Either way the box inside is the thumbnail shape's largest fit.
      */
     private fun sizeCell(holder: BookHolder) {
         val cover = holder.cover ?: return
@@ -795,7 +795,7 @@ class BookAdapter(
         return height + probe.measuredHeight + margins to probe.measuredHeight - 2 * padding + margins / 2
     }
 
-    /** A list row's thumbnail: the density's height, the cover shape's width. */
+    /** A list row's thumbnail: the density's height, the thumbnail shape's width. */
     private fun sizeThumb(holder: BookHolder) {
         val box = holder.box
         val (w, h) = CoverGeometry.listBoxDp(options.density, options.shape)

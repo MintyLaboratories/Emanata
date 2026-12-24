@@ -7,7 +7,7 @@ import kotlin.math.roundToInt
 /** Sizes of cover boxes in grid cells and list rows, free of Android types. */
 object CoverGeometry {
 
-    /** Shape of a list row's thumbnail slot, and of its box with [CoverShape.CELL]: today's 54 x 72 dp. */
+    /** Shape of a list row's thumbnail slot, and of its box with [CoverShape.AUTO]: today's 54 x 72 dp. */
     const val LIST_SLOT_RATIO = 3f / 4f
 
     /**
@@ -40,7 +40,7 @@ object CoverGeometry {
     /** `[width, height]` of a list row's thumbnail, in dp. */
     fun listBoxDp(density: ListDensity, shape: CoverShape): IntArray {
         val h = listHeightDp(density)
-        val ratio = if (shape == CoverShape.CELL) LIST_SLOT_RATIO else shape.ratio
+        val ratio = if (shape == CoverShape.AUTO) LIST_SLOT_RATIO else shape.ratio
         return intArrayOf((h * ratio).roundToInt(), h)
     }
 }

@@ -18,6 +18,7 @@ import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogStore
 import minty.emanata.catalog.Facet
 import minty.emanata.catalog.FeedPage
+import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
@@ -63,10 +64,10 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var loading = false
             internal set
 
-        /** Why the last request for it failed; null when it did not. */
         /** True once its catalog listed it, or what is kept of it is all there is: until then it shows as kept before. */
         internal var listed = false
 
+        /** Why the last request for it failed; null when it did not. */
         var failure: Throwable? = null
             internal set
 
@@ -195,10 +196,21 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         changed()
     }
 
-    /** The path of the copy on the device of the book at [path] in the app; null when none is known. Blocking. */
-    private fun copyOf(path: String): String? {
+    /** The path of the copy on the device of book [entry]; null when none is known. Blocking. */
+    private fun copyOf(entry: CatalogEntry.Book): String? = copiesOf(listOf(entry)).values.firstOrNull()
+
+    /**
+     * The paths of the copies on the device of [books], by the books' paths; those without one are left
+     * out. A book is known by its ID as last found, else as a copy of it told its catalog's record. Blocking.
+     */
+    fun copiesOf(books: List<CatalogEntry.Book>): Map<String, String> {
         BookIds.load()
-        return BookIds.last(path)?.let { BookIds.onDevice(setOf(it))[it] }
+        val told = books.mapTo(HashSet()) { it.folder }.associateWith { key ->
+            Remotes.keptIn(share) { it.keptFolder(key) }?.let { f -> (f.books + f.past).associate { it.name to it.fileId } }.orEmpty()
+        }
+        val ids = books.mapNotNull { b -> (BookIds.last(pathOf(b)) ?: told.getValue(b.folder)[b.book.name]?.let(BookId::parse))?.let { pathOf(b) to it } }
+        val copies = if (ids.isEmpty()) emptyMap() else BookIds.onDevice(ids.mapTo(HashSet()) { it.second })
+        return ids.mapNotNull { (path, id) -> copies[id]?.let { path to it } }.toMap()
     }
 
     private fun <T> catalog(block: (Catalog) -> T?): T? = Remotes.keptIn(share) { block(it.catalog) }
@@ -314,11 +326,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
             if (level.goesOn == null) {
                 // Its key does not tell where it is listed: what is kept is all there is.
                 level.loading = false
+                level.listed = true
                 changed()
                 return@launch
             }
             val asked = ask(level)
             asked.onSuccess { page ->
+                level.listed = true
                 val folder = page.folder
                 if (!opened && level.key == null && folder != null) openOnly(level, folder)
             }.onFailure { level.failure = it }
@@ -326,13 +340,11 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
             changed()
             asked.getOrNull()?.let { page -> findLinked(level, page.folder, sure = true) }
         }
-                level.listed = true
     }
 
     /**
      * Adds the next page of [level], or its first unless [Level.forRest]; and while a page has
      * nothing new but what the app can't read, the one after it, up to [MAX_BARREN]. The last one asked for.
-                level.listed = true
      */
     private suspend fun ask(level: Level): Result<FeedPage> {
         var barren = 0
@@ -356,7 +368,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
      */
     private suspend fun findLinked(level: Level, folder: CatalogFolder?, sure: Boolean) {
         val link = level.link ?: return
-        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) { book -> copyOf(pathOf(CatalogEntry.Book(f.key, book))) != null } } }.getOrNull() } }
+        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) { book -> copyOf(CatalogEntry.Book(f.key, book)) != null } } }.getOrNull() } }
         // Given up, or another link followed, meanwhile.
         if (level.link !== link || level !in levels) return
         val book = found?.book
@@ -383,7 +395,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         return true
     }
 
-    private suspend fun opened(entry: CatalogEntry.Book, page: Int) = Opening(entry, page, withContext(AppDispatchers.io) { copyOf(pathOf(entry)) })
+    private suspend fun opened(entry: CatalogEntry.Book, page: Int) = Opening(entry, page, withContext(AppDispatchers.io) { copyOf(entry) })
 
     /** Puts [page] in place of what [level] lists, or with [more] after it; false when that adds nothing. */
     private fun add(level: Level, page: FeedPage, more: Boolean): Boolean {

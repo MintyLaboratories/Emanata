@@ -14,6 +14,7 @@ import com.google.android.material.snackbar.Snackbar
 import minty.emanata.R
 import minty.emanata.catalog.CatalogShare
 import minty.emanata.catalog.FakeArchive
+import minty.emanata.data.BookCaches
 import minty.emanata.data.BookIds
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
@@ -199,6 +200,24 @@ class CatalogDownloadTest {
         settle()
         assertEquals("Several books are here: long-press one to download it", ShadowToast.getTextOfLatestToast())
         assertFalse(FileWork.busy)
+    }
+
+    @Test
+    fun aCopyIsStillKnownOnceTheCacheIsClearedAndItsFolderListed() {
+        archive.item("item-a", "Item A", one, archive.pdf("Two.pdf"))
+        launch("/net/${CatalogShare.ID}/item-a")
+        choose("One", "Download")
+        val copy = File(top, "Item A/One.pdf")
+        downloaded(copy)
+        close()
+        BookCaches.clear(context)
+        // As the library lists its folder.
+        BookIds.find(copy)
+        launch("/net/${CatalogShare.ID}/item-a")
+        assertEquals("Downloaded" to null, mark("One") to mark("Two"))
+        cell("One").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(copy.path, opened())
     }
 
     @Test

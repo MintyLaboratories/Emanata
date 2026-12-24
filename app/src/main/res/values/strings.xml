@@ -1547,14 +1547,13 @@
     <string name="page_info_format">Format</string>
     <string name="page_info_bytes">File size</string>
     <string name="page_info_ai">Image processing</string>
-    <!-- %1$d: percent; %2$s: page_info_ai_fit, or a page_info_ai_printed_… text. -->
-    <string name="page_info_ai_read">Reading size: %1$d%% of its pixel size (%2$s)</string>
-    <!-- In parentheses, after page_info_ai_read. -->
-    <string name="page_info_ai_fit">as it fits the screen</string>
-    <string name="page_info_ai_printed_manga">printed size of a manga</string>
-    <string name="page_info_ai_printed_web">printed size of a web comic</string>
-    <string name="page_info_ai_printed_album">printed size of a Franco-Belgian album</string>
-    <string name="page_info_ai_printed_us">printed size of a US comic</string>
+    <!-- How large the page shows, as Skip small pages counts it. Its size: its width and height in pixels. %1$d: percent. -->
+    <string name="page_info_ai_shown">Shown at %1$d%% of its size without zoom</string>
+    <!-- The same for a page too small to read without zooming. %1$d: percent. The app knows the printed size of each kind of comic. -->
+    <string name="page_info_ai_printed_manga">Shown at %1$d%% of its size when zoomed to the printed size of a manga</string>
+    <string name="page_info_ai_printed_web">Shown at %1$d%% of its size when zoomed to the printed size of a web comic</string>
+    <string name="page_info_ai_printed_album">Shown at %1$d%% of its size when zoomed to the printed size of a Franco-Belgian album</string>
+    <string name="page_info_ai_printed_us">Shown at %1$d%% of its size when zoomed to the printed size of a US comic</string>
     <!-- Here and below, the lists are models by name. -->
     <string name="page_info_ai_small">Not needed at this size: %1$s</string>
     <!-- MP: megapixels. -->
@@ -1914,8 +1913,10 @@
     <!-- %1$s: a default chain, as "Manga"; %2$s: its fallback upscaler for large pages: a model, or the text above. -->
     <string name="ai_fallback_of">%1$s, large pages: %2$s</string>
     <string name="pref_ai_models">Models</string>
-    <string name="pref_ai_sizes">Models by reading size</string>
-    <string name="pref_ai_sizes_desc" formatted="false">Skips models on pages read too small to gain from them. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
+    <!-- A setting's title: pages that show small are left out of image processing, not out of reading. -->
+    <string name="pref_ai_sizes">Skip small pages</string>
+    <!-- "Than they are": than their width and height in pixels. Under it, a slider with two handles sets the percentages in ai_sizes_upscale and ai_sizes_cleanup. -->
+    <string name="pref_ai_sizes_desc" formatted="false">Pages shown much smaller than they are gain little from processing. 100% is one screen pixel per page pixel. Pages too small to read without zooming count at their printed size.</string>
     <string name="pref_ai_dot">Processing indicator</string>
     <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while pages of the open book are processed</string>
     <string name="pref_ai_pace_warn">Warn when processing can\'t keep up</string>
@@ -1942,14 +1943,16 @@
     <string name="ai_suggest_no">No</string>
     <string name="ai_suggest_always">Always</string>
     <string name="ai_suggest_undo">Undo</string>
-    <string name="ai_sizes_upscale">Upscale pages with a reading size over %1$d%%.</string>
-    <string name="ai_sizes_cleanup">Clean up pages with a reading size over %1$d%%.</string>
-    <string name="ai_sizes_cleanup_always">Clean up pages at every size.</string>
-    <string name="ai_sizes_descreen">Clean up covers artifact removal and descreen.</string>
+    <!-- A line under the slider of Skip small pages for each handle: what is done to pages shown larger than %1$d percent of their size. "Artifact removal" and "descreen" are the steps ai_step_artifacts and ai_step_descreen. -->
+    <string name="ai_sizes_upscale">Upscale above %1$d%%</string>
+    <string name="ai_sizes_cleanup">Clean up above %1$d%% (artifact removal and descreen)</string>
+    <string name="ai_sizes_cleanup_always">Clean up at every size (artifact removal and descreen)</string>
+    <!-- A handle's value on the slider: short. %1$d: percent. Always: at every size. -->
     <string name="ai_size_value">%1$d%%</string>
     <string name="ai_size_always">Always</string>
-    <!-- %1$s: the sentences above that apply. -->
-    <string name="ai_sizes_changed">Models by reading size: %1$s</string>
+    <!-- %1$s: one or both of the lines above, as "Upscale above 60% · Clean up above 25% (artifact removal and descreen)". -->
+    <string name="ai_sizes_changed">Skip small pages: %1$s</string>
+    <!-- Said by accessibility services: the slider's two handles, then where one stands. Verbs. -->
     <string name="ai_sizes_upscale_name">Upscale</string>
     <string name="ai_sizes_cleanup_name">Clean up</string>
     <!-- %1$s: a percentage. -->

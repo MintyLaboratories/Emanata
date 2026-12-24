@@ -54,9 +54,8 @@ object PageInfoText {
         val lines = ArrayList<String>()
         fun List<AiModel>.named() = listed(context) { ModelNames.short(context, it) }
         note.percent?.let { pct ->
-            val how = note.pageClass?.takeIf { note.printed }?.let { context.getString(printedAs(it)) }
-                ?: context.getString(R.string.page_info_ai_fit)
-            lines += context.getString(R.string.page_info_ai_read, Math.round(pct).toInt(), how)
+            val text = note.pageClass?.takeIf { note.printed }?.let(::printedAs) ?: R.string.page_info_ai_shown
+            lines += context.getString(text, Math.round(pct).toInt())
         }
         if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.named())
         val capMp = (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt()
@@ -71,7 +70,7 @@ object PageInfoText {
         return lines.joinToString("\n")
     }
 
-    /** That a page was read at its printed size as [c]: "printed size of a US comic". */
+    /** How large a page shows at its printed size as [c]. */
     private fun printedAs(c: PageClass): Int = when (c) {
         PageClass.MANGA -> R.string.page_info_ai_printed_manga
         PageClass.WEB -> R.string.page_info_ai_printed_web

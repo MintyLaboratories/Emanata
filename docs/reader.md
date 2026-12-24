@@ -414,7 +414,7 @@ Page info shows:
 
 For a book whose pages are processed, it also shows what was last done with the page:
 
-- its reading size as a share of its pixel size (see *Models by reading size*), and whether as it fits or at print size; a 4000 × 6000 page fit to a 1600 × 2560 screen reads 40%
+- how large it shows as a share of its pixel size (see [Skip small pages](settings.md#skip-small-pages)), without zoom or, where that is too small to read, zoomed to its printed size; a 4000 × 6000 page fit to a 1600 × 2560 screen shows at 40%
 - the models not needed at that size
 - the models run at 2x, left out, replaced by the fallback upscaler, or with their results reduced to keep them within 32 MP
 - why it shows unprocessed: too slow, a model that would not open, and so on

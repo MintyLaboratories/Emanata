@@ -161,17 +161,15 @@ object Jp2 {
     /** Levels skipped that make a preview quick whatever is left, as of a tall strip: 3 leave 1/64 of the image's pixels. */
     private const val QUICK_LEVELS = 3
 
-    /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read or has a component under 8 bits. */
+    /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read, has a component under 8 bits or is past [PixelLimits]. */
     private fun decodable(bytes: ByteArray): Header {
         val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image", why = DecodeException.Why.NOT_VALID)
         if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported", why = DecodeException.Why.UNSUPPORTED)
+        PixelLimits.check(ImageKind.JP2, header.width, header.height) { bytes }
         return header
     }
 
-    private fun tooLarge(header: Header) = DecodeException(
-        "JP2 image is too large (${header.width} x ${header.height})",
-        why = DecodeException.Why.TOO_LARGE, facts = listOf(header.width, header.height)
-    )
+    private fun tooLarge(header: Header) = PixelLimits.tooLarge(ImageKind.JP2, header.width, header.height)
 
     /** [bytes], an image of [header], decoded whole with [reduce] levels skipped, within the decode [gate]. */
     private fun whole(bytes: ByteArray, reduce: Int, header: Header): Bitmap {
@@ -223,11 +221,12 @@ object Jp2 {
     /**
      * A [RegionReader] over [bytes], a JPEG 2000 image [w] x [h]; null when its header does
      * not read whole, says another size, puts the image off the grid's origin, or has a
-     * component under 8 bits per sample (refused as in [decode]).
+     * component under 8 bits per sample or too many pixels (refused as in [decode]).
      */
     fun regions(bytes: ByteArray, w: Int, h: Int): RegionReader? {
         val header = header(bytes) ?: return null
         if (header.width != w || header.height != h || !header.atOrigin || header.depth < 8) return null
+        if (!PixelLimits.allows(ImageKind.JP2, w, h) { bytes }) return null
         return Regions(bytes, header)
     }
 

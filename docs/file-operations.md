@@ -378,6 +378,8 @@ Other pages in formats few readers open become very-high-quality WebP:
 
 Such a page becomes JPEG where a side is over 16,383 px, and PNG of the decoded pixels when it is transparent or too long for JPEG too.
 
+A page of any of these formats over 210 megapixels stays, and is counted and listed, but a JPEG held in JPEG XL.
+
 Lossy re-encoding is the one step that changes pixels. The dialog says so, and the message counts those pages:
 
 > Converts the comic into legacy formats every reader opens. This may be lossy if no better way is found, but aims for minimal visible loss. Comics compacted by Emanata convert losslessly.

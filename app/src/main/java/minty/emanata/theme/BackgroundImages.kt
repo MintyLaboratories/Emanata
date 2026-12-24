@@ -7,8 +7,8 @@ import android.util.Log
 import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Fit
-import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
+import minty.emanata.reader.PixelLimits
 import minty.emanata.reader.Target
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -128,14 +128,7 @@ class BackgroundImages(private val dir: File) {
         const val MAX_WHOLE_PIXELS = 40_000_000L
 
         /** The most pixels the picture in [bytes] may have, by how it decodes. */
-        internal fun maxPixels(bytes: ByteArray): Long {
-            val byRows = when (ImageKind.sniff(bytes)) {
-                ImageKind.JPEG -> ImageHeaders.jpegByRows(bytes)
-                ImageKind.PNG -> !ImageHeaders.pngInterlaced(bytes)
-                else -> false
-            }
-            return if (byRows) MAX_ROWS_PIXELS else MAX_WHOLE_PIXELS
-        }
+        internal fun maxPixels(bytes: ByteArray): Long = if (PixelLimits.byRows(ImageKind.sniff(bytes), bytes)) MAX_ROWS_PIXELS else MAX_WHOLE_PIXELS
 
         /** Most pixels a picture is decoded to (128 MB); a larger one is sampled down as it decodes, to no less than a quarter of it. */
         private const val MAX_DECODED_PIXELS = 32_000_000L

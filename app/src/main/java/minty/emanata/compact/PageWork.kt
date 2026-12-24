@@ -4,6 +4,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.IccProfile
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
+import minty.emanata.reader.PixelLimits
 import minty.emanata.reader.SpreadSeams
 import minty.emanata.reader.Tiff
 import java.io.File
@@ -139,10 +140,15 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * decode back the same); a lossy JPEG XL, any other AVIF or a HEIF as very-high-quality
      * WebP ([lossy]); a TIFF as lossless WebP or PNG ([tiffOut]); a JPEG 2000 by its
      * wavelet ([jp2Out]); null for every other
-     * page. Throws [Unconverted] for one it cannot make so, an animation among them.
+     * page. Throws [Unconverted] for one it cannot make so, among them an animation and one of over
+     * [PixelLimits.WHOLE] pixels, as all of them are held here.
      */
     fun compatible(page: ByteArray): Made? {
         seen.remove()
+        // A JPEG held in JPEG XL is rebuilt without decoding it.
+        if (needsCompatible(page) && !PageProbe.jxlHoldsJpeg(page)) {
+            PageProbe.sizeOf(page)?.let { if (it[0].toLong() * it[1] > PixelLimits.WHOLE) throw Unconverted("Too large") }
+        }
         when (ImageKind.sniff(page)) {
             ImageKind.JXL -> Unit
             ImageKind.TIFF -> return tiffOut(page)

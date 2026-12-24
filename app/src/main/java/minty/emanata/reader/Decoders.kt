@@ -96,7 +96,8 @@ class DecodeException(
  *
  * Memory guard: a source above [Target.capPixels] (50 MP by default) is first reduced
  * by the smallest power-of-two sample size that brings it under the cap, inside the
- * decoder ([capSample]), and only then resampled. That reduction is the decoder's own:
+ * decoder ([capSample]), and only then resampled. One too large even for that, by its header,
+ * is refused ([PixelLimits]). That reduction is the decoder's own:
  * libjpeg-turbo's DCT scaling for JPEG, an area average for WebP, point sampling for
  * PNG and AVIF, jxl-coder's Mitchell filter for JPEG XL. Only images past the cap take it.
  *
@@ -140,7 +141,7 @@ object Decoders {
                         }
                     }
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
-                        decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels)
+                        decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels, kind) { bytes }
                     }
                     else -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) { decodeLegacy(bytes, sampled.capPixels) }
                 }
@@ -203,7 +204,9 @@ object Decoders {
         }
         return reported(kind) {
             val full = Traces.section({ "decode ${kind?.name ?: "unknown"} file ${file.length() / 1024} KB" }) {
-                PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) { decodePlatform(ImageDecoder.createSource(file), sampled.capPixels) }
+                PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
+                    decodePlatform(ImageDecoder.createSource(file), sampled.capPixels, kind) { readPrefix(file, LIMIT_HEAD_BYTES) }
+                }
             }
             fit(full, sampled, source)
         }
@@ -479,11 +482,12 @@ object Decoders {
     /**
      * A region decoder of [bytes], a [REGION_KINDS] image shown [w] x [h], whose pixels are
      * laid out as shown: none where an EXIF orientation may turn or mirror the image, as
-     * region decodes ignore it, or where the decoder sees another size.
+     * region decodes ignore it, or where the decoder sees another size; none of one too large to
+     * decode ([PixelLimits]).
      */
     private fun regionDecoder(bytes: ByteArray, w: Int, h: Int): BitmapRegionDecoder? {
         val kind = ImageKind.sniff(bytes)
-        if (kind !in REGION_KINDS) return null
+        if (kind !in REGION_KINDS || !PixelLimits.allows(kind, w, h) { bytes }) return null
         if (kind == ImageKind.JPEG && ImageHeaders.jpegOrientation(bytes) != 1) return null
         if (kind == ImageKind.PNG && ImageHeaders.pngMayHaveExif(bytes)) return null
         val decoder = newRegionDecoder(bytes) ?: return null
@@ -544,10 +548,11 @@ object Decoders {
         val kind = ImageKind.sniff(bytes)
         if (kind == ImageKind.JP2) return openJp2Regions(bytes, w, h)
         if (kind == ImageKind.JXL) {
+            if (w.toLong() * h > MAX_JXL_PIXELS) return null
             jpegOf(bytes)?.takeIf { ImageKind.sniff(it) == ImageKind.JPEG }?.let { jpeg -> regionReader(jpeg, w, h)?.let { return it } }
             return openJxlRegions(bytes, w, h)?.let { KeptRows(it, KEPT_READ_PIXELS) }
         }
-        if (kind !in REGION_KINDS) return null
+        if (kind !in REGION_KINDS || !PixelLimits.allows(kind, w, h) { bytes }) return null
         if (kind == ImageKind.PNG && ImageHeaders.pngMayHaveExif(bytes)) return null
         val orientation = if (kind == ImageKind.JPEG) ImageHeaders.jpegOrientation(bytes) ?: return null else 1
         val raw = openRegions(bytes) ?: return null
@@ -849,23 +854,24 @@ object Decoders {
         if (kind == ImageKind.JP2) return reported(kind) { Jp2.preview(bytes) }
         return reported(kind) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                quickPlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), kind == ImageKind.JPEG)
+                quickPlatform(bytes, kind)
             } else {
-                quickLegacy(bytes)
+                quickLegacy(bytes, kind)
             }
         }
     }
 
     /** JPEG at the largest DCT scaling that still covers the preview; WebP straight at the preview size. */
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun quickPlatform(source: ImageDecoder.Source, jpeg: Boolean): Bitmap {
+    private fun quickPlatform(bytes: ByteArray, kind: ImageKind?): Bitmap {
         var size = intArrayOf(0, 0)
-        val reduced = eightBit(ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        val reduced = eightBit(ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val w = info.size.width
             val h = info.size.height
+            PixelLimits.check(kind, w, h) { bytes }
             size = Previews.sizeOf(w, h)
-            if (jpeg) decoder.setTargetSampleSize(Previews.sampleFor(w, h, size[0], size[1]))
+            if (kind == ImageKind.JPEG) decoder.setTargetSampleSize(Previews.sampleFor(w, h, size[0], size[1]))
             else decoder.setTargetSize(size[0], size[1])
             decoder.setOnPartialImageListener {
                 it.error == ImageDecoder.DecodeException.SOURCE_INCOMPLETE ||
@@ -875,9 +881,10 @@ object Decoders {
         return finishPreview(reduced, size)
     }
 
-    private fun quickLegacy(bytes: ByteArray): Bitmap {
+    private fun quickLegacy(bytes: ByteArray, kind: ImageKind?): Bitmap {
         val bounds = platformSize(bytes)
             ?: throw DecodeException("Unsupported image format on this Android version", why = Why.ANDROID)
+        PixelLimits.check(kind, bounds[0], bounds[1]) { bytes }
         val size = Previews.sizeOf(bounds[0], bounds[1])
         val opts = BitmapFactory.Options().apply {
             inSampleSize = Previews.sampleFor(bounds[0], bounds[1], size[0], size[1])
@@ -1041,12 +1048,16 @@ object Decoders {
     /** The first page, point-sampled under [capPixels] and turned as its Orientation tag says; JPEG strips and tiles go to the platform decoder. */
     private fun decodeTiff(input: Tiff.Input, capPixels: Long): Bitmap {
         val page = Tiff.page(input)
+        // The larger of the page and one strip or tile, which may reach past it.
+        val chunk = page.chunkWidth.toLong() * page.chunkHeight
+        val most = maxOf(page.width.toLong() * page.height, chunk)
+        if (most > PixelLimits.BY_ROWS) throw PixelLimits.tooLarge(ImageKind.TIFF, page.width, page.height)
         val sample = capSample(page.width, page.height, capPixels)
         val bitmap = Bitmap.createBitmap(
             (page.width + sample - 1) / sample, (page.height + sample - 1) / sample, Bitmap.Config.ARGB_8888
         )
         try {
-            Tiff.decode(input, page, sample, ::tiffJpeg) { x, y, pixels, count -> bitmap.setPixels(pixels, 0, count, x, y, count, 1) }
+            Tiff.decode(input, page, sample, { jpeg, s -> tiffJpeg(jpeg, s, most) }) { x, y, pixels, count -> bitmap.setPixels(pixels, 0, count, x, y, count, 1) }
         } catch (t: Throwable) {
             bitmap.recycle()
             throw t
@@ -1055,8 +1066,10 @@ object Decoders {
         return OrientedRegions.turned(bitmap, Tiff.orientation(input))
     }
 
-    /** One JPEG strip or tile, reduced by [sample] inside libjpeg-turbo as the cap asks. */
-    private fun tiffJpeg(jpeg: ByteArray, sample: Int): Tiff.Raster {
+    /** One JPEG strip or tile, reduced by [sample] inside libjpeg-turbo as the cap asks; refused when it says it has more pixels than its page or tile ([most]), a small one aside. */
+    private fun tiffJpeg(jpeg: ByteArray, sample: Int, most: Long): Tiff.Raster {
+        val size = ImageHeaders.jpegSize(jpeg)
+        if (size != null && size[0].toLong() * size[1] > maxOf(most, Target.BASE_DECODE_PIXELS)) throw DecodeException("A JPEG strip of this TIFF image is larger than its page")
         val opts = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inSampleSize = sample
@@ -1074,9 +1087,14 @@ object Decoders {
 
     // ------------------------------------------------------------------ platform
 
+    /** The start of a file that says how a very large image is stored: past its metadata in all but odd files. */
+    private const val LIMIT_HEAD_BYTES = 1 shl 20
+
+    /** [source] decoded under [capPixels]; one of [kind] over [PixelLimits], for which [head] gives its first bytes, is refused once its header is read. */
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun decodePlatform(source: ImageDecoder.Source, capPixels: Long): Bitmap =
+    private fun decodePlatform(source: ImageDecoder.Source, capPixels: Long, kind: ImageKind?, head: () -> ByteArray): Bitmap =
         eightBit(ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            PixelLimits.check(kind, info.size.width, info.size.height, head)
             // Software pixels: the resampler, auto-crop and export read them back.
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setTargetSampleSize(capSample(info.size.width, info.size.height, capPixels))
@@ -1104,6 +1122,7 @@ object Decoders {
     private fun decodeLegacy(bytes: ByteArray, capPixels: Long): Bitmap {
         val bounds = legacyBounds { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
             ?: throw DecodeException("Unsupported image format on this Android version", why = Why.ANDROID)
+        PixelLimits.check(ImageKind.sniff(bytes), bounds[0], bounds[1]) { bytes }
         val opts = BitmapFactory.Options().apply {
             inSampleSize = capSample(bounds[0], bounds[1], capPixels)
             inPreferredConfig = Bitmap.Config.ARGB_8888

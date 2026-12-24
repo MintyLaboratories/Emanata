@@ -321,6 +321,13 @@ class PageWorkTest {
     }
 
     @Test
+    fun aPageTooLargeToHoldStaysUndecoded() {
+        val side = 15_000
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(Jp2Streams.codestream(side, side)) }
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(iso("heic", side, side)) }
+    }
+
+    @Test
     fun aJpeg2000PageWhoseColorProfileCannotBeUsedStays() {
         for (reversible in listOf(true, false)) {
             val stream = Jp2Streams.codestream(30, 20, reversible = reversible)

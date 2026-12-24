@@ -1,5 +1,7 @@
 package minty.emanata.ui
 
+import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.view.LayoutInflater
@@ -21,6 +23,7 @@ import android.text.TextUtils
 import android.text.format.Formatter
 import android.widget.TextView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.ListPreference
@@ -64,6 +67,7 @@ import minty.emanata.net.MeteredStart
 import minty.emanata.net.MeteredUse
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.Remotes
+import minty.emanata.net.AesGcmBox
 import minty.emanata.net.ShareBackup
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.AutoScroll
@@ -75,8 +79,10 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Languages
 import minty.emanata.util.Locales
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -89,6 +95,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     /** Lists each AI step's choices again, the slow models hidden while Keep it simple is on ([setUpAi]). */
     private var fillAi: (keepSimple: Boolean) -> Unit = {}
+
+    /** The password typed for the backup being exported, while its file is picked. */
+    private val backupPassword by lazy { ViewModelProvider(this)[BackupPassword::class.java] }
+
+    /** True when a password was typed for it; [backupPassword] has lost it if the app was stopped meanwhile. */
+    private var exportLocked = false
 
     /** False when the backup being exported leaves share passwords out. */
     private var exportPasswords = true
@@ -113,26 +125,36 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     private val exportLauncher =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-            if (uri == null) return@registerForActivityResult
-            val app = requireContext().applicationContext
-            val withPasswords = exportPasswords
-            lifecycleScope.launch {
-                // Sealing share passwords takes a moment.
-                val failure = withContext(AppDispatchers.io) {
-                    runCatching {
-                        app.contentResolver.openOutputStream(uri, "wt")!!.use {
-                            it.write(Backup.export(app, withPasswords).toByteArray(Charsets.UTF_8))
-                        }
-                    }.exceptionOrNull()
-                }
-                if (failure == null) return@launch toast(R.string.backup_done)
-                Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
+            val password = backupPassword.take()
+            when {
+                uri == null -> password?.fill('\u0000')
+                // The app was stopped while the file was picked: asks again, for the same file.
+                exportLocked && password == null -> askBackup(uri)
+                else -> export(uri, exportPasswords, password)
             }
         }
+
+    /** Writes a backup to [uri], share passwords in it unless not [withPasswords], sealed with [password] if any, which is wiped. */
+    private fun export(uri: Uri, withPasswords: Boolean, password: CharArray?) {
+        val app = requireContext().applicationContext
+        lifecycleScope.launch {
+            // Sealing share passwords takes a moment; the file is written even when the screen closes meanwhile.
+            val failure = withContext(NonCancellable + AppDispatchers.io) {
+                runCatching {
+                    // Made whole before the file is opened, which empties it.
+                    val backup = Backup.export(app, withPasswords, password = password).toByteArray(Charsets.UTF_8)
+                    app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) }
+                }.also { password?.fill('\u0000') }.exceptionOrNull()
+            }
+            if (failure == null) return@launch toast(R.string.backup_done)
+            Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportPasswords = savedInstanceState?.getBoolean(STATE_PASSWORDS, true) ?: true
+        exportLocked = savedInstanceState?.getBoolean(STATE_LOCKED) ?: false
         query = savedInstanceState?.getString(STATE_QUERY)
     }
 
@@ -146,6 +168,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_PASSWORDS, exportPasswords)
+        outState.putBoolean(STATE_LOCKED, exportLocked)
         outState.putString(STATE_QUERY, query)
     }
 
@@ -312,45 +335,22 @@ class SettingsFragment : PreferenceFragmentCompat() {
     internal val flashing: String? get() = flash.key
 
     /**
-     * Exports a backup; when a share has a saved password, first offers "Without passwords"
-     * (not ticked), saying where they can be opened again, or says they are left out when
-     * this device has no ID to seal them with.
+     * Asks how to export a backup ([BackupDialogs.askExport]), then for the file to write it to, unless
+     * that is [picked] already.
      */
-    private fun askBackup() {
+    private fun askBackup(picked: Uri? = null) {
         val context = requireContext()
         lifecycleScope.launch {
             val saved = withContext(AppDispatchers.io) {
                 runCatching { ShareStore(context).all().any { it.hasSecret } }.getOrDefault(false)
             }
-            if (!saved) {
-                exportPasswords = true
+            BackupDialogs.askExport(context, saved, sealable = ShareBackup.deviceId(context) != null) { withPasswords, password ->
+                if (picked != null) return@askExport export(picked, withPasswords, password)
+                exportPasswords = withPasswords
+                exportLocked = password != null
+                backupPassword.hold(password)
                 exportLauncher.launch(BACKUP_NAME)
-                return@launch
             }
-            if (ShareBackup.deviceId(context) == null) {
-                AlertDialog.Builder(context)
-                    .setTitle(R.string.pref_backup)
-                    .setMessage(R.string.backup_passwords_unsealable)
-                    .setPositiveButton(R.string.backup_export) { _, _ ->
-                        exportPasswords = false
-                        exportLauncher.launch(BACKUP_NAME)
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
-                return@launch
-            }
-            val extra = layoutInflater.inflate(R.layout.dialog_check, null)
-            extra.findViewById<TextView>(R.id.dialog_message).setText(R.string.backup_passwords_msg)
-            val without = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.backup_without_passwords) }
-            AlertDialog.Builder(context)
-                .setTitle(R.string.pref_backup)
-                .setView(extra)
-                .setPositiveButton(R.string.backup_export) { _, _ ->
-                    exportPasswords = !without.isChecked
-                    exportLauncher.launch(BACKUP_NAME)
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
         }
     }
 
@@ -359,25 +359,44 @@ class SettingsFragment : PreferenceFragmentCompat() {
             if (uri == null) return@registerForActivityResult
             val app = requireContext().applicationContext
             lifecycleScope.launch {
-                // Opening share passwords takes a moment, and closing their connections may wait on the network.
-                val ok = withContext(NonCancellable + AppDispatchers.io) {
-                    val done = runCatching { readCapped(app, uri) }.getOrNull()?.let { text -> runCatching { Backup.import(app, text) }.getOrDefault(false) } ?: false
-                    if (done) applyNetwork(app, Prefs(app))
-                    done
+                val screen = coroutineContext.job
+                // Finishes even when the screen closes meanwhile, unless it has a password to ask for.
+                withContext(NonCancellable) {
+                    val content = withContext(AppDispatchers.io) { runCatching { readCapped(app, uri)?.let(Backup::read) }.getOrNull() }
+                    when {
+                        content == null -> toast(R.string.restore_failed)
+                        !content.needsPassword -> restore(app, content, null, screen)
+                        screen.isActive -> BackupDialogs.askUnlock(requireContext(), lifecycleScope, content) { unlocked ->
+                            lifecycleScope.launch {
+                                val shown = coroutineContext.job
+                                withContext(NonCancellable) { restore(app, content, unlocked, shown) }
+                            }
+                        }
+                    }
                 }
-                if (!ok) {
-                    toast(R.string.restore_failed)
-                    return@launch
-                }
-                // Theme and language come from the restored settings.
-                val restored = Prefs(app)
-                LiveTheme.reload(app, remakeShown = false)
-                AppCompatDelegate.setDefaultNightMode(restored.nightMode)
-                Locales.apply(app, restored.localeTag)
-                toast(R.string.restore_done)
-                activity?.recreate()
             }
         }
+
+    /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
+    private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
+        // Opening share passwords takes a moment, and closing their connections may wait on the network.
+        val done = withContext(AppDispatchers.io) {
+            runCatching {
+                Backup.restore(app, content, unlocked = unlocked)
+                applyNetwork(app, Prefs(app))
+            }.isSuccess
+        }
+        if (done) {
+            // Theme and language come from the restored settings.
+            val restored = Prefs(app)
+            LiveTheme.reload(app, remakeShown = !screen.isActive)
+            AppCompatDelegate.setDefaultNightMode(restored.nightMode)
+            Locales.apply(app, restored.localeTag)
+        }
+        if (!screen.isActive) return
+        toast(if (done) R.string.restore_done else R.string.restore_failed)
+        if (done) activity?.recreate()
+    }
 
     /** Puts the network cache's limit and the network timeout stored in [prefs] in force. */
     private fun applyNetwork(context: android.content.Context, prefs: Prefs) {
@@ -1194,6 +1213,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private companion object {
         const val BACKUP_NAME = "emanata-backup.json"
         const val STATE_PASSWORDS = "export_passwords"
+        const val STATE_LOCKED = "export_locked"
         const val STATE_QUERY = "search_query"
         const val OUTPUT_DEFAULT = "default"
         const val OUTPUT_CUSTOM = "custom"

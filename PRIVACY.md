@@ -43,9 +43,10 @@ Android's cloud backup is off for the app. A direct transfer to a new device may
 
 - Made only when you export one, to a file you choose.
 - Holds your favorites, history, bookmarks, read marks, statistics, settings, network shares, catalogs and background pictures.
-- Passwords, and the part of an OPDS address after the server, are sealed. "Without passwords" leaves them out.
+- Passwords, and the part of an OPDS address after the server, are sealed. "Without passwords" leaves them out. The export says what stays readable.
 - Everything else is unencrypted, also with "Without passwords": book names and folders, and the servers, folders and user names of your shares and catalogs.
-- The sealing key is made from the device ID Android gives the app (`ANDROID_ID`), which is used for nothing else. What is sealed opens only on the same device, and no longer after a factory reset or in an Emanata signed with another key.
+- With a backup password, the sealing key is made from it: whoever has the file and the password can open them, on any device. The password is not stored.
+- Without one, the key is made from the device ID Android gives the app (`ANDROID_ID`), which is used for nothing else. What is sealed opens only on the same device, and no longer after a factory reset or in an Emanata signed with another key.
 
 ## Permissions
 

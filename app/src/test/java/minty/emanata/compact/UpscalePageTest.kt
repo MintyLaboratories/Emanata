@@ -43,7 +43,8 @@ class UpscalePageTest {
         val archive = Archive(
             listOf(
                 "10.png" to FakeUpscaler.png(1, 30, 40), "2.png" to FakeUpscaler.png(2, 10, 20), "ComicInfo.xml" to "<a/>".toByteArray(),
-                "3.gif" to gif + frame + frame + 0x3B, "4.png" to ByteArray(200) { 7 }
+                "3.gif" to gif + frame + frame + 0x3B, "4.png" to ByteArray(200) { 7 },
+                "@eaDir/2.png/SYNOFILE_THUMB_M.png" to FakeUpscaler.png(3), "@eaDir/Part 2.cbz" to ByteArray(9)
             )
         )
         val pages = UpscalePage.readAll(archive, FakeJxl(), whole = false)!!

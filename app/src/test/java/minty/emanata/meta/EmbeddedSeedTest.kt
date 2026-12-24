@@ -162,6 +162,13 @@ class EmbeddedSeedTest {
         val v2 = data.copy(version = 2, pages = PagesHash.of(withJp2, Xxh3Port, 2), sizes = emptyMap())
         assertTrue(seed(v2, entries = withJp2)!!.bound)
         assertFalse(seed(v2, entries = changed)!!.bound)
+        // Synology's thumbnails count before version 3: without them only version 3 data stays bound.
+        val littered = entries + ArchiveEntry("@eaDir/001.jpg/SYNOFILE_THUMB_M.jpg", 5, 7, 7)
+        val counted = data.copy(version = 2, pages = PagesHash.of(littered, Xxh3Port, 2), sizes = emptyMap())
+        assertTrue(seed(counted, entries = littered)!!.bound)
+        assertFalse(seed(counted, entries = entries)!!.bound)
+        val v3 = data.copy(version = 3, pages = PagesHash.of(littered, Xxh3Port, 3), sizes = emptyMap())
+        assertTrue(seed(v3, entries = entries)!!.bound)
     }
 
     @Test

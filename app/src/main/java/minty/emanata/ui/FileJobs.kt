@@ -1196,8 +1196,8 @@ internal class FileJobs(
             }
             val began = System.nanoTime()
             val result = compactor.run(request, open, progress)
-            // A book holding archives was only listed.
-            if (!(result is Compactor.Result.Unchanged && result.why == Compactor.Why.NESTED)) meter?.book(bytes, secondsSince(began))
+            // A book only listed tells nothing of the time or space others take.
+            if (!(result is Compactor.Result.Unchanged && result.why.listedOnly)) meter?.book(bytes, secondsSince(began))
             return result
         }
 

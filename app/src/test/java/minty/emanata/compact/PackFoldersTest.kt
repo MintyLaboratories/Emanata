@@ -49,6 +49,16 @@ class PackFoldersTest {
     }
 
     @Test
+    fun synologysThumbnailFolderIsLitterOneNamedMuchLikeItIsNot() {
+        for (name in listOf("@eaDir", "@eadir", "@EADIR")) {
+            assertNull(name, PackFolders.why(files("01.jpg") + folder(name)))
+            assertFalse(name, PackFolders.isUnusual(folder(name)))
+            assertEquals(name, PackFolders.Why.NO_IMAGES, PackFolders.why(listOf(folder(name))))
+        }
+        for (name in listOf("eaDir", "My @eaDir", "@eaDir 2")) assertEquals(name, PackFolders.Why.SUBFOLDERS, PackFolders.why(files("01.jpg") + folder(name)))
+    }
+
+    @Test
     fun anotherFileBlocksIt() {
         assertEquals(PackFolders.Why.OTHER_FILES, PackFolders.why(files("01.jpg", "notes.txt")))
         assertEquals(PackFolders.Why.OTHER_FILES, PackFolders.why(files("01.jpg", "Book.cbz")))
@@ -119,7 +129,7 @@ class PackFoldersTest {
 
     @Test
     fun aLinkedFolderIsInTheWayWhateverItsName() {
-        for (name in listOf(".thumbnails", "__MACOSX")) {
+        for (name in listOf(".thumbnails", "__MACOSX", "@eaDir")) {
             assertEquals(PackFolders.Why.SUBFOLDERS, PackFolders.why(files("01.jpg") + PackFolders.Child(name, dir = true, link = true)))
         }
     }

@@ -16,6 +16,12 @@ object Fixtures {
 
     fun entry(path: String, content: ByteArray = path.toByteArray()) = path to content
 
+    /** The thumbnails, each [content], a Synology NAS keeps of the file at [path]: in a folder named after it in `@eaDir` beside it. */
+    fun synology(path: String, content: ByteArray = byteArrayOf(1, 2, 3)): List<Pair<String, ByteArray>> {
+        val name = path.substringAfterLast('/')
+        return listOf("M", "XL").map { entry("${path.removeSuffix(name)}@eaDir/$name/SYNOFILE_THUMB_$it.jpg", content) }
+    }
+
     fun zipBytes(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->

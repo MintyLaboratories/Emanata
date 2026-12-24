@@ -220,22 +220,41 @@ class ArchiveOrgTest {
 
     @Test
     fun aScansHiddenLeavesAreCounted() {
-        val zip = archive.pdf("scan.pdf", count = 6).pages!!
-        archive.listed("item-s", "Scan")
-        archive.metadata(
-            "item-s", JSONObject().put("mediatype", "texts").put("title", "Scan"),
-            listOf(archive.file("scan_orig_jp2.tar", "original", "Single Page Original JP2 Tar"), archive.file("scan_jp2.zip", "derivative", "Single Page Processed JP2 ZIP", "scan_orig_jp2.tar", zip.size, 6), archive.file("scan.pdf", "derivative", "Text PDF"))
-        )
+        archive.scan("item-s", archive.pdf("scan.pdf", count = 6).pages!!, 6, ByteArray(1000))
         // A color card first, and a leaf left out in the middle; leaves are numbered from 1.
         archive.scandata("item-s", "scan", listOf(1 to false, 2 to true, 3 to true, 4 to false, 5 to true, 6 to true))
         val base = "https://archive.org/details/item-s/scan/page"
         assertEquals("scan.pdf", found("$base/n0", "item-s").book!!.name)
         assertEquals(listOf(1, 2, 4), (0..2).map { found("$base/n$it", "item-s").page })
         assertEquals(4, found("$base/leaf5", "item-s").page)
+        // A downloaded copy has only the leaves shown: the web reader's own count, told without asking.
+        fun inCopy(page: String) = catalog.find(ArchiveLink.of("$base/$page")!!, folder("item-s")) { it.name == "scan.pdf" }.page
+        val before = scanDataAsked()
+        assertEquals(listOf(0, 1, 2), (0..2).map { inCopy("n$it") })
+        assertEquals(before, scanDataAsked())
+        assertEquals("a leaf left out leads to the next", listOf(0, 0, 1, 2, 2, 3), (1..6).map { inCopy("leaf$it") })
+        archive.pageNumbers("item-s", "scan", mapOf(5 to "iv"))
+        assertEquals(4 to 2, found("$base/iv", "item-s").page to inCopy("iv"))
         // Scan data that declares entities, or is not there, tells no page; the book still opens.
         for (bad in listOf("<!DOCTYPE b [<!ENTITY a \"aa\">]><book><page leafNum=\"1\"/></book>", "<book><page", "no")) {
             archive.serve("item-s", "scan_scandata.xml", bad.toByteArray())
             assertEquals(bad, "scan.pdf" to null, found("$base/n0", "item-s").let { it.book!!.name to it.page })
         }
+    }
+
+    private fun scanDataAsked() = web.paths("archive.org").count { it.endsWith("_scandata.xml") }
+
+    @Test
+    fun whatAScansFileLeavesOutIsAskedOnlyWhereItMust() {
+        archive.scan("item-s", archive.pdf("scan.pdf", count = 6).pages!!, 6, ByteArray(1000))
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
+        archive.scandata("item-s", "scan", listOf(1 to false, 2 to true, 3 to true, 4 to false, 5 to true, 6 to true))
+        val scan = folder("item-s").books.single()
+        assertEquals("as many pages", emptySet<Int>(), catalog.leftOut("item-s", scan) { 6 })
+        assertEquals("an upload is its own pages", emptySet<Int>(), catalog.leftOut("item-a", folder("item-a").books.single()) { throw AssertionError("not counted") })
+        assertEquals(0, scanDataAsked())
+        assertEquals(setOf(0, 3), catalog.leftOut("item-s", scan) { 4 })
+        assertEquals(1, scanDataAsked())
+        assertNull("not what the file has", catalog.leftOut("item-s", scan) { 5 })
     }
 }

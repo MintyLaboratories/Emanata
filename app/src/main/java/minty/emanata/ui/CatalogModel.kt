@@ -105,7 +105,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** Counts changes of what is shown. */
     val changes = MutableStateFlow(0L)
 
-    /** A book to open: [entry], at page [page] (-1: where it was left), from its [copy] on the device when there is one. */
+    /** A book to open: [entry], from its [copy] on the device when there is one, at that one's page [page] (-1: where it was left). */
     class Opening(val entry: CatalogEntry.Book, val page: Int, val copy: String?)
 
     /** What looking for an item's book to download came to ([lookFor]). */
@@ -351,7 +351,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
      */
     private suspend fun findLinked(level: Level, folder: CatalogFolder?, sure: Boolean) {
         val link = level.link ?: return
-        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) } }.getOrNull() } }
+        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) { book -> copyOf(pathOf(CatalogEntry.Book(f.key, book))) != null } } }.getOrNull() } }
         // Given up, or another link followed, meanwhile.
         if (level.link !== link || level !in levels) return
         val book = found?.book

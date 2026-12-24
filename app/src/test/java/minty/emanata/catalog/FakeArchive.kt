@@ -134,6 +134,17 @@ class FakeArchive(private val web: FakeWeb) {
 
     private fun encode(name: String) = web.https("x.example").newBuilder().addPathSegment(name).build().encodedPathSegments.last()
 
+    /** Item [id] with one scan, `scan.pdf`: [pages] in its page ZIP, [file] what the PDF holds. Its scan data is [scandata]'s. */
+    fun scan(id: String, pages: ByteArray, count: Int, file: ByteArray) {
+        listed(id, "Scan")
+        metadata(
+            id, JSONObject().put("mediatype", "texts").put("title", "Scan"),
+            listOf(file("scan_orig_jp2.tar", "original", "Single Page Original JP2 Tar"), file("scan_jp2.zip", "derivative", "Single Page Processed JP2 ZIP", "scan_orig_jp2.tar", pages.size, count), file("scan.pdf", "derivative", "Text PDF", size = file.size))
+        )
+        serve(id, "scan_jp2.zip", pages)
+        serve(id, "scan.pdf", file)
+    }
+
     /** The scan data of book [stem] of item [id]: each leaf's number, and whether the web reader shows it. */
     fun scandata(id: String, stem: String, leaves: List<Pair<Int, Boolean>>) {
         val pages = leaves.joinToString("") { (n, shown) -> "<page leafNum=\"$n\"><pageType>Normal</pageType><addToAccessFormats>$shown</addToAccessFormats><cropBox><x>1</x></cropBox></page>" }

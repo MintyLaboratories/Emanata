@@ -242,7 +242,7 @@ class ShareDialog : DialogFragment() {
                         dismissAllowingStateLoss()
                     }.onFailure {
                         Log.w(TAG, "Storing the share failed", it)
-                        passwordLayout.error = getString(R.string.share_save_failed)
+                        passwordLayout.error = getString(notSaved(it))
                     }
                 }
             }
@@ -253,6 +253,9 @@ class ShareDialog : DialogFragment() {
         private const val TAG = "share"
         private const val ARG_ID = "id"
         private const val STATE_CLEARING = "clearing"
+
+        /** Why a share or catalog was not stored, [error] being what [ShareStore.put] threw: no room for it, or a password that cannot be sealed. */
+        fun notSaved(error: Throwable): Int = if (error is ShareStore.NotStored) R.string.share_not_stored else R.string.share_save_failed
 
         /** Opens the form over [activity]: a new share, or the one with [id]. */
         fun show(activity: FragmentActivity, id: String?) {

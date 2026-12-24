@@ -59,6 +59,12 @@ object StorageRoots {
         return roots.map { if (it === holder) it.copy(renamed = it.renamed + (output to name)) else it }
     }
 
+    /** True when [path] is on a card or drive that is not mounted now. */
+    fun unmounted(context: Context, path: String): Boolean {
+        val top = BookLocation.volumeRoot(path)?.let { File(it).absolutePath } ?: return false
+        return list(context).none { it.path == top }
+    }
+
     /** What the device's storage is called: the user's name for it, else "Device". */
     fun deviceName(context: Context): String = Prefs(context).deviceName ?: context.getString(R.string.root_device)
 

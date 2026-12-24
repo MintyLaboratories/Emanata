@@ -94,6 +94,7 @@
     <string name="share_http_warning">暗号化なしのhttp: コミックは暗号化されずにネットワークを流れます</string>
     <string name="share_http_password_warning">暗号化なしのhttp: 同じネットワークにいる誰でもパスワードを読み取れます</string>
     <string name="share_save_failed">パスワードを安全に保存できませんでした。もう一度お試しください</string>
+    <string name="share_not_stored">保存できませんでした。空き容量を確認してください</string>
     <string name="share_problem_empty">共有フォルダのパスを入力してください（例: nas.local/share/folder）</string>
     <string name="share_problem_no_share">ホストの後に共有名を付けてください: ホスト/共有名</string>
     <string name="share_problem_host">ホスト名またはアドレスではありません</string>
@@ -638,6 +639,7 @@
     <string name="file_incomplete">「%1$s」のコピーが不完全なため、元のファイルを残しました</string>
     <string name="file_gone">「%1$s」はもうありません</string>
     <string name="file_altered">「%1$s」は選択後に変更されたため、処理しませんでした</string>
+    <string name="file_kept">前の操作が完了しなかったため、「%1$s」を残しました</string>
     <string name="file_unrestored">「%1$s」は、中断された埋め込みからまだ復元されていません。しばらくしてからもう一度お試しください</string>
     <string name="file_damaged">「%1$s」は破損しており、検出できないページが含まれている可能性があるため、処理しませんでした</string>
     <string name="file_in_read_only">「%1$s」は読み取り専用の場所にあります</string>
@@ -1085,6 +1087,7 @@
     <string name="carry_over_title">以前読んだ本のコピーですか？</string>
     <string name="carry_over_msg">この本は「%2$s」にある「%1$s」と一致します。お気に入り・既読・断念のマーク、履歴、しおり、非表示ページ、設定をこの本に引き継ぎますか？元の本にはどれも残りません。</string>
     <string name="carry_over_still_there">元の本もまだあるため、この本は同じ名前の別の本かもしれません。</string>
+    <string name="carry_over_cannot_check">元の本がまだあるかどうかをEmanataで確認できません。この本は同じ名前の別の本かもしれません。</string>
     <string name="carry_over">引き継ぐ</string>
     <string name="carry_over_no">いいえ</string>
     <plurals name="auto_speed_screens">
@@ -1766,6 +1769,7 @@
     <string name="pref_restore">バックアップを復元</string>
     <string name="pref_restore_desc">ライブラリのデータと設定を、バックアップファイルの内容に置き換えます</string>
     <string name="backup_done">バックアップを保存しました</string>
+    <string name="backup_partly">読み取れなかった一部のパスワードを除き、バックアップを保存しました</string>
     <string name="backup_failed">バックアップを保存できませんでした</string>
     <string name="backup_readable">このファイルを入手した人は誰でも、履歴、本の名前、フォルダ、サーバー、ユーザー名を読み取れます</string>
     <string name="backup_password">バックアップのパスワード（省略可）</string>
@@ -1775,6 +1779,7 @@
     <string name="backup_without_passwords_hint">復元後は、共有フォルダを開くときにパスワードを、OPDSカタログを開くときにアドレスを入力する必要があります</string>
     <string name="backup_export">エクスポート</string>
     <string name="restore_done">バックアップを復元しました</string>
+    <string name="restore_partly">バックアップは一部のみ復元されました。空き容量を確認してください</string>
     <string name="restore_failed">そのファイルはEmanataのバックアップではありません</string>
     <string name="restore_confirm">お気に入り、履歴、しおり、既読マーク、統計、設定を、バックアップファイルの内容に置き換えますか？バックアップに含まれるネットワーク共有フォルダとオンラインカタログは追加されます。</string>
     <string name="restore_choose">ファイルを選択…</string>

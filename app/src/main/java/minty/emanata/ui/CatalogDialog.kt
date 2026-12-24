@@ -176,7 +176,7 @@ class CatalogDialog : DialogFragment() {
                         dismissAllowingStateLoss()
                     }.onFailure {
                         Log.w(TAG, "Storing the catalog failed", it)
-                        passwordLayout.error = getString(R.string.share_save_failed)
+                        passwordLayout.error = getString(ShareDialog.notSaved(it))
                     }
                 }
             }

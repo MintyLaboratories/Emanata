@@ -59,6 +59,8 @@ class FileProblemTextTest {
         assertEquals("Book.cbz couldn't be deleted", text(FileProblem(FileProblem.Kind.NOT_DELETED, "Book.cbz")))
         assertEquals("!Converted couldn't be made", text(FileProblem(FileProblem.Kind.NOT_MADE, "!Converted")))
         assertEquals("Book.cbz hasn't been restored yet after embedding was cut short; try again later", text(FileProblem(FileProblem.Kind.UNRESTORED, "Book.cbz")))
+        assertEquals("Book.cbz changed after it was chosen, so it was left alone", text(FileProblem(FileProblem.Kind.ALTERED, "Book.cbz")))
+        assertEquals("Book.cbz was kept: the operation before it didn't finish", text(FileProblem(FileProblem.Kind.KEPT, "Book.cbz")))
         assertEquals("p01.png is damaged", text(FileProblem(FileProblem.Kind.BROKEN, "p01.png")))
         assertEquals("That name is already taken", text(FileWork.NameTaken("Book.cbz")))
         assertEquals("JPEG XL isn't available on this device", text(NoJpegXl()))

@@ -94,6 +94,7 @@
     <string name="share_http_warning">HTTP sin cifrar: los cómics viajan por la red sin protección</string>
     <string name="share_http_password_warning">HTTP sin cifrar: cualquiera en la misma red puede leer la contraseña</string>
     <string name="share_save_failed">No se pudo guardar la contraseña de forma segura; inténtalo de nuevo</string>
+    <string name="share_not_stored">No se pudo guardar; comprueba el espacio libre</string>
     <string name="share_problem_empty">Introduce la ruta de la carpeta de red, como nas.local/share/folder</string>
     <string name="share_problem_no_share">Añade el nombre de la carpeta de red después del host: host/carpeta</string>
     <string name="share_problem_host">No es un nombre de host ni una dirección</string>
@@ -716,6 +717,7 @@
     <string name="file_incomplete">La copia de %1$s quedó incompleta; se conservó el original</string>
     <string name="file_gone">%1$s ya no está ahí</string>
     <string name="file_altered">%1$s cambió después de elegirse, así que se dejó como estaba</string>
+    <string name="file_kept">Se conservó %1$s: la operación anterior no terminó</string>
     <string name="file_unrestored">%1$s aún no se ha restaurado tras interrumpirse la incrustación; inténtalo más tarde</string>
     <string name="file_damaged">%1$s tiene daños y puede contener más páginas de las que se encuentran, así que se dejó como estaba</string>
     <string name="file_in_read_only">%1$s está en una ubicación de solo lectura</string>
@@ -1285,6 +1287,7 @@
     <string name="carry_over_title">¿Es una copia de un libro que ya leíste?</string>
     <string name="carry_over_msg">Este libro coincide con «%1$s» en %2$s. ¿Pasar a este sus marcas de favorito, leído y abandonado, su historial, marcadores, páginas ocultas y ajustes? El otro libro se queda sin ellos.</string>
     <string name="carry_over_still_there">Ese libro sigue ahí, así que este puede ser otro con el mismo nombre.</string>
+    <string name="carry_over_cannot_check">Emanata no puede comprobar si ese libro sigue ahí; este puede ser otro con el mismo nombre.</string>
     <string name="carry_over">Pasar datos</string>
     <string name="carry_over_no">No</string>
     <plurals name="auto_speed_screens">
@@ -1994,6 +1997,7 @@
     <string name="pref_restore">Restaurar copia de seguridad</string>
     <string name="pref_restore_desc">Reemplaza los datos de tu biblioteca y los ajustes por los de un archivo de copia de seguridad</string>
     <string name="backup_done">Copia de seguridad guardada</string>
+    <string name="backup_partly">Copia guardada sin algunas contraseñas: no se pudieron leer</string>
     <string name="backup_failed">No se pudo guardar la copia de seguridad</string>
     <string name="backup_readable">Cualquiera que tenga el archivo puede leer tu historial y los nombres de libros, carpetas, servidores y usuarios</string>
     <string name="backup_password">Contraseña de la copia de seguridad (opcional)</string>
@@ -2003,6 +2007,7 @@
     <string name="backup_without_passwords_hint">Tras restaurar, las carpetas de red piden su contraseña y los catálogos OPDS, su dirección al abrirlos</string>
     <string name="backup_export">Exportar</string>
     <string name="restore_done">Copia de seguridad restaurada</string>
+    <string name="restore_partly">Copia de seguridad restaurada solo en parte; comprueba el espacio libre</string>
     <string name="restore_failed">Ese archivo no es una copia de seguridad de Emanata</string>
     <string name="restore_confirm">¿Reemplazar tus favoritos, historial, marcadores, marcas de leído, estadísticas y ajustes por los de un archivo de copia de seguridad? Sus carpetas de red y catálogos en línea se añaden.</string>
     <string name="restore_choose">Elegir archivo…</string>

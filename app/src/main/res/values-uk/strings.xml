@@ -95,6 +95,7 @@
     <string name="share_http_warning">Звичайний http: комікси передаються мережею без шифрування</string>
     <string name="share_http_password_warning">Звичайний http: будь-хто в цій мережі може прочитати пароль</string>
     <string name="share_save_failed">Не вдалося безпечно зберегти пароль; спробуйте ще раз</string>
+    <string name="share_not_stored">Не вдалося зберегти; перевірте вільне місце</string>
     <string name="share_problem_empty">Введіть шлях до мережевої папки, наприклад nas.local/share/folder</string>
     <string name="share_problem_no_share">Додайте після хоста назву спільної папки: хост/спільна-папка</string>
     <string name="share_problem_host">Це не ім\'я й не адреса хоста</string>
@@ -756,6 +757,7 @@
     <string name="file_incomplete">Копія «%1$s» вийшла неповною; оригінал залишено</string>
     <string name="file_gone">«%1$s» там більше немає</string>
     <string name="file_altered">Вміст «%1$s» змінився після вибору, тому нічого не зроблено</string>
+    <string name="file_kept">«%1$s» залишено: попередню операцію не завершено</string>
     <string name="file_unrestored">«%1$s» ще не відновлено після перерваного вбудовування; спробуйте пізніше</string>
     <string name="file_damaged">Файл «%1$s» пошкоджено, і в ньому може бути більше сторінок, ніж вдається знайти, тому його не змінено</string>
     <string name="file_in_read_only">«%1$s» лежить у розташуванні лише для читання</string>
@@ -1386,6 +1388,7 @@
     <string name="carry_over_title">Копія книги, яку ви читали?</string>
     <string name="carry_over_msg">Ця книга збігається з «%1$s» у папці «%2$s». Перенести сюди з тієї книги позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування? Там їх не залишиться.</string>
     <string name="carry_over_still_there">Та книга досі на місці, тож ця може бути іншою книгою з такою самою назвою.</string>
+    <string name="carry_over_cannot_check">Emanata не може перевірити, чи та книга досі на місці; ця може бути іншою книгою з такою самою назвою.</string>
     <string name="carry_over">Перенести</string>
     <string name="carry_over_no">Ні</string>
     <plurals name="auto_speed_screens">
@@ -2109,6 +2112,7 @@
     <string name="pref_restore">Відновити з резервної копії</string>
     <string name="pref_restore_desc">Замінює дані бібліотеки й налаштування тими, що у файлі резервної копії</string>
     <string name="backup_done">Резервну копію збережено</string>
+    <string name="backup_partly">Копію збережено без деяких паролів: їх не вдалося прочитати</string>
     <string name="backup_failed">Не вдалося зберегти резервну копію</string>
     <string name="backup_readable">Кожен, хто має цей файл, може прочитати вашу історію, назви книг, папки, сервери й імена користувачів</string>
     <string name="backup_password">Пароль резервної копії (необов\'язково)</string>
@@ -2118,6 +2122,7 @@
     <string name="backup_without_passwords_hint">Після відновлення мережеві папки питатимуть пароль, а каталоги OPDS — адресу, коли ви їх відкриєте</string>
     <string name="backup_export">Експортувати</string>
     <string name="restore_done">Дані відновлено з резервної копії</string>
+    <string name="restore_partly">Резервну копію відновлено лише частково; перевірте вільне місце</string>
     <string name="restore_failed">Цей файл не є резервною копією Emanata</string>
     <string name="restore_confirm">Замінити улюблене, історію, закладки, позначки про прочитання, статистику й налаштування тими, що у файлі резервної копії? Мережеві папки й онлайн-каталоги з неї буде додано.</string>
     <string name="restore_choose">Вибрати файл…</string>

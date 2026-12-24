@@ -1980,10 +1980,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }.getOrNull() ?: return@withContext null
                 ensureActive()
                 val match = CopyMatch.note(store, library, id, likeness, book.name, fresh) ?: return@withContext null
-                // A book on this device still where it was may be another of the same name, and one not to be seen
-                // without access to storage counts as there; shares are not asked.
-                val stillThere = library.pathOf(match.id)?.let { !Remotes.isRemote(it) && (File(it).isFile || !StorageAccess.granted(app)) } == true
-                Triple(store, match, Triple(likeness, raw.pageCount, stillThere))
+                // A book on this device still where it was, or not to be seen now, may be another of the same name; shares are not asked.
+                val other = library.pathOf(match.id)?.takeUnless(Remotes::isRemote)
+                val warning = when {
+                    other == null -> null
+                    File(other).isFile -> R.string.carry_over_still_there
+                    !StorageAccess.granted(app) || StorageRoots.unmounted(app, other) -> R.string.carry_over_cannot_check
+                    else -> null
+                }
+                Triple(store, match, Triple(likeness, raw.pageCount, warning))
             } ?: return@launch
             if (source !== src || file != book || bookId != id) return@launch
             val (store, match, mine) = found
@@ -1993,14 +1998,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Asks whether book [to] takes over what is kept for [match], the book it is like,
-     * saying so when that book is [stillThere]; carries it over and opens [to] again with it.
+     * with a [warning], if any, that they may be two books; carries it over and opens [to] again with it.
      */
-    private fun askCarryOver(store: LikenessStore, match: LikenessStore.Row, to: BookRef, likeness: Likeness, pageCount: Int, stillThere: Boolean) {
+    private fun askCarryOver(store: LikenessStore, match: LikenessStore.Row, to: BookRef, likeness: Likeness, pageCount: Int, warning: Int?) {
         val from = library.pathOf(match.id) ?: return
         val where = Crumbs.of(File(from).parent.orEmpty(), bookRoots).joinToString(" / ") { it.label }
         AlertDialog.Builder(this)
             .setTitle(R.string.carry_over_title)
-            .setMessage(getString(R.string.carry_over_msg, File(from).name, where) + if (stillThere) "\n\n" + getString(R.string.carry_over_still_there) else "")
+            .setMessage(getString(R.string.carry_over_msg, File(from).name, where) + warning?.let { "\n\n" + getString(it) }.orEmpty())
             .setPositiveButton(R.string.carry_over) { _, _ ->
                 if (book() != to) return@setPositiveButton
                 stopAutoScroll()

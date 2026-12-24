@@ -141,6 +141,8 @@
     <string name="share_http_warning">Plain http: comics cross the network unencrypted</string>
     <string name="share_http_password_warning">Plain http: anyone on the same network can read the password</string>
     <string name="share_save_failed">The password couldn\'t be saved securely; try again</string>
+    <!-- Under the form's last field. "It": the network share or online catalog, which the device had no room to store. -->
+    <string name="share_not_stored">Couldn\'t save it; check the free space</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
     <string name="share_problem_empty">Enter the share\'s path, such as nas.local/share/folder</string>
     <string name="share_problem_no_share">Add the share\'s name after the host: host/share</string>
@@ -929,6 +931,8 @@
     <string name="file_incomplete">The copy of %1$s came out incomplete; the original was kept</string>
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
+    <!-- An original not deleted, as the copy, move or conversion asked for before that failed or was canceled. %1$s: a file or folder. -->
+    <string name="file_kept">%1$s was kept: the operation before it didn\'t finish</string>
     <!-- Metadata was being written into the book when the app stopped. %1$s: the book. -->
     <string name="file_unrestored">%1$s hasn\'t been restored yet after embedding was cut short; try again later</string>
     <!-- %1$s: a book. -->
@@ -1608,6 +1612,8 @@
     <!-- %1$s: the other book's file; %2$s: the folder it is in. -->
     <string name="carry_over_msg">This book matches “%1$s” in %2$s. Carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over to this one? The other book keeps none of them.</string>
     <string name="carry_over_still_there">That book is still there, so this one may be another book of the same name.</string>
+    <!-- Beside carry_over_msg, instead of the text above: the app has no access to storage, or the card or drive that book was on isn't there. -->
+    <string name="carry_over_cannot_check">Emanata can\'t check whether that book is still there; this one may be another book of the same name.</string>
     <!-- A button: moves the data over to this book. -->
     <string name="carry_over">Carry over</string>
     <string name="carry_over_no">No</string>
@@ -2526,6 +2532,8 @@
     <string name="pref_restore">Restore backup</string>
     <string name="pref_restore_desc">Replaces your library data and settings with those in a backup file</string>
     <string name="backup_done">Backup saved</string>
+    <!-- A passing note: "they", the passwords saved in the app, couldn't be opened by Android. Two short lines at most. -->
+    <string name="backup_partly">Backup saved without some passwords: they couldn\'t be read</string>
     <!-- Alone, or followed by why: "Couldn't save the backup: Not enough free space". -->
     <string name="backup_failed">Couldn\'t save the backup</string>
     <!-- Shown before a backup is exported. "The file" is the backup. -->
@@ -2542,6 +2550,9 @@
     <string name="backup_without_passwords_hint">After a restore, shares ask for their password and OPDS catalogs for their address when opened</string>
     <string name="backup_export">Export</string>
     <string name="restore_done">Backup restored</string>
+    <!-- A passing note: there was no room to store the backup's network shares and online catalogs. Two short lines at most. -->
+    <string name="restore_partly">Backup only partly restored; check the free space</string>
+    <!-- After a file was picked to restore. -->
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
     <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
     <!-- The button beside it: picks the backup to restore. -->

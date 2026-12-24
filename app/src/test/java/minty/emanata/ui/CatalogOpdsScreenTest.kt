@@ -29,10 +29,12 @@ import minty.emanata.net.AesGcmBox
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.OpdsAddress
 import minty.emanata.net.Remotes
+import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareStore
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileNotStored
 import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -610,6 +612,33 @@ class CatalogOpdsScreenTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(true, false, true), (0..2).map(adapter::isWide))
         assertEquals(listOf(false, false, true), (0..2).map(adapter::isFoot))
+    }
+
+    @Test
+    fun theFormSaysWhetherThereWasNoRoomOrThePasswordCannotBeSealed() {
+        server.feed("", "Books", server.place("All", "/all"))
+        add("ann", "secret")
+        launch()
+        fun failure(): String {
+            CatalogDialog.show(screen, "s1")
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = form()!!
+            dialog.type(R.id.catalog_name, "Comics")
+            dialog.save()
+            idleUntil("the failure said") { dialog.layout(R.id.catalog_password_layout).error != null }
+            assertTrue(dialog.isShowing)
+            return dialog.layout(R.id.catalog_password_layout).error.toString().also {
+                dialog.dismiss()
+                idleUntil("the form closed") { form() == null }
+            }
+        }
+        assertEquals(context.getString(R.string.share_not_stored), whileNotStored(context, "shares", ::failure))
+        val box = ShareStore.defaultBox
+        ShareStore.defaultBox = object : SecretBox by box {
+            override fun seal(plain: ByteArray): ByteArray = throw java.security.GeneralSecurityException("keystore")
+        }
+        assertEquals(context.getString(R.string.share_save_failed), failure())
+        assertEquals("Books", store.get("s1")!!.name)
     }
 
     @Test

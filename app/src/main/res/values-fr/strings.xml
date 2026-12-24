@@ -94,6 +94,7 @@
     <string name="share_http_warning">http non sécurisé : les BD circulent sur le réseau sans chiffrement</string>
     <string name="share_http_password_warning">http non sécurisé : toute personne sur le même réseau peut lire le mot de passe</string>
     <string name="share_save_failed">Impossible d\'enregistrer le mot de passe de façon sécurisée ; réessayez</string>
+    <string name="share_not_stored">Enregistrement impossible ; vérifiez l\'espace libre</string>
     <string name="share_problem_empty">Saisissez le chemin du partage, par exemple nas.local/share/folder</string>
     <string name="share_problem_no_share">Ajoutez le nom du partage après l\'hôte : hôte/partage</string>
     <string name="share_problem_host">Ce n\'est pas un nom d\'hôte ni une adresse</string>
@@ -718,6 +719,7 @@
     <string name="file_incomplete">La copie de « %1$s » est incomplète ; l\'original a été conservé</string>
     <string name="file_gone">%1$s n\'est plus là</string>
     <string name="file_altered">%1$s a changé après avoir été choisi et n\'a donc pas été touché</string>
+    <string name="file_kept">%1$s a été conservé : l\'opération précédente n\'a pas abouti</string>
     <string name="file_unrestored">%1$s n\'a pas encore été restauré après une intégration interrompue ; réessayez plus tard</string>
     <string name="file_damaged">%1$s est endommagé et contient peut-être des pages impossibles à retrouver ; il n\'a donc pas été touché</string>
     <string name="file_in_read_only">%1$s se trouve dans un emplacement en lecture seule</string>
@@ -1287,6 +1289,7 @@
     <string name="carry_over_title">Copie d\'un livre que vous avez lu ?</string>
     <string name="carry_over_msg">Ce livre correspond à « %1$s » dans %2$s. Transférer vers celui-ci son favori, ses marques de lecture et d\'abandon, son historique, ses signets, ses pages masquées et ses paramètres ? L\'autre livre n\'en gardera rien.</string>
     <string name="carry_over_still_there">L\'autre livre est toujours là ; celui-ci est donc peut-être un livre différent portant le même nom.</string>
+    <string name="carry_over_cannot_check">Emanata ne peut pas vérifier si l\'autre livre est toujours là ; celui-ci est peut-être un livre différent portant le même nom.</string>
     <string name="carry_over">Transférer</string>
     <string name="carry_over_no">Non</string>
     <plurals name="auto_speed_screens">
@@ -1996,6 +1999,7 @@
     <string name="pref_restore">Restaurer une sauvegarde</string>
     <string name="pref_restore_desc">Remplace les données de la bibliothèque et les paramètres par ceux d\'un fichier de sauvegarde</string>
     <string name="backup_done">Sauvegarde enregistrée</string>
+    <string name="backup_partly">Sauvegarde enregistrée sans certains mots de passe : impossible de les lire</string>
     <string name="backup_failed">Impossible d\'enregistrer la sauvegarde</string>
     <string name="backup_readable">Toute personne disposant du fichier peut lire votre historique, les noms de vos livres, dossiers et serveurs, et les noms d\'utilisateur</string>
     <string name="backup_password">Mot de passe de la sauvegarde (facultatif)</string>
@@ -2005,6 +2009,7 @@
     <string name="backup_without_passwords_hint">Après une restauration, à l\'ouverture, les partages demanderont leur mot de passe et les catalogues OPDS leur adresse</string>
     <string name="backup_export">Exporter</string>
     <string name="restore_done">Sauvegarde restaurée</string>
+    <string name="restore_partly">Sauvegarde restaurée en partie seulement ; vérifiez l\'espace libre</string>
     <string name="restore_failed">Ce fichier n\'est pas une sauvegarde d\'Emanata</string>
     <string name="restore_confirm">Remplacer vos favoris, votre historique, vos signets, vos marques de lecture, vos statistiques et vos paramètres par ceux d\'un fichier de sauvegarde ? Ses partages réseau et ses catalogues en ligne sont ajoutés.</string>
     <string name="restore_choose">Choisir un fichier…</string>

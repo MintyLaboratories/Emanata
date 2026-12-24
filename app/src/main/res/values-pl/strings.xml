@@ -94,6 +94,7 @@
     <string name="share_http_warning">Zwykłe http: komiksy są przesyłane przez sieć bez szyfrowania</string>
     <string name="share_http_password_warning">Zwykłe http: każdy w tej samej sieci może odczytać hasło</string>
     <string name="share_save_failed">Nie udało się bezpiecznie zapisać hasła; spróbuj ponownie</string>
+    <string name="share_not_stored">Nie udało się zapisać; sprawdź wolne miejsce</string>
     <string name="share_problem_empty">Wpisz ścieżkę udziału, np. nas.local/share/folder</string>
     <string name="share_problem_no_share">Dodaj nazwę udziału po nazwie hosta: host/udział</string>
     <string name="share_problem_host">To nie jest nazwa hosta ani adres</string>
@@ -755,6 +756,7 @@
     <string name="file_incomplete">Kopia elementu %1$s jest niepełna; oryginał zachowano</string>
     <string name="file_gone">Elementu %1$s już nie ma</string>
     <string name="file_altered">Element %1$s zmienił się po wybraniu, więc pozostawiono go bez zmian</string>
+    <string name="file_kept">Element %1$s zachowano: nie dokończono wcześniejszej operacji</string>
     <string name="file_unrestored">Komiks %1$s nie został jeszcze przywrócony po przerwanym osadzaniu; spróbuj ponownie później</string>
     <string name="file_damaged">Komiks %1$s jest uszkodzony i może mieć więcej stron, niż da się znaleźć, więc pozostawiono go bez zmian</string>
     <string name="file_in_read_only">%1$s jest w lokalizacji tylko do odczytu</string>
@@ -1385,6 +1387,7 @@
     <string name="carry_over_title">Czy to kopia czytanego komiksu?</string>
     <string name="carry_over_msg">Ten komiks pasuje do „%1$s” z folderu %2$s. Przenieść do niego oznaczenia (ulubiony, przeczytany, porzucony), historię, zakładki, ukryte strony i ustawienia? Tamten komiks straci je wszystkie.</string>
     <string name="carry_over_still_there">Tamten komiks nadal istnieje, więc ten może być innym komiksem o tej samej nazwie.</string>
+    <string name="carry_over_cannot_check">Emanata nie może sprawdzić, czy tamten komiks nadal istnieje; ten może być innym komiksem o tej samej nazwie.</string>
     <string name="carry_over">Przenieś dane</string>
     <string name="carry_over_no">Nie</string>
     <plurals name="auto_speed_screens">
@@ -2108,6 +2111,7 @@
     <string name="pref_restore">Przywróć kopię zapasową</string>
     <string name="pref_restore_desc">Zastępuje dane biblioteki i ustawienia danymi z pliku kopii zapasowej</string>
     <string name="backup_done">Zapisano kopię zapasową</string>
+    <string name="backup_partly">Zapisano kopię bez niektórych haseł: nie udało się ich odczytać</string>
     <string name="backup_failed">Nie udało się zapisać kopii zapasowej</string>
     <string name="backup_readable">Każdy, kto ma ten plik, może odczytać Twoją historię, nazwy komiksów, foldery, serwery i nazwy użytkowników</string>
     <string name="backup_password">Hasło kopii zapasowej (opcjonalne)</string>
@@ -2117,6 +2121,7 @@
     <string name="backup_without_passwords_hint">Po przywróceniu udziały zapytają przy otwieraniu o hasło, a katalogi OPDS o adres</string>
     <string name="backup_export">Eksportuj</string>
     <string name="restore_done">Przywrócono kopię zapasową</string>
+    <string name="restore_partly">Kopię zapasową przywrócono tylko częściowo; sprawdź wolne miejsce</string>
     <string name="restore_failed">Ten plik nie jest kopią zapasową aplikacji Emanata</string>
     <string name="restore_confirm">Zastąpić ulubione, historię, zakładki, oznaczenia przeczytania, statystyki i ustawienia danymi z pliku kopii zapasowej? Zapisane w niej udziały sieciowe i katalogi online zostaną dodane.</string>
     <string name="restore_choose">Wybierz plik…</string>

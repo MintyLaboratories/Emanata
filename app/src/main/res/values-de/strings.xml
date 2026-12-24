@@ -95,6 +95,7 @@
     <string name="share_http_warning">Einfaches http: Comics werden unverschlüsselt durchs Netzwerk übertragen</string>
     <string name="share_http_password_warning">Einfaches http: Alle im selben Netzwerk können das Passwort lesen</string>
     <string name="share_save_failed">Das Passwort konnte nicht sicher gespeichert werden; versuche es noch einmal</string>
+    <string name="share_not_stored">Konnte nicht gespeichert werden; prüfe den freien Speicherplatz</string>
     <string name="share_problem_empty">Gib den Pfad der Freigabe ein, etwa nas.local/share/folder</string>
     <string name="share_problem_no_share">Ergänze nach dem Host den Namen der Freigabe: Host/Freigabe</string>
     <string name="share_problem_host">Weder Hostname noch Adresse</string>
@@ -678,6 +679,7 @@
     <string name="file_incomplete">Die Kopie von %1$s ist unvollständig; das Original wurde behalten</string>
     <string name="file_gone">%1$s ist nicht mehr vorhanden</string>
     <string name="file_altered">%1$s wurde nach der Auswahl geändert und daher nicht angerührt</string>
+    <string name="file_kept">%1$s wurde behalten: Der Vorgang davor wurde nicht abgeschlossen</string>
     <string name="file_unrestored">%1$s wurde nach dem unterbrochenen Einbetten noch nicht wiederhergestellt; versuche es später noch einmal</string>
     <string name="file_damaged">%1$s ist beschädigt und enthält vielleicht mehr Seiten, als auffindbar sind; daher blieb alles unverändert</string>
     <string name="file_in_read_only">%1$s liegt an einem schreibgeschützten Speicherort</string>
@@ -1186,6 +1188,7 @@
     <string name="carry_over_title">Kopie eines gelesenen Buchs?</string>
     <string name="carry_over_msg">Dieses Buch stimmt mit „%1$s“ in %2$s überein. Sollen Favorit, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten und Einstellungen auf dieses Buch übertragen werden? Das andere Buch behält nichts davon.</string>
     <string name="carry_over_still_there">Das andere Buch ist noch vorhanden, dieses könnte also ein anderes mit demselben Namen sein.</string>
+    <string name="carry_over_cannot_check">Emanata kann nicht prüfen, ob das andere Buch noch vorhanden ist; dieses könnte ein anderes mit demselben Namen sein.</string>
     <string name="carry_over">Übertragen</string>
     <string name="carry_over_no">Nein</string>
     <plurals name="auto_speed_screens">
@@ -1881,6 +1884,7 @@
     <string name="pref_restore">Sicherung wiederherstellen</string>
     <string name="pref_restore_desc">Ersetzt deine Bibliotheksdaten und Einstellungen durch die aus einer Sicherungsdatei</string>
     <string name="backup_done">Sicherung gespeichert</string>
+    <string name="backup_partly">Sicherung ohne einige Passwörter gespeichert: Sie waren nicht lesbar</string>
     <string name="backup_failed">Die Sicherung konnte nicht gespeichert werden</string>
     <string name="backup_readable">Wer die Datei hat, kann deinen Verlauf, Buchnamen, Ordner, Server und Nutzernamen lesen</string>
     <string name="backup_password">Passwort für die Sicherung (optional)</string>
@@ -1890,6 +1894,7 @@
     <string name="backup_without_passwords_hint">Nach dem Wiederherstellen fragen Freigaben beim Öffnen nach ihrem Passwort und OPDS-Kataloge nach ihrer Adresse</string>
     <string name="backup_export">Exportieren</string>
     <string name="restore_done">Sicherung wiederhergestellt</string>
+    <string name="restore_partly">Sicherung nur teils wiederhergestellt; prüfe den freien Speicherplatz</string>
     <string name="restore_failed">Diese Datei ist keine Emanata-Sicherung</string>
     <string name="restore_confirm">Favoriten, Verlauf, Lesezeichen, Gelesen-Markierungen, Statistik und Einstellungen durch die aus einer Sicherungsdatei ersetzen? Ihre Netzwerkfreigaben und Onlinekataloge werden hinzugefügt.</string>
     <string name="restore_choose">Datei auswählen…</string>

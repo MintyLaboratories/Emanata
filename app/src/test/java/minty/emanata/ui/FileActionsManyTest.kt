@@ -39,6 +39,8 @@ import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Several items at once: one question, one operation going on past an item that fails,
@@ -386,7 +388,7 @@ class FileActionsManyTest {
                 actions.paste(dest)
             }) { id -> if (canceled) FileWork.cancel(id) else assertTrue(dest.delete()) }
             assertTrue(case, book.exists())
-            assertEquals(case, context.getString(R.string.file_altered, deleted.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
+            assertEquals(case, context.getString(R.string.file_kept, deleted.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
         }
         // Once copied, it goes; so it does when asked again.
         val dest = tmp.newFolder("Dest")
@@ -425,7 +427,52 @@ class FileActionsManyTest {
         for (canceled in listOf(false, true)) {
             deleteBehind(book, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) { id -> if (canceled) FileWork.cancel(id) }
             assertTrue("canceled $canceled", book.exists())
+            assertEquals("canceled $canceled", context.getString(R.string.file_kept, "x.cbr"), whyKept())
         }
+    }
+
+    /** What the last operation, a delete that left something alone, tells. */
+    private fun whyKept() = FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error)
+
+    @Test
+    fun aDeleteBehindAConversionThatFoundNothingToDoDoesNotSayItFailed() {
+        val book = File(tmp.root, "x.cbz")
+        ZipOutputStream(book.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("in.cbz"))
+            zip.write(ByteArray(2000) { 1 })
+            zip.closeEntry()
+        }
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        deleteBehind(book, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) {}
+        assertEquals(1, finished.filterIsInstance<FileWork.Outcome.Done>().single { it.summary != null }.summary!!.unchanged)
+        assertTrue(book.exists())
+        assertEquals(context.getString(R.string.file_altered, "x.cbz"), whyKept())
+    }
+
+    @Test
+    fun anOriginalGoneByTheTurnOfItsCopyIsNotSaidToBeKept() {
+        val book = File(tmp.root, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        val dest = tmp.newFolder()
+        deleteBehind(book, {
+            actions.pickUp(listOf(item(book)), move = false)
+            actions.paste(dest)
+        }) { assertTrue(book.delete()) }
+        assertEquals(context.getString(R.string.file_gone, "x.cbz"), whyKept())
+    }
+
+    @Test
+    fun ofSeveralOperationsOneThatDidNotFinishIsTold() {
+        val deletes = FileJobs.WaitingDeletes
+        val asked = deletes.ask()
+        val (a, b) = listOf("a", "b").map { File(tmp.root, it) }
+        val (x, y) = listOf("x.cbz", "y.cbz").map { File(a, it).path }
+        deletes.left(listOf(x, y), finished = true)
+        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.ALTERED, null), listOf(a.path, x, b.path).map { deletes.keeps(asked, it) })
+        deletes.left(listOf(x))
+        deletes.left(listOf(x), finished = true)
+        assertEquals(listOf(FileProblem.Kind.KEPT, FileProblem.Kind.KEPT, FileProblem.Kind.ALTERED), listOf(a.path, x, y).map { deletes.keeps(asked, it) })
+        deletes.done(asked)
+        assertNull(deletes.keeps(asked, x))
     }
 
     @Test
@@ -487,7 +534,7 @@ class FileActionsManyTest {
             val (file, original, queue) = case
             deleteBehind(file, queue) { id -> if (canceled) FileWork.cancel(id) }
             assertTrue("case $n, canceled $canceled", original.exists())
-            assertEquals("case $n, canceled $canceled", context.getString(R.string.file_altered, file.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
+            assertEquals("case $n, canceled $canceled", context.getString(R.string.file_kept, file.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
         }
         // Once packed, it goes.
         fake.step = { _, _ -> }

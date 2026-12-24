@@ -20,7 +20,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.IOException
 import javax.crypto.spec.SecretKeySpec
 
 /** Shares and their sealed passwords; the JVM has no Android Keystore, so a fixed AES key stands in for its key. */
@@ -185,13 +184,34 @@ class ShareStoreTest {
         val changes = listOf({ store.put(a.copy(name = "New")) }, { store.put(share("b2", "Share B", "")) }, { store.remove("f6") }, { store.put(opds.copy(path = OpdsAddress(true, "c.example", 443, "/"))) })
         whileNotStored(context, "shares") {
             for (change in changes) {
-                assertTrue(runCatching(change).exceptionOrNull() is IOException)
+                assertTrue(runCatching(change).exceptionOrNull() is ShareStore.NotStored)
                 assertEquals(listOf(a, opds), store.all())
             }
         }
         assertTrue("its books stay too", kept.exists())
         changes[0]()
         assertEquals(listOf(a.copy(name = "New"), opds), store.all())
+    }
+
+    @Test
+    fun eachSecretThatCannotBeOpenedIsToldButNoneThatWasLostBefore() {
+        val store = ShareStore(context, shaky)
+        fun unopened(): Int {
+            var n = 0
+            store.all { n++ }
+            return n
+        }
+        store.put(share("a1", "Share A", "pw-a"))
+        store.put(share("b2", "Share B", ""))
+        store.put(share("c3", "Share C", "").copy(passwordLost = true))
+        assertEquals(0, unopened())
+        down = true
+        assertEquals(1, unopened())
+        // Its address and its password.
+        store.put(opds)
+        assertEquals(3, unopened())
+        down = false
+        assertEquals(0, unopened())
     }
 
     @Test

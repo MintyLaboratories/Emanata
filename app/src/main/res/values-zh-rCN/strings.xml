@@ -95,6 +95,7 @@
     <string name="share_http_warning">明文 http：漫画在网络上传输时不会加密</string>
     <string name="share_http_password_warning">明文 http：同一网络中的任何人都能看到密码</string>
     <string name="share_save_failed">无法安全地保存密码，请重试</string>
+    <string name="share_not_stored">无法保存，请检查可用空间</string>
     <string name="share_problem_empty">请输入共享的路径，例如 nas.local/share/folder</string>
     <string name="share_problem_no_share">请在主机后加上共享名称：主机/共享</string>
     <string name="share_problem_host">不是有效的主机名或地址</string>
@@ -639,6 +640,7 @@
     <string name="file_incomplete">“%1$s”的副本不完整；已保留原件</string>
     <string name="file_gone">“%1$s”已不在原处</string>
     <string name="file_altered">“%1$s”在选择后发生了更改，因此未作处理</string>
+    <string name="file_kept">已保留“%1$s”：前面的操作未完成</string>
     <string name="file_unrestored">嵌入中断后，“%1$s”尚未恢复；请稍后重试</string>
     <string name="file_damaged">“%1$s”已损坏，可能还有无法找到的页面，因此未作处理</string>
     <string name="file_in_read_only">“%1$s”位于只读位置</string>
@@ -1086,6 +1088,7 @@
     <string name="carry_over_title">这是您读过的书的副本吗？</string>
     <string name="carry_over_msg">此书与“%2$s”中的“%1$s”相符。要将那本书的收藏、已读和弃读标记、历史记录、书签、隐藏的页面及设置转移到此书吗？转移后，那本书将不再保留这些数据。</string>
     <string name="carry_over_still_there">那本书仍在原处，因此此书可能是另一本同名的书。</string>
+    <string name="carry_over_cannot_check">Emanata 无法确认那本书是否仍在原处；此书可能是另一本同名的书。</string>
     <string name="carry_over">转移</string>
     <string name="carry_over_no">不转移</string>
     <plurals name="auto_speed_screens">
@@ -1767,6 +1770,7 @@
     <string name="pref_restore">恢复备份</string>
     <string name="pref_restore_desc">用备份文件中的内容替换您的书库数据和设置</string>
     <string name="backup_done">已保存备份</string>
+    <string name="backup_partly">已保存备份，但不含部分无法读取的密码</string>
     <string name="backup_failed">无法保存备份</string>
     <string name="backup_readable">任何拥有此文件的人都能看到您的历史记录、书名、文件夹、服务器和用户名</string>
     <string name="backup_password">备份密码（可选）</string>
@@ -1776,6 +1780,7 @@
     <string name="backup_without_passwords_hint">恢复后，打开共享时需要输入密码，打开 OPDS 目录时需要输入地址</string>
     <string name="backup_export">导出</string>
     <string name="restore_done">已恢复备份</string>
+    <string name="restore_partly">备份仅部分恢复，请检查可用空间</string>
     <string name="restore_failed">该文件不是 Emanata 备份</string>
     <string name="restore_confirm">要用备份文件中的内容替换您的收藏、历史记录、书签、已读标记、统计数据和设置吗？其中的网络共享和在线目录会添加到现有内容中。</string>
     <string name="restore_choose">选择文件…</string>

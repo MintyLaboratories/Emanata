@@ -7,10 +7,12 @@ import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelDownloads
 import minty.emanata.ai.Oversize
 import minty.emanata.ai.UpscaleChain
+import minty.emanata.ai.Upscaled
 import minty.emanata.compact.Compactor
 import minty.emanata.compact.PageWork
 import minty.emanata.compact.UpscaleStopped
@@ -427,7 +429,7 @@ class UpscaleRunsTest {
         File(dirs[1], "notes.txt").writeText("x")
         go.release()
         assertEquals(2, (outcome() as FileWork.Outcome.Failed).done)
-        assertEquals(listOf(false, true, false, true), kept())
+        assertEquals(listOf(null, FileProblem.Kind.KEPT, null, FileProblem.Kind.KEPT), kept())
         FileJobs.WaitingDeletes.done(asked)
     }
 
@@ -446,7 +448,24 @@ class UpscaleRunsTest {
         val asked = FileJobs.WaitingDeletes.ask()
         go.release()
         assertEquals(UpscaleStopped.Why.APP_STOPPED, ((outcome() as FileWork.Outcome.Failed).error as UpscaleStopped).why)
-        assertTrue(FileJobs.WaitingDeletes.keeps(asked, book.absolutePath))
+        assertEquals(FileProblem.Kind.KEPT, FileJobs.WaitingDeletes.keeps(asked, book.absolutePath))
+        FileJobs.WaitingDeletes.done(asked)
+    }
+
+    /** A book upscaled before is finished; one left as it is because none of its pages could be enlarged is not. */
+    @Test
+    fun aDeleteWaitingBehindARunTellsWhatNeedsNothingFromWhatFailedAtItsPages() {
+        start(zip("A.cbz", 1))
+        val before = File((outcome() as FileWork.Outcome.Done).path!!)
+        val large = zip("Large.cbz", 2, from = 3)
+        val dir = File(tmp.root, "Loose").apply { mkdirs() }.also { File(it, "7.png").writeBytes(FakeUpscaler.png(7)) }
+        ai.answer = { Upscaled.Kept(Fallback.TOO_LARGE) }
+        val asked = FileJobs.WaitingDeletes.ask()
+        start(before, large, folders = listOf(FileJobs.PackPlan(dir.absolutePath, "Loose.cbz", keepFolder = true)))
+        awaitUntil("a second operation") { FileWork.operations.value.size == 2 }
+        val summary = (outcome() as FileWork.Outcome.Done).summary!!
+        assertEquals(3 to 1, summary.unchanged to summary.already)
+        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.KEPT, FileProblem.Kind.KEPT), listOf(before, large, dir).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
         FileJobs.WaitingDeletes.done(asked)
     }
 

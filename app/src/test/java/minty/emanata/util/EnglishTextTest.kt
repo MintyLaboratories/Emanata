@@ -45,7 +45,7 @@ class EnglishTextTest {
 
         /** One sentence, always shown beside others. */
         val BESIDE_OTHERS = setOf(
-            "confirm_clear_missing_history_msg", "confirm_clear_missing_bookmarks_msg", "confirm_clear_missing_favorites_msg", "carry_over_still_there",
+            "confirm_clear_missing_history_msg", "confirm_clear_missing_bookmarks_msg", "confirm_clear_missing_favorites_msg", "carry_over_still_there", "carry_over_cannot_check",
             "calibration_failed_hot", "calibration_failed_busy", "calibration_kept_previous", "calibration_kept_defaults",
             "cover_text_conversion_ppocr", "cover_text_ppocr_failed", "ai_builtin_how_jpeg", "ai_builtin_how_descreen"
         )

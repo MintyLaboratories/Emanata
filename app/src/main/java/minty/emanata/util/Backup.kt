@@ -48,9 +48,12 @@ object Backup {
 
     /**
      * The backup of [context]'s app; share passwords sealed with [password] when one is given,
-     * else for [deviceId], unless not [withPasswords]. Blocking: sealing takes a moment.
+     * else for [deviceId], unless not [withPasswords]. One saved here that cannot be opened now is
+     * left out, and [unopened] is told. Blocking: sealing takes a moment.
      */
-    fun export(context: Context, withPasswords: Boolean = true, deviceId: String? = ShareBackup.deviceId(context), password: CharArray? = null): String {
+    fun export(
+        context: Context, withPasswords: Boolean = true, deviceId: String? = ShareBackup.deviceId(context), password: CharArray? = null, unopened: () -> Unit = {}
+    ): String {
         val root = JSONObject()
         root.put("app", APP)
         root.put("version", VERSION)
@@ -64,7 +67,7 @@ object Backup {
         root.put("prefs", p)
         val pictures = exportPictures(BackgroundImages(context), ThemeStore(context).pictures())
         if (pictures.length() > 0) root.put("backgrounds", pictures)
-        val shares = ShareStore(context).all()
+        val shares = ShareStore(context).all { if (withPasswords) unopened() }
         if (shares.isNotEmpty()) root.put("shares", ShareBackup.export(shares, deviceId, withPasswords, password))
         return root.toString(2)
     }
@@ -122,9 +125,9 @@ object Backup {
      * Restores [content], share passwords opened by [unlocked] ([Content.unlock]) or for [deviceId];
      * shares are added to those there, replacing any with the same id but keeping its working
      * password for the same server ([ShareBackup.merged]). What takes long or may fail comes
-     * before anything is stored. Blocking: opening passwords takes a moment.
+     * before anything is stored. False when there was no room for a share. Blocking: opening passwords takes a moment.
      */
-    fun restore(context: Context, content: Content, deviceId: String? = ShareBackup.deviceId(context), unlocked: AesGcmBox? = null) {
+    fun restore(context: Context, content: Content, deviceId: String? = ShareBackup.deviceId(context), unlocked: AesGcmBox? = null): Boolean {
         val root = content.root
         val lib = content.library
         val upstream = root.optString("app") == UpstreamBackup.APP
@@ -150,7 +153,8 @@ object Backup {
         root.optJSONArray("likeness")?.let { importLikeness(LikenessStore(context), it) }
         val store = ShareStore(context)
         val here = store.all().associateBy { it.id }
-        for (share in shares) runCatching { store.put(ShareBackup.merged(share, here[share.id])) }
+        val failures = shares.mapNotNull { share -> runCatching { store.put(ShareBackup.merged(share, here[share.id])) }.exceptionOrNull() }
+        return failures.none { it is ShareStore.NotStored }
     }
 
     /** The pictures called [names], in Base64, as many as fit [MAX_PICTURE_BYTES]. */

@@ -373,8 +373,8 @@ class Compactor(
         val shares = WallShares()
         val meter = request.meter
         val futures = ArrayList<Future<*>>()
-        // Why no other page need be tried ([Stop]).
-        val stop = AtomicReference<Stop>()
+        // Why no other page need be tried: a [Stop], or what failed the book, as a full device does.
+        val stop = AtomicReference<Throwable>()
         var done = 0.0
         val lock = Any()
         // What each file adds to the progress, [total] together.
@@ -442,7 +442,6 @@ class Compactor(
                             try {
                                 request.convert?.invoke(bytes)
                             } catch (e: Stop) {
-                                stop.compareAndSet(null, e)
                                 throw e
                             } catch (e: Exception) {
                                 failed = true
@@ -470,6 +469,9 @@ class Compactor(
                         budget.give(taken)
                         room.release()
                     }
+                    } catch (t: Throwable) {
+                        stop.compareAndSet(null, t)
+                        throw t
                 }
             }
             for (f in futures) {

@@ -639,6 +639,20 @@ class CompactorTest {
     }
 
     @Test
+    fun aDeviceFullMeanwhileEndsTheWorkAtOnce() {
+        val source = zip("Full.cbz", (1..60).map { "%02d.png".format(it) to page(PNG) })
+        val dir = scratch
+        val tried = java.util.concurrent.atomic.AtomicInteger()
+        val request = Compactor.Request(source, { tried.incrementAndGet(); PageWork.Made(page(9), "jxl") }, inPlace = true, suffix = "compacted")
+        val compactor = Compactor(dir, 1, free = { if (tried.get() < 3) Long.MAX_VALUE else 0 }, claim = { _, _ -> true })
+        val refused = assertThrows(ChangeRefused::class.java) { compactor.run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) }
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, refused.why)
+        // Those read ahead at most.
+        assertTrue("${tried.get()} pages made", tried.get() <= 3 + 2)
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
     fun theRoomAskedForGrowsWithThePagesAndCountsThoseReady() {
         val source = zip("Grow.cbz", (1..4).map { "$it.png" to page(PNG) })
         val asked = mutableListOf<Long>()

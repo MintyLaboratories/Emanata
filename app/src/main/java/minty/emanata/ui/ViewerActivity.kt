@@ -1473,8 +1473,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** What detection reads from [book], open as [src] with ComicInfo [info]: its data and names, and its cover where looked at before. Blocking. */
-    private fun contentsTell(book: File, src: PageSource, info: ComicInfo?, siblings: List<File>): DirectionDetection.Detected? {
+    /**
+     * What detection reads from [book], open as [src] with ComicInfo [info]: slices of one strip first,
+     * as found before or by the shapes of its pages ([sizes] known, the rest read where cheap), unless
+     * [sizes] is null; then its data and names, and its cover where looked at before. Blocking.
+     */
+    private fun contentsTell(book: File, src: PageSource, info: ComicInfo?, siblings: List<File>, sizes: Array<IntArray?>?): DirectionDetection.Detected? {
+        if (sizes != null) {
+            val checked = keptSlices(book) ?: Slices.settled(BookDirection.sliceSizes(src, sizes, read = src.cheapSizes))
+            checked?.found?.let { return it }
+        }
         if (!BookDirection.hasCover(book)) return BookDirection.fromContents(book, src, siblings).detected
         factsCache.load()
         val names = (0 until src.pageCount).mapNotNull { src.pageName(it) }
@@ -5625,6 +5633,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val siblings = chapters
         // Detection looked at nothing where a setting decides.
         val set = folderDirection() && prefs.detectDirection
+        // A frozen layout keeps slices from being looked for, whatever its direction.
+        val sizes = if (folderScope()) null else pageSizes.copyOf()
         val known = bookComicInfo?.takeIf { it.first === src }
         holdProgress()
         bookInfoJob = lifecycleScope.launch {
@@ -5633,7 +5643,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     val kind = runCatching { ArchiveKind.detect(f) }.getOrNull()
                     // Through the open book: no second handle, and a solid archive's ComicInfo is read once.
                     val info = if (known != null) known.second else runCatching { src.comicInfo() }.getOrNull()
-                    BookLook(kind, info, f.length(), if (set) runCatching { contentsTell(f, src, info, siblings) }.getOrNull() else null)
+                    BookLook(kind, info, f.length(), if (set) runCatching { contentsTell(f, src, info, siblings, sizes) }.getOrNull() else null)
                 }
             } finally {
                 releaseProgress()

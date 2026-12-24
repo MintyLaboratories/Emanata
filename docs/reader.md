@@ -481,7 +481,7 @@ The reader also has orientation lock, rotate, keep-screen-on, immersive fullscre
 - size
 - pages, how many are hidden, and whether some may be missing
 - the filename charset of a ZIP or TAR
-- the reading direction, with where it comes from: the book, its embedded data, its folder, detection or the default; and what a direction set for the book or its folder overrides: the strongest of the book's embedded data, its folder's direction and what detection reads from it (ComicInfo, a cover looked at before, the publisher) that says otherwise
+- the reading direction, with where it comes from: the book, its embedded data, its folder, detection or the default; and what a direction set for the book or its folder overrides: the strongest of the book's embedded data, its folder's direction and what detection reads from it (slices of one strip, ComicInfo, a cover looked at before, the publisher) that says otherwise
 - every ComicInfo field
 
 ### What is kept

@@ -23,11 +23,13 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.reader.BookDirection
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Fixtures
+import minty.emanata.reader.Slices
 import minty.emanata.reader.SyntheticStrips
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -162,6 +164,37 @@ class ViewerActivitySlicesTest {
         assertEquals(true, viewer.continuous())
         // The folder decided the direction: nothing to note.
         assertNotEquals(View.VISIBLE, viewer.hint().visibility)
+    }
+
+    @Test
+    fun bookInfoNamesTheSlicesASetDirectionOverrides() {
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("ltr"))
+        val shaped = launch(shapedBook()).bookInfo()
+        assertTrue(shaped, "Left to right (set for this folder, overriding Top to bottom from page shapes)" in shaped)
+
+        // Seams are named once found, not looked for.
+        val seamed = seamedBook()
+        val unseen = launch(seamed).bookInfo()
+        assertTrue(unseen, "Left to right (set for this folder)" in unseen)
+        BookDirection.rememberSlices(seamed, Slices.Checked(Slices.verdict(Slices.Shape.SURE)!!.copy(source = DirectionDetection.Source.SEAMS)))
+        val seen = launch(seamed).bookInfo()
+        assertTrue(seen, "Left to right (set for this folder, overriding Top to bottom from page shapes and seams)" in seen)
+    }
+
+    @Test
+    fun bookInfoPutsSlicesBeforeComicInfo() {
+        val book = Fixtures.zip(
+            File(dir, "Strip 03.cbz"),
+            *listOf(300, 380, 260, 450, 320).mapIndexed { i, h -> Fixtures.entry("p%02d.png".format(i), TestImages.png(100, h)) }.toTypedArray(),
+            Fixtures.entry("ComicInfo.xml", "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>".toByteArray())
+        )
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("ttb"))
+        val same = launch(book).bookInfo()
+        assertTrue(same, "Top to bottom (set for this folder)" in same)
+        // A frozen layout never looks for slices: its direction overrides ComicInfo's.
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Frozen(ReaderLayout(dir = "ltr"), dirChosen = true))
+        val frozen = launch(book).bookInfo()
+        assertTrue(frozen, "Left to right (set for this folder, overriding Right to left from ComicInfo)" in frozen)
     }
 
     @Test

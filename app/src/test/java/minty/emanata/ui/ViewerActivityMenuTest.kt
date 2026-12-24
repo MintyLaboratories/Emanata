@@ -85,15 +85,6 @@ class ViewerActivityMenuTest {
 
     private fun ViewerActivity.menu() = findViewById<Toolbar>(R.id.viewer_toolbar).menu
 
-    /** Opens Book info and returns its text once the book's details are read. */
-    private fun ViewerActivity.bookInfo(): String {
-        val before = latestDialogOrNullOf(this)
-        shadowOf(this).clickMenuItem(R.id.menu_book_info)
-        idleUntil("Book info shown") { latestDialogOrNullOf(this) !== before }
-        val dialog = latestDialogOf(this) as AlertDialog
-        return dialog.findViewById<TextView>(android.R.id.message)!!.text.toString()
-    }
-
     @Test
     fun theOverflowIsShort() {
         val menu = launch(book()).menu()

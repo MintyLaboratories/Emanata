@@ -12,6 +12,7 @@ import android.os.Environment
 import android.provider.Settings
 import android.view.View
 import android.widget.TextView
+import androidx.lifecycle.ViewModelProvider
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -394,6 +395,27 @@ class ListActivityStartupTest {
         assertEquals(book.canonicalPath, library.get().opened().single().getStringExtra(ViewerActivity.EXTRA_PATH))
         library.pause().resume()
         library.get().settle()
+        assertEquals("once", emptyList<Intent>(), library.get().opened())
+    }
+
+    /** The copy being made of a book handed in as content; null once it is opened. */
+    private fun ListActivity.copying() = ViewModelProvider(this)[IncomingCopy::class.java].copy
+
+    @Test
+    fun aBookHandedInAsContentTakesThePlaceOfOneThatWaitsAndOpensOnce() {
+        val uri = Uri.parse("content://elsewhere.documents/document/b.cbz")
+        shadowOf(ApplicationProvider.getApplicationContext<Application>().contentResolver).registerInputStreamSupplier(uri) { ByteArray(10).inputStream() }
+        val waits = File(root, "a.cbz")
+        access(false)
+        val library = again(null, viewIntent(waits.absolutePath))
+        library.newIntent(Intent(Intent.ACTION_VIEW, uri))
+        idleUntil("the copy opened") { library.get().copying() == null }
+        assertEquals(ViewerActivity::class.java.name, library.get().opened().single().component?.className)
+        waits.createNewFile()
+        access(true)
+        library.pause().resume()
+        library.get().settle()
+        idleUntil("no copy being made") { library.get().copying() == null }
         assertEquals("once", emptyList<Intent>(), library.get().opened())
     }
 }

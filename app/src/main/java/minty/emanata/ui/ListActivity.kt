@@ -913,10 +913,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val state = restored
         restored = null
         val waited = handedInWaits
-        if (waited) {
-            handedInWaits = false
-            incomingDir = handleIncoming(intent)
-        }
+        if (waited) incomingDir = handleIncoming(intent)
         val handedIn = incomingDir
         incomingDir = null
         val savedDir = state?.getString(STATE_DIR)?.let { Remotes.file(it) }?.takeIf { it.isDirectory }
@@ -3495,6 +3492,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Opens a book handed in by another app; returns a folder handed in for the caller to browse. */
     private fun handleIncoming(intent: Intent): File? {
+        // What waited before gives way.
+        handedInWaits = false
         val uri = intent.data ?: return null
         when (uri.scheme) {
             "file" -> {

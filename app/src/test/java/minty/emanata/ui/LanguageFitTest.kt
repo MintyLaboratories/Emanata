@@ -2,6 +2,8 @@ package minty.emanata.ui
 
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -205,7 +207,7 @@ class LanguageFitTest : WholeTextsCase() {
         }
     }
 
-    /** What is wrong with the labels of [list]'s ring: cut, off the screen, or over a button or each other. */
+    /** What is wrong with the hints of [list]'s ring, each shown by a finger on its section: cut, too tall, or off the screen. */
     private fun ring(list: ListActivity): List<String> {
         val density = list.resources.displayMetrics.density
         val bars = Insets.of((24 * density).toInt(), (32 * density).toInt(), (24 * density).toInt(), 0)
@@ -213,22 +215,33 @@ class LanguageFitTest : WholeTextsCase() {
         list.findViewById<FloatingActionButton>(R.id.fab).performLongClick()
         settle()
         val out = ArrayList<String>()
-        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
-        val screen = box(list.window.decorView).let { RingGeometry.Box(it.left + bars.left, it.top + bars.top, it.right - bars.right, it.bottom - bars.bottom) }
-        val round = options.map { list.viewRing.button(it)!! } + list.viewRing.hub()!!
-        val labels = options.map { it to list.viewRing.label(it)!! }
-        for ((option, label) in labels) {
-            val text = label.text.toString().replace("\n", ": ")
-            val at = box(label)
-            val layout = label.layout
-            if ((0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 }) out += "\"$text\" ends in …"
-            if (layout.lineCount > 3) out += "\"$text\" has ${layout.lineCount} lines"
-            if (!at.within(screen)) out += "\"$text\" leaves the screen"
-            for (button in round) box(button).let { if (at.overlap((it.left + it.right) / 2, (it.top + it.bottom) / 2, button.width / 2f) > 0f) out += "\"$text\" is on a button" }
-            for ((other, beside) in labels) if (other != option && at.overlap(box(beside)) > 0f) out += "\"$text\" is on $other"
+        val screen = box(list.window.decorView).let { RingBox(it.left + bars.left, it.top + bars.top, it.right - bars.right, it.bottom - bars.bottom) }
+        val plan = list.viewRing.plan()!!
+        for (option in ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)) {
+            finger(list, MotionEvent.ACTION_DOWN, option)
+            val hint = list.viewRing.hint()!!
+            val words = hint.shown
+            if (words == null) out += "$option shows no hint" else {
+                val text = "\"${hint.text}\""
+                for (l in listOf(words.name, words.value)) if ((0 until l.lineCount).any { l.getEllipsisCount(it) > 0 }) out += "$text ends in …"
+                if (words.value.lineCount > 3) out += "$text has ${words.value.lineCount} lines"
+                if (words.height > plan.hint.box.height + 1) out += "$text is taller than the hint"
+                if (!box(hint).within(screen)) out += "$text leaves the screen"
+            }
+            finger(list, MotionEvent.ACTION_CANCEL, option)
         }
         list.viewRing.close(animate = false)
         return out
+    }
+
+    private fun finger(list: ListActivity, action: Int, option: RingOption) {
+        val ring = list.viewRing.ring()!!
+        val (x, y) = list.viewRing.plan()!!.shape.center(list.viewRing.section(option))
+        val t = SystemClock.uptimeMillis()
+        MotionEvent.obtain(t, t, action, ring.width / 2f + x, ring.height / 2f + y, 0).let {
+            ring.dispatchTouchEvent(it)
+            it.recycle()
+        }
     }
 
     private fun settle() = repeat(3) {
@@ -236,9 +249,9 @@ class LanguageFitTest : WholeTextsCase() {
         shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
     }
 
-    private fun box(v: View): RingGeometry.Box {
+    private fun box(v: View): RingBox {
         val at = IntArray(2).also { v.getLocationInWindow(it) }
-        return RingGeometry.Box(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat())
+        return RingBox(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat())
     }
 
     private companion object {

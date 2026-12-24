@@ -71,7 +71,8 @@ Whoever gets such a book can read these.
 ## Backups
 
 - Made only when you export one, to a file you choose.
-- Holds your favorites, history, bookmarks, read and Dropped marks, choices for books and folders, statistics, settings, network shares, catalogs and background pictures, and what tells your books apart (their ComicInfo, or page names).
+- Holds your favorites, history, bookmarks, read and Dropped marks, choices for books and folders, statistics, settings, network shares, catalogs and background pictures.
+- To recognize copies, also holds the file name, page names and a hash of its ComicInfo or names for each book opened that has any of these.
 - Passwords, and the part of an OPDS address after the server, are sealed. "Without passwords" leaves them out. The export says what stays readable.
 - Everything else is unencrypted, also with "Without passwords": book names and folders, and the servers, folders and user names of your shares and catalogs.
 - With a backup password, the sealing key is made from it: whoever has the file and the password can open them, on any device. The password is not stored.

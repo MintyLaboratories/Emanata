@@ -1,6 +1,9 @@
 package minty.emanata.data
 
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import minty.emanata.files.Transfer
@@ -21,6 +24,11 @@ object OpenBooks {
 
     private val claims = MutableStateFlow<List<Claim>>(emptyList())
 
+    private val ended = MutableSharedFlow<(String) -> Boolean>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Hears, each time files of books were replaced or taken away, or an attempt at it ended, what tells whether the book at a path was among them. */
+    val placed: SharedFlow<(String) -> Boolean> = ended
+
     /** The reader opened the book at [path]; never waits ([whenPlaced]). */
     @Synchronized
     fun opened(path: String) {
@@ -39,6 +47,9 @@ object OpenBooks {
     /** True while any book right in the folder at [dir] is open. */
     @Synchronized
     fun isOpenIn(dir: String): Boolean = open.keys.any { Transfer.parentOf(it) == dir }
+
+    /** True while the file of the book at [path] is being replaced or taken away. */
+    fun isPlacing(path: String): Boolean = claims.value.any { it.covers(path) }
 
     /** Returns once no file is taking the place of the book at [path] ([unlessOpen], [unlessOpenIn]). */
     suspend fun whenPlaced(path: String) {
@@ -66,6 +77,7 @@ object OpenBooks {
             return block()
         } finally {
             claims.update { list -> list.filter { it !== claim } }
+            ended.tryEmit(claim.covers)
         }
     }
 }

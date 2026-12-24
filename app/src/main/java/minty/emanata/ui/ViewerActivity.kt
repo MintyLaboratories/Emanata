@@ -874,6 +874,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { AskedWrites.made.collect { followLibrary() } }
         }
+        lifecycleScope.launch { OpenBooks.placed.collect(::listAgain) }
         open()
     }
 
@@ -1850,6 +1851,28 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
+     * Lists the books around the open one again after files were replaced or taken away ([OpenBooks.placed]),
+     * where one of them was [among] those: the next one is then opened by its new name, or anew.
+     */
+    private suspend fun listAgain(among: (String) -> Boolean) {
+        // A book opening may have listed them before.
+        openJob?.join()
+        val book = file ?: return
+        if (source == null || chapters.none { among(it.absolutePath) }) return
+        val next = nextChapter()
+        if (next != null && among(next.absolutePath)) dropStripAhead()
+        val found = withContext(AppDispatchers.io) { listSiblings(book) } ?: chapters
+        // Opened since, another book lists its own; one read on into is beside this one.
+        if (source == null || file?.parent != book.parent) return
+        chapters = found
+        if (nextChapter()?.absolutePath != next?.absolutePath) dropStripAhead()
+        updateChapterButtons()
+        if (endCard.visibility == View.VISIBLE) updateEndCard()
+        invalidateOptionsMenu()
+        prepareStripAhead()
+    }
+
+    /**
      * Returns once no file is taking the place of [book] and what was kept for the book it replaced is
      * its own ([FileJobs.recoverAt]). Off the main thread.
      */
@@ -2302,12 +2325,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * tells [f]'s stat as it is now, so one replaced since is not taken for the one before; where the
      * listing fails or lacks it, [f] is asked for itself ([RemoteFile.refresh]). Blocking.
      */
-    private fun siblingChapters(f: File): List<File> {
-        val dir = f.parentFile ?: return listOf(f)
+    private fun siblingChapters(f: File): List<File> = listSiblings(f) ?: listOf(f)
+
+    /** [siblingChapters]; null when its folder cannot be listed. */
+    private fun listSiblings(f: File): List<File>? {
+        val dir = f.parentFile ?: return null
         Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) }.let { if (f.path in listed) it else it + f } }
         val files = dir.listFiles()
         if (f is RemoteFile && files?.any { it.path == f.path } != true) f.refresh()
-        if (files == null) return listOf(f)
+        if (files == null) return null
         val openable = files
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
@@ -3390,6 +3416,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val next = stripAhead ?: return
         val nextFile = stripAheadFile ?: return
         val way = stripAheadWay ?: return
+        // It opens by itself once its new file is in place.
+        if (OpenBooks.isPlacing(nextFile.absolutePath)) return dropStripAhead()
         val strip = stripLook()
         val boundary = stripBase + finished.pageCount
 
@@ -3672,7 +3700,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         // A strip that already holds the next chapter needs no reload: rolling on
         // is pure bookkeeping, and the pages on screen keep rendering.
-        if (mode != MODE_PAGED && stripAhead != null) {
+        if (mode != MODE_PAGED && stripAhead != null && !OpenBooks.isPlacing(next.absolutePath)) {
             commitStripChapter()
             trimStrip(stripBase)
             adapter?.sendTo(0)

@@ -861,7 +861,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         show()
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { settings.reader.collect { show() } }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { settings.saver.collect { show() } }
         }
     }
 

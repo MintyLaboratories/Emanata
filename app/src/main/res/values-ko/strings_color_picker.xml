@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="ko">
+    <string name="color_picker_swatches">색상 견본</string>
+    <string name="color_picker_offered">최근 색상 및 테마 색상</string>
+    <string name="color_picker_hex">16진수 코드</string>
+    <string name="color_picker_hex_helper">예: #4F46E5 또는 #F0A</string>
+    <string name="color_picker_hex_error">#4F46E5 또는 #F0A처럼 16진수 6자리 또는 3자리(0~9, A~F)를 입력하세요</string>
+    <string name="color_picker_selected">선택됨</string>
+    <string name="color_picker_contrast">대비 %1$s:1</string>
+    <string name="color_picker_contrast_low">대비 %1$s:1, 낮음</string>
+    <string name="color_picker_tone">명도 및 선명도</string>
+    <string name="color_picker_tone_state">명도 %1$d%%, 선명도 %2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s, 위쪽 및 아래쪽 키로 명도 변경</string>
+    <string name="color_picker_tone_keys">키: 왼쪽 및 오른쪽 키로 선명도를 바꿉니다. 명도를 바꾸려면 Enter 키를 누른 다음 위쪽 및 아래쪽 키를 누르세요.</string>
+    <string name="color_picker_lighter">더 밝게</string>
+    <string name="color_picker_darker">더 어둡게</string>
+    <string name="color_picker_more_vivid">더 선명하게</string>
+    <string name="color_picker_less_vivid">덜 선명하게</string>
+    <string name="color_picker_hue">색조</string>
+    <string name="color_picker_hue_state">%1$s, %2$d°</string>
+    <string name="color_described">%1$s, %2$s</string>
+    <string name="color_light">밝은 %1$s</string>
+    <string name="color_dark">어두운 %1$s</string>
+    <string name="color_muted">회색빛 %1$s</string>
+    <string name="color_white">흰색</string>
+    <string name="color_black">검은색</string>
+    <string name="color_gray">회색</string>
+    <string name="color_light_gray">밝은 회색</string>
+    <string name="color_dark_gray">어두운 회색</string>
+    <string name="color_pink">분홍색</string>
+    <string name="color_red">빨간색</string>
+    <string name="color_orange">주황색</string>
+    <string name="color_yellow">노란색</string>
+    <string name="color_yellow_green">연두색</string>
+    <string name="color_green">초록색</string>
+    <string name="color_teal">청록색</string>
+    <string name="color_cyan">하늘색</string>
+    <string name="color_blue">파란색</string>
+    <string name="color_violet">남보라색</string>
+    <string name="color_purple">보라색</string>
+    <string name="color_magenta">자홍색</string>
+</resources>

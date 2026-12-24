@@ -1778,7 +1778,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val stat = if (presence == Presence.PRESENT) FileStat.of(file) else null
         // Chapters are usually just "Chapter 12.cbz", so the folder below the name is
         // what tells two chapters from different comics apart.
-        val where = file.parentFile?.let { relativePath(it) }
+        val where = file.parentFile?.takeUnless { isOwnCopy(item.path) }?.let { relativePath(it) }
         return BookEntry(
             file = file,
             name = item.name,
@@ -2101,11 +2101,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Keeps a "Recent" row at the top of the browse list, pointing at the folder of
      * the last chapter that was read. Chapters are almost always just numbered, so
      * the folder name is what identifies the series — and tapping the row jumps
-     * straight back to it. That folder itself shows no row.
+     * straight back to it. That folder itself shows no row, nor does one of the app's own ([isOwnCopy]).
      */
     private fun updateRecentHeader() {
         val show = mode == TAB_BROWSE && query.isBlank()
-        val dir = if (show) RecentRow.folderOf(library.history())?.takeIf { it != currentDir?.absolutePath } else null
+        val dir = if (show) RecentRow.folderOf(library.history()) { Remotes.isOrphan(it) || isOwnCopy(it) }?.takeIf { it != currentDir?.absolutePath } else null
         // A row coming above a list at its top is scrolled into view with it.
         val atTop = adapter.header == null && (recycler.findViewHolderForAdapterPosition(0)?.itemView?.top ?: -1) >= 0
         adapter.header = dir?.let {
@@ -2389,7 +2389,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selection.entries,
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
-            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canUpscale,
+            prefs.keepSimple, { isBrowsedHere(it) || isOwnCopy(it.path) }, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canUpscale,
             packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
@@ -3209,6 +3209,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             refreshCurrent()
         }
     }
+
+    /** True for a book at [path] in the app's own cache, the copy of a document another app handed over: its folder is not the user's to browse. */
+    private fun isOwnCopy(path: String): Boolean = Transfer.isWithin(path, cacheDir.absolutePath)
 
     /** True when [entry] is listed in the folder Browse shows: "Show in folder" would lead nowhere new. */
     private fun isBrowsedHere(entry: BookEntry): Boolean =

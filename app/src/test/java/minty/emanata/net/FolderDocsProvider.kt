@@ -41,6 +41,10 @@ class FolderDocsProvider : DocumentsProvider() {
     var listings = 0
         private set
 
+    /** Whether listings tell file sizes. */
+    @Volatile
+    var sizes = true
+
     /** Files opened so far. */
     @Volatile
     var opens = 0
@@ -107,7 +111,7 @@ class FolderDocsProvider : DocumentsProvider() {
             .add(Document.COLUMN_DOCUMENT_ID, id)
             .add(Document.COLUMN_DISPLAY_NAME, if (id == idOf("")) dir!!.name else file.name)
             .add(Document.COLUMN_MIME_TYPE, if (file.isDirectory) Document.MIME_TYPE_DIR else "application/octet-stream")
-            .add(Document.COLUMN_SIZE, if (file.isDirectory) null else file.length())
+            .add(Document.COLUMN_SIZE, if (file.isDirectory || !sizes) null else file.length())
             .add(Document.COLUMN_LAST_MODIFIED, file.lastModified())
             .add(Document.COLUMN_FLAGS, 0)
     }

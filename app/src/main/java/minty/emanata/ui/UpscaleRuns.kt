@@ -52,7 +52,8 @@ internal object UpscaleRuns {
     /**
      * Queues the runs the app was stopped in the middle of, as they were asked for, for what
      * they had not done: finished pages are found again, a book changed or gone since is left
-     * out and said, and models still downloading then are downloaded on. One the app was
+     * out and said, and models still downloading then are downloaded on. A folder whose book was
+     * just put in place is done with first ([FileJobs.finishFolder]), and one that stays told of. One the app was
      * stopped in [MAX_TRIES] times without finishing a page is only told of. Blocking.
      */
     fun resume(context: Context, jobs: FileJobs) {
@@ -60,7 +61,11 @@ internal object UpscaleRuns {
         // Their books' data first, where a new file just took its place.
         jobs.recover()
         for (l in left) {
-            val items = l.run.items.filterNot(jobs::upscaledAt)
+            val (made, items) = l.run.items.partition(jobs::upscaledAt)
+            for (item in made) {
+                finish(jobs, item)
+                l.job.done(item.path)
+            }
             if (items.isEmpty()) {
                 l.job.end()
                 continue
@@ -84,6 +89,16 @@ internal object UpscaleRuns {
                 )
             }
         }
+    }
+
+    /** Finishes the folder [item] names ([FileJobs.finishFolder]); where it stays though it should have gone, an operation tells why, its book counted as made. */
+    private fun finish(jobs: FileJobs, item: UpscaleJournal.Item) {
+        val why = try {
+            jobs.finishFolder(item)
+        } catch (e: Exception) {
+            e
+        } ?: return
+        FileWork.start(FileWork.Kind.UPSCALE, File(item.path).name, paths = listOf(item.path)) { FileWork.Outcome.Failed(why, 1, 1) }
     }
 
     /** What was at each of [items] when they were chosen, as [FileJobs.look] told it. */

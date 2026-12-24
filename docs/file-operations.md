@@ -548,7 +548,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 - Finished pages are kept in the app's storage (`UpscaledPages`) until their book is in place, not in its cache, which Android empties by itself when space runs low. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
 - What ended a book's work is told in a dialog that stays, with the name of each book given up, also [when the app was away or ended meanwhile](#cancel-and-background-work). The run may have taken hours.
 - When Android or a crash ends the app during a run, the run is back in the queue at the next opening, and goes on at its first unfinished page (`UpscaleRuns`).
-  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place.
+  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place. A folder whose book had just been put in place then hands over what is kept for it, and goes if it was to go; if it can't, that is said.
   - A book or folder changed, moved or deleted since is left out, and said. So is one whose model was deleted.
   - Models still downloading then are downloaded on, but not on a metered connection where the app must not by itself.
   - A run in which the app stopped three times in a row without finishing a page is only told of, so a page that crashes the app can't do so at every opening. Stops while it waits don't count. It can be started again by hand.

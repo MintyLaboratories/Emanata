@@ -466,6 +466,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Tells the writes asked for here ([AskedWrites]), which list again themselves, from those asked for elsewhere. */
     private val asker = Any()
 
+    /** What was asked last for a folder's star. */
+    private class AskedStar(val favorite: Boolean)
+
+    /** The folders asked to be favorites, or not, by path, until that is made; the toolbar's star shows it and the next tap undoes it. */
+    private val askedStars = HashMap<String, AskedStar>()
+
     /** The last of [AskedWrites.made] the list shown has, or is about to. */
     private var madeListed = AskedWrites.made.value
     private lateinit var kindCache: FavoriteKindCache
@@ -2606,14 +2612,31 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun setFavorites(entries: List<BookEntry>, add: Boolean) {
         val folders = entries.filter { it.isDir }.map { it.path }
         markJob = lifecycleScope.launch {
-            val books = write(AskedWrites.Kind.FAVORITES, entries) { books ->
-                for (path in folders) setFavoriteFolder(path, add)
-                for (book in books) library.setFavorite(book, add)
+            val books = showingStars(folders, add) {
+                write(AskedWrites.Kind.FAVORITES, entries) { books ->
+                    for (path in folders) setFavoriteFolder(path, add)
+                    for (book in books) library.setFavorite(book, add)
+                }
             }
             tellDone(if (add) R.string.favorite_added else R.string.favorite_removed, folders.size + books, entries.size)
             refreshCurrent()
         }
     }
+
+    /** Runs [make], which makes [folders] favorites or not, showing them so at once. */
+    private suspend fun <R> showingStars(folders: List<String>, favorite: Boolean, make: suspend () -> R): R {
+        val star = AskedStar(favorite)
+        for (path in folders) askedStars[path] = star
+        if (currentDir?.absolutePath in folders) invalidateOptionsMenu()
+        try {
+            return make()
+        } finally {
+            for (path in folders) askedStars.remove(path, star)
+        }
+    }
+
+    /** True when folder [path] is a favorite, or is about to be as asked last. */
+    private fun isStarred(path: String): Boolean = askedStars[path]?.favorite ?: library.isFavoriteFolder(path)
 
     private fun setFavoriteFolder(path: String, favorite: Boolean) {
         if (library.isFavoriteFolder(path) != favorite) library.toggleFavoriteFolder(path)
@@ -3299,7 +3322,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Adds folder [path] to the favorites, or removes it, and says which. */
     private fun toggleFavoriteFolder(path: String?) {
         if (path == null) return
-        val add = !library.isFavoriteFolder(path)
+        val add = !isStarred(path)
         fun tell() {
             toast(if (add) R.string.folder_favorite_added else R.string.folder_favorite_removed)
             refreshCurrent()
@@ -3307,7 +3330,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val about = AskedWrites.Kind.FAVORITES.at(listOf(path))
         if (AskedWrites.pending(about)) {
             markJob = lifecycleScope.launch {
-                AskedWrites.make(about, asker) { setFavoriteFolder(path, add) }
+                showingStars(listOf(path), add) { AskedWrites.make(about, asker) { setFavoriteFolder(path, add) } }
                 tell()
             }
         } else {
@@ -3870,7 +3893,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menu.findItem(R.id.menu_bar_sort_filter)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_favorite)?.apply {
             val dir = currentDir
-            val favorite = dir != null && library.isFavoriteFolder(dir.absolutePath)
+            val favorite = dir != null && isStarred(dir.absolutePath)
             isVisible = !searching && mode == TAB_BROWSE && dir != null
             setIcon(if (favorite) R.drawable.ic_star else R.drawable.ic_star_border)
             title = getString(if (favorite) R.string.menu_remove_favorite else R.string.menu_add_favorite)
@@ -3975,7 +3998,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menu.findItem(R.id.menu_add_favorite)?.isVisible = browsing && ToolbarButton.FAVORITE !in buttons
         menu.findItem(R.id.menu_add_favorite)?.title =
             getString(
-                if (currentDir?.let { library.isFavoriteFolder(it.absolutePath) } == true)
+                if (currentDir?.let { isStarred(it.absolutePath) } == true)
                     R.string.menu_remove_favorite else R.string.menu_add_favorite
             )
         // Shares are slow to search for duplicates: only when the settings ask, never for the largest files.

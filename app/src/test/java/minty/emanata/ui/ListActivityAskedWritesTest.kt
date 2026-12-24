@@ -242,6 +242,28 @@ class ListActivityAskedWritesTest {
     }
 
     @Test
+    fun aFolderStarredAndUnstarredWhileAnEarlierChangeWaitsIsNoFavorite() {
+        val activity = launch()
+        val titles = ArrayList<String>()
+        fun tap() {
+            activity.onOptionsItemSelected(activity.item(R.id.menu_bar_favorite))
+            shadowOf(Looper.getMainLooper()).idle()
+            titles += activity.item(R.id.menu_bar_favorite).title.toString()
+        }
+        withHeldWrite(AskedWrites.Kind.FAVORITES, one.absolutePath) {
+            repeat(2) { tap() }
+            assertFalse("kept before the earlier change", library.isFavoriteFolder(shelf.absolutePath))
+        }
+        awaitLeftoverWork()
+        idle()
+        assertFalse(library.isFavoriteFolder(shelf.absolutePath))
+        // The star shows each tap at once.
+        assertEquals(listOf(R.string.menu_remove_favorite, R.string.menu_add_favorite).map(activity::getString), titles)
+        tap()
+        assertTrue(library.isFavoriteFolder(shelf.absolutePath))
+    }
+
+    @Test
     fun aFileNameCharsetIsKeptThoughTheLibraryClosesAtOnce() {
         launch().more(MoreAction.NAME_CHARSET, one)()
         val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView

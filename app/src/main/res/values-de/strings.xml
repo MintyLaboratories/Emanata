@@ -1883,7 +1883,7 @@
     <string name="backup_failed">Die Sicherung konnte nicht gespeichert werden</string>
     <string name="backup_readable">Wer die Datei hat, kann deinen Verlauf, Buchnamen, Ordner, Server und Nutzernamen lesen</string>
     <string name="backup_password">Passwort für die Sicherung (optional)</string>
-    <string name="backup_password_hint">Verschlüsselt die Passwörter deiner Freigaben und die Katalogadressen, damit sie auf jedem Gerät funktionieren. Ohne Passwort funktionieren sie nur auf diesem Gerät.</string>
+    <string name="backup_password_hint">Verschlüsselt die Passwörter deiner Freigaben und die Katalogadressen, damit sie auf jedem Gerät funktionieren. Ohne Passwort funktionieren sie nur auf diesem Gerät und sind nur schwach geschützt.</string>
     <string name="backup_password_hint_unsealable">Verschlüsselt die Passwörter deiner Freigaben und die Katalogadressen, damit sie auf jedem Gerät funktionieren. Ohne Passwort werden sie weggelassen.</string>
     <string name="backup_without_passwords">Ohne Passwörter</string>
     <string name="backup_without_passwords_hint">Nach dem Wiederherstellen fragen Freigaben beim Öffnen nach ihrem Passwort und OPDS-Kataloge nach ihrer Adresse</string>

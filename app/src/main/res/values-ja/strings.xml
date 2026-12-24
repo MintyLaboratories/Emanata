@@ -1768,7 +1768,7 @@
     <string name="backup_failed">バックアップを保存できませんでした</string>
     <string name="backup_readable">このファイルを入手した人は誰でも、履歴、本の名前、フォルダ、サーバー、ユーザー名を読み取れます</string>
     <string name="backup_password">バックアップのパスワード（省略可）</string>
-    <string name="backup_password_hint">共有フォルダのパスワードとカタログのアドレスを保護し、どのデバイスでも使えるようにします。設定しない場合、これらはこのデバイスでのみ使えます。</string>
+    <string name="backup_password_hint">共有フォルダのパスワードとカタログのアドレスを保護し、どのデバイスでも使えるようにします。設定しない場合、これらはこのデバイスでのみ使え、保護も弱くなります。</string>
     <string name="backup_password_hint_unsealable">共有フォルダのパスワードとカタログのアドレスを保護し、どのデバイスでも使えるようにします。設定しない場合、これらはバックアップに含まれません。</string>
     <string name="backup_without_passwords">パスワードを含めない</string>
     <string name="backup_without_passwords_hint">復元後は、共有フォルダを開くときにパスワードを、OPDSカタログを開くときにアドレスを入力する必要があります</string>

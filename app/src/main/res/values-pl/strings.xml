@@ -2110,7 +2110,7 @@
     <string name="backup_failed">Nie udało się zapisać kopii zapasowej</string>
     <string name="backup_readable">Każdy, kto ma ten plik, może odczytać Twoją historię, nazwy komiksów, foldery, serwery i nazwy użytkowników</string>
     <string name="backup_password">Hasło kopii zapasowej (opcjonalne)</string>
-    <string name="backup_password_hint">Zabezpiecza hasła udziałów i adresy katalogów, aby działały na każdym urządzeniu. Bez niego działają tylko na tym.</string>
+    <string name="backup_password_hint">Zabezpiecza hasła udziałów i adresy katalogów, aby działały na każdym urządzeniu. Bez hasła kopii działają tylko na tym i są słabo chronione.</string>
     <string name="backup_password_hint_unsealable">Zabezpiecza hasła udziałów i adresy katalogów, aby działały na każdym urządzeniu. Bez niego zostaną pominięte.</string>
     <string name="backup_without_passwords">Bez haseł</string>
     <string name="backup_without_passwords_hint">Po przywróceniu udziały zapytają przy otwieraniu o hasło, a katalogi OPDS o adres</string>

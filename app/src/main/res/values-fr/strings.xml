@@ -1998,7 +1998,7 @@
     <string name="backup_failed">Impossible d\'enregistrer la sauvegarde</string>
     <string name="backup_readable">Toute personne disposant du fichier peut lire votre historique, les noms de vos livres, dossiers et serveurs, et les noms d\'utilisateur</string>
     <string name="backup_password">Mot de passe de la sauvegarde (facultatif)</string>
-    <string name="backup_password_hint">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans ce mot de passe, ils ne fonctionnent que sur celui-ci.</string>
+    <string name="backup_password_hint">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans ce mot de passe, ils ne fonctionnent que sur celui-ci et sont mal protégés.</string>
     <string name="backup_password_hint_unsealable">Protège les mots de passe de vos partages et les adresses de vos catalogues, qui fonctionnent alors sur tout appareil. Sans ce mot de passe, ils ne sont pas sauvegardés.</string>
     <string name="backup_without_passwords">Sans les mots de passe</string>
     <string name="backup_without_passwords_hint">Après une restauration, à l\'ouverture, les partages demanderont leur mot de passe et les catalogues OPDS leur adresse</string>

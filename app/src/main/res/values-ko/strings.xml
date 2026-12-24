@@ -1769,7 +1769,7 @@
     <string name="backup_failed">백업을 저장하지 못했습니다</string>
     <string name="backup_readable">이 파일이 있으면 누구나 내 기록, 책 이름, 폴더, 서버, 사용자 이름을 볼 수 있습니다</string>
     <string name="backup_password">백업 비밀번호(선택사항)</string>
-    <string name="backup_password_hint">공유 폴더 비밀번호와 카탈로그 주소를 암호화하여 어느 기기에서나 사용할 수 있게 합니다. 백업 비밀번호가 없으면 이 기기에서만 사용할 수 있습니다.</string>
+    <string name="backup_password_hint">공유 폴더 비밀번호와 카탈로그 주소를 암호화하여 어느 기기에서나 사용할 수 있게 합니다. 백업 비밀번호가 없으면 이 기기에서만 사용할 수 있고 보호 수준도 낮습니다.</string>
     <string name="backup_password_hint_unsealable">공유 폴더 비밀번호와 카탈로그 주소를 암호화하여 어느 기기에서나 사용할 수 있게 합니다. 백업 비밀번호가 없으면 백업에서 제외됩니다.</string>
     <string name="backup_without_passwords">비밀번호 제외</string>
     <string name="backup_without_passwords_hint">복원한 후 공유 폴더를 열 때는 비밀번호를, OPDS 카탈로그를 열 때는 주소를 입력해야 합니다</string>

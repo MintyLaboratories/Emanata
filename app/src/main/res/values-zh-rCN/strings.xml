@@ -1769,7 +1769,7 @@
     <string name="backup_failed">无法保存备份</string>
     <string name="backup_readable">任何拥有此文件的人都能看到您的历史记录、书名、文件夹、服务器和用户名</string>
     <string name="backup_password">备份密码（可选）</string>
-    <string name="backup_password_hint">用于加密共享的密码和目录的地址，使其可在任何设备上使用。如不设置，则只能在此设备上使用。</string>
+    <string name="backup_password_hint">用于加密共享的密码和目录的地址，使其可在任何设备上使用。如不设置，则只能在此设备上使用，且保护较弱。</string>
     <string name="backup_password_hint_unsealable">用于加密共享的密码和目录的地址，使其可在任何设备上使用。如不设置，则不会包含这些内容。</string>
     <string name="backup_without_passwords">不含密码</string>
     <string name="backup_without_passwords_hint">恢复后，打开共享时需要输入密码，打开 OPDS 目录时需要输入地址</string>

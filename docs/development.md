@@ -294,7 +294,7 @@ The GPU tied the chosen setup within the runs' spread and was not over 20% faste
 `tools/bench/png_check.py` compares the candidate PNG decoder ([formats.md](formats.md#png-candidate-decoder)) with the platform's on a device with a bench build, and judges it by the bound for adopting it, written down before any run:
 
 - Gray pages first and on their own, as most PNG pages are manga: at most 85% of the time at the median, and no gray page slower than with the platform's. Color pages can't make up for gray ones, nor synthetic pages for your own.
-- Typical pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median, no page over 105%, and equal pixels on all.
+- Typical color pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median too, no page over 105%, and equal pixels on all. The synthetic pages have such color pages; a run on your own alone may not, and then fails.
 
 ```bash
 py tools/bench/png_check.py make --out <dir>

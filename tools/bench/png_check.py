@@ -51,7 +51,7 @@ LIBRARY = f"{bench.PACKAGE}/minty.emanata.ui.ListActivity"
 RESULTS = f"/storage/emulated/0/Android/data/{bench.PACKAGE}/files/bench/png.jsonl"
 PAGES = "png-pages"
 
-# The bound: on typical pages, 1000x1500 to 2000x3000, the candidate's median time against Android's...
+# The bound: on gray pages, and on typical color pages, 1000x1500 to 2000x3000, the candidate's median time against Android's...
 MOST_TYPICAL = 0.85
 # ...and on any page...
 MOST_ANY = 1.05
@@ -498,7 +498,8 @@ def judge(f: dict) -> list[dict]:
     left = [[c["check"], c["kind"], c["refused"]] for c in f["check"] if is_sent(f, c["check"]) and c["refused"] not in (None, LEFT)]
     taken = {c["check"] for c in f["check"] if c["taken"]}
     unequal = [c["check"] for c in f["check"] if not c["equal"]]
-    ratios = [t["ratio"] for t in f["time"] if typical(t) and t["time"] in taken]
+    gray = {t["time"] for times in gray_pages(f).values() for t in times}
+    ratios = [t["ratio"] for t in f["time"] if typical(t) and t["time"] in taken and t["time"] not in gray]
     median = round(statistics.median(ratios), 3) if ratios else None
     slowest, slowest_shown = (max(f["time"], key=lambda t: t[key], default=None) for key in ("ratio", "shownRatio"))
     invalid = [t["time"] for t in f["time"] if not t["valid"]]
@@ -508,7 +509,7 @@ def judge(f: dict) -> list[dict]:
         ("the candidate took each synthetic page it is to take", not left, left),
         ("the pages of both are equal", bool(f["check"]) and not unequal, unequal),
         ("every timing is valid", bool(f["time"]) and not invalid, invalid),
-        (f"typical pages take at most {MOST_TYPICAL:.0%} of the time at the median", median is not None and median <= MOST_TYPICAL, median),
+        (f"typical color pages take at most {MOST_TYPICAL:.0%} of the time at the median", median is not None and median <= MOST_TYPICAL, median),
         (f"no page takes over {MOST_ANY:.0%} of the time", slowest is not None and slowest["ratio"] <= MOST_ANY,
          slowest and [slowest["time"], slowest["kind"], slowest["ratio"]]),
         (f"nor over {MOST_ANY:.0%} shown at its own size, which copies its bitmap", slowest_shown is not None and slowest_shown["shownRatio"] <= MOST_ANY,

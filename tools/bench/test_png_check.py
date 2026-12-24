@@ -64,6 +64,11 @@ class GrayPages(unittest.TestCase):
     def test_color_pages_do_not_make_up_for_them(self):
         self.assertEqual([False, False], self.passes(gray(0, 1.01), *(page(n, 0.3) for n in range(1, 20))))
         self.assertEqual([True, True], self.passes(gray(0, 0.8), *(page(n, 1.04) for n in range(1, 20))))
+        # Nor they for color ones, of which there must be some.
+        self.assertEqual([], failed(page(0, 0.85), *(gray(n, 0.7) for n in range(1, 20))))
+        slow = ["typical color pages take at most 85% of the time at the median"]
+        self.assertEqual(slow, failed(page(0, 1.04), *(gray(n, 0.7) for n in range(1, 20))))
+        self.assertEqual(slow, failed(gray(0, 0.7)))
         # However they are stored: what counts is their pixels.
         for kind in ("gray 1", "gray 2", "gray 4", "gray+alpha 8", "RGB 8", "palette 4"):
             self.assertEqual([False, False], self.passes(gray(0, 1.01, kind=kind), page(1, 0.3)), kind)

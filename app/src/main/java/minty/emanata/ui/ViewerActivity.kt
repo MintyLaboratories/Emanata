@@ -110,6 +110,7 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ReaderSettings
 import minty.emanata.data.RemovalNotices
+import minty.emanata.data.ScreenBrightness
 import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
@@ -492,6 +493,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var spacingDp = 0
     private var nightFilter = false
     private var keepOn = false
+    private var brightness = ScreenBrightness()
+
+    /** True when [brightness] changed since it was last stored. */
+    private var brightnessDirty = false
     private var barsVisible = true
     private var fit = "screen"
     private var autoCrop = false
@@ -529,6 +534,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** The reader settings sheet while it is open. */
     private var sheetDialog: BottomSheetDialog? = null
+    private var sheetBrightness: BrightnessControl? = null
 
     /** True while [syncSheet] sets the sheet's controls, so their listeners stay quiet. */
     private var syncingSheet = false
@@ -991,6 +997,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onStop() {
         super.onStop()
         persistAdjustments()
+        persistBrightness()
         stopAutoScroll()
         // Nor does it go on in a book still opening.
         keepAutoScroll = false
@@ -1200,6 +1207,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         keepOn = prefs.keepScreenOn
         nightFilter = prefs.nightFilter
         applyKeepScreenOn()
+        showScreenAt(prefs.screenBrightness)
         applyNight()
         if (prefs.fullscreen) applyFullscreen(true)
         aiDot.enabled = prefs.aiDot
@@ -1236,6 +1244,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             // A running auto-scroll keeps the screen on by itself.
             if (!autoScrolling) applyKeepScreenOn()
             shown = true
+        }
+        if (s.screenBrightness != old.screenBrightness && s.screenBrightness != brightness) {
+            showScreenAt(s.screenBrightness)
+            syncSheet()
         }
         if (s.widePages != old.widePages || s.leftHanded != old.leftHanded) {
             applyWidePages()
@@ -3907,6 +3919,26 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
+    // ------------------------------------------------------------------ screen brightness
+
+    private fun showScreenAt(value: ScreenBrightness) {
+        brightness = value
+        ReaderBrightness.apply(window, value)
+    }
+
+    /** Shows the screen at [value]; stored now with [persist], else by [persistBrightness]. */
+    private fun setBrightness(value: ScreenBrightness, persist: Boolean) {
+        brightnessDirty = true
+        showScreenAt(value)
+        if (persist) persistBrightness()
+    }
+
+    private fun persistBrightness() {
+        if (!brightnessDirty) return
+        brightnessDirty = false
+        prefs.screenBrightness = brightness
+    }
+
     // ------------------------------------------------------------------ adjustments
 
     /** Takes the open book's adjustments: its own, or the defaults. */
@@ -4456,8 +4488,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (sheet === view) {
                 sheet = null
                 sheetDialog = null
+                sheetBrightness = null
             }
             persistAdjustments()
+            persistBrightness()
         }
         sheet = view
         sheetDialog = dialog
@@ -4565,6 +4599,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         switch(R.id.sheet_fullscreen) { setFullscreen(it) }
         switch(R.id.sheet_ai_kind_folder) { setAiKindForFolder(it) }
         for ((step, id) in aiPickers) view.findViewById<MaterialButton>(id).setOnClickListener { showAiChoices(step) }
+        sheetBrightness = BrightnessControl(
+            view.findViewById(R.id.screen_brightness_value), view.findViewById(R.id.screen_brightness_auto), view.findViewById(R.id.screen_brightness)
+        ) { value, done -> setBrightness(value, persist = done) }
         view.findViewById<Slider>(R.id.sheet_spacing).addOnChangeListener { _, value, fromUser ->
             if (!fromUser) return@addOnChangeListener
             setSpacingDp(value.toInt())
@@ -4630,6 +4667,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             view.findViewById<TextView>(R.id.sheet_spacing_value).text = spacingLabel()
             view.findViewById<Slider>(R.id.sheet_spacing).safeSet(spacingDp.toFloat())
+            sheetBrightness?.show(brightness)
             view.findViewById<MaterialSwitch>(R.id.sheet_night).isChecked = nightFilter
             view.findViewById<MaterialSwitch>(R.id.sheet_auto_next).isChecked = prefs.autoNext
             view.findViewById<TextView>(R.id.sheet_auto_speed_value).text = autoSpeedLabel()

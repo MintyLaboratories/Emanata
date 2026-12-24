@@ -5,6 +5,8 @@ import android.content.Intent
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.Prefs
+import minty.emanata.data.ScreenBrightness
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
@@ -28,6 +30,17 @@ class CropActivityTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
+
+    @Test
+    fun theCropScreenIsAsBrightAsTheReader() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val dim = ScreenBrightness(auto = false, percent = 20)
+        Prefs(context).screenBrightness = dim
+        val page = tmp.newFile("page.png").apply { writeBytes(TestImages.png(26, 40)) }
+        val controller = Robolectric.buildActivity(CropActivity::class.java, Intent(context, CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)).create()
+        assertEquals(dim.level!!, controller.get().window.attributes.screenBrightness, 0f)
+        controller.destroy()
+    }
 
     @Test
     fun aWindowResizedPastASmallestWidthKeepsTheRotatedPage() {

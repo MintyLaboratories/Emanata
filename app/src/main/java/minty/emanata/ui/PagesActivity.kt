@@ -36,6 +36,7 @@ class PagesActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ReaderBrightness.apply(window, Prefs(this).screenBrightness)
         setContentView(R.layout.activity_pages)
         shown = savedInstanceState?.getBoolean(KEY_SHOWN) == true
 

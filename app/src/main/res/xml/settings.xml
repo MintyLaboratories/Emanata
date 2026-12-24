@@ -416,6 +416,12 @@
     <minty.emanata.ui.CollapsibleCategory
         app:key="section_screen"
         app:title="@string/pref_cat_screen">
+        <!-- Two values in one, stored by Prefs (screenBrightness). -->
+        <minty.emanata.ui.ScreenBrightnessPreference
+            app:key="pref_screen_brightness"
+            app:persistent="false"
+            app:summary="@string/screen_brightness_desc"
+            app:title="@string/screen_brightness" />
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:key="pref_fullscreen"

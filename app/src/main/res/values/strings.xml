@@ -1438,7 +1438,16 @@
     <string name="menu_page_spacing">Page gap</string>
     <!-- dp: Android's unit of size on the screen. -->
     <string name="size_dp">%1$d dp</string>
+    <!-- How brightly the screen glows while reading; adjust_brightness changes the picture itself. -->
+    <string name="screen_brightness">Screen brightness</string>
+    <!-- A switch: the system sets the brightness. -->
+    <string name="screen_brightness_auto">Auto</string>
+    <!-- Auto: the switch screen_brightness_auto. -->
+    <string name="screen_brightness_desc">Only while reading; Auto follows the system\'s brightness</string>
+    <!-- %1$d: 1 to 100. -->
+    <string name="screen_brightness_percent">%1$d%%</string>
     <string name="menu_adjustments">Adjustments</string>
+    <!-- Of the picture, lightening or darkening its colors; screen_brightness is the screen's. -->
     <string name="adjust_brightness">Brightness</string>
     <string name="adjust_contrast">Contrast</string>
     <string name="adjust_saturation">Saturation</string>

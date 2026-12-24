@@ -294,6 +294,12 @@
         </com.google.android.material.chip.ChipGroup>
 
         <include
+            layout="@layout/view_screen_brightness"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3" />
+
+        <include
             layout="@layout/view_adjustments"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

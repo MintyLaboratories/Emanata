@@ -5,10 +5,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Rect
+import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+import android.widget.TextView
 import androidx.core.view.descendants
 import androidx.core.widget.NestedScrollView
 import androidx.preference.PreferenceManager
@@ -17,6 +21,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
@@ -24,6 +29,7 @@ import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.ScreenBrightness
 import minty.emanata.data.TwoPage
 import minty.emanata.data.WidePages
 import minty.emanata.reader.Filters
@@ -41,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -186,6 +193,67 @@ class ViewerActivitySheetTest {
         assertTrue(prefs.keepScreenOn)
     }
 
+    @Test
+    fun screenBrightnessActsOnTheReadersWindowWithAutoBesideIt() {
+        val viewer = launch()
+        fun asked() = viewer.window.attributes.screenBrightness
+        val sheet = ReaderSheet(viewer)
+        val auto = sheet.view<MaterialSwitch>(R.id.screen_brightness_auto)
+        val slider = sheet.view<Slider>(R.id.screen_brightness)
+        val label = sheet.view<TextView>(R.id.screen_brightness_value)
+        assertTrue(auto.isChecked)
+        assertEquals(50f, slider.value, 0f)
+        assertEquals("Screen brightness", label.text.toString())
+        assertEquals(BRIGHTNESS_OVERRIDE_NONE, asked(), 0f)
+        // A key press moves the slider a step and turns Auto off; the image's own brightness stays.
+        slider.onKeyDown(KeyEvent.KEYCODE_MINUS, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MINUS))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(auto.isChecked)
+        assertEquals("Screen brightness · 49%", label.text.toString())
+        assertEquals(ScreenBrightness.levelOf(49), asked(), 0f)
+        assertEquals(ScreenBrightness(auto = false, percent = 49), prefs.screenBrightness)
+        assertEquals(0f, sheet.view<Slider>(R.id.adjust_brightness).value, 0f)
+        assertEquals("Brightness · 0", sheet.view<TextView>(R.id.adjust_brightness_value).text.toString())
+        // The sheet asks for no brightness of its own: the reader's behind it stays.
+        assertEquals(BRIGHTNESS_OVERRIDE_NONE, sheet.dialog.window!!.attributes.screenBrightness, 0f)
+        sheet.tap(R.id.screen_brightness_auto)
+        assertEquals(BRIGHTNESS_OVERRIDE_NONE, asked(), 0f)
+        assertEquals(ScreenBrightness(auto = true, percent = 49), prefs.screenBrightness)
+        assertEquals("Screen brightness", label.text.toString())
+    }
+
+    /** On a screen so tall that the sheet, once at full height, has a slider to drag. */
+    @Test
+    @Config(qualifiers = "w800dp-h4000dp")
+    fun draggingScreenBrightnessShowsAtOnceAndIsStoredOnRelease() {
+        val viewer = launch()
+        val sheet = ReaderSheet(viewer)
+        sheet.dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        val slider = sheet.view<SidewaysSlider>(R.id.screen_brightness)
+        idleUntil("the slider laid out") { slider.trackWidth > 0 && !slider.isLayoutRequested }
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, step: Int, percent: Float) {
+            val x = slider.trackSidePadding + (percent - slider.valueFrom) / (slider.valueTo - slider.valueFrom) * slider.trackWidth
+            MotionEvent.obtain(t, t + 16 * step, action, x, slider.height / 2f, 0).let {
+                slider.dispatchTouchEvent(it)
+                it.recycle()
+            }
+        }
+        send(MotionEvent.ACTION_DOWN, 0, 50f)
+        send(MotionEvent.ACTION_MOVE, 1, 35f)
+        send(MotionEvent.ACTION_MOVE, 2, 20f)
+        assertEquals(ScreenBrightness.levelOf(20), viewer.window.attributes.screenBrightness, 0f)
+        assertEquals(ScreenBrightness(), prefs.screenBrightness)
+        send(MotionEvent.ACTION_UP, 3, 20f)
+        assertEquals(ScreenBrightness(auto = false, percent = 20), prefs.screenBrightness)
+        // Auto again, a tap where the slider already stands turns it off as well.
+        sheet.tap(R.id.screen_brightness_auto)
+        assertTrue(prefs.screenBrightness.auto)
+        send(MotionEvent.ACTION_DOWN, 4, 20f)
+        send(MotionEvent.ACTION_UP, 5, 20f)
+        assertEquals(ScreenBrightness(auto = false, percent = 20), prefs.screenBrightness)
+    }
+
     /** On a screen so tall that the sheet, once at full height, has nothing to scroll. */
     @Test
     @Config(qualifiers = "w800dp-h4000dp")
@@ -215,7 +283,7 @@ class ViewerActivitySheetTest {
         }
         rest(BottomSheetBehavior.STATE_EXPANDED)
         val sliders = page.descendants.filterIsInstance<Slider>().toList()
-        assertEquals(5, sliders.size)
+        assertEquals(6, sliders.size)
         val values = sliders.map { it.value }
         val stored = PreferenceManager.getDefaultSharedPreferences(context).all.toMap()
         for (slider in sliders) {

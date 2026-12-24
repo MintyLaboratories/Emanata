@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
+import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import androidx.core.view.marginBottom
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -13,6 +14,8 @@ import minty.emanata.R
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.PageCounts
+import minty.emanata.data.Prefs
+import minty.emanata.data.ScreenBrightness
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
@@ -78,6 +81,17 @@ class PagesActivityTest {
         }
         assertEquals(60, pages.first())
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun theGridIsAsBrightAsTheReader() {
+        val prefs = Prefs(ApplicationProvider.getApplicationContext<Application>())
+        for (brightness in listOf(ScreenBrightness(auto = false, percent = 20), ScreenBrightness(auto = true, percent = 20))) {
+            prefs.screenBrightness = brightness
+            val controller = build().create()
+            assertEquals(brightness.level ?: BRIGHTNESS_OVERRIDE_NONE, controller.get().window.attributes.screenBrightness, 0f)
+            controller.destroy()
+        }
     }
 
     @Test

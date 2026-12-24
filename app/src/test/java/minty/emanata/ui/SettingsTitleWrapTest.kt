@@ -86,11 +86,11 @@ class SettingsTitleWrapTest {
         val fragment = open()
         val rows = rows(fragment, phoneWidth)
         val types = rows.map { it.first.javaClass }.toSet()
-        // Switches, lists, sliders, plain rows, sections and the custom AI rows.
+        // Switches, lists, sliders, plain rows, sections and the custom rows.
         for (type in listOf(
             androidx.preference.SwitchPreferenceCompat::class.java, androidx.preference.ListPreference::class.java,
             androidx.preference.SeekBarPreference::class.java, Preference::class.java, CollapsibleCategory::class.java,
-            AiChainPreference::class.java, AiSizePreference::class.java
+            AiChainPreference::class.java, AiSizePreference::class.java, ScreenBrightnessPreference::class.java
         )) assertTrue("${type.simpleName} not in the list", type in types)
         for ((pref, row) in rows) {
             val title = row.findViewById<TextView>(android.R.id.title) ?: continue

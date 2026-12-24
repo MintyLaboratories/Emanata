@@ -381,9 +381,7 @@
     <plurals name="missing_confirm_title">
         <item quantity="other">책 %1$d권의 정보를 지울까요?</item>
     </plurals>
-    <plurals name="missing_confirm_msg">
-        <item quantity="other">즐겨찾기, 읽음 및 하차함 표시, 기록, 북마크, 숨긴 페이지, 설정이 지워집니다. 이 작업은 실행취소할 수 없습니다.</item>
-    </plurals>
+    <string name="missing_confirm_msg">즐겨찾기, 읽음 및 하차함 표시, 기록, 북마크, 숨긴 페이지, 설정이 지워집니다. 이 작업은 실행취소할 수 없습니다.</string>
     <string name="missing_forget_action">정보 지우기</string>
     <plurals name="missing_forgotten">
         <item quantity="other">책 %1$d권의 정보를 지웠습니다</item>
@@ -572,7 +570,7 @@
     <string name="share_cover_failed">표지를 만들지 못했습니다</string>
     <string name="share_cover_left_out">표지를 만들지 못해 제외했습니다</string>
     <plurals name="share_files_failed">
-        <item quantity="other">파일을 공유하지 못했습니다</item>
+        <item quantity="other">파일 %1$d개를 공유하지 못했습니다</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="other">외 %1$d권</item>

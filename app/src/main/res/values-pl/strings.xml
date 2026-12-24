@@ -401,12 +401,7 @@
         <item quantity="many">Zapomnieć o %1$d komiksach?</item>
         <item quantity="other">Zapomnieć o %1$d komiksu?</item>
     </plurals>
-    <plurals name="missing_confirm_msg">
-        <item quantity="one">Oznaczenia (ulubiony, przeczytany, porzucony), historia, zakładki, ukryte strony i ustawienia tego komiksu zostaną usunięte. Tego nie można cofnąć.</item>
-        <item quantity="few">Oznaczenia (ulubione, przeczytane, porzucone), historia, zakładki, ukryte strony i ustawienia tych komiksów zostaną usunięte. Tego nie można cofnąć.</item>
-        <item quantity="many">Oznaczenia (ulubione, przeczytane, porzucone), historia, zakładki, ukryte strony i ustawienia tych komiksów zostaną usunięte. Tego nie można cofnąć.</item>
-        <item quantity="other">Oznaczenia (ulubione, przeczytane, porzucone), historia, zakładki, ukryte strony i ustawienia tych komiksów zostaną usunięte. Tego nie można cofnąć.</item>
-    </plurals>
+    <string name="missing_confirm_msg">Oznaczenia ulubionych, przeczytanych i porzuconych, historia, zakładki, ukryte strony i ustawienia zostaną usunięte. Tego nie można cofnąć.</string>
     <string name="missing_forget_action">Zapomnij</string>
     <plurals name="missing_forgotten">
         <item quantity="one">Usunięto dane %1$d komiksu</item>
@@ -671,9 +666,9 @@
     <string name="share_cover_left_out">Nie udało się utworzyć okładki, więc została pominięta</string>
     <plurals name="share_files_failed">
         <item quantity="one">Nie udało się udostępnić pliku</item>
-        <item quantity="few">Nie udało się udostępnić plików</item>
-        <item quantity="many">Nie udało się udostępnić plików</item>
-        <item quantity="other">Nie udało się udostępnić plików</item>
+        <item quantity="few">Nie udało się udostępnić %1$d plików</item>
+        <item quantity="many">Nie udało się udostępnić %1$d plików</item>
+        <item quantity="other">Nie udało się udostępnić %1$d pliku</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="one">i jeszcze %1$d</item>

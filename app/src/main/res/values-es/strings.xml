@@ -394,11 +394,7 @@
         <item quantity="many">¿Olvidar %1$d de libros?</item>
         <item quantity="other">¿Olvidar %1$d libros?</item>
     </plurals>
-    <plurals name="missing_confirm_msg">
-        <item quantity="one">Se eliminan sus marcas de favorito, leído y abandonado, su historial, marcadores, páginas ocultas y ajustes. Esto no se puede deshacer.</item>
-        <item quantity="many">Se eliminan sus marcas de favorito, leído y abandonado, su historial, marcadores, páginas ocultas y ajustes. Esto no se puede deshacer.</item>
-        <item quantity="other">Se eliminan sus marcas de favorito, leído y abandonado, su historial, marcadores, páginas ocultas y ajustes. Esto no se puede deshacer.</item>
-    </plurals>
+    <string name="missing_confirm_msg">Se eliminan sus marcas de favorito, leído y abandonado, su historial, marcadores, páginas ocultas y ajustes. Esto no se puede deshacer.</string>
     <string name="missing_forget_action">Olvidar</string>
     <plurals name="missing_forgotten">
         <item quantity="one">%1$d libro olvidado</item>
@@ -638,8 +634,8 @@
     <string name="share_cover_left_out">No se pudo crear la portada, así que no se incluye</string>
     <plurals name="share_files_failed">
         <item quantity="one">No se pudo compartir el archivo</item>
-        <item quantity="many">No se pudieron compartir los archivos</item>
-        <item quantity="other">No se pudieron compartir los archivos</item>
+        <item quantity="many">No se pudieron compartir %1$d de archivos</item>
+        <item quantity="other">No se pudieron compartir los %1$d archivos</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="one">y %1$d más</item>
@@ -951,7 +947,7 @@
     <string name="compact_in_place_hint">Reemplaza cada libro una vez escrito y comprobado su nuevo archivo; los libros .cbr, .cb7 y .cbt pasan a ser .cbz. Sin esta opción, el nuevo archivo se guarda junto al original.</string>
     <string name="compact_skip_hidden">Omitir páginas ocultas</string>
     <string name="compact_skip_hidden_hint">Las páginas omitidas no estarán en el nuevo archivo; esta parte no se puede revertir</string>
-    <string name="write_back_to_share">Guardar también en la carpeta de red</string>
+    <string name="write_back_to_share">Guardar en la carpeta de red</string>
     <string name="write_back_why_app_folder">Las carpetas de otras apps son de solo lectura aquí</string>
     <string name="write_back_why_catalog">Los catálogos en línea son de solo lectura</string>
     <string name="write_back_why_password">Primero vuelve a introducir la contraseña de la carpeta de red</string>

@@ -380,9 +380,7 @@
     <plurals name="missing_confirm_title">
         <item quantity="other">%1$d冊の本の記録を削除しますか？</item>
     </plurals>
-    <plurals name="missing_confirm_msg">
-        <item quantity="other">お気に入り・既読・断念のマーク、履歴、しおり、非表示ページ、設定が削除されます。この操作は元に戻せません。</item>
-    </plurals>
+    <string name="missing_confirm_msg">お気に入り・既読・断念のマーク、履歴、しおり、非表示ページ、設定が削除されます。この操作は元に戻せません。</string>
     <string name="missing_forget_action">記録を削除</string>
     <plurals name="missing_forgotten">
         <item quantity="other">%1$d冊の本の記録を削除しました</item>
@@ -571,7 +569,7 @@
     <string name="share_cover_failed">表紙を作成できませんでした</string>
     <string name="share_cover_left_out">表紙を作成できなかったため、含まれません</string>
     <plurals name="share_files_failed">
-        <item quantity="other">ファイルを共有できませんでした</item>
+        <item quantity="other">%1$d個のファイルを共有できませんでした</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="other">他%1$d件</item>

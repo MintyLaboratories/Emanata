@@ -402,12 +402,7 @@
         <item quantity="many">Забути %1$d книг?</item>
         <item quantity="other">Забути %1$d книги?</item>
     </plurals>
-    <plurals name="missing_confirm_msg" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Буде видалено позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування. Цю дію неможливо відмінити.</item>
-        <item quantity="few">Буде видалено позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування. Цю дію неможливо відмінити.</item>
-        <item quantity="many">Буде видалено позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування. Цю дію неможливо відмінити.</item>
-        <item quantity="other">Буде видалено позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування. Цю дію неможливо відмінити.</item>
-    </plurals>
+    <string name="missing_confirm_msg">Буде видалено позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування. Цю дію неможливо відмінити.</string>
     <string name="missing_forget_action">Забути</string>
     <plurals name="missing_forgotten">
         <item quantity="one">Забуто %1$d книгу</item>
@@ -670,11 +665,11 @@
     <string name="share_cover">Обкладинка</string>
     <string name="share_cover_failed">Не вдалося створити обкладинку</string>
     <string name="share_cover_left_out">Не вдалося створити обкладинку, тому надсилається без неї</string>
-    <plurals name="share_files_failed" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Не вдалося поділитися вибраним</item>
-        <item quantity="few">Не вдалося поділитися вибраним</item>
-        <item quantity="many">Не вдалося поділитися вибраним</item>
-        <item quantity="other">Не вдалося поділитися вибраним</item>
+    <plurals name="share_files_failed">
+        <item quantity="one">Не вдалося поділитися %1$d файлом</item>
+        <item quantity="few">Не вдалося поділитися %1$d файлами</item>
+        <item quantity="many">Не вдалося поділитися %1$d файлами</item>
+        <item quantity="other">Не вдалося поділитися %1$d файлу</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="one">і ще %1$d</item>

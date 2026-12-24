@@ -395,11 +395,7 @@
         <item quantity="other">Oublier %1$d livres ?</item>
     </plurals>
     <!-- No number shows: the words hold for 0 and 1. -->
-    <plurals name="missing_confirm_msg" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Le favori, les marques de lecture et d\'abandon, l\'historique, les signets, les pages masquées et les paramètres associés seront supprimés. Cette action est irréversible.</item>
-        <item quantity="many">Les favoris, les marques de lecture et d\'abandon, l\'historique, les signets, les pages masquées et les paramètres associés seront supprimés. Cette action est irréversible.</item>
-        <item quantity="other">Les favoris, les marques de lecture et d\'abandon, l\'historique, les signets, les pages masquées et les paramètres associés seront supprimés. Cette action est irréversible.</item>
-    </plurals>
+    <string name="missing_confirm_msg">Les marques de favori, de lecture et d\'abandon, l\'historique, les signets, les pages masquées et les paramètres associés seront supprimés. Cette action est irréversible.</string>
     <string name="missing_forget_action">Oublier</string>
     <plurals name="missing_forgotten">
         <item quantity="one">%1$d livre oublié</item>
@@ -638,10 +634,10 @@
     <string name="share_cover_failed">Impossible de créer la couverture</string>
     <string name="share_cover_left_out">Impossible de créer la couverture ; elle ne sera pas envoyée</string>
     <!-- No number shows: the words hold for 0 and 1. -->
-    <plurals name="share_files_failed" tools:ignore="ImpliedQuantity">
-        <item quantity="one">Impossible de partager le fichier</item>
-        <item quantity="many">Impossible de partager les fichiers</item>
-        <item quantity="other">Impossible de partager les fichiers</item>
+    <plurals name="share_files_failed">
+        <item quantity="one">Impossible de partager %1$d fichier</item>
+        <item quantity="many">Impossible de partager %1$d de fichiers</item>
+        <item quantity="other">Impossible de partager les %1$d fichiers</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="one">et %1$d autre</item>

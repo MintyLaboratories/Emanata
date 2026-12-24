@@ -108,10 +108,7 @@
     </plurals>
     <string name="missing_maybe_moved">Not selected: it may have moved to a port of call not reached</string>
     <string name="missing_bare">Not selected: no books at its port of call now, maybe a drive is missing</string>
-    <plurals name="missing_confirm_msg">
-        <item quantity="one">Its treasure (favorite), read and Marooned marks, ship\'s log (history), bookmarks, hidden pages and settings are deleted. This can\'t be undone.</item>
-        <item quantity="other">Their treasure (favorite), read and Marooned marks, ship\'s log (history), bookmarks, hidden pages and settings are deleted. This can\'t be undone.</item>
-    </plurals>
+    <string name="missing_confirm_msg">Treasure (favorite), read and Marooned marks, ship\'s log (history), bookmarks, hidden pages and settings are deleted. This can\'t be undone.</string>
     <string name="kept_favorite">Treasure</string>
     <string name="kept_history">In the ship\'s log</string>
     <string name="similar_listing">Scouring the seas for books…</string>

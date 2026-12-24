@@ -388,10 +388,7 @@
         <item quantity="one">%1$d Buch vergessen?</item>
         <item quantity="other">%1$d Bücher vergessen?</item>
     </plurals>
-    <plurals name="missing_confirm_msg">
-        <item quantity="one">Gelöscht werden: Favorit, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten und Einstellungen dieses Buchs. Das kann nicht rückgängig gemacht werden.</item>
-        <item quantity="other">Gelöscht werden: Favoriten, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten und Einstellungen dieser Bücher. Das kann nicht rückgängig gemacht werden.</item>
-    </plurals>
+    <string name="missing_confirm_msg">Gelöscht werden: Favoriten, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten und Einstellungen der Auswahl. Das kann nicht rückgängig gemacht werden.</string>
     <string name="missing_forget_action">Vergessen</string>
     <plurals name="missing_forgotten">
         <item quantity="one">%1$d Buch vergessen</item>
@@ -606,7 +603,7 @@
     <string name="share_cover_left_out">Das Cover konnte nicht erstellt werden und wird weggelassen</string>
     <plurals name="share_files_failed">
         <item quantity="one">Die Datei konnte nicht geteilt werden</item>
-        <item quantity="other">Die Dateien konnten nicht geteilt werden</item>
+        <item quantity="other">Die %1$d Dateien konnten nicht geteilt werden</item>
     </plurals>
     <plurals name="share_more_titles">
         <item quantity="one">und %1$d weiterer</item>

@@ -2178,8 +2178,7 @@ class PageAdapter(
             val lead = AiLead.of(pageMs, pace.paceMs, pace.dwellMs)
             if (hold > 0) {
                 for (key in read + aiCandidates(e, readingAt + 1).orEmpty()) {
-                    val p = aiPages[key] ?: continue
-                    if (e.stored(p.source, p.index, key.target, p.width, p.height)) keys += key
+                    if (readsBack(e, key)) keys += key
                 }
                 // The skip-ahead starts work at most AiLead.MAX + 1 items past the item before this one.
                 val ahead = (readingAt..readingAt + AiLead.MAX).flatMap { aiCandidates(e, it).orEmpty() }
@@ -2194,8 +2193,7 @@ class PageAdapter(
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }
                 for (key in passed) {
-                    val p = aiPages[key] ?: continue
-                    if (e.stored(p.source, p.index, key.target, p.width, p.height)) keys += key
+                    if (readsBack(e, key)) keys += key
                 }
                 keys += aiAhead(e, readingAt + lead..readingAt + lead + 1)
                 // The page under way is not wasted while the reader may still see it.
@@ -2264,10 +2262,15 @@ class PageAdapter(
      */
     private fun aiRead(e: PageEnhancer, read: List<PageKey>): List<PageKey> {
         if (read.none { it in pending } && !decodingNext(readingAt)) return read
-        return read.filter { key ->
-            key == ai?.current || aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
-        }
+        return read.filter { it == ai?.current || readsBack(e, it) }
     }
+
+    /**
+     * True when [key]'s page, noted in [aiPages], is kept on disk and may be read back now: not
+     * while a decode of it has ended but is not handled yet, as handling it has the page read back again.
+     */
+    private fun readsBack(e: PageEnhancer, key: PageKey): Boolean =
+        key !in pending && aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
 
     /**
      * The pages of [items], past the item read, to process: none with [wait] or while a page read

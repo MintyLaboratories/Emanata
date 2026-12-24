@@ -581,6 +581,51 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun thePageReadKeptOnDiskCachedBeforeItsDecodeEndIsHandledIsReadBackOnce() {
+        val e = Enhancer(processed, Dispatchers.Unconfined)
+        e.kept += 0
+        val (adapter, _) = reader(preload = 0, enhancer = e)
+        awaitUntil("page 0's decode to end") { adapter.running == 0 }
+        assertTrue("page 0's decode end not handled", adapter.decoding)
+        adapter.reading(0)
+        settled(adapter)
+        assertEquals(listOf(0), e.asked.toList())
+        adapter.release()
+    }
+
+    /**
+     * Turns to item 2 at a turn each [gapMs] with pages taking [pageMs], page 3, kept on disk, in
+     * the cache but its decode's end not handled: it is read back once.
+     */
+    private fun turnsToAKeptPageNotHandled(pageMs: Long, gapMs: Long) {
+        val e = Enhancer(processed, Dispatchers.Unconfined)
+        e.ms = pageMs
+        e.kept += 3
+        val (adapter, rv) = reader(pages = 6, enhancer = e)
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        adapter.reading(0)
+        for (item in 1..2) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(gapMs))
+            rv.scrollToPosition(item)
+            rv.layOut(600, 900)
+            awaitUntil("page ${item + 1}'s decode to end") { adapter.running == 0 }
+            assertTrue("page ${item + 1}'s decode end not handled", adapter.decoding)
+            adapter.reading(item)
+            if (item == 1) settled(adapter)
+        }
+        settled(adapter)
+        assertEquals(1, e.asked.count { it == 3 })
+        adapter.release()
+    }
+
+    @Test
+    fun aKeptPageNotHandledIsReadBackOnceWhileFlipping() = turnsToAKeptPageNotHandled(pageMs = 2_000, gapMs = 100)
+
+    @Test
+    fun aKeptPageNotHandledIsReadBackOnceWhileAiSkipsAhead() = turnsToAKeptPageNotHandled(pageMs = 3_500, gapMs = 2_000)
+
+    @Test
     fun debugBuildsLogWhyTheNextPageWaitsAndWhenItGoes() {
         val source = Source(4, plain)
         val held = CountDownLatch(1).also { source.held[2] = it }

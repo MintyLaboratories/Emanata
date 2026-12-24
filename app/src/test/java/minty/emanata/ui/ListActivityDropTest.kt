@@ -304,6 +304,18 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun aSiteThatListsSeriesOnlyIsSearchedWithoutTheNumber() {
+        prefs.searchSites = SearchSites(listOf(alpha.copy(seriesOnly = true)))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Alpha")
+        for ((file, query) in listOf(tagged to "Quux%20Chronicle", one to "Zorp%20Tales")) {
+            val activity = launch()
+            activity.dropDialog(file.absolutePath).drop()
+            settle { library.isDropped(bookId(file)) && shadowOf(activity).peekNextStartedActivity() != null }
+            assertEquals("https://a.example/s?q=$query", shadowOf(activity).nextStartedActivity.data.toString())
+        }
+    }
+
+    @Test
     fun deleteAsksAsDeleteDoesAndLeavesNoMark() {
         prefs.dropChoice = DropChoice(DropDoes.DELETE)
         val activity = launch()

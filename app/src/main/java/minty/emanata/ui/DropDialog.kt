@@ -185,15 +185,16 @@ internal object DropDialog {
     }
 
     /**
-     * The query a book named [name], at [file], is searched by ([SearchQuery]): its ComicInfo
-     * series and number when it names them and may be read here ([WebSearch.readsComicInfo]),
-     * else its file name. A book on a share about to be deleted ([deleting]) goes by its file
-     * name, so Delete's question shows without waiting on the share. Blocking.
+     * The query a book named [name], at [file], is searched by on [site] ([SearchQuery.forSite]):
+     * its ComicInfo series and number when it names them and may be read here
+     * ([WebSearch.readsComicInfo]), else its file name; without the number where only series are
+     * listed. A book on a share about to be deleted ([deleting]) goes by its file name, so
+     * Delete's question shows without waiting on the share. Blocking.
      */
-    fun query(name: String, file: File, prefs: Prefs, cacheDir: File, deleting: Boolean = false): String {
+    fun query(site: SearchSite, name: String, file: File, prefs: Prefs, cacheDir: File, deleting: Boolean = false): String {
         val path = file.absolutePath
         val reads = WebSearch.readsComicInfo(path) && !(deleting && Remotes.isRemote(path))
         val info = if (reads) BookFactsReader.comicInfo(file, prefs.charset, cacheDir) else null
-        return SearchQuery.ofBook(name, info)
+        return SearchQuery.forSite(site, name, info)
     }
 }

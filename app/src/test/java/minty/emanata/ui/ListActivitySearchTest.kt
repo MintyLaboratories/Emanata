@@ -698,6 +698,61 @@ class ListActivitySearchTest {
         assertEquals("my own", typed.input.text.toString())
     }
 
+    private val s = SearchSite("Series", "https://s.example/{q}", seriesOnly = true)
+
+    /** What the row of [site] says it is searched for; null when it says nothing. */
+    private fun WebSearch.ForItem.note(site: SearchSite?): String? {
+        val rows = dialog.findViewById<ViewGroup>(R.id.search_item_targets)!!
+        val note = (0 until rows.childCount).map { rows.getChildAt(it) }.single { (it.tag as WebSearch.Target).site == site }
+            .findViewById<android.widget.TextView>(R.id.more_action_reason)
+        return note.text.toString().takeIf { note.visibility == View.VISIBLE }
+    }
+
+    @Test
+    fun aSiteThatListsSeriesOnlySaysItIsSearchedWithoutTheNumber() {
+        prefs.searchSites = SearchSites(listOf(a, s))
+        val activity = launch()
+        val search = activity.searchFor(book)
+        activity.settle()
+        assertEquals("Zorp Tales 003 (2019)", search.input.text.toString())
+        assertEquals(listOf(null, null, "Searches for “Zorp Tales”"), listOf(null, a, s).map { search.note(it) })
+        search.tap(s)
+        assertEquals("https://s.example/Zorp%20Tales", activity.started().dataString)
+
+        val again = activity.searchFor(tagged)
+        idleUntil("the series read") { again.input.text.toString() == "Quux Chronicle 7" }
+        assertEquals("Searches for “Quux Chronicle”", again.note(s))
+        again.tap(a)
+        assertEquals("https://a.example/s?q=Quux%20Chronicle%207", activity.started().dataString)
+
+        // A folder's name is the same everywhere.
+        val shelf = activity.searchFor(folder)
+        activity.settle()
+        assertNull(shelf.note(s))
+        shelf.tap(s)
+        assertEquals("https://s.example/Zorp%20Folder", activity.started().dataString)
+    }
+
+    @Test
+    fun whatWasTypedGoesToASeriesOnlySiteAsTyped() {
+        prefs.searchSites = SearchSites(listOf(a, s))
+        val activity = launch()
+        val search = activity.searchFor(book)
+        activity.settle()
+        search.input.setText("Zorp Tales 4")
+        assertNull(search.note(s))
+        // Typed back to what the field first held: still typed.
+        search.input.setText("Zorp Tales 003 (2019)")
+        assertNull(search.note(s))
+        search.tap(s)
+        assertEquals("https://s.example/Zorp%20Tales%20003%20%282019%29", activity.started().dataString)
+
+        activity.openSearch()
+        activity.pick(s)
+        activity.searchView!!.setQuery("Zorp Tales 5", true)
+        assertEquals("https://s.example/Zorp%20Tales%205", activity.started().dataString)
+    }
+
     @Test
     fun closingSearchForStopsTheComicInfoRead() {
         val activity = launch()

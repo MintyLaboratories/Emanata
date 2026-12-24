@@ -99,13 +99,15 @@ object WebSearch {
     /**
      * Selection ⋮ "Search…" for one book or folder: [query] editable at the top, then Files and
      * the enabled sites. Files hands the query to [searchFiles]; a site opens its
-     * results. A blank query searches nowhere.
+     * results. A site that lists series only gets [series] until the query is typed into, and its
+     * row says so where that differs; what was typed goes as it is. A blank query searches nowhere.
      */
     class ForItem(
         private val context: Context,
         private val prefs: Prefs,
         scope: CoroutineScope,
         query: String,
+        private var series: String,
         private val searchFiles: (String) -> Unit
     ) {
         private val view = LayoutInflater.from(context).inflate(R.layout.dialog_search_item, null)
@@ -127,11 +129,15 @@ object WebSearch {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: Editable?) {
-                    if (!setting) edited = true
+                    if (!setting) {
+                        edited = true
+                        tellSent()
+                    }
                     layout.error = null
                 }
             })
             rows = rows(view.findViewById(R.id.search_item_targets), targets, ::pick)
+            tellSent()
             // The keyboard's search key searches where the first row does.
             input.setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_SEARCH || event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
@@ -146,9 +152,28 @@ object WebSearch {
             SiteIconViews.load(context, scope, sites, prefs.siteIconsDdg) { rows.forEach(::icon) }
         }
 
-        /** Puts [query] in the field unless it was typed into; for a query found after the dialog opened. */
-        fun better(query: String) {
-            if (!edited && query.isNotBlank() && dialog.isShowing) put(query)
+        /** Puts [query] in the field, and [series] for the sites that list series only, unless it was typed into; for a query found after the dialog opened. */
+        fun better(query: String, series: String) {
+            if (edited || query.isBlank() || !dialog.isShowing) return
+            this.series = series
+            put(query)
+            tellSent()
+        }
+
+        /** What [target] is searched for: the field's text, or [series] on a site that lists series only while the field is as it was filled in. */
+        private fun sent(target: Target): String =
+            if (!edited && target.site?.seriesOnly == true) series else input.text?.toString()?.trim().orEmpty()
+
+        /** Says under each site what it is searched for, where that is not what the field shows. */
+        private fun tellSent() {
+            val shown = input.text?.toString()?.trim().orEmpty()
+            for (row in rows) {
+                val sent = sent(row.tag as Target)
+                row.findViewById<TextView>(R.id.more_action_reason).apply {
+                    text = context.getString(R.string.search_item_sent, sent)
+                    visibility = if (sent == shown) View.GONE else View.VISIBLE
+                }
+            }
         }
 
         private fun put(query: String) {
@@ -159,7 +184,7 @@ object WebSearch {
         }
 
         private fun pick(target: Target) {
-            val query = input.text?.toString()?.trim().orEmpty()
+            val query = sent(target)
             if (query.isEmpty()) {
                 layout.error = context.getString(R.string.search_item_empty)
                 return

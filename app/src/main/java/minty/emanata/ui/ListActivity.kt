@@ -2883,7 +2883,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val site = one?.let { choice.siteIn(prefs.searchSites) }
         lifecycleScope.launch {
             val deleting = choice.does == DropDoes.DELETE
-            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(one.name, one.file, prefs, cacheDir, deleting) }
+            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting) }
             val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
             if (deleting) return@launch fileActions.delete(itemsOf(books)) { search() }
             val refs = refsOf(books)
@@ -3797,7 +3797,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Selection ⋮ "Search…" for [entry]: its query ([SearchQuery]), editable, searched in the
-     * files listed or on an enabled site. A book's ComicInfo series, read in the background
+     * files listed or on an enabled site; one that lists series only gets it without the number,
+     * as its row says. A book's ComicInfo series, read in the background
      * (on a share only where the network rules allow), replaces the file name's query unless
      * it was typed into. The read is canceled when the dialog closes or another starts.
      */
@@ -3806,6 +3807,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dialog = WebSearch.ForItem(
             this, prefs, lifecycleScope,
             if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.ofBook(entry.name),
+            if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.seriesOfBook(entry.name),
             searchFiles = ::searchFiles
         )
         searchItem = dialog
@@ -3815,7 +3817,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 if (isActive && WebSearch.readsComicInfo(entry.path)) searchComicInfo(entry) else null
             }
             if (info?.series.isNullOrBlank()) return@launch
-            dialog.better(SearchQuery.ofBook(entry.name, info))
+            dialog.better(SearchQuery.ofBook(entry.name, info), SearchQuery.seriesOfBook(entry.name, info))
         }
         searchRead = read
         dialog.dialog.setOnDismissListener { read.cancel() }

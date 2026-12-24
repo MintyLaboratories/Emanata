@@ -150,7 +150,7 @@ class IccTableTest {
     @Test
     fun aPageIsConvertedPixelByPixelWhateverItsBlack() {
         val table = IccTable.of(IccProfiles.tables("CMYK", "Lab ", "A2B0" to IccProfiles.lut(4, wide = true, at = corners)))!!
-        // Over 2^19 pixels, so in more than one strip, and more colors than are kept.
+        // Over 2^16 pixels, so on several threads in many strips, and more colors than are kept.
         val w = 1000
         val h = 600
         val colors = IntArray(w * h) { it * -0x61c88647 }
@@ -162,7 +162,7 @@ class IccTableTest {
         assertTrue(page.isRecycled)
         assertFalse(out.hasAlpha())
         val got = IntArray(w * h).also { out.getPixels(it, 0, w, 0, 0, w, h) }
-        for (i in 0 until w * h step 997) assertEquals("$i", table.srgbOf(colors[i]), got[i])
+        for (i in 0 until w * h step 97) assertEquals("$i", table.srgbOf(colors[i]), got[i])
         assertEquals(table.srgbOf(0), got[0])
     }
 }

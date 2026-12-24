@@ -38,20 +38,31 @@ class IccTable private constructor(val cmyk: Boolean, private val stages: Stages
     /**
      * [bitmap], whose pixels hold samples of this kind, as sRGB in a new bitmap; [bitmap] is recycled.
      * One of CMYK must not be premultiplied, as its black is where alpha goes; it comes out opaque.
+     * A large one is converted on as many threads as resampling takes, fewer where nobody waits ([Urgency]).
      */
     fun toSrgb(bitmap: Bitmap): Bitmap {
         val w = bitmap.width
         val rows = (STRIP_PIXELS / w).coerceIn(1, bitmap.height)
+        val threads = when {
+            w.toLong() * bitmap.height <= STRIP_PIXELS -> 1
+            Urgency.current()() -> NativeResampler.threads.coerceAtLeast(1)
+            else -> NativeResampler.laterThreads.coerceAtLeast(1)
+        }
         var out: Bitmap? = null
         try {
             val made = Bitmap.createBitmap(w, bitmap.height, Bitmap.Config.ARGB_8888, !cmyk && bitmap.hasAlpha()).also { out = it }
-            val strip = IntArray(w * rows)
-            val converter = Converter()
-            for (y in 0 until bitmap.height step rows) {
-                val h = minOf(rows, bitmap.height - y)
-                bitmap.getPixels(strip, 0, w, 0, y, w, h)
-                for (i in 0 until w * h) strip[i] = converter.shown(strip[i])
-                made.setPixels(strip, 0, w, 0, y, w, h)
+            val converters = arrayOfNulls<Converter>(threads)
+            val strips = arrayOfNulls<IntArray>(threads)
+            Resampler.inBands(bitmap.height, threads, { false }) { worker, from, to ->
+                val converter = converters[worker] ?: Converter().also { converters[worker] = it }
+                val strip = strips[worker] ?: IntArray(w * rows).also { strips[worker] = it }
+                for (y in from until to step rows) {
+                    val h = minOf(rows, to - y)
+                    bitmap.getPixels(strip, 0, w, 0, y, w, h)
+                    for (i in 0 until w * h) strip[i] = converter.shown(strip[i])
+                    synchronized(made) { made.setPixels(strip, 0, w, 0, y, w, h) }
+                }
+                true
             }
             out = null
             return made
@@ -136,8 +147,8 @@ class IccTable private constructor(val cmyk: Boolean, private val stages: Stages
         private val SHIFTS = intArrayOf(16, 8, 0, 24)
         private const val OPAQUE = 0xFF shl 24
 
-        /** Pixels converted at a time. */
-        private const val STRIP_PIXELS = 1 shl 19
+        /** Pixels a thread converts at a time; no more than these take one. */
+        private const val STRIP_PIXELS = 1 shl 16
 
         /** Colors kept: 256 KB. */
         private const val KEPT_BITS = 15

@@ -179,6 +179,11 @@ class RemoteChannel(
     var fetches = 0
         private set
 
+    /** True once a read failed as the share did, not at the file's end. */
+    @Volatile
+    var failed = false
+        private set
+
     /** Runs fetched ahead so far; for tests. */
     var aheads = 0
         private set
@@ -307,7 +312,12 @@ class RemoteChannel(
             length = minOf(maxOf(window, reach).toLong(), size - start).toInt()
         }
         val bytes = ByteArray(length)
-        val n = Timing.span("share read ${length / 1024} KB") { fill(start, bytes, length) }
+        val n = try {
+            Timing.span("share read ${length / 1024} KB") { fill(start, bytes, length) }
+        } catch (e: IOException) {
+            failed = true
+            throw e
+        }
         counted(ahead = false)
         lastEnd = start + n
         return Run(start, if (n == length) bytes else bytes.copyOf(n))

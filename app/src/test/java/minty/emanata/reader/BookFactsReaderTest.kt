@@ -4,19 +4,23 @@ import minty.emanata.data.BookFacts
 import minty.emanata.data.BookIds
 import minty.emanata.data.FolderSize
 import minty.emanata.data.ReadingDirection
+import minty.emanata.files.FileFault
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFs
 import minty.emanata.net.RemoteInput
 import minty.emanata.net.Remotes
+import minty.emanata.net.ServerFailure
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.testing.Xxh3Port
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import kotlin.random.Random
 
 class BookFactsReaderTest {
@@ -130,17 +134,36 @@ class BookFactsReaderTest {
 
     @Test
     fun aShareFailingAtTheComicInfoGivesNoFactsRatherThanOnesWithoutIt() {
-        val dir = tmp.newFolder("share")
-        val info = "<ComicInfo><Year>2014</Year></ComicInfo>"
-        Fixtures.zip(File(dir, "book.cbz"), entry("01.jpg", Random(1).nextBytes(200_000)), entry("ComicInfo.xml", info.toByteArray()), entry("02.jpg", Random(2).nextBytes(300_000)))
-        val fake = FakeRemoteFs(dir)
         // The middle of the file, where the ComicInfo.xml is, cannot be read.
-        var lost = true
+        val book = Fixtures.zipBytes(entry("01.jpg", Random(1).nextBytes(200_000)), info2014, entry("02.jpg", Random(2).nextBytes(300_000)))
+        assertNoFactsWhileLost(mapOf("book.cbz" to book), 190_000L until 210_000L, BookFacts(pages = 2, year = 2014))
+    }
+
+    @Test
+    fun aShareFailingWhileARarIsListedGivesNoFactsRatherThanOnesOfItsFirstPages() {
+        val entries = Array(12) { entry("%02d.jpg".format(it), Random(it).nextBytes(200_000)) } + info2014
+        val books = mapOf(
+            "four.cbr" to Fixtures.rar4Bytes(*entries), "four-solid.cbr" to Fixtures.rar4Bytes(*entries, solid = true),
+            "five.cbr" to Fixtures.rar5Bytes(*entries), "five-solid.cbr" to Fixtures.rar5Bytes(*entries, solid = true)
+        )
+        assertNoFactsWhileLost(books.filterKeys { "solid" !in it }, 1_000_000L until 9_000_000L, BookFacts(pages = 12, year = 2014))
+        // The ComicInfo of a solid one, stored after its pages, is not read.
+        assertNoFactsWhileLost(books.filterKeys { "solid" in it }, 1_000_000L until 9_000_000L, BookFacts(pages = 12, year = 0))
+    }
+
+    private val info2014 = entry("ComicInfo.xml", "<ComicInfo><Year>2014</Year></ComicInfo>".toByteArray())
+
+    /** Each of [books] on a share gives no facts while the bytes [lost] of its file fail to be read, whichever way, then [facts]. */
+    private fun assertNoFactsWhileLost(books: Map<String, ByteArray>, lost: LongRange, facts: BookFacts) {
+        val dir = tmp.newFolder()
+        for ((name, bytes) in books) File(dir, name).writeBytes(bytes)
+        val fake = FakeRemoteFs(dir)
+        var failure: IOException? = null
         val fs = object : RemoteFs by fake {
             override fun open(path: String): RemoteInput = fake.open(path).let { input ->
                 object : RemoteInput by input {
                     override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
-                        if (lost && position < 210_000 && position + count > 190_000) throw RemoteException(RemoteException.Reason.UNREACHABLE)
+                        failure?.let { if (position <= lost.last && position + count > lost.first) throw it }
                         return input.read(position, buffer, offset, count)
                     }
 
@@ -152,11 +175,18 @@ class BookFactsReaderTest {
         BookIds.hasher = Xxh3Port
         Remotes.serve(listOf(FakeRemoteFs.share())) { fs }
         try {
-            val file = Remotes.file("/net/s1/book.cbz")
-            assertThrows(RemoteException::class.java) { read(file) }
-            lost = false
-            Remotes.retry("s1")
-            assertEquals(2014, read(file).year)
+            for (name in books.keys) {
+                val file = Remotes.file("/net/s1/$name")
+                for (error in listOf(RemoteException(RemoteException.Reason.UNREACHABLE), ServerFailure("HTTP 429"))) {
+                    failure = error
+                    Remotes.retry("s1")
+                    val thrown = assertThrows(name, IOException::class.java) { read(file) }
+                    assertTrue("$name: $thrown", FileFault.ofShare(thrown))
+                }
+                failure = null
+                Remotes.retry("s1")
+                assertEquals(name, facts, read(file).copy(slices = null))
+            }
         } finally {
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
             BookIds.reset()

@@ -4,7 +4,6 @@ import minty.emanata.data.BookFacts
 import minty.emanata.data.EntryType
 import minty.emanata.files.FileFault
 import minty.emanata.net.RemoteCache
-import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
@@ -81,15 +80,12 @@ object BookFactsReader {
         val images = entries.filter { Formats.isImageName(it.path) }
         // On a share, a solid archive's ComicInfo stored after its pages would stream them all.
         val costly = file is RemoteFile && !reader.randomAccess
-        val info = ComicInfo.read(reader, before = if (costly) images.minOfOrNull { it.index } ?: Int.MAX_VALUE else Int.MAX_VALUE) { e ->
-            // Its share out of reach says nothing of the book: no facts are better than ones without it, which are kept.
-            if (FileFault.chain(e).any { it is RemoteException }) throw e
-        }
+        val info = ComicInfo.read(reader, before = if (costly) images.minOfOrNull { it.index } ?: Int.MAX_VALUE else Int.MAX_VALUE, ::unlessShare)
         val nested = entries.any { Formats.isArchiveName(it.path) }
         val pages = if (nested) {
             // Inner archives count as chapters; only ones already copied out can be counted,
             // else ComicInfo's own count stands in.
-            runCatching { PageSources.open(file, charsetName, cacheDir, copyNested = false).use { it.pageCount } }.getOrDefault(-1)
+            runCatching { PageSources.open(file, charsetName, cacheDir, copyNested = false).use { it.pageCount } }.onFailure(::unlessShare).getOrDefault(-1)
                 .takeIf { it >= 0 } ?: info?.pageCount?.takeIf { it > 0 } ?: -1
         } else {
             images.size
@@ -98,6 +94,11 @@ object BookFactsReader {
         val names = entries.filter { Formats.isImageName(it.path) || Formats.isArchiveName(it.path) }.map { it.path }
         val slices = if (nested) null else runCatching { slicesOf(reader, images) }.getOrNull()
         return BookFacts(pages, info?.year ?: 0, DirectionDetection.detect(info, file.name, names), slices)
+    }
+
+    /** Throws [error] when a share failed: that says nothing of the book, and no facts are better than ones cut short, which are kept. */
+    private fun unlessShare(error: Throwable) {
+        if (FileFault.ofShare(error)) throw error
     }
 
     /**

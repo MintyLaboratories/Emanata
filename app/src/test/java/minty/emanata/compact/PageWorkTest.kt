@@ -313,10 +313,9 @@ class PageWorkTest {
                 assertFalse(String(made.bytes, Charsets.ISO_8859_1).contains("ICCP"))
                 assertEquals(if (reversible) "VP8L" else "VP8 ", String(made.bytes, 12, 4))
             }
-            // A fifth component, as transparency, is not decoded.
-            for (page in listOf(Jp2Streams.file(stream(four + 8), lab), Jp2Streams.boxed(stream(four + 8), listOf(colr(12))))) {
-                assertThrows(PageWork.Unconverted::class.java) { work.compatible(page) }
-            }
+            // A fifth component, as transparency, is decoded where the library makes the page RGB itself.
+            assertTrue(work.compatible(Jp2Streams.boxed(stream(four + 8), listOf(colr(12))))!!.reencoded)
+            assertThrows(PageWork.Unconverted::class.java) { work.compatible(Jp2Streams.file(stream(four + 8), lab)) }
         }
     }
 

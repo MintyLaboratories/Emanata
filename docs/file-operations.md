@@ -364,7 +364,7 @@ The wavelet named in the codestream's main header decides:
 - Samples over 8 bits are cut to 8 by the decoder, so such a page is counted as re-encoded.
 - A color profile stays with the pixels of a 5/3 page, embedded in the WebP unless it is sRGB's; with a gray one the page becomes PNG. A 9/7 page is converted to sRGB; where Android can't apply the profile, the page stays, and is counted and listed.
 - CMYK and Lab pages become sRGB, whatever their wavelet, and are counted as re-encoded.
-- A page whose color profile can't be used (damaged, over 4 MB, or for other samples than the image's) stays, and is counted and listed. So does a color page whose first three components differ in depth, which the decoder shows as gray, and a CMYK page with a fifth component, such as transparency, which the decoder leaves out.
+- A page whose color profile can't be used (damaged, over 4 MB, or for other samples than the image's) stays, and is counted and listed. So does a color page whose first three components differ in depth, which the decoder shows as gray, and a page with a CMYK profile and a fifth component, such as transparency, which is shown without it.
 - A page that does not decode whole (no decoder on the device, under 8 bits per sample, too large for memory) stays, and is counted and listed.
 
 ### Lossy conversions

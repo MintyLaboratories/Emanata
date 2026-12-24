@@ -11,6 +11,7 @@ import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.reader.ArchiveReader
@@ -215,12 +216,15 @@ class FileJobsRepackTest {
             for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE)) {
                 for (inPlace in listOf(true, false)) {
                     val case = "$how inPlace=$inPlace beside=${beside.size}"
+                    val learned = ConvertRates.get(context).encode()
                     val outcome = run(book, how, inPlace) as FileWork.Outcome.Done
                     assertEquals(case, 0, outcome.count)
                     assertEquals(case, 1, outcome.summary!!.unchanged)
                     assertTrue(case, outcome.gone.isEmpty())
                     assertEquals(case, listOf("Book.cbr"), tmp.root.list()!!.toList())
                     assertArrayEquals(case, bytes, book.readBytes())
+                    // Only listed, it says nothing of what such work takes.
+                    assertEquals(case, learned, ConvertRates.get(context).encode())
                 }
             }
         }

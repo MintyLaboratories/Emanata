@@ -226,15 +226,16 @@ class Compactor(
         class Unchanged(val why: Why, val failed: List<String> = emptyList(), val broken: List<String> = emptyList()) : Result()
     }
 
-    enum class Why {
+    /** Why a book was left as it was; [listedOnly]: told from its listing, no file read. */
+    enum class Why(val listedOnly: Boolean = false) {
         /** No page to make anew, and no page left out (or [Request.madeOnly]). */
         NOTHING,
 
         /** It holds other archives, whose pages it would not reach. */
-        NESTED,
+        NESTED(listedOnly = true),
 
         /** Without the files left out, the new file would hold no page. */
-        PAGELESS,
+        PAGELESS(listedOnly = true),
 
         /** The new file came out no smaller. */
         NOT_SMALLER

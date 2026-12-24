@@ -36,16 +36,20 @@ Metered connections have their own limits: Settings → Network. They do not cov
 
 | Kept | To delete it |
 |---|---|
-| Favorites, history, bookmarks, read and Dropped marks, your choices for books and folders, links to shared books | Settings → Data → Clear library data |
+| Favorites, history, bookmarks, read and Dropped marks, your choices for books and folders, links to shared books, file and page names of books opened | Settings → Data → Clear library data |
 | Reading statistics | Settings → Data → Reading statistics → Clear |
-| Thumbnails, previews, processed pages, facts about books, lists and copies of books from shares and catalogs | Settings → Data → Clear cache |
+| Thumbnails, previews, processed pages, facts about books, folder lists of shares, copies of books from shares and catalogs | Settings → Data → Clear cache |
 | Settings | Settings → Data → Reset all settings |
 | Your own themes, background pictures (copies without location or other metadata) | Settings → Theme |
-| Shares and catalogs | Locations: long-press one |
+| Shares and catalogs, with the titles and addresses of books listed in a catalog | Locations: long-press one and remove it |
 | Models, downloaded or imported | Settings → Image processing → Models |
-| Search sites' icons, speeds measured on the device, the last book opened from another app, the last page and cover shared | Android's Clear storage for the app |
+| Pages and covers shared | The app deletes them when it starts, once 10 minutes old |
+| Unfinished file operations and results not shown yet, with names of books | The app deletes them once finished or shown |
+| The last folder browsed, free space of locations, search sites' icons, speeds measured on the device, what you last picked or folded in the app's screens, the last book opened from another app | Android's Clear storage for the app |
 
 Android's Clear storage, or uninstalling the app, deletes all of it. Some of the clearing is hidden while **Keep it simple** is on.
+
+Clear library data leaves the page counts of books read both online and from a file, without their names, and the paths of favorite folders until Favorites next loads.
 
 - Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - Image processing: pages and covers are never uploaded.

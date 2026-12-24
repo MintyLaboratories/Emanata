@@ -6,6 +6,8 @@ import kotlinx.coroutines.launch
 import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
+import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookIds
 import android.Manifest
 import android.app.Application
 import android.os.Environment
@@ -47,6 +49,8 @@ import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareSpeeds
 import minty.emanata.net.ShareStore
 import minty.emanata.net.SpeedMeter
+import minty.emanata.reader.Fixtures
+import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.whileNotStored
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.CacheFiles
@@ -855,5 +859,58 @@ class ListActivitySharesTest {
         activity.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
         idle()
         assertEquals(listOf("Added.cbz", "Loose.cbz", "Series"), rows(recycler).sorted())
+    }
+
+    /** Goes to the device, then to the share, its folder listed anew. */
+    private fun comeBack(activity: ListActivity) = listOf("Device", "Share A").forEach { name ->
+        openSheet(activity)
+        row(name).performClick()
+        idle()
+    }
+
+    @Test
+    fun booksOfAShareThatWentOutOfReachAreReadForTheirPagesOnceItIsBack() {
+        BookIds.hasher = Xxh3Port
+        try {
+            for (name in listOf("One", "Two")) Fixtures.zip(File(tmp.root, "share/$name.cbz"), Fixtures.entry("1.jpg"), Fixtures.entry("2.jpg"))
+            ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+            Remotes.init(context)
+            Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.LENGTH)))
+            // Out of reach as the first book is read.
+            fake.step = { what, _ -> if (what.startsWith("open ")) fake.offline = true }
+            val activity = launch()
+            comeBack(activity)
+            assertTrue(fake.offline)
+            fun pages() = listOf("One", "Two").map { name -> BookIds.last("/net/s1/$name.cbz")?.let { BookFactsCache(context).get(it) }?.pages }
+            assertEquals(listOf(null, null), pages())
+            fake.step = { _, _ -> }
+            fake.offline = false
+            Remotes.retry("s1")
+            comeBack(activity)
+            assertEquals(listOf(2, 2), pages())
+        } finally {
+            fake.step = { _, _ -> }
+            awaitLeftoverWork()
+            BookIds.reset()
+        }
+    }
+
+    @Test
+    fun foldersOfAShareThatWasOutOfReachAreSortedByTheirSizeOnceItIsBack() {
+        for ((name, size) in listOf("A small" to 10, "B large" to 1_000)) File(tmp.root, "share/$name/1.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(size))
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        val activity = launch()
+        comeBack(activity)
+        fun folders() = rows(activity.findViewById(R.id.recycler)).filter { it in setOf("A small", "B large") }
+        assertEquals(listOf("A small", "B large"), folders())
+        fake.offline = true
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE).let { if (it.descending) it else it.flip() }))
+        comeBack(activity)
+        assertEquals(listOf("A small", "B large"), folders())
+        fake.offline = false
+        Remotes.retry("s1")
+        comeBack(activity)
+        assertEquals(listOf("B large", "A small"), folders())
     }
 }

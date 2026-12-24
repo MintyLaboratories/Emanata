@@ -130,6 +130,7 @@ import minty.emanata.data.withDetectedDirection
 import minty.emanata.data.Years
 import minty.emanata.files.BookUris
 import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileFault
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.ShareUpload
@@ -430,10 +431,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     internal var factsLoad: Job? = null
         private set
 
-    /** Folder totals found so far, by path. */
+    /** Folder totals found so far, by path; none of a share that failed on the way. */
     private val folderSizes = HashMap<String, Long>()
 
-    /** Books that could not be read, by path, with the size they failed at; retried next launch. */
+    /** Books that could not be read, by path, with the size they failed at; retried next launch. Those of a share out of reach are not among them. */
     private val factsFailed = HashMap<String, Long>()
 
     /** Finds values the sort needs in the background ([scheduleFacts]). */
@@ -1974,6 +1975,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return out.withDetectedDirection(facts, prefs.detectDirection)
     }
 
+    /** True when [failure] is a share's that may pass, such as its being out of reach: it says nothing of the book read. */
+    private fun passes(failure: Throwable): Boolean = FileFault.chain(failure).filterIsInstance<RemoteException>().any {
+        it.lasting || it.reason != RemoteException.Reason.DENIED && it.reason != RemoteException.Reason.MISSING
+    }
+
     /** The facts known of [entry], book [id]; those only a catalog lists serve the book read online alone. */
     private fun factsOf(entry: BookEntry, id: BookId?): BookFacts? = if (Remotes.isCatalog(entry.path)) factsCache.listed(id) else factsCache.get(id)
 
@@ -2018,14 +2024,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                     if (held != NetPolicy.Why.METERED) held = why
                     continue
                 }
-                val read = withContext(AppDispatchers.io) {
+                val failure = withContext(AppDispatchers.io) {
                     runCatching {
                         // The ID first: on a share, its reads of the book's ends start the facts' reads too.
                         val id = BookIds.of(e.file)
                         factsCache.put(id, Timing.span("facts") { BookFactsReader.read(e.file, charset, cacheDir) })
-                    }.isSuccess
+                    }.exceptionOrNull()
                 }
-                if (!read) factsFailed[e.path] = e.size
+                if (failure != null && !passes(failure)) factsFailed[e.path] = e.size
                 val now = SystemClock.uptimeMillis()
                 if (i < books.lastIndex && now - shownAt < FACTS_PUBLISH_MS) continue
                 shownAt = now
@@ -2041,7 +2047,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                     if (held != NetPolicy.Why.METERED) held = why
                     continue
                 }
-                folderSizes[f.path] = withContext(AppDispatchers.io) { FolderSize.total(f.file) { isActive } }
+                withContext(AppDispatchers.io) {
+                    FolderSize.total(f.file) { isActive }.takeIf { Remotes.idOf(f.path)?.let(Remotes::unreachable) != true }
+                }?.let { folderSizes[f.path] = it }
             }
             if (folders.isNotEmpty()) applyFilterAndSort()
             held?.let { showFactsNote(it) }

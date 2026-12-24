@@ -1,0 +1,136 @@
+package minty.emanata.data
+
+import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The history holds every book read, and what it remembers of it is what is stored. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class LibraryHistoryTest {
+
+    private lateinit var sp: SharedPreferences
+    private lateinit var library: Library
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        sp = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+        library = Library(context)
+    }
+
+    private fun book(i: Int) = BookRef(BookId(0x100L + i), "/storage/emulated/0/Comics/$i.cbz")
+
+    private fun read(i: Int, page: Int = i % 9 + 1) = book(i).let { library.addHistory(HistoryItem(it.path, "$i.cbz", page, 20, 1000L + i, it.id)) }
+
+    /** The history parsed anew from what is stored: the same rows in another text. */
+    private fun stored(): List<HistoryItem> {
+        sp.edit().putString("history", sp.getString("history", "[]") + " ").commit()
+        return library.history()
+    }
+
+    @Test
+    fun noBookIsDroppedHoweverManyWereReadSince() {
+        for (i in 0 until BOOKS) read(i)
+        assertEquals((BOOKS - 1 downTo 0).map { book(it).id }, library.history().map { it.id })
+        assertEquals((0 until BOOKS).map { it % 9 + 1 }, (0 until BOOKS).map { library.pageFor(book(it).id) })
+        // Read again, the first is the latest, once.
+        read(0, page = 15)
+        assertEquals(BOOKS, library.history().size)
+        assertEquals(15, library.history().first { it.id == book(0).id }.page)
+        assertEquals(book(0).id, library.history().first().id)
+    }
+
+    @Test
+    fun aBackupCarriesEveryBookRead() {
+        for (i in 0 until BOOKS) read(i)
+        val before = library.history()
+        val backup = library.exportAll()
+        library.clearLibraryData()
+        assertTrue(library.history().isEmpty())
+        library.importAll(backup)
+        assertEquals(before, library.history())
+        assertEquals(BOOKS, library.kept().count { it.value.history })
+    }
+
+    @Test
+    fun theHistoryRememberedIsTheOneStored() {
+        for (i in 0 until 5) read(i)
+        library.addHistory(HistoryItem(book(5).path, "another name", 3, 20, 2000, book(5).id, again = true))
+        fun check(what: String) {
+            val now = library.history()
+            assertEquals(what, now, stored())
+        }
+        check("read")
+        assertEquals("5.cbz", library.history().first().name)
+        library.setHiddenPages(book(3), setOf(0, 1), 20)
+        check("pages hidden")
+        assertEquals(18, library.historyFor(book(3).id)!!.total)
+        library.replacePath("/storage/emulated/0/Comics", "/storage/emulated/0/Moved")
+        check("moved")
+        assertEquals("/storage/emulated/0/Moved/4.cbz", library.historyFor(book(4).id)!!.path)
+        library.seen(BookRef(book(2).id, "/net/s1/two.cbz"))
+        check("seen elsewhere")
+        assertEquals("two.cbz", library.historyFor(book(2).id)!!.name)
+        library.removeListsUnder("/net/s1")
+        check("its folder removed")
+        library.removeHistory(listOf(book(1).id))
+        check("removed")
+        assertEquals(listOf(5, 4, 3, 0).map { book(it).id }, library.history().map { it.id })
+    }
+
+    @Test
+    fun theListGivenIsTheCallersOwn() {
+        read(1)
+        library.history().clear()
+        assertEquals(1, library.history().size)
+    }
+
+    /** A screen told of a change reads the history as changed. */
+    @Test
+    fun aWatcherReadsTheHistoryJustStored() {
+        val told = ArrayList<BookId>()
+        library.watchLists { if (it == LibraryList.HISTORY) told += library.history().first().id }.use {
+            read(1)
+            read(2)
+        }
+        assertEquals(listOf(book(1).id, book(2).id), told)
+    }
+
+    /** A book saved by another thread while the history is read. */
+    @Test
+    fun aHistoryClearedStaysClearedAfterASaveDuringARead() {
+        var save: (() -> Unit)? = { read(1) }
+        val prefs = object : SharedPreferences by sp {
+            override fun getString(key: String?, defValue: String?): String? = sp.getString(key, defValue).also {
+                if (key == "history") save?.let { now ->
+                    save = null
+                    now()
+                }
+            }
+        }
+        val reading = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = prefs
+        }
+        Library(reading).history()
+        // Not by [Library.history]: reading it again would replace what is remembered.
+        assertEquals(setOf(book(1).id), library.kept().keys)
+        library.clearHistory()
+        assertEquals(emptyList<HistoryItem>(), library.history())
+    }
+
+    private companion object {
+        const val BOOKS = 260
+    }
+}

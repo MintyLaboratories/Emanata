@@ -53,7 +53,7 @@ class Library(context: Context) {
             val id = BookId.parse(k) ?: return@forEach
             val o = all.optJSONObject(k) ?: return@forEach
             val path = o.optString("path").ifEmpty { return@forEach }
-            out[id] = Seen(path, o.optString("loc").ifEmpty { BookLocation.of(path) })
+            out[id] = Seen(path, o.optString("loc").ifEmpty { BookLocation.of(path) }, sized = o.has(SIZE))
         }
         seenParsed = raw to out
         return out
@@ -80,6 +80,8 @@ class Library(context: Context) {
 
     /** Remembers where [book] is seen as something is kept for it. Called under [LOCK]. */
     private fun keep(book: BookRef) {
+        val there = seenAt()[book.id]
+        if (there?.path == book.path && (there.sized || BookIds.sizeAt(book.path, book.id) == null)) return
         val all = readObject(KEY_BOOKS)
         if (putSeen(all, book.id, book.path)) sp.edit().putString(KEY_BOOKS, all.toString()).apply()
     }
@@ -367,9 +369,14 @@ class Library(context: Context) {
 
     // ---------------- history ----------------
     /** The history, latest first, each book at the path it was last seen at. */
-    fun history(): MutableList<HistoryItem> {
-        val arr = readArray(KEY_HISTORY)
+    fun history(): MutableList<HistoryItem> = ArrayList(historyRows())
+
+    /** [history], parsed once per change of what is stored. */
+    private fun historyRows(): List<HistoryItem> {
+        val raw = sp.getString(KEY_HISTORY, "[]") ?: "[]"
         val seen = seenAt()
+        historyParsed?.let { if (it.text == raw && it.seen === seen) return it.rows }
+        val arr = parseArray(raw)
         val out = ArrayList<HistoryItem>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -387,12 +394,12 @@ class Library(context: Context) {
                 )
             )
         }
-        return out
+        return out.also { historyParsed = ParsedHistory(raw, seen, it) }
     }
 
-    fun historyMap(): Map<BookId, HistoryItem> = history().associateBy { it.id }
+    fun historyMap(): Map<BookId, HistoryItem> = historyRows().associateBy { it.id }
 
-    fun historyFor(id: BookId): HistoryItem? = history().firstOrNull { it.id == id }
+    fun historyFor(id: BookId): HistoryItem? = historyRows().firstOrNull { it.id == id }
 
     fun pageFor(id: BookId): Int = historyFor(id)?.page ?: 0
 
@@ -400,10 +407,9 @@ class Library(context: Context) {
     fun addHistory(item: HistoryItem) {
         synchronized(LOCK) {
             keep(BookRef(item.id, item.path))
-            val list = ArrayList(history().filterNot { it.id == item.id })
-            list.add(0, item)
-            while (list.size > MAX_HISTORY) list.removeAt(list.size - 1)
-            writeHistory(list)
+            // Named as [historyRows] names it.
+            val top = item.copy(name = File(item.path).name.ifEmpty { item.name })
+            writeHistory(listOf(top) + historyRows().filterNot { it.id == item.id })
         }
     }
 
@@ -1238,7 +1244,7 @@ class Library(context: Context) {
     fun kept(): Map<BookId, Kept> {
         val favorites = favoriteBooks()
         val read = readSet()
-        val history = readArray(KEY_HISTORY).ids()
+        val history = readArray(KEY_HISTORY).ids().toHashSet()
         val marks = readArray(KEY_BOOKMARKS).ids()
         val hidden = hiddenCounts()
         val settings = readIds(KEY_IGNORE_SEAMS) + readIds(KEY_NO_REPACK) +
@@ -1626,12 +1632,14 @@ class Library(context: Context) {
             JSONObject()
         }
 
-    private fun readArray(key: String): JSONArray =
+    private fun parseArray(raw: String): JSONArray =
         try {
-            JSONArray(sp.getString(key, "[]") ?: "[]")
+            JSONArray(raw)
         } catch (e: JSONException) {
             JSONArray()
         }
+
+    private fun readArray(key: String): JSONArray = parseArray(sp.getString(key, "[]") ?: "[]")
 
     private fun readObject(key: String): JSONObject = parse(sp.getString(key, "{}") ?: "{}")
 
@@ -1652,6 +1660,7 @@ class Library(context: Context) {
 
     private fun writeIds(key: String, ids: Collection<BookId>) = writeStringList(key, ids.map { it.hex })
 
+    /** Stores [list], rows as [historyRows] gives them, latest first. Called under [LOCK]. */
     private fun writeHistory(list: List<HistoryItem>) {
         val arr = JSONArray()
         list.forEach { h ->
@@ -1662,7 +1671,10 @@ class Library(context: Context) {
                     .apply { if (h.again) put("again", true) }
             )
         }
-        sp.edit().putString(KEY_HISTORY, arr.toString()).apply()
+        val text = arr.toString()
+        // Before it is stored: [watchLists] tells of it at once, and what it calls reads the history.
+        historyParsed = ParsedHistory(text, seenAt(), list)
+        sp.edit().putString(KEY_HISTORY, text).apply()
     }
 
     private fun writeBookmarks(list: List<Bookmark>) {
@@ -1676,8 +1688,11 @@ class Library(context: Context) {
         sp.edit().putString(KEY_BOOKMARKS, arr.toString()).apply()
     }
 
-    /** Where a book was last seen: its path and [BookLocation]. */
-    data class Seen(val path: String, val location: String)
+    /** Where a book was last seen: its path and [BookLocation], and whether its size is noted ([sizes]). */
+    data class Seen(val path: String, val location: String, val sized: Boolean = false)
+
+    /** The history's [rows] as parsed from [text], with books where [seen]. */
+    private class ParsedHistory(val text: String, val seen: Map<BookId, Seen>, val rows: List<HistoryItem>)
 
     /** A favorite: a folder at [path], or book [id] last seen at [path]. */
     data class Favorite(val path: String, val id: BookId?)
@@ -1806,7 +1821,6 @@ class Library(context: Context) {
         /** What a favorite book is stored as, before its ID's hex digits. */
         private const val BOOK_TOKEN = "id:"
 
-        const val MAX_HISTORY = 200
         private const val MAX_DAYS = 3650
         private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(
@@ -1850,6 +1864,10 @@ class Library(context: Context) {
         /** Where books were seen as [seenAt] parsed it last, with the text it was parsed from. */
         @Volatile
         private var seenParsed: Pair<String, Map<BookId, Seen>>? = null
+
+        /** The history as [historyRows] parsed it or [writeHistory] stored it last. */
+        @Volatile
+        private var historyParsed: ParsedHistory? = null
 
         /** The stored hidden pages and covers [hiddenAll] parsed last, with the texts they were parsed from. */
         @Volatile

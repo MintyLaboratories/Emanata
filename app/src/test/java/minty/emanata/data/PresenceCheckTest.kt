@@ -132,6 +132,21 @@ class PresenceCheckTest {
     }
 
     @Test
+    fun everyAnswerIsKeptUntilItsTimePasses() {
+        val memo = PresenceCheck.Memo()
+        val check = PresenceCheck(world, memo)
+        val paths = (1..5_000).map { "/net/s1/$it.cbz" }
+        paths.forEach { check.stat(it) }
+        assertEquals(emptyList<String>(), paths.filter { check.asks(it, check.quick(it)) })
+        // The first asked again, only its new answer is still good when the others' time is up.
+        world.clock += 1
+        check.stat(paths[0])
+        world.clock += PresenceCheck.MEMO_MS - 1
+        check.stat("/net/s1/new.cbz")
+        assertEquals(listOf(paths[0]), paths.filter { memo.get(it) != null })
+    }
+
+    @Test
     fun aFolderListedSinceAnAnswerOutranksIt() {
         assertTrue(check.stat("/net/s1/Comics/a.cbz").missing)
         world.clock += 1

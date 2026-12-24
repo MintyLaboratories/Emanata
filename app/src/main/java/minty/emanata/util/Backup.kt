@@ -43,7 +43,7 @@ object Backup {
     /** The most a backup's likenesses take, in bytes: thousands of long books. */
     private const val MAX_LIKENESS_BYTES = 8 * 1024 * 1024
 
-    /** Largest backup file that will be read: its pictures in Base64, its likenesses, and the rest, a few hundred KB for real. */
+    /** Largest backup file that will be read: its pictures in Base64, its likenesses, and the rest, a few MB when thousands were read. */
     const val MAX_BYTES = 8L * 1024 * 1024 + MAX_LIKENESS_BYTES + MAX_PICTURE_BYTES / 3 * 4
 
     /**

@@ -176,6 +176,12 @@ object TileSizing {
         return widest.toLong() * side * side * elementBytes
     }
 
+    /** Times what a tile uses at once that ncnn's pool is taken to hold for it: 1.3 to 1.65 where measured, more for small tiles. */
+    const val POOL_GROWTH = 1.6
+
+    /** True when the pool's buffers for a tile that uses [peakBytes] at once may pass [budgetBytes], which the tile itself fits. */
+    fun tight(peakBytes: Long, budgetBytes: Long): Boolean = peakBytes * POOL_GROWTH > budgetBytes
+
     /** The share of a [size] tile's input area its core keeps for [geometry]. */
     fun kept(size: Int, geometry: Geometry): Double {
         val core = TilePlan.core(size, geometry).coerceAtLeast(0).toDouble()
@@ -629,6 +635,8 @@ internal object Sessions {
                 var widenings = 0
                 // Sizes to explore whose check passed, each at the margin it passed at, and those that failed.
                 val passed = LinkedHashMap<Int, Geometry>()
+                // Of those, the sizes whose pooled buffers may pass the budget.
+                val tight = HashSet<Int>()
                 val failed = ArrayList<Int>()
                 // Sizes to explore whose fp16 check showed seams at the last margin, checked again at a wider one.
                 var pending: List<Int>? = null
@@ -712,6 +720,7 @@ internal object Sessions {
                         if (!check.passes && slot != null && size == slot.choice.size) choiceFailed = true
                         if (check.passes && size in explore) {
                             passed[size] = g
+                            if (TileSizing.tight(check.peakBytes, budget)) tight += size
                             continue
                         }
                         if (check.passes) {
@@ -736,7 +745,10 @@ internal object Sessions {
                                         "$perPixel working bytes and $bufferPerPixel of the largest buffer per pixel, ${budget shr 20} MB"
                                 )
                             }
-                            return Session(model, g, size, half, tooLarge = tooLarge, paced = paced, untiled = whole).also { kept = true }
+                            return Session(
+                                model, g, size, half, tooLarge = tooLarge, paced = paced, untiled = whole,
+                                tight = if (TileSizing.tight(check.peakBytes, budget)) setOf(size) else emptySet()
+                            ).also { kept = true }
                         }
                         // fp16 rounding past the margin: the margin widens; a size to explore is checked again at it.
                         if (half && check.seams.noisy) {
@@ -776,7 +788,8 @@ internal object Sessions {
                                 "(${c.order.count { c.explored(it) }} of ${c.order.size} done), ${if (c.size > 0) "chosen" else "next"} ${TileTiming.sizeToRun(c, geometryOf, sizesRun, fallback)} px"
                         )
                         return Session(
-                            model, base, sizesRun.max(), half, pick = pick, tooLarge = tooLarge, paced = hearer(slot, name, geometryOf, sizesRun), geometries = passed.toMap()
+                            model, base, sizesRun.max(), half, pick = pick, tooLarge = tooLarge, paced = hearer(slot, name, geometryOf, sizesRun), geometries = passed.toMap(),
+                            tight = tight
                         ).also { kept = true }
                     }
                     val size = sizes.firstOrNull() ?: break

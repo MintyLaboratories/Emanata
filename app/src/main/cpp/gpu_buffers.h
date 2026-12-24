@@ -36,11 +36,11 @@ struct Usage {
 
 /**
  * ncnn's GPU blob allocator, counting the buffers and images it hands out in [usage], and the
- * largest buffer asked for since [largest] was last reset. The first run of an input shape
- * ([begin], [end]) takes its buffers from ncnn's pool, which grows with its requests and often
- * holds a third more than a run uses at once; the runs after it take them from shared buffers
- * laid out from what the first asked for ([BufferPlan]). A run that asks for anything else gets
- * the rest from the pool, and its shape is not planned again.
+ * largest buffer asked for since [largest] was last reset. Runs ([begin], [end]) take their
+ * buffers from ncnn's pool, which grows with its requests and often holds a third more than a
+ * run uses at once; an input shape's first run is recorded. Later runs of the shape that are
+ * to share take buffers laid out from what it asked for ([BufferPlan]). One that asks for
+ * anything else gets the rest from the pool, and its shape is not planned again.
  */
 class CountingVkAllocator : public ncnn::VkBlobAllocator {
 public:
@@ -50,17 +50,21 @@ public:
 
     std::atomic<uint64_t> largest{0};
 
-    /** A run on a [w] x [h] input starts; none is under way, and no buffer is out. */
-    void begin(int w, int h) {
+    /** A run on a [w] x [h] input starts, taking shared buffers where it may [share] and its shape has a plan; none is under way, and no buffer is out. */
+    void begin(int w, int h, bool share) {
         largest = 0;
         if (shapes.size() >= SHAPES && !shapes.count({w, h})) {
             release();
             shapes.clear();
         }
         Shape* s = &shapes[{w, h}];
-        if (s->state == PLANNED && placed != s && !place(s)) s->state = POOLED;
+        sharing = share && s->state == PLANNED;
+        if (sharing && placed != s && !place(s)) {
+            s->state = POOLED;
+            sharing = false;
+        }
         // The pool holds nothing while a plan does.
-        if (s->state != PLANNED && placed) clear();
+        if (!sharing && placed) clear();
         run = s;
         next = 0;
         if (s->state == NEW) s->plan = BufferPlan();
@@ -70,6 +74,7 @@ public:
     void end(bool done) {
         if (run && run->state == NEW && done) run->state = run->plan.solve() ? PLANNED : POOLED;
         run = nullptr;
+        sharing = false;
         recorded.clear();
     }
 
@@ -84,7 +89,7 @@ public:
         while (size > most && !largest.compare_exchange_weak(most, size)) {
         }
         const size_t n = next++;
-        if (run && run->state == PLANNED) {
+        if (sharing) {
             const int b = run->plan.bufferFor(n, size);
             if (b >= 0 && !buffers[b].second) {
                 buffers[b].second = true;
@@ -99,6 +104,7 @@ public:
             }
             __android_log_print(ANDROID_LOG_WARN, "AiNcnn", "a run asked for other buffers than planned: pooled from now on");
             run->state = POOLED;
+            sharing = false;
         }
         ncnn::VkBufferMemory* m = ncnn::VkBlobAllocator::fastMalloc(size);
         if (m) usage->add((int64_t) m->capacity);
@@ -142,7 +148,7 @@ private:
     /** Input shapes planned at most: a model's tile sizes, or a page's few pieces. */
     static constexpr size_t SHAPES = 8;
 
-    /** Not run yet; run and laid out; or left to the pool. */
+    /** Not run yet; run and laid out; or left to the pool for good. */
     enum State { NEW, PLANNED, POOLED };
 
     struct Shape {
@@ -174,8 +180,9 @@ private:
 
     Usage* usage;
     std::map<std::pair<int, int>, Shape> shapes;
-    /** The shape running, and the number of its next request. */
+    /** The shape running, whether it takes its plan's buffers, and the number of its next request. */
     Shape* run = nullptr;
+    bool sharing = false;
     size_t next = 0;
     /** The requests of a first run still out, by their number. */
     std::unordered_map<ncnn::VkBufferMemory*, size_t> recorded;
@@ -186,13 +193,13 @@ private:
     std::unordered_map<ncnn::VkBufferMemory*, std::pair<size_t, size_t>> shared;
 };
 
-/** Marks a run on a [w] x [h] input for the allocator [vk] (null on the CPU), for the life of this object; [done] once it ran to its end. */
+/** Marks a run on a [w] x [h] input for the allocator [vk] (null on the CPU), in shared buffers where it may [share], for the life of this object; [done] once it ran to its end. */
 struct GpuRun {
     CountingVkAllocator* vk;
     bool done = false;
 
-    GpuRun(CountingVkAllocator* vk, int w, int h) : vk(vk) {
-        if (vk) vk->begin(w, h);
+    GpuRun(CountingVkAllocator* vk, int w, int h, bool share) : vk(vk) {
+        if (vk) vk->begin(w, h, share);
     }
 
     ~GpuRun() {

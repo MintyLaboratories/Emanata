@@ -443,6 +443,17 @@ class SessionsTest {
         assertEquals(128, s.size)
     }
 
+    @Test
+    fun tilesWhosePooledBuffersMayPassTheBudgetShareThem() {
+        // The 128 tile's 312 MiB fit both budgets, 512 and 400 MiB; the 500 the pool may hold for it only the first.
+        fun open(memoryBytes: Long): Session {
+            val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(onGpu = onGpu, bytesPerPixel = if (onGpu) 20_000 else 0) })
+            return Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, memoryBytes = memoryBytes)!!.also { assertEquals(128, it.size) }
+        }
+        assertFalse(open(Long.MAX_VALUE).shares(1000, 1500, 128))
+        assertTrue(open(400L shl 20).shares(1000, 1500, 128))
+    }
+
     /** [fakeFiles] whose `.bin` is [mb] MB. */
     private fun heavyFiles(mb: Int): ModelFiles = fakeFiles(tmp.root).also { f ->
         java.io.RandomAccessFile(f.bin, "rw").use { it.setLength(mb.toLong() shl 20) }

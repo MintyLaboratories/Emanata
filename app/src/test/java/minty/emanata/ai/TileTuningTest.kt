@@ -1119,6 +1119,14 @@ class TileTuningTest {
     }
 
     @Test
+    fun ofTheSizesPagesExploreOnlyThoseNearTheBudgetShareBuffers() {
+        // In 400 MiB a 512 px tile holds 300, a 384 px one 169; the pool up to 480 and 270 for them.
+        val s = open(runtime(gpuModel = { FakeModel(bytesPerPixel = 1200) }), tuning(tmp.newFolder()), memoryBytes = 400L shl 20)
+        assertEquals(setOf(192, 256, 384, 512), s.sizes)
+        assertEquals(setOf(512), s.sizes.filter { s.shares(1000, 1500, it) }.toSet())
+    }
+
+    @Test
     fun pagesThatAlwaysRunOutOfTimeDropTheirSizeAndTheExplorationGoesOn() {
         val dir = tmp.newFolder()
         val s = open(runtime(), tuning(dir))

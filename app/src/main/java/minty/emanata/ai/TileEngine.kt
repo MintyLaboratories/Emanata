@@ -96,7 +96,8 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
  * ([geometryFor]). Closing it closes the model; a run in progress then falls
  * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size. With
  * [untiled] (whether one run may take an input of so many pixels wide and high), a 1x page
- * runs in one go where it fits, else in the fewest large pieces that fit ([pieces]).
+ * runs in one go where it fits, else in the fewest large pieces that fit ([pieces]). Tiles
+ * of a size in [tight] share their GPU buffers on every page ([shares]).
  */
 internal class Session(
     val model: TileModel,
@@ -107,7 +108,8 @@ internal class Session(
     private val tooLarge: ((Int) -> Boolean)? = null,
     private val paced: ((RunStats) -> Unit)? = null,
     private val untiled: ((Int, Int) -> Boolean)? = null,
-    private val geometries: Map<Int, Geometry> = emptyMap()
+    private val geometries: Map<Int, Geometry> = emptyMap(),
+    private val tight: Set<Int> = emptySet()
 ) : AutoCloseable {
     init {
         require(TilePlan.fits(size, geometry)) { "Tile $size too small for margin ${geometry.margin}" }
@@ -169,6 +171,19 @@ internal class Session(
         return pieces.takeIf { p -> p.sumOf { it.input.width.toLong() * it.input.height } < tiled }
     }
 
+    /**
+     * Whether a [width] x [height] page in tiles of [size], or in [pieces] where given, shares its
+     * GPU buffers ([TileModel.shareBuffers]): a page large itself ([LARGE_PIXELS]), or one whose
+     * tiles ([tight]) or pieces fit the memory budget but may pass it with what ncnn's pool
+     * holds for them ([TileSizing.POOL_GROWTH]). Others take the pool: whether sharing slows a
+     * page is open.
+     */
+    fun shares(width: Int, height: Int, size: Int, pieces: List<Tile>? = null): Boolean = when {
+        width.toLong() * height >= LARGE_PIXELS -> true
+        pieces == null -> size in tight
+        else -> pieces.any { untiled?.invoke(it.input.width, ceil(it.input.height * TileSizing.POOL_GROWTH).toInt()) == false }
+    }
+
     /** True when a [width] x [height] page runs in one go ([pieces]). */
     fun whole(width: Int, height: Int): Boolean = pieces(width, height)?.size == 1
 
@@ -199,6 +214,11 @@ internal class Session(
     fun heard(stats: RunStats) = paced?.invoke(stats)
 
     override fun close() = model.close()
+
+    companion object {
+        /** Half the largest page models run on, 16 MP: the page, its output and its zoom detail take 192 MB beside the tiles' buffers. */
+        const val LARGE_PIXELS = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS / 2
+    }
 }
 
 /**
@@ -222,6 +242,10 @@ internal object TileEngine {
     private const val TAG = "TileEngine"
 
     private val lock = ReentrantLock(true)
+
+    /** For a bench: every page's tiles share their GPU buffers (true) or take ncnn's pool (false); null: as [Session.shares] says. */
+    @Volatile
+    var sharing: Boolean? = null
 
     /** How often a waiting run checks whether it was canceled. */
     private const val WAIT_POLL_MS = 50L
@@ -283,6 +307,9 @@ internal object TileEngine {
             val size = session.sizeFor(src.width, src.height)
             val pieces = if (shrinkTo == null) session.pieces(src.width, src.height) else null
             session.lastSize = size
+            val shares = sharing ?: session.shares(src.width, src.height, size, pieces)
+            if (shares) Log.d(TAG, "${src.width} x ${src.height} page: tiles share GPU buffers")
+            session.model.shareBuffers(shares)
             try {
                 run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling, onCut, onOutput)
             } catch (e: BufferTooLarge) {
@@ -297,6 +324,7 @@ internal object TileEngine {
                 if (!session.smaller(size)) run = PageRun(null, Fallback.FAILED, RunStats.NONE)
             } finally {
                 session.model.trim()
+                session.model.shareBuffers(false)
             }
         }
         run

@@ -56,6 +56,16 @@ internal class FakeModel(
     val trim: Int get() = if (padded) 0 else reach * scale
     val runs = AtomicInteger()
     val trims = AtomicInteger()
+
+    /** Whether each run was to share GPU buffers ([shareBuffers]), and whether the next is. */
+    val shared = ArrayList<Boolean>()
+    var sharing = false
+        private set
+
+    override fun shareBuffers(on: Boolean) {
+        sharing = on
+    }
+
     val inside = AtomicInteger()
     var mostInside = 0
     var closed = false
@@ -70,7 +80,10 @@ internal class FakeModel(
         try {
             val i = runs.getAndIncrement()
             onRun(i)
-            synchronized(inputs) { inputs += input }
+            synchronized(inputs) {
+                inputs += input
+                shared += sharing
+            }
             synchronized(this) {
                 peak = maxOf(peak, input.width.toLong() * input.height * bytesPerPixel)
                 largest = input.width.toLong() * input.height * bufferBytesPerPixel

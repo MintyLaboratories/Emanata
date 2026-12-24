@@ -281,6 +281,48 @@ class TileEngineTest {
         assertTrue(model.inputs.all { it.width == 48 })
     }
 
+    @Test
+    fun pagesShareGpuBuffersWhereMemoryNeedsIt() {
+        val g = Geometry(1, 0, 3)
+        val s = Session(FakeModel(scale = 1, reach = 3), g, 48, tight = setOf(48))
+        assertTrue("tiles near the budget", s.shares(1000, 1500, 48))
+        assertFalse(s.shares(1000, 1500, 32))
+        val roomy = Session(FakeModel(scale = 1, reach = 3), g, 48)
+        assertFalse(roomy.shares(1000, 1500, 48))
+        assertFalse(roomy.shares(4096, 4095, 48))
+        assertTrue("16 MP", roomy.shares(4096, 4096, 48))
+        assertTrue(roomy.shares(4000, 5750, 48))
+        // Pieces: near the most one run may take, or well within it.
+        val untiled = Session(FakeModel(scale = 1, reach = 3), g, 48, untiled = { w, h -> w * h <= 100 * 100 })
+        fun pieces(w: Int, h: Int) = untiled.pieces(w, h).also { assertNotNull(it) }
+        assertTrue(untiled.shares(130, 211, 48, pieces(130, 211)))
+        assertTrue(untiled.shares(82, 82, 48, pieces(82, 82)))
+        assertFalse(untiled.shares(66, 66, 48, pieces(66, 66)))
+    }
+
+    @Test
+    fun aPagesTilesTakeBuffersAsItsSessionOrTheBenchSaysAndTheModelIsPutBack() {
+        fun runs(tight: Set<Int>): List<Boolean> {
+            val model = FakeModel(scale = 1, reach = 3)
+            assertNotNull(TileEngine.run(Session(model, Geometry(1, 0, 3), 48, tight = tight), page(97, 61)).bitmap)
+            assertFalse("put back after the page", model.sharing)
+            return model.shared.distinct()
+        }
+        assertEquals(listOf(true), runs(setOf(48)))
+        assertEquals(listOf(false), runs(emptySet()))
+        try {
+            TileEngine.sharing = false
+            assertEquals(listOf(false), runs(setOf(48)))
+            TileEngine.sharing = true
+            assertEquals(listOf(true), runs(emptySet()))
+        } finally {
+            TileEngine.sharing = null
+        }
+        val failing = FakeModel(scale = 1, reach = 3, failAt = 1)
+        assertEquals(Fallback.FAILED, TileEngine.run(Session(failing, Geometry(1, 0, 3), 48, tight = setOf(48)), page(97, 61)).fallback)
+        assertFalse(failing.sharing)
+    }
+
     /** [inner], compiled for one tile size, as LiteRT compiles a model for one input shape. */
     private class OneSize(val inner: FakeModel, override val fixedSize: Int) : TileModel by inner
 

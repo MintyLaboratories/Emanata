@@ -11,6 +11,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.Insets
@@ -759,6 +761,29 @@ class ListActivityViewRingTest {
         settle()
         assertFalse(list.viewRing.isOpen)
         assertTrue((ShadowDialog.getLatestDialog() as AlertDialog).isShowing)
+    }
+
+    @Test
+    fun servicesHearTheNewValueAndTheClick() {
+        shadowOf(context.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
+        val list = launch()
+        list.openRing()
+        val heard = ArrayList<Triple<Int, Int, String>>()
+        list.viewRing.scrim()!!.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+                heard += Triple(event.eventType, event.contentChangeTypes, event.contentDescription?.toString().orEmpty())
+                return true
+            }
+        }
+        val section = list.viewRing.section(RingOption.DETAIL)
+        assertTrue(list.viewRing.ring()!!.accessibilityNodeProvider.performAction(section, AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(
+            listOf(
+                Triple(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED, AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION, "Details: Dense, tap for Hidden"),
+                Triple(AccessibilityEvent.TYPE_VIEW_CLICKED, 0, "Details: Dense, tap for Hidden")
+            ),
+            heard.filter { it.third.startsWith("Details") }
+        )
     }
 
     @Test

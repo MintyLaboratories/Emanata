@@ -327,6 +327,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         ring?.playSoundEffect(SoundEffectConstants.CLICK)
         onTap(option)
         if (!isOpen) return
+        ring?.clicked(i)
         endDone()
         done = items.indexOfFirst { it.option == option }
         root?.postDelayed(doneOver, DONE_MS)

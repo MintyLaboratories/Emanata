@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityEvent
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -101,7 +102,7 @@ internal class RingView(context: Context, private val shape: RingShape, private 
                 }
             }
             shade(i)
-            if (old.getOrNull(i)?.spoken != item.spoken) access.invalidateVirtualView(i)
+            if (old.getOrNull(i)?.spoken != item.spoken) access.invalidateVirtualView(i, AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION)
         }
         invalidate()
     }
@@ -118,6 +119,11 @@ internal class RingView(context: Context, private val shape: RingShape, private 
         whole.rewind()
         paths.forEach(whole::addPath)
         invalidate()
+    }
+
+    /** Tells accessibility services that section [i] was tapped. */
+    fun clicked(i: Int) {
+        access.sendEventForVirtualView(i, AccessibilityEvent.TYPE_VIEW_CLICKED)
     }
 
     /** How far along the ring section [i] is, 0 the first and 1 the last. */

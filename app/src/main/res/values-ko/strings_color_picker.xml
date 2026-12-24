@@ -8,10 +8,10 @@
     <string name="color_picker_selected">선택됨</string>
     <string name="color_picker_contrast">대비 %1$s:1</string>
     <string name="color_picker_contrast_low">대비 %1$s:1, 낮음</string>
-    <string name="color_picker_tone">명도 및 선명도</string>
-    <string name="color_picker_tone_state">명도 %1$d%%, 선명도 %2$s</string>
+    <string name="color_picker_tone">명도 및 채도</string>
+    <string name="color_picker_tone_state">명도 %1$d%%, 채도 %2$s</string>
     <string name="color_picker_tone_adjusting">%1$s, 위쪽 및 아래쪽 키로 명도 변경</string>
-    <string name="color_picker_tone_keys">키: 왼쪽 및 오른쪽 키로 선명도를 바꿉니다. 명도를 바꾸려면 Enter 키를 누른 다음 위쪽 및 아래쪽 키를 누르세요.</string>
+    <string name="color_picker_tone_keys">키: 왼쪽 및 오른쪽 키로 채도를 바꿉니다. 명도를 바꾸려면 Enter 키를 누른 다음 위쪽 및 아래쪽 키를 누르세요.</string>
     <string name="color_picker_lighter">더 밝게</string>
     <string name="color_picker_darker">더 어둡게</string>
     <string name="color_picker_more_vivid">더 선명하게</string>

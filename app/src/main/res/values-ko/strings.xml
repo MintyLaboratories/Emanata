@@ -148,7 +148,7 @@
     <string name="opds_problem_empty">카탈로그 주소를 입력하세요</string>
     <string name="opds_problem_address">웹 주소가 아닙니다. 사용자 이름과 비밀번호는 별도의 입력란에 입력하세요.</string>
     <string name="opds_problem_insecure">https://를 사용하세요. 일반 http://는 내 네트워크에만 연결됩니다.</string>
-    <string name="catalog_not_opds">%1$s에는 OPDS 카탈로그가 없습니다. 주소를 확인하세요.</string>
+    <string name="catalog_not_opds">%1$s: OPDS 카탈로그가 아닙니다. 주소를 확인하세요.</string>
     <string name="catalog_no_search">%1$s에서는 검색할 수 없습니다</string>
     <string name="catalog_link_refused">%1$s의 링크는 앱에서 열지 않는 주소로 연결됩니다</string>
     <string name="catalog_not_allowed">이 사용자에게 허용되지 않음</string>
@@ -190,7 +190,7 @@
     <string name="downloaded_folder">다운로드한 책</string>
     <string name="download_blocked">데이터 제한 네트워크에서 다운로드가 차단되었습니다. 설정 › 네트워크를 확인하세요.</string>
     <string name="download_large_title">데이터 제한 네트워크에서 대용량 다운로드</string>
-    <string name="download_large_msg">“%1$s” 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 다운로드하면 그만큼 데이터를 사용할 수 있습니다.</string>
+    <string name="download_large_msg">“%1$s”의 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 다운로드하면 그만큼 데이터가 사용될 수 있습니다.</string>
     <string name="download_large_go">그래도 다운로드</string>
     <string name="download_twice">“%1$s” 책은 이미 다운로드 중입니다</string>
     <string name="catalog_share_link">링크 공유</string>
@@ -213,7 +213,7 @@
     <string name="no_file_picker">파일을 선택할 수 있는 앱이 없습니다</string>
     <string name="docs_edit_title">다른 앱의 폴더 수정</string>
     <string name="docs_remove_title">다른 앱의 폴더를 제거할까요?</string>
-    <string name="docs_denied">접근 권한 없음: 다시 추가하세요</string>
+    <string name="docs_denied">액세스 권한 없음: 다시 추가하세요</string>
     <string name="docs_missing">폴더를 찾을 수 없음</string>
     <string name="docs_denied_named">“%1$s” 폴더를 더 이상 읽을 수 없습니다. 다시 추가하세요.</string>
     <string name="docs_missing_named">“%1$s” 폴더가 사라졌습니다</string>
@@ -262,8 +262,8 @@
     <string name="toolbar_buttons_none">없음</string>
     <string name="pref_more_actions">선택 메뉴(⋮)</string>
     <string name="pref_page_actions">페이지 메뉴(길게 누르기)</string>
-    <string name="pref_fab_one">항목을 1개 선택했을 때 버튼</string>
-    <string name="pref_fab_many">항목을 여러 개 선택했을 때 버튼</string>
+    <string name="pref_fab_one">항목 1개 선택 시 버튼</string>
+    <string name="pref_fab_many">항목 여러 개 선택 시 버튼</string>
     <string name="pref_handed">주로 쓰는 손</string>
     <string name="fab_none">없음</string>
     <string name="fab_open">열기</string>
@@ -354,7 +354,7 @@
     <string name="menu_dupes">중복 파일 찾기</string>
     <string name="menu_large">가장 큰 파일</string>
     <string name="select_extras">하나씩만 남기기</string>
-    <string name="dupes_images_left">이미지는 만화의 페이지일 수 있어 선택하지 않습니다</string>
+    <string name="dupes_images_left">이미지는 만화의 페이지일 수 있어 선택하지 않았습니다</string>
     <string name="delete_selected">선택 항목 삭제</string>
     <string name="delete_selected_n">%1$d개 삭제(%2$s)</string>
     <plurals name="missing_scanning_folders">
@@ -456,8 +456,8 @@
     <string name="book_incomplete">이 책의 일부를 읽지 못해 빠진 페이지가 있을 수 있습니다</string>
     <string name="error_open_storage">이 책을 열기에 여유 공간이 부족합니다</string>
     <string name="grant_access">권한 허용</string>
-    <string name="no_file_access">파일 접근 권한 없음</string>
-    <string name="all_files_access">기기 어디에 있는 만화 폴더든 열려면 Emanata에 모든 파일 접근 권한이 필요합니다</string>
+    <string name="no_file_access">파일 액세스 권한 없음</string>
+    <string name="all_files_access">기기 어디에 있는 만화 폴더든 열려면 Emanata에 모든 파일 액세스 권한이 필요합니다</string>
     <string name="read_percent">%1$d%%</string>
     <string name="read_badge">읽음</string>
     <plurals name="books_count">
@@ -476,12 +476,12 @@
     <string name="missing_item_remove">이 목록에서 제거</string>
     <string name="missing_item_forget">없어진 책 정보 지우기…</string>
     <string name="menu_clear_all_history">기록 모두 지우기…</string>
-    <string name="menu_clear_missing_history">기록에서 없어진 책 지우기…</string>
+    <string name="menu_clear_missing_history">없어진 책의 기록 지우기…</string>
     <string name="menu_clear_all_bookmarks">북마크 모두 지우기…</string>
     <string name="menu_clear_missing_bookmarks">없어진 책의 북마크 지우기…</string>
     <string name="menu_clear_all_favorites">즐겨찾기 모두 지우기…</string>
     <string name="menu_clear_missing_favorites">없어진 즐겨찾기 지우기…</string>
-    <string name="confirm_clear_missing_history_title">기록에서 없어진 책을 지울까요?</string>
+    <string name="confirm_clear_missing_history_title">없어진 책의 기록을 지울까요?</string>
     <string name="confirm_clear_missing_bookmarks_title">없어진 책의 북마크를 지울까요?</string>
     <string name="confirm_clear_missing_favorites_title">없어진 즐겨찾기를 지울까요?</string>
     <plurals name="confirm_clear_missing_history_msg">
@@ -620,11 +620,11 @@
         <item quantity="other">%1$s · 복사 후 변경된 파일 %2$d개의 새 버전은 원래 위치에 남겨 둠: %3$s</item>
     </plurals>
     <string name="file_originals_left">%1$s · 일부 원본은 삭제하지 못함</string>
-    <string name="file_canceled">취소됨 · 쓰다 만 파일은 남지 않았습니다</string>
+    <string name="file_canceled">취소됨 · 쓰다 만 파일은 남지 않음</string>
     <string name="file_failed">완료하지 못했습니다: %1$s</string>
     <string name="file_canceled_part">%1$s · 이후 취소됨 · 쓰다 만 파일은 남지 않음</string>
     <plurals name="file_canceled_back">
-        <item quantity="other">취소됨 · 이동하지 않은 항목 %1$d개는 다시 붙여넣을 수 있습니다</item>
+        <item quantity="other">취소됨 · 이동하지 않은 항목 %1$d개는 다시 붙여넣을 수 있음</item>
     </plurals>
     <plurals name="file_canceled_back_part">
         <item quantity="other">%1$s · 이후 취소됨 · 이동하지 않은 항목 %2$d개는 다시 붙여넣을 수 있음</item>
@@ -781,7 +781,7 @@
     <string name="upscale_no_model">확대하는 모델이 선택되지 않았습니다</string>
     <string name="upscale_app_stopped">같은 페이지에서 앱이 세 번 중지되었습니다. 이미 업스케일한 페이지는 다음 시도를 위해 보관됩니다.</string>
     <string name="upscale_not_encoded">“%1$s” 책의 업스케일한 페이지를 JPEG XL로 만들지 못해 책을 그대로 두었습니다. 나중에 다시 시도하세요.</string>
-    <string name="compact_title_one">“%1$s” 용량을 줄일까요?</string>
+    <string name="compact_title_one">“%1$s” 책의 용량을 줄일까요?</string>
     <string name="rebuild_no_books">선택한 폴더에 책이 없습니다</string>
     <plurals name="rebuild_unread">
         <item quantity="other">읽지 못한 폴더 %1$d개의 책은 제외됩니다(%2$s 등)</item>
@@ -808,7 +808,7 @@
     <string name="compact_in_place_hint">새 파일을 저장하고 확인한 후 기존 책을 대체합니다. .cbr, .cb7, .cbt 책은 .cbz가 됩니다. 선택하지 않으면 새 파일이 기존 책 옆에 저장됩니다.</string>
     <string name="compact_skip_hidden">숨긴 페이지 건너뛰기</string>
     <string name="compact_skip_hidden_hint">건너뛴 페이지는 새 파일에 들어가지 않습니다. 이 부분은 되돌릴 수 없습니다.</string>
-    <string name="write_back_to_share">공유 폴더에 다시 저장</string>
+    <string name="write_back_to_share">새 파일을 공유 폴더에 저장</string>
     <string name="write_back_why_app_folder">다른 앱의 폴더는 여기서 읽기 전용입니다</string>
     <string name="write_back_why_catalog">온라인 카탈로그는 읽기 전용입니다</string>
     <string name="write_back_why_password">먼저 공유 폴더의 비밀번호를 다시 입력하세요</string>
@@ -816,7 +816,7 @@
     <string name="convert_saved_in_packed">공유 폴더의 폴더는 그대로 두고 CBZ는 %1$s에 저장합니다</string>
     <string name="convert_blocked">데이터 제한 네트워크에서 변환이 차단되었습니다. 설정 › 네트워크를 확인하세요.</string>
     <string name="convert_large_title">데이터 제한 네트워크에서 대용량 변환</string>
-    <string name="convert_large_msg">이 데이터 제한 네트워크에서 항목을 변환하면 업로드를 포함해 데이터를 %1$s까지 사용할 수 있습니다</string>
+    <string name="convert_large_msg">이 데이터 제한 네트워크에서 항목을 변환하면 업로드를 포함해 데이터가 %1$s 정도 사용될 수 있습니다</string>
     <string name="convert_large_go">그래도 변환</string>
     <string name="embed_metadata">메타데이터 삽입</string>
     <string name="embed_review">검토…</string>
@@ -911,7 +911,7 @@
         <item quantity="other">%1$s · 새 파일 %2$d개의 위치: %3$s</item>
     </plurals>
     <plurals name="rebuild_saved_instead">
-        <item quantity="other">%1$s · 새 파일 %2$d개는 다시 저장하지 못해 다른 위치에 둠: %3$s</item>
+        <item quantity="other">%1$s · 새 파일 %2$d개는 공유 폴더에 저장하지 못해 다른 위치에 둠: %3$s</item>
     </plurals>
     <string name="rebuild_fell_back">%1$s · 지금은 ‘출력 위치’에 저장할 수 없음</string>
     <string name="saved_show">보기</string>
@@ -1022,7 +1022,7 @@
     </plurals>
     <string name="direction_update">업데이트…</string>
     <string name="direction_info_over">%1$s(%2$s, 폴더 설정: %3$s)</string>
-    <string name="direction_info_overriding">%1$s(%2$s, %4$s %3$s 대신 적용)</string>
+    <string name="direction_info_overriding">%1$s(%2$s, %4$s ‘%3$s’ 대신 적용)</string>
     <string name="menu_keep_on">화면 켜진 상태로 유지</string>
     <string name="menu_night">야간 필터</string>
     <string name="menu_reading_dir">읽기 방향</string>
@@ -1104,7 +1104,7 @@
     <string name="failed_because">%1$s: %2$s</string>
     <string name="no_free_space">여유 공간이 부족합니다</string>
     <string name="page_saved">Pictures/Emanata에 저장됨</string>
-    <string name="picture_no_access">저장 안 됨: Emanata에 파일 접근 권한이 없습니다</string>
+    <string name="picture_no_access">저장 안 됨: Emanata에 파일 액세스 권한이 없습니다</string>
     <string name="menu_hide_page">이 페이지 숨기기</string>
     <string name="page_hidden">페이지를 숨겼습니다. ⋮ 메뉴의 “%1$s”에서 다시 표시할 수 있습니다.</string>
     <string name="hide_which_page">어느 페이지를 숨길까요?</string>
@@ -1181,7 +1181,7 @@
     <string name="next_page">다음 페이지</string>
     <string name="page_mode_paged">페이지별</string>
     <string name="page_mode_continuous">연속</string>
-    <string name="pref_page_mode_continuous">연속(위에서 아래만)</string>
+    <string name="pref_page_mode_continuous">연속(위에서 아래 방향만)</string>
     <string name="orientation_default">시스템</string>
     <string name="orientation_portrait">세로</string>
     <string name="orientation_landscape">가로</string>
@@ -1198,7 +1198,7 @@
     <string name="close">닫기</string>
     <string name="save">저장</string>
     <string name="chapter_end_title">회차 끝</string>
-    <string name="chapter_end_msg">“%1$s” 회차를 모두 읽었습니다</string>
+    <string name="chapter_end_msg">“%1$s” 읽기를 마쳤습니다</string>
     <string name="open_next_chapter">다음 회차</string>
     <string name="open_prev_chapter">이전 회차</string>
     <string name="no_next_chapter">이 폴더에 다음 회차가 없습니다</string>
@@ -1276,7 +1276,7 @@
     <string name="onboarding_metered_limited">제한적: 썸네일, 미리 불러오기, 자동 다운로드를 사용하지 않습니다</string>
     <string name="onboarding_metered_full">전체: 아무 제한도 없습니다</string>
     <string name="onboarding_metered_ask">큰 책을 열거나 큰 모델을 다운로드하기 전에 묻기</string>
-    <string name="onboarding_settings">다운로드와 데이터 제한 네트워크는 설정에서도 바꿀 수 있습니다</string>
+    <string name="onboarding_settings">다운로드와 데이터 제한 네트워크 옵션은 설정에서도 바꿀 수 있습니다</string>
     <string name="calibration_banner">이 기기에 맞게 최적화(약 %1$d초)</string>
     <string name="calibration_banner_start">시작</string>
     <string name="calibration_banner_later">나중에</string>
@@ -1351,15 +1351,15 @@
     <string name="net_skip_none">없음: 책 열기, 검색, ‘다운로드’, ‘비교’는 항상 실행됩니다</string>
     <string name="net_skip_explicit">%1$s. 책 열기, 검색, ‘다운로드’, ‘비교’는 항상 실행됩니다.</string>
     <string name="big_book_title">데이터 제한 네트워크에서 큰 책 열기</string>
-    <string name="big_book_msg">“%1$s” 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 열면 최대 그만큼 데이터를 사용할 수 있습니다.</string>
+    <string name="big_book_msg">“%1$s”의 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 열면 최대 그만큼 데이터가 사용될 수 있습니다.</string>
     <string name="big_book_open">그래도 열기</string>
     <string name="big_book_blocked">데이터 제한 네트워크에서 차단되어 “%1$s” 책을 열지 않았습니다. 설정 › 네트워크를 확인하세요.</string>
     <string name="compare_blocked">데이터 제한 네트워크에서 비교가 차단되었습니다. 설정 › 네트워크를 확인하세요.</string>
     <string name="paste_blocked">데이터 제한 네트워크에서 붙여넣기가 차단되었습니다. 설정 › 네트워크를 확인하세요.</string>
     <string name="paste_large_title">데이터 제한 네트워크에서 대용량 붙여넣기</string>
-    <string name="paste_large_msg">“%1$s” 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 붙여넣으면 그만큼 데이터를 사용할 수 있습니다.</string>
+    <string name="paste_large_msg">“%1$s”의 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 붙여넣으면 그만큼 데이터가 사용될 수 있습니다.</string>
     <plurals name="paste_large_many_msg">
-        <item quantity="other">항목 %1$d개의 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 붙여넣으면 그만큼 데이터를 사용할 수 있습니다.</item>
+        <item quantity="other">항목 %1$d개의 크기는 %2$s입니다. 이 데이터 제한 네트워크에서 붙여넣으면 그만큼 데이터가 사용될 수 있습니다.</item>
     </plurals>
     <string name="paste_large_go">그래도 붙여넣기</string>
     <string name="net_skip_nothing">없음</string>
@@ -1425,11 +1425,11 @@
     <string name="ai_off_folder">이 폴더에서 끄기</string>
     <string name="ai_off_book">이 책에서 끄기</string>
     <string name="pref_ai_suggest">모델 제안</string>
-    <string name="pref_ai_suggest_ask">폴더의 JPEG 페이지 품질이 90 미만이고 아직 이미지를 정리하는 모델이 없으면 빠른 이미지 정리를 제안합니다</string>
-    <string name="pref_ai_suggest_auto">폴더의 JPEG 페이지 품질이 90 미만이고 아직 이미지를 정리하는 모델이 없으면 빠른 이미지 정리를 사용합니다. 뷰어에 안내와 ‘실행취소’가 표시됩니다.</string>
+    <string name="pref_ai_suggest_ask">폴더의 JPEG 페이지 품질이 90 미만이고 아직 압축 흔적을 제거하는 모델이 없으면 빠른 압축 흔적 제거를 제안합니다</string>
+    <string name="pref_ai_suggest_auto">폴더의 JPEG 페이지 품질이 90 미만이고 아직 압축 흔적을 제거하는 모델이 없으면 빠른 압축 흔적 제거를 사용합니다. 뷰어에 안내와 ‘실행취소’가 표시됩니다.</string>
     <string name="pref_ai_suggest_off">제안하지 않습니다</string>
-    <string name="ai_suggest_ask">JPEG 페이지에 압축 흔적이 보일 수 있습니다. %1$s 모델로 이 폴더에 있는 책의 이미지를 정리할까요?</string>
-    <string name="ai_suggest_used">%1$s 모델로 이 폴더의 JPEG 페이지를 정리하는 중</string>
+    <string name="ai_suggest_ask">JPEG 페이지에 압축 흔적이 보일 수 있습니다. %1$s 모델로 이 폴더에 있는 책의 압축 흔적을 제거할까요?</string>
+    <string name="ai_suggest_used">%1$s 모델로 이 폴더의 JPEG 페이지에서 압축 흔적을 제거하는 중</string>
     <string name="ai_suggest_use">사용</string>
     <string name="ai_suggest_no">아니요</string>
     <string name="ai_suggest_always">항상</string>
@@ -1471,13 +1471,13 @@
     <string name="ai_models_title">모델</string>
     <string name="cover_text_section">표지 글자</string>
     <string name="cover_text_ppocr">PP-OCRv5 모바일 글자 감지기</string>
-    <string name="cover_text_details_ppocr">표지에서 글자 위치를 찾아 앞뒤 이어진 표지의 앞면과 읽기 방향을 알아냅니다 · 이 기기에서 실행</string>
+    <string name="cover_text_details_ppocr">표지에서 글자 위치를 찾아 앞뒤가 이어진 표지의 앞면과 읽기 방향을 알아냅니다 · 이 기기에서 실행</string>
     <string name="cover_text_conversion_ppocr">제3자가 fp16 가중치를 사용하여 ncnn으로 변환한 것입니다. 가중치 파일은 PaddleOCR-ncnn-CPP v0.3.0 릴리스 압축 파일(MIT 라이선스)에서 가져왔습니다.</string>
     <string name="cover_text_in_use">사용 중</string>
-    <string name="cover_text_ppocr_missing">아직 다운로드되지 않음(%1$s): 앞뒤 이어진 표지의 앞면이나 읽기 방향을 알아내야 할 때 처음 다운로드됩니다. 그전까지는 바코드가 없는 앞뒤 이어진 표지가 전체로 표시되며, 앞뒤 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
-    <string name="cover_text_ppocr_missing_ask">아직 다운로드되지 않음(%1$s): 다운로드하려면 ‘다운로드’를 탭하세요. 그전까지는 바코드가 없는 앞뒤 이어진 표지가 전체로 표시되며, 앞뒤 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
-    <string name="cover_text_ppocr_downloading">다운로드 중, %1$d%%. 완료될 때까지는 바코드가 없는 앞뒤 이어진 표지가 전체로 표시되며, 앞뒤 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
-    <string name="cover_text_ppocr_failed">%1$s 다운로드될 때까지는 바코드가 없는 앞뒤 이어진 표지가 전체로 표시되며, 앞뒤 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
+    <string name="cover_text_ppocr_missing">아직 다운로드되지 않음(%1$s): 앞뒤가 이어진 표지의 앞면이나 읽기 방향을 알아내야 할 때 처음 다운로드됩니다. 그전까지는 바코드가 없는 앞뒤가 이어진 표지가 전체로 표시되며, 앞뒤가 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
+    <string name="cover_text_ppocr_missing_ask">아직 다운로드되지 않음(%1$s): 다운로드하려면 ‘다운로드’를 탭하세요. 그전까지는 바코드가 없는 앞뒤가 이어진 표지가 전체로 표시되며, 앞뒤가 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
+    <string name="cover_text_ppocr_downloading">다운로드 중, %1$d%%. 완료될 때까지는 바코드가 없는 앞뒤가 이어진 표지가 전체로 표시되며, 앞뒤가 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
+    <string name="cover_text_ppocr_failed">%1$s 다운로드될 때까지는 바코드가 없는 앞뒤가 이어진 표지가 전체로 표시되며, 앞뒤가 이어진 표지로 책의 읽기 방향을 알아낼 수 없습니다.</string>
     <string name="ai_models_intro">모델은 설정이나 여기서 선택하면 다운로드되며, 이 기기에서만 실행됩니다</string>
     <string name="ai_step_artifacts">압축 흔적 제거</string>
     <string name="ai_step_descreen">망점 제거</string>
@@ -1552,11 +1552,11 @@
     <plurals name="ai_download_ask_title">
         <item quantity="other">모델 %1$d개를 다운로드할까요?</item>
     </plurals>
-    <string name="ai_download_ask_msg">%1$s: 인터넷에서 %2$s 다운로드합니다. 더 이상 묻지 않게 하려면 설정 › 이미지 처리 › 모델 다운로드에서 변경하세요.</string>
+    <string name="ai_download_ask_msg">%1$s: 인터넷에서 다운로드합니다(%2$s). 더 이상 묻지 않게 하려면 설정 › 이미지 처리 › 모델 다운로드에서 변경하세요.</string>
     <string name="not_now">나중에</string>
     <string name="pref_model_ask">모델 다운로드</string>
     <string name="model_ask_ask">모델이나 표지 글자 감지기를 다운로드할 때마다 먼저 묻습니다</string>
-    <string name="model_ask_never">묻지 않음: 모델은 선택하면, 표지 글자 감지기는 표지에 필요해지면 다운로드됩니다</string>
+    <string name="model_ask_never">묻지 않음: 모델은 선택할 때, 표지 글자 감지기는 표지에 필요할 때 다운로드됩니다</string>
     <string name="ai_model_info">%1$s\n\n제작: %2$s\n라이선스: %3$s\n출처: %4$s\n수정 없이 다운로드한 곳: %5$s</string>
     <string name="ai_author_converted">%1$s, ncnn 변환: %2$s</string>
     <string name="ai_conversion_cunny">이 앱을 위해 mpv 셰이더 CuNNy-&lt;size&gt;-DS를 ncnn으로 변환한 것입니다. 가중치는 동일하며, 입출력은 RGB이고 각 레이어 앞에서 가장자리를 반복합니다. 소스인 수정되지 않은 셰이더와 변환 스크립트는 같은 저장소의 같은 리비전에 있습니다.</string>
@@ -1616,7 +1616,7 @@
     <string name="ai_model_info_imported_learned">%1$s\n\n직접 가져온 모델로, 출처나 라이선스를 알 수 없습니다. 이 기기에서 페이지당 약 %2$d초 걸립니다.</string>
     <string name="ai_model_delete_imported">%1$s 모델을 삭제할까요? 다시 사용하려면 파일을 다시 가져와야 합니다.</string>
     <string name="pref_page_spacing">페이지 간격</string>
-    <string name="pref_surround">이미지 배경</string>
+    <string name="pref_surround">페이지 배경</string>
     <string name="surround_black">검은색</string>
     <string name="surround_white">흰색</string>
     <string name="surround_theme">테마</string>
@@ -1630,11 +1630,11 @@
     <string name="resume_ask">묻기</string>
     <string name="resume_yes">예</string>
     <string name="resume_no">아니요</string>
-    <string name="pref_prev_chapter_backs">뒤로 반복해서 넘겨 이전 회차 열기</string>
+    <string name="pref_prev_chapter_backs">첫 페이지에서 계속 이전으로 넘기면 이전 회차 열기</string>
     <string name="prev_chapter_backs_off">꺼짐</string>
     <string name="prev_chapter_backs_2">2번 스와이프</string>
     <string name="prev_chapter_backs_3">3번 스와이프</string>
-    <string name="hint_prev_chapter">이전 회차를 열려면 뒤로 한 번 더 스와이프하세요</string>
+    <string name="hint_prev_chapter">한 번 더 스와이프하면 이전 회차가 열립니다</string>
     <string name="pref_two_page">두 페이지 펼쳐 보기</string>
     <string name="two_page_off">꺼짐</string>
     <string name="two_page_on">켜짐</string>
@@ -1647,7 +1647,7 @@
     <string name="pref_spreads">펼침면</string>
     <string name="pref_cover_alone">첫 페이지 단독</string>
     <string name="pref_cover_alone_desc">두 페이지로 펼쳐 볼 때 첫 페이지를 따로 표시합니다. ‘뷰어 설정’ 시트에서 책마다 다르게 설정할 수 있습니다.</string>
-    <string name="pref_hide_scanner_tags">스캔 제작자 표시 페이지 숨기기</string>
+    <string name="pref_hide_scanner_tags">스캔 제작자 크레딧 페이지 숨기기</string>
     <string name="pref_hide_scanner_tags_desc">스캔한 사람이 책 끝에 넣은 크레딧 페이지(zzzz, zWater)를 제외합니다</string>
     <string name="pref_inserted_pages">끼워 넣은 페이지(예: 156b)</string>
     <string name="inserted_pages_normal">다른 페이지처럼 함께 보기</string>
@@ -1655,7 +1655,7 @@
     <string name="inserted_pages_hide">숨기기</string>
     <string name="pref_pair_variants">배리언트 커버 함께 보기</string>
     <string name="pref_pair_variants_desc">두 페이지로 펼쳐 볼 때 배리언트 커버를 두 개씩 표시합니다</string>
-    <string name="pref_cover_fronts">앞뒤 이어진 표지: 앞면만</string>
+    <string name="pref_cover_fronts">앞뒤가 이어진 표지: 앞면만</string>
     <string name="pref_cover_fronts_desc">뒷면까지 들어 있는 표지 이미지에서 앞면만 표시합니다</string>
     <string name="pref_scale_pages">크기 조정: 확대하지 않은 페이지</string>
     <string name="pref_scale_zoom">크기 조정: 확대한 페이지</string>
@@ -1820,14 +1820,14 @@
     <string name="confirm_reset_adjust_title">이미지 조정을 초기화할까요?</string>
     <string name="confirm_reset_adjust_msg">이 책의 밝기, 대비, 채도를 설정에서 지정한 기본값으로 되돌립니다</string>
     <string name="confirm_mark_read_title">모두 읽음으로 표시할까요?</string>
-    <string name="confirm_mark_read_msg">“^1” 폴더에 바로 들어 있는 모든 책을 읽음으로 표시하고 현재 읽음 표시를 대체합니다. 읽기 진행 상황은 유지됩니다.</string>
+    <string name="confirm_mark_read_msg">“^1” 폴더에 있는 모든 책을 읽음으로 표시합니다(하위 폴더 제외). 현재 읽음 표시는 대체됩니다. 읽기 진행 상황은 유지됩니다.</string>
     <string name="confirm_mark_unread_title">모두 읽지 않음으로 표시할까요?</string>
-    <string name="confirm_mark_unread_msg">“^1” 폴더에 바로 들어 있는 모든 책의 읽음 표시를 지웁니다. 읽기 진행 상황은 유지됩니다.</string>
+    <string name="confirm_mark_unread_msg">“^1” 폴더에 있는 모든 책의 읽음 표시를 지웁니다(하위 폴더 제외). 읽기 진행 상황은 유지됩니다.</string>
     <plurals name="confirm_mark_read_many">
-        <item quantity="other">폴더 %1$d개에 바로 들어 있는 모든 책을 읽음으로 표시하고 현재 읽음 표시를 대체합니다. 읽기 진행 상황은 유지됩니다.</item>
+        <item quantity="other">폴더 %1$d개에 있는 모든 책을 읽음으로 표시합니다(하위 폴더 제외). 현재 읽음 표시는 대체됩니다. 읽기 진행 상황은 유지됩니다.</item>
     </plurals>
     <plurals name="confirm_mark_unread_many">
-        <item quantity="other">폴더 %1$d개에 바로 들어 있는 모든 책의 읽음 표시를 지웁니다. 읽기 진행 상황은 유지됩니다.</item>
+        <item quantity="other">폴더 %1$d개에 있는 모든 책의 읽음 표시를 지웁니다(하위 폴더 제외). 읽기 진행 상황은 유지됩니다.</item>
     </plurals>
     <string name="pref_pinch_peek">두 손가락을 벌려 살짝 보기</string>
     <string name="peek_off">꺼짐</string>
@@ -1912,7 +1912,7 @@
     <string name="theme_preview_light">밝게</string>
     <string name="theme_preview_dark">어둡게</string>
     <string name="theme_background">배경 이미지</string>
-    <string name="theme_background_hint">서재 뒤에 표시되며, ‘이미지 배경’이 ‘테마’이면 페이지 주변에도 표시됩니다</string>
+    <string name="theme_background_hint">서재 뒤에 표시되며, ‘페이지 배경’이 ‘테마’이면 페이지 주변에도 표시됩니다</string>
     <string name="theme_background_none">없음</string>
     <string name="theme_background_own">내 이미지</string>
     <string name="theme_background_add">이미지 추가…</string>

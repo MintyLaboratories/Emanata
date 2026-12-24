@@ -178,11 +178,18 @@ static page decode(const uint8_t * data, size_t size, size_t pad)
     uint8_t * copy = malloc(size > 0 ? size : 1);
     memcpy(copy, data, size);
     out.result = png_page_open(copy, size, 60000000, &p, &out.info);
-    free(copy);
-    if (out.result != PNG_PAGE_OK) {
+    if (out.result == PNG_PAGE_OK) {
+        out.result = png_page_load(p, copy, size);
+        if (out.result != PNG_PAGE_OK) {
+            uint8_t px[4];
+            CHECK(png_page_decode(p, px, 4, 4, NULL, NULL) == PNG_PAGE_BITMAP, "decoded though not loaded");
+            png_page_close(p);
+        }
+    } else {
         CHECK(p == NULL, "a page refused");
-        return out;
     }
+    free(copy);
+    if (out.result != PNG_PAGE_OK) return out;
     const size_t line = (size_t)out.info.width * 4, stride = line + pad, room = stride * out.info.rows;
     uint8_t * pixels = malloc(room);
     int asked = 0;
@@ -465,6 +472,18 @@ static void limits(void)
     // 80 filter bytes take one row more of 400 bytes.
     CHECK(info.rows == 81 && info.alpha, "%u rows", info.rows);
     uint8_t * pixels = malloc(400 * 81);
+    CHECK(png_page_decode(p, pixels, 400, 400 * 81, NULL, NULL) == PNG_PAGE_BITMAP, "decoded before it is loaded");
+    // Data other than it was opened from: cut, or its first IDAT chunk (after the header) longer.
+    for (size_t n = 0; n < f.size - 12; n += 7) {
+        uint8_t * cut = malloc(n > 0 ? n : 1);
+        memcpy(cut, f.data, n);
+        CHECK(png_page_load(p, cut, n) == PNG_PAGE_DAMAGED, "loaded from %zu bytes", n);
+        free(cut);
+    }
+    f.data[33]++;
+    CHECK(png_page_load(p, f.data, f.size) == PNG_PAGE_DAMAGED, "loaded a longer chunk");
+    f.data[33]--;
+    CHECK(png_page_load(p, f.data, f.size) == PNG_PAGE_OK && png_page_load(p, f.data, f.size) == PNG_PAGE_OK, "loaded twice");
     CHECK(png_page_decode(p, pixels, 400, 400 * 80, NULL, NULL) == PNG_PAGE_BITMAP, "a bitmap too small");
     CHECK(png_page_decode(p, pixels, 399, 400 * 81, NULL, NULL) == PNG_PAGE_BITMAP, "a bitmap too narrow");
     CHECK(png_page_decode(p, pixels, 400, 400 * 81, NULL, NULL) == PNG_PAGE_OK, "no stop asked");

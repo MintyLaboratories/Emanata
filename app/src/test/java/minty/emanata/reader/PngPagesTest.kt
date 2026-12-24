@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -32,17 +33,20 @@ class PngPagesTest {
     private class FakeKernel(val head: (Int, Int) -> PngHead = { w, h -> PngHead(7, PngKernel.DONE, w, h) }, val result: Int = PngKernel.DONE) : PngKernel {
         var opened = 0
         var closed = 0
+        var read: ByteArray? = null
         var out: Bitmap? = null
         var colors: ByteArray? = null
 
         override fun open(png: ByteArray, mostPixels: Long): PngHead {
             assertEquals(PixelLimits.WHOLE, mostPixels)
+            read = png
             val (w, h) = ImageHeaders.pngSize(png)!!
             return head(w, h).also { if (it.handle != 0L) opened++ }
         }
 
-        override fun decode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int {
+        override fun decode(handle: Long, png: ByteArray, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int {
             assertEquals(7L, handle)
+            assertSame(read, png)
             this.out = out
             this.colors = colors
             if (stop.stop()) return PngKernel.CANCELED
@@ -244,7 +248,9 @@ class PngPagesTest {
         assertTrue(red(Decoders.decode(page(IccProfiles.srgb()), Target.NATIVE)))
         assertNull(k.colors)
         assertEquals(1, k.closed)
+        k.out = null
         assertFalse(red(Decoders.decode(page(IccProfiles.rgbTable()), Target.NATIVE)))
+        assertNull("its pixels are not read for it", k.out)
         assertEquals("profile", PngPages.refusal.get())
         assertEquals(2, k.closed)
     }

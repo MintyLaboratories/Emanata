@@ -66,7 +66,7 @@ int main(int argc, char ** argv)
                     if (!taken) break;
                     room = (size_t)info.width * 4 * info.rows;
                     pixels = malloc(room);
-                    taken = png_page_decode(page, pixels, (size_t)info.width * 4, room, NULL, NULL) == PNG_PAGE_OK;
+                    taken = png_page_load(page, data, size) == PNG_PAGE_OK && png_page_decode(page, pixels, (size_t)info.width * 4, room, NULL, NULL) == PNG_PAGE_OK;
                     png_page_close(page);
                     if (r >= 0) ours[r] = now() - from;
                 } else {

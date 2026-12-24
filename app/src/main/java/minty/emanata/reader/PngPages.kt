@@ -31,15 +31,15 @@ internal class PngHead(
  * [LibPng]; JVM tests stand in their own.
  */
 internal interface PngKernel {
-    /** Reads the headers of [png] and copies its compressed pixels; one of more than [mostPixels] is refused. */
+    /** Reads the headers of [png], not its pixels; one of more than [mostPixels] is refused. */
     fun open(png: ByteArray, mostPixels: Long): PngHead
 
     /**
-     * Decodes what [handle] holds, once, into the first rows of [out], an ARGB_8888 bitmap of
+     * Decodes [png], which [handle] was opened from, once, into the first rows of [out], an ARGB_8888 bitmap of
      * [PngHead.rows] rows; [stop] is asked before inflating and every few rows after. [colors], when
      * given, are the pixels of each sample value of a page of one channel ([PngColors.pixels]). One of the results below.
      */
-    fun decode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int
+    fun decode(handle: Long, png: ByteArray, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int
 
     fun close(handle: Long)
 
@@ -68,7 +68,7 @@ internal object LibPng : PngKernel {
         return PngHead(handle, v[0], v[1], v[2], v[3], v[4] != 0, v[5] != 0, v[6] != 0, chunk)
     }
 
-    override fun decode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int = nDecode(handle, out, colors, stop)
+    override fun decode(handle: Long, png: ByteArray, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int = nDecode(handle, png, out, colors, stop)
 
     override fun close(handle: Long) = nClose(handle)
 
@@ -76,7 +76,7 @@ internal object LibPng : PngKernel {
     private external fun nOpen(png: ByteArray, mostPixels: Long, out: IntArray): Long
 
     @JvmStatic
-    private external fun nDecode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int
+    private external fun nDecode(handle: Long, png: ByteArray, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int
 
     @JvmStatic
     private external fun nClose(handle: Long)
@@ -127,7 +127,7 @@ object PngPages {
             val colors = if (head.profiled) PngColors.of(bytes) ?: return refuse(PROFILE, null) else null
             val out = bitmapFor(bytes, head, colors) ?: return null
             val result = try {
-                k.decode(head.handle, out, colors?.pixels) { canceled() }
+                k.decode(head.handle, bytes, out, colors?.pixels) { canceled() }
             } catch (t: Throwable) {
                 out.recycle()
                 throw t

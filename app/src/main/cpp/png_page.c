@@ -29,7 +29,9 @@ struct png_page {
     // The pixel of each sample value: below 8 bits, and of 8 bits where `colored`.
     uint8_t shades[256][4];
     int colored;
-    // The zlib stream: the IDAT chunks' data in a row.
+    // Where the first IDAT chunk is in the file.
+    size_t first;
+    // The zlib stream: the IDAT chunks' data in a row; NULL until loaded.
     uint8_t * packed;
     size_t packed_size;
     // Its size inflated: each row after its filter byte.
@@ -230,16 +232,19 @@ static int srgb_chrm(const uint8_t * d)
     return 1;
 }
 
-// Copies the IDAT chunks from `at` on, `size` bytes in all, to page->packed; 0 when one's CRC is wrong or its
+// Copies the IDAT chunks to `packed`, page->packed_size bytes in all; 0 when one's CRC is wrong or its
 // length no longer the one counted.
-static int gather(png_page * page, const uint8_t * data, size_t at, size_t size)
+static int gather(const png_page * page, const uint8_t * data, size_t length, uint8_t * packed)
 {
-    while (page->packed_size < size) {
+    size_t at = page->first, left = page->packed_size;
+    while (left > 0) {
+        if (at > length || length - at < 12) return 0;
         const uint32_t n = be32(data + at);
         const uint8_t * d = data + at + 8;
-        if (n > size - page->packed_size || libdeflate_crc32(0, d - 4, (size_t)n + 4) != be32(d + n)) return 0;
-        memcpy(page->packed + page->packed_size, d, n);
-        page->packed_size += n;
+        if (n > left || n > length - at - 12 || libdeflate_crc32(0, d - 4, (size_t)n + 4) != be32(d + n)) return 0;
+        memcpy(packed, d, n);
+        packed += n;
+        left -= n;
         at += 12 + (size_t)n;
     }
     return 1;
@@ -269,7 +274,7 @@ static int read_chunks(png_page * page, const uint8_t * data, size_t length, uin
         if ((ihdr == NULL) != (type == CHUNK('I', 'H', 'D', 'R'))) return PNG_PAGE_DAMAGED;
         const int idat = type == CHUNK('I', 'D', 'A', 'T');
         if (first != 0 && !idat) past = 1;
-        // Those of IDAT are checked as it is copied; text is not read.
+        // Those of IDAT are checked as it is loaded; text is not read.
         if (!idat && !harmless(type) && libdeflate_crc32(0, d - 4, (size_t)size + 4) != be32(d + size)) return PNG_PAGE_DAMAGED;
         const int before_palette = first == 0 && plte == NULL;
         switch (type) {
@@ -338,14 +343,9 @@ static int read_chunks(png_page * page, const uint8_t * data, size_t length, uin
     // Beside an sRGB chunk, sRGB's own gAMA and cHRM say nothing new; alone, gAMA is a plain power curve.
     info->tagged = foreign || (!srgb && (gama || chrm));
 
-    page->packed = malloc(packed);
-    if (page->packed == NULL) return PNG_PAGE_NO_MEMORY;
-    if (!gather(page, data, first, packed)) return PNG_PAGE_DAMAGED;
-
+    page->first = first;
+    page->packed_size = packed;
     page->raw_size = raw_size(page);
-    // zlib refuses to look back past the window its header names; libdeflate does not check.
-    const int window = page->packed[0] >> 4;
-    if (window < 7 && page->raw_size > (size_t)256 << window) return PNG_PAGE_DAMAGED;
     const size_t line = (size_t)info->width * 4;
     info->rows = info->height;
     if (!info->interlaced && row_bytes(page, info->width) <= line && page->raw_size > line * info->height) {
@@ -381,6 +381,21 @@ void png_page_close(png_page * page)
     if (page == NULL) return;
     free(page->packed);
     free(page);
+}
+
+int png_page_load(png_page * page, const uint8_t * data, size_t length)
+{
+    free(page->packed);
+    page->packed = NULL;
+    uint8_t * packed = malloc(page->packed_size);
+    if (packed == NULL) return PNG_PAGE_NO_MEMORY;
+    // zlib refuses to look back past the window its header names; libdeflate does not check.
+    if (!gather(page, data, length, packed) || (packed[0] >> 4 < 7 && page->raw_size > (size_t)256 << (packed[0] >> 4))) {
+        free(packed);
+        return PNG_PAGE_DAMAGED;
+    }
+    page->packed = packed;
+    return PNG_PAGE_OK;
 }
 
 int png_page_colors(png_page * page, const uint8_t * colors, size_t size)

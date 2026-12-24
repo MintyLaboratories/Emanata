@@ -46,15 +46,18 @@ typedef struct png_page png_page;
 // Asked between steps; nonzero stops the decode.
 typedef int (*png_page_stop)(void * arg);
 
-// Reads the headers of a PNG of `length` bytes and copies its compressed pixels, so `data` need not
-// outlive the call. PNG_PAGE_OK gives a page to close with png_page_close; `info` is filled as far as read.
+// Reads the headers of a PNG of `length` bytes, not its pixels: of a page left to the platform this is
+// all that is lost. PNG_PAGE_OK gives a page to close with png_page_close; `info` is filled as far as read.
 int png_page_open(const uint8_t * data, size_t length, uint64_t most_pixels, png_page ** out, png_page_info * info);
 
 // Makes `colors` the pixels of the sample values 0, 1, ... of a page of one channel of up to 8 bits: RGBA as
 // they go into the bitmap, `size` bytes, 4 for each value there can be. 0 when the page or the size is another.
 int png_page_colors(png_page * page, const uint8_t * colors, size_t size);
 
-// Decodes `page`, once, into the first `height` rows of `pixels`, `size` bytes of rows `stride` apart.
+// Copies the compressed pixels from the `data` the page was opened from, which need not outlive the call.
+int png_page_load(png_page * page, const uint8_t * data, size_t length);
+
+// Decodes `page`, loaded before, once, into the first `height` rows of `pixels`, `size` bytes of rows `stride` apart.
 // After anything but PNG_PAGE_OK the pixels hold garbage.
 int png_page_decode(png_page * page, uint8_t * pixels, size_t stride, size_t size, png_page_stop stop, void * arg);
 

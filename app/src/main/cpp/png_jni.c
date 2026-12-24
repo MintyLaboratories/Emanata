@@ -43,16 +43,23 @@ EXPORT jlong JNICALL Java_minty_emanata_reader_LibPng_nOpen(JNIEnv * env, jclass
     return (jlong)(intptr_t)page;
 }
 
-EXPORT jint JNICALL Java_minty_emanata_reader_LibPng_nDecode(JNIEnv * env, jclass type, jlong handle, jobject bitmap, jbyteArray colors, jobject stop)
+EXPORT jint JNICALL Java_minty_emanata_reader_LibPng_nDecode(JNIEnv * env, jclass type, jlong handle, jbyteArray data, jobject bitmap, jbyteArray colors, jobject stop)
 {
     (void)type;
+    png_page * page = (png_page *)(intptr_t)handle;
     if (colors != NULL) {
         uint8_t rgba[4 * 256];
         const jsize size = (*env)->GetArrayLength(env, colors);
         if ((size_t)size > sizeof(rgba)) return PNG_PAGE_BITMAP;
         (*env)->GetByteArrayRegion(env, colors, 0, size, (jbyte *)rgba);
-        if (!png_page_colors((png_page *)(intptr_t)handle, rgba, (size_t)size)) return PNG_PAGE_BITMAP;
+        if (!png_page_colors(page, rgba, (size_t)size)) return PNG_PAGE_BITMAP;
     }
+    const jsize length = (*env)->GetArrayLength(env, data);
+    void * bytes = (*env)->GetPrimitiveArrayCritical(env, data, NULL);
+    if (bytes == NULL) return PNG_PAGE_NO_MEMORY;
+    const int loaded = png_page_load(page, bytes, (size_t)length);
+    (*env)->ReleasePrimitiveArrayCritical(env, data, bytes, JNI_ABORT);
+    if (loaded != PNG_PAGE_OK) return loaded;
     AndroidBitmapInfo info;
     void * pixels = NULL;
     asker a = { env, stop, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, stop), "stop", "()Z") };
@@ -60,7 +67,7 @@ EXPORT jint JNICALL Java_minty_emanata_reader_LibPng_nDecode(JNIEnv * env, jclas
         info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
         return PNG_PAGE_BITMAP;
     }
-    const int result = png_page_decode((png_page *)(intptr_t)handle, pixels, info.stride, (size_t)info.stride * info.height, asked, &a);
+    const int result = png_page_decode(page, pixels, info.stride, (size_t)info.stride * info.height, asked, &a);
     AndroidBitmap_unlockPixels(env, bitmap);
     return result;
 }

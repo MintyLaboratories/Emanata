@@ -254,15 +254,23 @@ Brightness, contrast and saturation each run -100..+100.
 - Changes are per book, with a reset to the defaults set in Settings.
 - A **night** filter sits on top.
 
-### Brightness drag
+### Screen brightness
 
-Paging left or right, drag up for brighter, down for darker.
+**Screen brightness** is how bright the screen is while you read. It is not the **Brightness** adjustment, which changes the page's colors.
 
-- Crossing 0 holds there for 15% of the screen height.
+- **Auto** (on by default) keeps the system's brightness. The slider sets one of your own, 1 to 100% (50% until moved), and turns Auto off.
+- Both are in the reader sheet, above the adjustments, and in Settings → Screen. The setting is for every book.
+- The percentages follow the same curve as Android's brightness slider. 1% is dark but readable; the screen never turns off.
+- It holds in the reader, its dialogs and sheets, the Pages grid and the crop screen. Every other screen has the system's brightness, and the system's setting is never changed.
+- Battery saver leaves it as set, though the device may dim the screen by itself.
+
+**Swipe vertically to change brightness** (Settings → Screen, off by default) changes it while paging left or right: up is brighter, down is darker, a screen height is the whole range.
+
+- With Auto on, a swipe goes on from the system's brightness and turns Auto off. The **Auto** switch in the reader sheet brings it back.
 - A drag locks to its first direction: vertical never turns the page, horizontal never changes brightness.
 - It starts only with the finger down on the page image itself, not its margins or letterbox.
 - It also starts only outside the system's gesture areas (the home strip at the bottom, the back edges at the sides), so system swipes never change brightness.
-- A pill near the top shows the value (`Brightness +12`) over a -100..+100 bar. It ticks and highlights 0 on snapping there, and fades a second after release.
+- A pill near the top shows the percentage (`Screen brightness 40%`) over a bar, and fades a second after release.
 
 ## Moving through a book
 
@@ -448,7 +456,7 @@ The **reader settings** sheet holds the reading options in four groups:
 | Group | Options |
 | --- | --- |
 | Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
-| Color | filter, brightness, contrast, saturation, night filter |
+| Color | filter, screen brightness, adjustments (brightness, contrast, saturation), night filter |
 | Image processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |
 
@@ -469,7 +477,7 @@ The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸
 
 ### Screen options
 
-The reader also has orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars.
+The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars.
 
 ### Book info
 

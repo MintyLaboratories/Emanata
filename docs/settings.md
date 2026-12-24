@@ -107,13 +107,15 @@ All advanced:
 
 ## Screen
 
+- **[Screen brightness](reader.md#screen-brightness)**: **Auto** (on), and a slider (50%) for a brightness of your own while reading.
+- **Swipe vertically to change brightness** (off): changes Screen brightness and turns its Auto off.
 - **Start in fullscreen** (on).
 - **Keep the screen lit** (off) while reading.
 - **[Image background](reader.md#image-background)** (Black): what shows around the page. The picture behind the library is **Background image**, in [Theme](#general).
 
 ### Default adjustments
 
-**Brightness**, **Contrast** and **Saturation** (all 0) of every book's pages.
+**Brightness**, **Contrast** and **Saturation** (all 0) of every book's pages. They change the page's colors, not the screen.
 
 ## Image processing
 
@@ -397,7 +399,6 @@ Good to know:
 
 - Tap zone layout (or off), width (5 to 33% of the screen, 15% by default; grayed while off) and right-to-left mirroring.
 - **Use volume keys to turn pages** (off).
-- **Swipe vertically to change brightness** (on).
 - **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in the tap zones wait for a possible second tap, which zooms.
 - **Momentum scrolling** (advanced, on by default): zoomed pages keep gliding after a flick and stop at their edges.
 

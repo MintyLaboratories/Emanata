@@ -37,7 +37,7 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 - Left to right, right to left or top to bottom; page by page or as one long strip.
 - Detects webtoons and right-to-left manga where the book gives it away.
 - One page or two side by side. Spreads cut into two files are joined.
-- Fit, zoom, auto-crop, color adjustments, page filters and a night filter.
+- Fit, zoom, auto-crop, color adjustments, page filters, a night filter and a screen brightness of its own.
 - Auto-scroll, tap zones and volume keys.
 - The next chapter opens by itself.
 

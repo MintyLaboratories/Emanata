@@ -18,6 +18,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import minty.emanata.R
+import minty.emanata.testing.close
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.BackgroundAdjust
 import minty.emanata.theme.BackgroundAnchor
@@ -234,6 +236,67 @@ class ThemeActivityBackgroundTest {
             assertEquals(shown, button().text.toString())
         }
         assertEquals(context.getString(R.string.theme_background_failed), ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun aPictureBeingAddedOutlivesTheScreenButGivesWayToALaterChoice() {
+        for (later in listOf(false, true)) {
+            val controller = Robolectric.buildActivity(ThemeActivity::class.java).setup()
+            idle()
+            val file = Slow(png(90 + if (later) 1 else 0))
+            controller.get().pick(R.id.theme_background_image, "Add a picture…")
+            controller.get().answer(file)
+            val adding = controller.get().background.adding!!
+            controller.close()
+            if (later) store.setBackground(ThemePresets.INFINITY, null)
+            file.release.countDown()
+            idleUntil("the picture read") { adding.isCompleted }
+            assertEquals(!later, store.background()?.image is BackgroundImage.File)
+        }
+    }
+
+    /** Opens the Theme screen and has it ask for a file to import. */
+    private fun importing() = Robolectric.buildActivity(ThemeActivity::class.java).setup().also {
+        idle()
+        it.get().findViewById<View>(R.id.theme_import).performClick()
+    }
+
+    private fun shared(name: String) = ThemeJson.export(store.find(ThemePresets.INK)!!.copy(name = name, background = null), null).toByteArray()
+
+    @Test
+    fun aThemeIsImportedAndAppliedThoughTheScreenClosesAtOnce() {
+        val controller = importing()
+        assertNull(LiveTheme.colors)
+        controller.closeRightAfter { controller.get().answer(shared("Shared")) }
+        idleUntil("the theme applied") { LiveTheme.colors != null }
+        assertEquals("Shared", store.current().name)
+        assertEquals(store.colors(), LiveTheme.colors)
+    }
+
+    @Test
+    fun aThemeChosenWhileAnotherIsImportedStaysChosen() {
+        val controller = importing()
+        val file = Slow(shared("Shared"))
+        controller.get().answer(file)
+        store.select(ThemePresets.PUMPKIN)
+        file.release.countDown()
+        idleUntil("the theme imported") { store.customs().isNotEmpty() }
+        assertEquals(ThemePresets.PUMPKIN, store.currentId)
+        controller.close()
+    }
+
+    @Test
+    fun aThemeIsExportedThoughTheScreenClosesAtOnce() {
+        val controller = Robolectric.buildActivity(ThemeActivity::class.java).setup()
+        idle()
+        val screen = controller.get()
+        screen.findViewById<View>(R.id.theme_export).performClick()
+        val asked = shadowOf(screen).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/Closed.json")
+        val out = ByteArrayOutputStream()
+        shadowOf(screen.contentResolver).registerOutputStream(uri, out)
+        controller.closeRightAfter { screen.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri)) }
+        idleUntil("the theme written") { out.size() > 0 }
     }
 
     @Test

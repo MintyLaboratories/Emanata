@@ -4,6 +4,7 @@ import android.content.Context
 import minty.emanata.data.Prefs
 import org.json.JSONObject
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The theme presets: the built-ins ([ThemePresets]) and the user's own (stored as JSON), and which one
@@ -46,8 +47,20 @@ class ThemeStore(context: Context) {
         return own.background
     }
 
-    /** Gives theme [id] [background], or none; a built-in keeps the change apart from what it comes with. */
-    fun setBackground(id: String, background: ThemeBackground?) {
+    /** Notes that theme [id]'s background is being asked for, one that takes time to make: [setBackground] takes what this gives. */
+    fun askBackground(id: String): Any = ask(id)
+
+    /** Notes that a theme that takes time to read is being asked for, to be chosen: [add] takes what this gives. */
+    fun askChoice(): Any = ask(CHOICE)
+
+    private fun ask(what: String): Any = Any().also { asked[what] = it }
+
+    /**
+     * Gives theme [id] [background], or none; a built-in keeps the change apart from what it comes with.
+     * One [asked] for earlier ([askBackground]) gives way to any set or asked for since.
+     */
+    fun setBackground(id: String, background: ThemeBackground?, asked: Any = ask(id)) {
+        if (ThemeStore.asked[id] !== asked) return
         if (id in ThemePresets.ORDER) {
             val changed = changedBackgrounds()
             if (background == ThemePresets.background(id)) changed.remove(id) else changed.put(id, background?.toJson() ?: JSONObject.NULL)
@@ -70,19 +83,23 @@ class ThemeStore(context: Context) {
     }
 
     fun select(id: String) {
+        ask(CHOICE)
         prefs.themePreset = id
     }
 
     /** A copy of [source] named [name], both modes complete, added to the user's own and chosen. */
-    fun saveAs(source: ThemePreset, name: String): ThemePreset {
-        val copy = source.complete().copy(id = newId(), name = name, builtIn = false)
+    fun saveAs(source: ThemePreset, name: String): ThemePreset = add(source.copy(name = name))
+
+    /**
+     * Adds [imported] (any id it had replaced), both modes complete, to the user's own and chooses it;
+     * one [asked] for earlier ([askChoice]) is not chosen when another was chosen or asked for since.
+     */
+    fun add(imported: ThemePreset, asked: Any = askChoice()): ThemePreset {
+        val copy = imported.complete().copy(id = newId(), builtIn = false)
         putCustoms(customs() + copy)
-        select(copy.id)
+        if (ThemeStore.asked[CHOICE] === asked) select(copy.id)
         return copy
     }
-
-    /** Adds [imported] (any id it had replaced) to the user's own and chooses it. */
-    fun add(imported: ThemePreset): ThemePreset = saveAs(imported, imported.name)
 
     /** Replaces the user's own preset of [preset]'s id; built-ins are not changed. */
     fun update(preset: ThemePreset) {
@@ -115,4 +132,12 @@ class ThemeStore(context: Context) {
     }
 
     private fun newId() = "custom-" + UUID.randomUUID().toString().take(8)
+
+    private companion object {
+        /** In [asked], which theme is chosen; a theme's id stands for its background. */
+        const val CHOICE = "choice"
+
+        /** What was asked for last, by any store of the app. */
+        val asked = ConcurrentHashMap<String, Any>()
+    }
 }

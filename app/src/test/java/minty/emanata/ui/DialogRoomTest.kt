@@ -125,6 +125,9 @@ class DialogRoomTest {
     }
 
     @Test
+    fun searchSiteForm() = everywhere(AboutActivity::class.java) { SearchSitesDialog.editor(it, prefs, 0) {} }
+
+    @Test
     fun viewRingOptions() = everywhere(AboutActivity::class.java) { RingOptionsDialog.show(it, prefs) }
 
     @Test

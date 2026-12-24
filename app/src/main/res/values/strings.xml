@@ -362,6 +362,9 @@
     <string name="search_site_url">URL</string>
     <!-- {q} stays as it is. -->
     <string name="search_site_url_hint">{q} is replaced by what you search for</string>
+    <!-- A switch: the site has pages for series, none for single issues or volumes. -->
+    <string name="search_site_series_only">Lists series only</string>
+    <string name="search_site_series_only_hint">Books are searched without their number</string>
     <string name="search_site_no_name">Enter a name</string>
     <string name="search_site_same_name">Another site has this name</string>
     <string name="search_site_not_web">Enter an http or https address</string>

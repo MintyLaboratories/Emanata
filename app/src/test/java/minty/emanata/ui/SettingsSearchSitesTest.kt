@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
@@ -203,6 +204,37 @@ class SettingsSearchSitesTest {
         assertEquals(context.getString(R.string.search_site_not_web), form.findViewById<TextInputLayout>(R.id.search_site_url_layout)!!.error.toString())
         form.fill("Old", "https://old.example/?q={q}")
         assertEquals(listOf("A", "Old"), prefs.searchSites.enabled.map { it.name })
+    }
+
+    private fun AlertDialog.seriesOnly(): MaterialSwitch = findViewById(R.id.search_site_series_only)!!
+
+    @Test
+    fun theFormShowsAndStoresWhetherASiteListsSeriesOnly() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("S", "https://s.example/{q}", enabled = false, seriesOnly = true)))
+        val dialog = open(settings())
+        fun edit(at: Int): AlertDialog {
+            dialog.rows().site(at)!!.itemView.findViewById<View>(R.id.search_site_text).performClick()
+            idle()
+            return ShadowDialog.getLatestDialog() as AlertDialog
+        }
+        // Another change keeps the mark, and the site's place and state.
+        val marked = edit(1)
+        assertTrue(marked.seriesOnly().isChecked)
+        marked.fill("S2", "https://s.example/{q}")
+        assertEquals(SearchSite("S2", "https://s.example/{q}", enabled = false, seriesOnly = true), prefs.searchSites.all[1])
+        val plain = edit(0)
+        assertFalse(plain.seriesOnly().isChecked)
+        plain.seriesOnly().performClick()
+        assertFalse("nothing is stored before Save", prefs.searchSites.all[0].seriesOnly)
+        plain.fill("A", "https://a.example/{q}")
+        assertEquals(SearchSite("A", "https://a.example/{q}", seriesOnly = true), prefs.searchSites.all[0])
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        val new = ShadowDialog.getLatestDialog() as AlertDialog
+        assertFalse(new.seriesOnly().isChecked)
+        new.seriesOnly().performClick()
+        new.fill("New", "https://new.example/{q}")
+        assertEquals(SearchSite("New", "https://new.example/{q}", seriesOnly = true), prefs.searchSites.all.last())
     }
 
     @Test

@@ -5,8 +5,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
-/** A site to search: [name] and a URL [template] holding [SearchSites.QUERY] where the query goes. */
-data class SearchSite(val name: String, val template: String, val enabled: Boolean = true) {
+/**
+ * A site to search: [name] and a URL [template] holding [SearchSites.QUERY] where the query goes.
+ * One that lists series only ([seriesOnly]) gets a book's series without its number ([SearchQuery.forSite]).
+ */
+data class SearchSite(val name: String, val template: String, val enabled: Boolean = true, val seriesOnly: Boolean = false) {
 
     /**
      * [template] with [query] URL-encoded in place of each `{q}` (a space becomes `%20`, valid in a
@@ -76,7 +79,7 @@ data class SearchSites(val all: List<SearchSite>) {
     }
 
     fun encode(): String = JSONArray().apply {
-        for (s in all) put(JSONObject().put("name", s.name).put("url", s.template).put("on", s.enabled))
+        for (s in all) put(JSONObject().put("name", s.name).put("url", s.template).put("on", s.enabled).put("series", s.seriesOnly))
     }.toString()
 
     enum class Problem { NO_NAME, SAME_NAME, NOT_WEB, NO_QUERY, USER_INFO }
@@ -84,14 +87,14 @@ data class SearchSites(val all: List<SearchSite>) {
     companion object {
         const val QUERY = "{q}"
 
-        /** The sites a fresh install has, removable like any other. No Google. */
+        /** The sites a fresh install has, removable like any other. No Google. Those with no page per issue or volume are [SearchSite.seriesOnly]. */
         val PRESETS = SearchSites(
             listOf(
                 SearchSite("League of Comic Geeks", "https://leagueofcomicgeeks.com/search?keyword={q}"),
                 SearchSite("ComicVine", "https://comicvine.gamespot.com/search/?q={q}"),
                 SearchSite("Grand Comics Database", "https://www.comics.org/searchNew/?q={q}"),
-                SearchSite("MangaUpdates", "https://www.mangaupdates.com/site/search/result?search={q}"),
-                SearchSite("AniList", "https://anilist.co/search/manga?search={q}"),
+                SearchSite("MangaUpdates", "https://www.mangaupdates.com/site/search/result?search={q}", seriesOnly = true),
+                SearchSite("AniList", "https://anilist.co/search/manga?search={q}", seriesOnly = true),
                 SearchSite("Goodreads", "https://www.goodreads.com/search?q={q}"),
                 SearchSite("Internet Archive", "https://archive.org/search?query={q}", enabled = false),
                 SearchSite("DuckDuckGo", "https://duckduckgo.com/?q={q}", enabled = false),
@@ -126,9 +129,10 @@ data class SearchSites(val all: List<SearchSite>) {
                 val name = (o.opt("name") as? String)?.trim() ?: continue
                 val url = (o.opt("url") as? String)?.trim() ?: continue
                 val on = o.opt("on") as? Boolean ?: true
+                val seriesOnly = o.opt("series") as? Boolean ?: false
                 when (SearchSites(out).problem(name, url)) {
                     Problem.NO_NAME, Problem.SAME_NAME -> {}
-                    else -> out += SearchSite(name, url, on)
+                    else -> out += SearchSite(name, url, on, seriesOnly)
                 }
             }
             return SearchSites(out)

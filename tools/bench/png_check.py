@@ -9,8 +9,8 @@ Run from the repository root with Python 3.10+ (standard library only):
     py tools/bench/png_check.py judge --out <dir>              # the kept results again, no device
 
 Manga is what most PNG pages are, so gray pages (`gray_pages`) are judged on their own and first: the candidate is
-adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's. One it
-leaves to Android is slower by what it took to refuse it, which is timed by itself: two whole decodes vary by more.
+adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's,
+nor when shown at its own size. One it leaves to Android is slower by what it took to refuse it, which is timed by itself: two whole decodes vary by more.
 Neither color pages nor, where `--from` names pages, synthetic ones make up for slow gray ones.
 
 Install a bench build first (`./gradlew assembleBench`): in a debug build nothing is valid. The screen must be on
@@ -458,12 +458,17 @@ def judge_gray(f: dict) -> list[dict]:
     """The criteria of gray pages alone. Those the candidate left to Android are in the median too: it gains nothing on them."""
     groups = gray_pages(f)
     medians = {name: middle(times) for name, times in groups.items()}
-    slowest = max((t for times in groups.values() for t in times), key=share, default=None)
+
+    def none_slower(criterion: str, key: str) -> dict:
+        slowest = max((t for times in groups.values() for t in times), key=lambda t: share(t, key), default=None)
+        return {"criterion": criterion, "found": slowest and [slowest["time"], slowest["kind"], share(slowest, key)],
+                "pass": slowest is not None and share(slowest, key) <= MOST_GRAY}
+
     return [
         {"criterion": f"gray pages take at most {MOST_TYPICAL:.0%} of the time at the median", "found": medians,
          "pass": bool(medians) and max(medians.values()) <= MOST_TYPICAL},
-        {"criterion": f"no gray page takes over {MOST_GRAY:.0%} of the time", "found": slowest and [slowest["time"], slowest["kind"], share(slowest)],
-         "pass": slowest is not None and share(slowest) <= MOST_GRAY},
+        none_slower(f"no gray page takes over {MOST_GRAY:.0%} of the time", "ratio"),
+        none_slower(f"no gray page takes over {MOST_GRAY:.0%} shown at its own size, which copies its bitmap", "shownRatio"),
     ]
 
 

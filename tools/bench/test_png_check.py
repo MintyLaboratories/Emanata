@@ -42,7 +42,7 @@ def result(*pages: list[dict], sent: int = 0) -> str:
 def failed(*pages: list[dict], more: tuple = (), sent: int = 0, count: int | None = None) -> list[str]:
     lines = [{"sent": sent}, {"source": 0, "pages": len(pages) if count is None else count}, *(line for lines in pages for line in lines), *more]
     text = "\n".join(map(json.dumps, lines))
-    return [v["criterion"] for v in pc.judge(pc.parse(text))[2:] if not v["pass"]]
+    return [v["criterion"] for v in pc.judge(pc.parse(text))[3:] if not v["pass"]]
 
 
 class GrayPages(unittest.TestCase):
@@ -60,6 +60,18 @@ class GrayPages(unittest.TestCase):
     def test_no_gray_page_is_slower(self):
         self.assertEqual([True, True], self.passes(gray(0, 1.0), gray(1, 0.8), gray(2, 0.5)))
         self.assertEqual([True, False], self.passes(gray(0, 1.001), gray(1, 0.8), gray(2, 0.5)))
+
+    def test_no_gray_page_is_slower_shown_at_its_own_size(self):
+        def shown(*pages: list[dict]) -> bool:
+            verdict = pc.judge(pc.parse(result(*pages)))[2]
+            self.assertIn("gray page takes over 100% shown", verdict["criterion"])
+            return verdict["pass"]
+
+        self.assertTrue(shown(gray(0, 0.8, shown=1.0), page(1, 0.8, shown=1.04)))
+        self.assertFalse(shown(gray(0, 0.8, shown=1.001), gray(1, 0.8)))
+        # Android's bitmap needs no copy: a page left to it is slower by the time to refuse it alone.
+        self.assertTrue(shown(gray(0, 1.0, shown=1.02, taken=False, refused="profile", tried=0.02)))
+        self.assertFalse(shown(gray(0, 1.0, taken=False, refused="profile", tried=0.2)))
 
     def test_color_pages_do_not_make_up_for_them(self):
         self.assertEqual([False, False], self.passes(gray(0, 1.01), *(page(n, 0.3) for n in range(1, 20))))

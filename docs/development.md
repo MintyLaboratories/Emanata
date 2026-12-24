@@ -302,7 +302,7 @@ py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<a folder
 ```
 
 - It drives `PngCheckService` (debug and bench builds, shell only): each page by both in turns, the wall time to a finished bitmap, CPU time, most memory held, and whether pixels, alpha and color space are equal. It also tells why a page was left to the platform.
-- A page shown at its own size takes one copy more by the candidate, whose bitmap is mutable (Android 13 on). This is measured as a third turn, `shown`, and may not go over 105% either.
+- A page shown at its own size takes one copy more by the candidate, whose bitmap is mutable (Android 13 on). This is measured as a third turn, `shown`, and may not go over 105% either, for a gray page over 100%.
 - A page is gray when all its pixels are, however it is stored; those of 16 bits have the 105% bound alone. A gray page left to the platform counts in the median as measured, and is slower by the time it took to refuse it. That is timed by itself (`triedMs`) and counts from half a percent on, as two decodes of a page differ by more. A profile's colors are asked for on the first page alone, before the timing.
 - The synthetic manga pages have line art, screentones, black areas, and as scanned also noise and black borders, in three sizes and as a double page. They are stored as gray of 8, 4, 2 and 1 bits, gray with alpha and RGB, with zlib's default level, the best one, and as PNG optimizers do. Some have a color profile: a gray gamma, dot gain, sRGB.
 - With `--from` it tells how many of your pages have a color profile and how many were left to the platform for it, naming none.

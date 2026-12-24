@@ -559,7 +559,7 @@ internal class FileJobs(
                 ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset))?.use { reader ->
                     val entries = reader.entries
                     // Left as it is: its pages are in archives inside it.
-                    if (entries.any { Formats.isArchiveName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }) return@use plan.copy(done = true)
+                    if (Compactor.holdsArchives(entries)) return@use plan.copy(done = true)
                     val pages = entries.filter { Formats.isImageName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }
                     // Only where reading a page unpacks no other.
                     val lossy = if (how.op.step != null && reader.randomAccess) ConvertEstimate.lossyPages(pages.map { it.path }) { i -> reader.read(pages[i]) { head(it) } } else emptySet()
@@ -1179,7 +1179,7 @@ internal class FileJobs(
                 meter = meter ?: upscaling!!.meter(container),
                 name = File(path).name,
                 embed = embed?.let { e ->
-                    embedding(Remotes.file(path)) { names -> (e.reviewed[path] ?: sources.book(path, id, names)).also { metadata = it } }
+                    embedding(Remotes.file(path)) { book -> (e.reviewed[path] ?: sources.book(path, id, book.pages, said = book.embedded)).also { metadata = it } }
                 },
                 carry = stamp(), growth = upscaling?.growth ?: Compactor.GROWTH, ready = upscaling?.ready ?: 0,
                 weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE,
@@ -1298,7 +1298,7 @@ internal class FileJobs(
         val shares = SharePacker(p, rates, op, scratch, writeBack) { plan, copies, files, meter, told ->
             val request = Compactor.Request(
                 copies, convert, inPlace = false, suffix = "", cost = cost, folder = File(scratch, "made").apply { mkdirs() }, always = true, dotFolders = plan.unusualToo, marks = marks,
-                meter = meter, embed = embed?.let { e -> embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) } }, carry = stamp()
+                meter = meter, embed = embed?.let { e -> embedding(null) { book -> e.reviewed[plan.folder] ?: sources.folder(plan.folder, book) } }, carry = stamp()
             )
             compactor.run(request, { files }, told) as? Compactor.Result.Rebuilt ?: throw IOException("Not packed: ${File(plan.folder).name}")
         }
@@ -1414,7 +1414,7 @@ internal class FileJobs(
                         meter = meter ?: upscaling!!.meter(Container.FOLDER), growth = upscaling?.growth ?: Compactor.GROWTH, ready = upscaling?.ready ?: 0,
                         weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE,
                         embed = embed?.let { e ->
-                            embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
+                            embedding(null) { book -> e.reviewed[plan.folder] ?: sources.folder(plan.folder, book) }
                         },
                         carry = stamp(), sides = upscaling?.let { it::sides } ?: pages?.let { work -> { page -> sides.keep(work.sides(page)) } }
                     )
@@ -1715,7 +1715,7 @@ internal class FileJobs(
         val reader = ArchiveReader.open(file, NameCharset.forBook(id, prefs.charset)) ?: throw InPlaceEmbed.Refused(InPlaceEmbed.Why.NOT_ZIP, file.name)
         var embedded: Handovers.Embedded? = null
         val plan = reader.use { r ->
-            embedder.plan(file, r, embedding(Remotes.file(path)) { names -> (reviewed[path] ?: sources.book(path, id, names)).also { embedded = Handovers.Embedded(it) } })
+            embedder.plan(file, r, embedding(Remotes.file(path)) { book -> (reviewed[path] ?: sources.book(path, id, book.pages, said = book.embedded)).also { embedded = Handovers.Embedded(it) } })
         }
         return plan to embedded
     }
@@ -1773,10 +1773,10 @@ internal class FileJobs(
     }
 
     /**
-     * "Embed metadata" written by this app today, embedding what [metadata] gives for a book's
-     * page names, and the seam verdicts stored for [book] ([knownSeams]).
+     * "Embed metadata" written by this app today, embedding what [metadata] gives for a book as
+     * it is, and the seam verdicts stored for [book] ([knownSeams]).
      */
-    private fun embedding(book: File?, metadata: (List<String>) -> BookMetadata) =
+    private fun embedding(book: File?, metadata: (Compactor.Embedding.Source) -> BookMetadata) =
         stamp().let { s ->
             Compactor.Embedding(s.tool, s.written, seams = { names -> book?.let { knownSeams(it, names) }.orEmpty() }, metadata = metadata)
         }

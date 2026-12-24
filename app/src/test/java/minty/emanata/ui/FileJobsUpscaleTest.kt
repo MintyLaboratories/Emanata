@@ -22,6 +22,7 @@ import minty.emanata.data.FreeSpace
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
@@ -553,6 +554,15 @@ class FileJobsUpscaleTest {
         FileJobs(context, library, Prefs(context)).recover()
         assertEquals(listOf(ReadingDirection.RTL, ReadingDirection.RTL), directions(out))
         assertEquals(AiPicks.NONE, library.aiPicks(bookId(out)))
+    }
+
+    @Test
+    fun pagesHiddenOnlineAreKnownByTheirPlaceInTheFile() {
+        val book = zip("Book.cbz", 4)
+        // Online, pages 0 and 3 are not in the file.
+        library.setPageCounts(ref(book).id, PageCounts(6, 4, setOf(0, 3)))
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        assertEquals(setOf(0), jobs.upscales.look(listOf(book.absolutePath), emptyList()).single().hidden)
     }
 
     private class StoppedHere : Error("Stopped")

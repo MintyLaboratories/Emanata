@@ -9,6 +9,7 @@ import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmbedBuilder
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import java.io.ByteArrayOutputStream
@@ -34,7 +35,9 @@ import java.util.zip.Inflater
  * before the archive (a self-extractor) keeps every offset as it was. A root ComicInfo.xml
  * earlier in the file keeps its bytes but leaves the directory, its local header renamed
  * (`ComicInfo.old`), so streaming readers find one ComicInfo.xml. Refused for encrypted
- * entries and archives over several disks.
+ * entries and archives over several disks. Without a root one the new ComicInfo.xml starts from
+ * the one nearest the top in a folder, as the reader reads ([ComicInfo.entriesOf]), which stays
+ * as it is.
  *
  * Before the book is written, the bytes about to be overwritten and its length are kept in
  * [journals] and synced; the book is opened `"rw"`, which never truncates. A write that fails
@@ -94,7 +97,7 @@ class InPlaceEmbed(
 
     /**
      * Works out [book]'s rewrite, read through [reader] (its pages' names, sizes, CRCs and
-     * headers): its root ComicInfo.xml (first in directory order; made when there is none)
+     * headers): its root ComicInfo.xml (first in directory order), else the nearest in a folder, else a new one,
      * spliced in line with the pages ([ComicInfoSplice]) with ComicBookInfo from the comment
      * and what [embedding] gives. Throws [Refused] for a book left as it is. Blocking.
      */
@@ -104,7 +107,7 @@ class InPlaceEmbed(
         RandomAccessFile(book, "r").use { raf ->
             val layout = layout(raf, book.name)
             val infos = layout.records.filter { it.rootInfo }
-            val source = infos.firstOrNull()?.let { info(raf, layout, it, book.name) }
+            val source = infos.firstOrNull()?.let { info(raf, layout, it, book.name) } ?: inner(reader, book.name)
             val entries = reader.entries
             val others = entries.filter { !isRootInfo(it.path) }
             val pages = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
@@ -117,7 +120,9 @@ class InPlaceEmbed(
             }
             val found = ComicBookInfo.find(layout.comment)
             val names = pages.map { it.path }
-            val embed = EmbedBuilder.of(embedding.metadata(names), outPages, others, hash(), embedding.tool, embedding.written, embedding.seams(names))
+            val said = source?.let { EmbeddedSeed.of(ComicInfo.parse(it), names, entries, hash()) }
+            val seams = embedding.seams(names) + said?.seamsOf(names).orEmpty()
+            val embed = EmbedBuilder.of(embedding.metadata(Compactor.Embedding.Source(names, said)), outPages, others, hash(), embedding.tool, embedding.written, seams)
             val xml = ComicInfoSplice.splice(source ?: ComicInfoSplice.EMPTY, outPages, found?.fields.orEmpty(), embed)
                 ?: throw Refused(Why.INFO_KEPT, book.name)
             // From the old ComicInfo.xml when nothing follows it but the directory; else from the directory.
@@ -391,6 +396,20 @@ class InPlaceEmbed(
         }
         val crc = ByteBuffer.wrap(r.bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(16).toLong() and 0xFFFFFFFFL
         if (CRC32().apply { update(bytes) }.value != crc) throw Refused(Why.INFO_KEPT, name)
+        return bytes
+    }
+
+    /** The ComicInfo.xml [reader] finds nearest the top, for a book without a root one; null when it has none, [Refused] when it cannot be read or is too long. */
+    private fun inner(reader: ArchiveReader, name: String): ByteArray? {
+        val entry = ComicInfo.entriesOf(reader, ownOnly = true).firstOrNull() ?: return null
+        if (entry.size > ComicInfo.MAX_BYTES) throw Refused(Why.INFO_KEPT, name)
+        val bytes = try {
+            reader.read(entry) { it.readBytes() }
+        } catch (e: IOException) {
+            throw Refused(Why.INFO_KEPT, name)
+        }
+        val whole = (entry.size < 0 || bytes.size.toLong() == entry.size) && (entry.crc < 0 || CRC32().apply { update(bytes) }.value == entry.crc)
+        if (!whole) throw Refused(Why.INFO_KEPT, name)
         return bytes
     }
 

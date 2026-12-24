@@ -22,5 +22,5 @@ object ArchiveJunk {
     fun isLitterFolder(name: String): Boolean = LITTER_FOLDERS.any { it.equals(name, ignoreCase = true) }
 
     /** A dotfile name; `...Extras` and other names opening with an ellipsis are not hidden. */
-    private fun isHidden(name: String) = name.startsWith('.') && !name.startsWith("..")
+    internal fun isHidden(name: String) = name.startsWith('.') && !name.startsWith("..")
 }

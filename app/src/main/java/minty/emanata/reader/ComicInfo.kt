@@ -85,8 +85,8 @@ data class ComicInfo(
          */
         const val COMIC_BOOK_NAME = "ComicBook.xml"
 
-        /** Largest ComicInfo.xml read; real ones are a few kilobytes. */
-        const val MAX_BYTES = 256 * 1024
+        /** Largest ComicInfo.xml read; most are a few kilobytes, but with embedded data every page takes some 400 bytes, more with a long name. */
+        const val MAX_BYTES = 4 * 1024 * 1024
 
         private val PLAUSIBLE_YEARS = 1800..2200
 
@@ -96,11 +96,15 @@ data class ComicInfo(
         /** True for a path whose file name is ComicBook.xml ([COMIC_BOOK_NAME]). */
         fun isComicBook(path: String): Boolean = path.substringAfterLast('/').substringAfterLast('\\').equals(COMIC_BOOK_NAME, ignoreCase = true)
 
-        /** [xml] read leniently: what parsed before an error is kept. One with a document type gives nothing. */
+        /** [text] without its byte order mark, and without white space before its XML declaration, where XML allows none. */
+        internal fun withoutLead(text: String): String =
+            text.removePrefix("\uFEFF").let { t -> t.trimStart().takeIf { it.startsWith(DECLARATION) } ?: t }
+
+        /** [xml] read leniently: white space before its declaration is passed over, and what parsed before an error is kept. One with a document type gives nothing. */
         fun parse(xml: String): ComicInfo {
             val handler = Handler()
             try {
-                Sax.parse(InputSource(StringReader(xml.trimStart('\uFEFF'))), handler, namespaces = false)
+                Sax.parse(InputSource(StringReader(withoutLead(xml))), handler, namespaces = false)
             } catch (e: SAXException) {
                 // Lenient: keep what came before the error.
             } catch (e: Exception) {
@@ -112,11 +116,14 @@ data class ComicInfo(
         /** [bytes] in the encoding [charsetOf] finds, parsed by [parse]; bytes that do not decode become U+FFFD. */
         fun parse(bytes: ByteArray): ComicInfo = parse(String(bytes, charsetOf(bytes)))
 
+        private const val DECLARATION = "<?xml"
         private val DECLARED = Regex("""^<\?xml[^>]*?\sencoding\s*=\s*["']([A-Za-z][A-Za-z0-9._:-]*)["']""")
 
         /**
          * The encoding of an XML document: its byte order mark, else UTF-16 by the
-         * pattern of `<?`, else its declaration, else UTF-8 (what ComicInfo writers use).
+         * pattern of `<?`, else its declaration, else UTF-8 (what ComicInfo writers use). A
+         * declaration that would not read in the encoding it names (UTF-16 named in a document of
+         * one byte a letter, as some tools write) is wrong.
          */
         internal fun charsetOf(bytes: ByteArray): Charset {
             fun at(i: Int) = if (i < bytes.size) bytes[i].toInt() and 0xFF else -1
@@ -126,9 +133,10 @@ data class ComicInfo(
                 at(0) == 0x3C && at(1) == 0 && at(2) == 0x3F && at(3) == 0 -> Charsets.UTF_16LE
                 at(0) == 0 && at(1) == 0x3C && at(2) == 0 && at(3) == 0x3F -> Charsets.UTF_16BE
                 else -> {
-                    val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.ISO_8859_1)
+                    val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.ISO_8859_1).trimStart()
                     DECLARED.find(head)?.groupValues?.get(1)
-                        ?.let { name -> runCatching { Charset.forName(name) }.getOrNull() } ?: Charsets.UTF_8
+                        ?.let { name -> runCatching { Charset.forName(name) }.getOrNull() }
+                        ?.takeIf { String(DECLARATION.toByteArray(Charsets.ISO_8859_1), it) == DECLARATION } ?: Charsets.UTF_8
                 }
             }
         }

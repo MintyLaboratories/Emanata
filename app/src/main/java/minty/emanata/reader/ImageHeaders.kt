@@ -1,5 +1,8 @@
 package minty.emanata.reader
 
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
 /**
  * Image dimensions read from the first bytes of a file, without a decoder. Each
  * reader returns `[width, height]` as displayed, or null when the bytes are not
@@ -117,8 +120,33 @@ object ImageHeaders {
 
     /** The orientation tag of the EXIF block in `bytes[from, end)`, or null when absent. */
     private fun exifOrientation(bytes: ByteArray, from: Int, end: Int): Int? {
-        if (end - from < 14 || String(bytes, from, 6, Charsets.ISO_8859_1) != "Exif\u0000\u0000") return null
-        val tiff = from + 6
+        if (end - from < 14 || String(bytes, from, 6, Charsets.ISO_8859_1) != EXIF_LEAD) return null
+        return tiffOrientation(bytes, from + 6, end)
+    }
+
+    /**
+     * The orientation a WebP's `EXIF` chunk gives, 1 without one. Its lead `Exif`, which not every
+     * decoder passes over, may be there or not.
+     */
+    fun webpOrientation(bytes: ByteArray): Int {
+        var at = 12L
+        while (at + 8 <= bytes.size) {
+            val i = at.toInt()
+            val length = ByteBuffer.wrap(bytes, i + 4, 4).order(ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xFFFFFFFFL
+            if (String(bytes, i, 4, Charsets.ISO_8859_1) == "EXIF") {
+                val end = minOf(at + 8 + length, bytes.size.toLong()).toInt()
+                return exifOrientation(bytes, i + 8, end) ?: tiffOrientation(bytes, i + 8, end) ?: 1
+            }
+            at += 8 + length + (length and 1)
+        }
+        return 1
+    }
+
+    private const val EXIF_LEAD = "Exif\u0000\u0000"
+
+    /** The orientation tag of the TIFF structure in `bytes[tiff, end)`, or null when absent. */
+    private fun tiffOrientation(bytes: ByteArray, tiff: Int, end: Int): Int? {
+        if (end - tiff < 8) return null
         val little = when (String(bytes, tiff, 2, Charsets.ISO_8859_1)) {
             "II" -> true
             "MM" -> false

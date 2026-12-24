@@ -150,6 +150,34 @@ class InPlaceEmbedTest {
     }
 
     @Test
+    fun aComicInfoInAFolderStaysAndTheNewOneHasAllItSays() {
+        val deep = "<ComicInfo><Title>Deeper</Title></ComicInfo>".toByteArray()
+        val said = "<ComicInfo><Title>Sample</Title><Number>3</Number><Pages><Page Image=\"1\" Type=\"Story\" Bookmark=\"One\" /></Pages></ComicInfo>".toByteArray()
+        val inner = listOf("Book/Extra/ComicInfo.xml" to deep, "Book/ComicInfo.xml" to said) + pages.map { "Book/${it.first}" to it.second }
+        val book = zip("Book.cbz", inner)
+        repeat(2) {
+            embed(book)
+            assertEquals(inner.map { it.first } + "ComicInfo.xml", listed(book))
+            for ((name, bytes) in inner) assertArrayEquals(name, bytes, read(book, name))
+            val now = ArchiveReader.open(book, "UTF-8")!!.use { ComicInfo.read(it) }!!
+            assertEquals(listOf("Title" to "Sample", "Number" to "3"), now.fields.filter { it.first in setOf("Title", "Number") })
+            assertEquals(ComicInfo.Manga.YES_RTL, now.manga)
+            assertEquals(listOf(null, "Story", null), now.pages.map { it.type })
+            assertEquals("One", now.pages[1].attribute("Bookmark"))
+        }
+    }
+
+    @Test
+    fun anUnreadableComicInfoInAFolderIsNotHiddenByANewOne() {
+        for (bad in listOf("<ComicInfo><Title>".toByteArray(), ByteArray(ComicInfo.MAX_BYTES + 1) { 'a'.code.toByte() })) {
+            val book = zip("Book.cbz", listOf("Book/01.png" to page(1), "Book/ComicInfo.xml" to bad))
+            val before = book.readBytes()
+            assertEquals(InPlaceEmbed.Why.INFO_KEPT, assertThrows(InPlaceEmbed.Refused::class.java) { plan(book) }.why)
+            assertArrayEquals(before, book.readBytes())
+        }
+    }
+
+    @Test
     fun aVerifiedChainMovesToTheNewDirectoryWithEmbedAppended() {
         val book = zip("Book.cbz", pages)
         assertTrue(OutputMarks.write(book, ByteArray(0), listOf(OutputMarks.Operation.REPACK), Xxh3Port))

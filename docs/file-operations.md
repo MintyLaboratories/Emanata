@@ -295,7 +295,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 | Lossless JPEG XL | The same, encoded again at a higher effort | Checked the same way |
 | JPEG XL holding a JPEG | The JPEG, transcoded again | Checked the same way |
 
-- Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile is left alone.
+- Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile, or turned by its EXIF data, is left alone.
 - A page is replaced only when smaller.
 - A page over 40 megapixels stays: the reader refuses JPEG XL that large, but shows the JPEG or PNG.
 - A page cut short or damaged stays, so it can still be told and replaced.
@@ -305,18 +305,18 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 ### Names
 
 - Names stay but for the extension.
-- When two match, or flat names would change the reading order, those in folders take the folder's name in front (`sub_001.jxl`).
+- When two match, or flat names would change the reading order, those in folders take the folder's name in front (`sub_001.jxl`), hidden files after their dot (`.sub_cover.jpg`).
 - Pages take their place in the order in front too, should that not keep the order.
-- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it.
+- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it. So does ComicRack CE's `ComicBook.xml`.
 
 ### Other files
 
 - Other files are copied as they are.
 - The ComicInfo.xml is brought in line with the new pages and written last, named `ComicInfo.xml`. Only these change; every other element, comment and space stays as it was:
   - its `PageCount`,
-  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key`, else by place.
+  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key` where it names one page, else by place.
 - A ComicInfo.xml in another encoding is converted to UTF-8.
-- One that can't be read (not well-formed, with a document type, or over 256 KB) is copied as it is, and the result says so.
+- One that can't be read (not well-formed, with a document type, or over 4 MB) is copied as it is, and the result says so.
 - ComicBookInfo (JSON some taggers keep in a ZIP's comment) moves into the ComicInfo.xml, made when there is none: it fills only fields the file has no value for, and leaves the comment. Other comment text stays.
 - OS litter (`__MACOSX/`, `@eaDir/` with Synology's thumbnails, `._*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder are left out. A book that would be left without a page stays as it is.
 
@@ -629,7 +629,9 @@ Unchecked, an Emanata element the book already holds still follows its pages, as
 What goes in, unreviewed:
 - The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.
 - Else the direction detection found when the book was last opened: in Emanata's element only, marked unconfirmed.
-- For Pack: the folder's own direction, else its parent's.
+- For a book never opened on this device, also what its Emanata element says already, as opening it would read it in: a confirmed direction before the folder's, the thumbnail and the spread choices.
+- For Pack: the folder's own direction, else one confirmed in its ComicInfo.xml, else its parent's; and the thumbnail and spread choices that file holds.
+- Seam checks the file holds stay where the app knows none.
 
 **Review…** opens the Embed dialog on top, a book at a time:
 - The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
@@ -655,6 +657,7 @@ A reading direction changed in the reader leaves the file as it was. Back in the
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so apps that read front to back find one ComicInfo.xml.
+- When the only ComicInfo.xml is in a folder, as in a book zipped with its folder, it stays there as it is; the new one has all it says.
 - Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
 - Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.

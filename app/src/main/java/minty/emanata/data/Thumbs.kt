@@ -48,6 +48,9 @@ import java.util.concurrent.ConcurrentHashMap
 object Thumbs {
     private const val DISK_DIR = "covers"
 
+    /** How many folders below a folder its cover is looked for. */
+    private const val FOLDER_DEPTH = 2
+
     /** Covers decode at full size below this; larger sources take the decoder's coarse reduction first. */
     private const val THUMB_CAP_PIXELS = 16_000_000L
     private const val MAX_DISK_BYTES = 160L * 1024 * 1024
@@ -360,7 +363,7 @@ object Thumbs {
      */
     fun shareCover(context: Context, entry: BookEntry, charset: String, target: Target): Bitmap? = try {
         // A folder's is the one its row shows: its first image, else its first book's.
-        val book = if (entry.isDir) findCover(entry.file, 2) else entry.file
+        val book = if (entry.isDir) findCover(entry.file, FOLDER_DEPTH) else entry.file
         when {
             book == null -> null
             entry.isDir && Formats.typeOf(book.name) == EntryType.IMAGE -> Decoders.decode(book, target)
@@ -557,7 +560,22 @@ object Thumbs {
      */
     fun forget(context: Context, books: Set<BookId>, shareId: String) {
         val hexes = books.mapTo(HashSet()) { it.hex }
-        val goes = { prefix: String -> prefix in hexes || CacheFiles.ofShare(prefix, shareId) }
+        forget(context) { prefix -> prefix in hexes || CacheFiles.ofShare(prefix, shareId) }
+    }
+
+    /**
+     * Forgets the covers of the folders that may show what is at one of [paths], changed by the app:
+     * a folder's own time tells only of what is directly in it. Blocking.
+     */
+    fun forgetAbove(context: Context, vararg paths: String) {
+        val folders = paths.flatMapTo(HashSet()) { path ->
+            generateSequence(File(path).parentFile) { it.parentFile }.take(FOLDER_DEPTH + 1).map { CacheFiles.prefixOf(it.path) }
+        }
+        forget(context) { it in folders }
+    }
+
+    /** Forgets the covers of what the names [goes] takes begin with ([CacheFiles.prefixOf]), in memory and on disk, and what was found on them. */
+    private fun forget(context: Context, goes: (String) -> Boolean) {
         val goesKey = { key: String -> goes(CacheFiles.prefixOf(key, ends = '|')) }
         for (cache in listOf<LruCache<String, out Any>>(memory, quicks, inners, barcodes, fronts, focuses)) {
             cache.snapshot().keys.filter(goesKey).forEach { cache.remove(it) }
@@ -604,7 +622,7 @@ object Thumbs {
     ): Made? = try {
         fun pageOf(book: File) = coverPage(hidden, if (book == entry.file) idOf(entry) else BookIds.known(book), book.absolutePath)
         when {
-            entry.isDir -> findCover(entry.file, 2)?.takeIf { !canceled() }?.let {
+            entry.isDir -> findCover(entry.file, FOLDER_DEPTH)?.takeIf { !canceled() }?.let {
                 coverOf(it, charset, cacheDir, width, height, pageOf(it), canceled, quickFirst)
             }
             entry.type == EntryType.IMAGE -> imageCover(entry.file, quickFirst, width, height)

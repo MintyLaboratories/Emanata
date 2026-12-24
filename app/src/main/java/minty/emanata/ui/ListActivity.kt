@@ -449,6 +449,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** What [factsJob] covers while it runs. */
     private var factsWork: FactsWork? = null
 
+    /** The subfolder results [factsJob] reads instead of the folder's own books ([deepResults]); null for those. */
+    private var factsFound: List<BookEntry>? = null
+
     /** The facts job waiting at [awaitStartedForFacts], if any. */
     private var factsGated: Job? = null
 
@@ -1722,10 +1725,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     private fun toggleSection(kind: FavoriteKind) {
+        if (query.isNotBlank()) return
         val collapsed = prefs.collapsedSections
         prefs.collapsedSections = if (kind in collapsed) collapsed - kind else collapsed + kind
         applyFilterAndSort()
     }
+
+    /** The Favorites sections shown closed: none while a search shows what it finds in every one. */
+    private fun closedSections(): Set<FavoriteKind> = if (query.isBlank()) prefs.collapsedSections else emptySet()
 
     private fun sectionTitle(kind: FavoriteKind): String = getString(
         when (kind) {
@@ -1792,7 +1799,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val stat = if (presence == Presence.PRESENT) FileStat.of(file) else null
         // Chapters are usually just "Chapter 12.cbz", so the folder below the name is
         // what tells two chapters from different comics apart.
-        val where = file.parentFile?.let { relativePath(it) }
+        val where = file.parentFile?.takeUnless { isOwnCopy(item.path) }?.let { relativePath(it) }
         return BookEntry(
             file = file,
             name = item.name,
@@ -1867,7 +1874,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Asks shares, [PresenceCheck.LANES] at a time, whether the items listed whose presence
      * could not be settled without the network are there, those nearest the rows in view
-     * first; rows change as answers come, at most every [PRESENCE_PUBLISH_MS]. Like
+     * first; rows change as answers come, at most every [PRESENCE_PUBLISH_MS], and are
+     * ordered again once all are in where that told files' sizes. Like
      * [scheduleFacts], it waits while the library is out of sight or battery saver pauses
      * scans; a new listing stops it.
      */
@@ -1884,6 +1892,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         presenceJob = lifecycleScope.launch {
             val answers = HashMap<String, PresenceCheck.Found>()
             var shownAt = SystemClock.uptimeMillis()
+            var told = false
             val batches = asking.chunked(PresenceCheck.LANES)
             for ((i, batch) in batches.withIndex()) {
                 withStarted {}
@@ -1894,24 +1903,34 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val now = SystemClock.uptimeMillis()
                 if (i < batches.lastIndex && now - shownAt < PRESENCE_PUBLISH_MS) continue
                 shownAt = now
-                showPresence(answers)
+                if (showPresence(answers)) told = true
                 answers.clear()
             }
+            if (told) applyFilterAndSort()
         }
     }
 
-    /** Shows what was [found] for the items listed, in place. */
-    private fun showPresence(found: Map<String, PresenceCheck.Found>) {
+    /**
+     * Shows what was [found] for the items listed, in place; true when that told another size of
+     * a book on a share than it was listed with, or its first.
+     */
+    private fun showPresence(found: Map<String, PresenceCheck.Found>): Boolean {
         presences.putAll(found)
         var changed = false
+        var told = false
         for ((i, e) in allEntries.withIndex()) {
             val presence = found[e.path]?.presence ?: continue
-            if (e.presence == presence) continue
-            allEntries[i] = e.copy(presence = presence)
+            val stat = if (presence == Presence.PRESENT && !e.isDir) FileStat.of(e.file).takeIf { it.size > 0 && it.size != e.size } else null
+            if (e.presence == presence && stat == null) continue
+            allEntries[i] = if (stat == null) e.copy(presence = presence) else {
+                told = true
+                e.copy(presence = presence, size = stat.size, added = stat.created)
+            }
             changed = true
         }
         if (changed) applyFilterAndSort(resort = false)
         updateClearItems()
+        return told
     }
 
     /** The items listed that are missing for sure: what "Clear missing" takes. */
@@ -1959,15 +1978,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val chosen = LibrarySort.comparator(sort, order)
         val comparator = if (match == null) chosen else compareBy<BookEntry> { ranks[it.path] ?: NameMatch.NONE }.then(chosen)
         shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
-        // What is still listed stays selected, as listed now.
+        val groups = if (sorting.grouped) FavoriteSections.arrange(shown) { favoriteKinds[it.path] } else null
+        val collapsed = closedSections()
+        // What is still listed stays selected, as listed now; a collapsed section lists nothing.
         val selecting = selection.active
-        if (listing > 0) selection.retain(shown, more = moreToList())
+        if (listing > 0) selection.retain(groups?.filter { it.kind !in collapsed }?.flatMap { it.entries } ?: shown, more = moreToList())
         filterChip.visibility = if (filter.isActive) View.VISIBLE else View.GONE
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
-        if (sorting.grouped) {
-            val groups = FavoriteSections.arrange(shown) { favoriteKinds[it.path] }
-            val collapsed = prefs.collapsedSections
+        if (groups != null) {
             sectionItems = groups.map { if (it.kind in collapsed) 0 else it.entries.size }
             adapter.submit(FavoriteSections.rows(groups, collapsed) { sectionTitle(it) })
         } else {
@@ -2006,7 +2025,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * counts, ComicInfo years and detected directions of books, and folder totals. Books fill in as they
      * are read, at most every [FACTS_PUBLISH_MS], without moving rows; folder totals
      * reorder the list once all are in. Work already running for the same listing
-     * goes on undisturbed. It waits while the library is out of sight, as while a book
+     * goes on undisturbed. While a search shows what it found in subfolders, those are read instead. It waits while the library is out of sight, as while a book
      * is read, so it never competes with the reader for the share or the battery, and
      * while battery saver pauses background scans. Books and folders on shares are skipped
      * while background reads are held back there, on a metered connection or a slow share
@@ -2017,8 +2036,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val needSizes = SortKey.SIZE in keys
         if (!needFacts && !needSizes) return
         val work = FactsWork(listing, needFacts, needSizes)
-        if (factsJob?.isActive == true && factsWork?.covers(work) == true) return
-        val entries = allEntries.toList()
+        val below = deepResults
+        if (factsFound !== below) factsJob?.cancel() else if (factsJob?.isActive == true && factsWork?.covers(work) == true) return
+        factsFound = below
+        val entries = below ?: allEntries.toList()
         fun unknown(e: BookEntry) = factsOf(e, idOf(e)) == null && factsFailed[e.path] != e.size
         val candidates = if (!needFacts) emptyList() else entries.filter {
             !it.isDir && it.type != EntryType.IMAGE && it.size > 0 && (!factsCache.isLoaded || unknown(it))
@@ -2108,11 +2129,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Keeps a "Recent" row at the top of the browse list, pointing at the folder of
      * the last chapter that was read. Chapters are almost always just numbered, so
      * the folder name is what identifies the series — and tapping the row jumps
-     * straight back to it. That folder itself shows no row.
+     * straight back to it. That folder itself shows no row, nor does one of the app's own ([isOwnCopy]).
      */
     private fun updateRecentHeader() {
         val show = mode == TAB_BROWSE && query.isBlank()
-        val dir = if (show) RecentRow.folderOf(library.history())?.takeIf { it != currentDir?.absolutePath } else null
+        val dir = if (show) RecentRow.folderOf(library.history()) { Remotes.isOrphan(it) || isOwnCopy(it) }?.takeIf { it != currentDir?.absolutePath } else null
         // A row coming above a list at its top is scrolled into view with it.
         val atTop = adapter.header == null && (recycler.findViewHolderForAdapterPosition(0)?.itemView?.top ?: -1) >= 0
         adapter.header = dir?.let {
@@ -2396,7 +2417,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selection.entries,
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
-            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canUpscale,
+            prefs.keepSimple, { isBrowsedHere(it) || isOwnCopy(it.path) }, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canUpscale,
             packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
@@ -3208,6 +3229,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val path = (outcome as? FileWork.Outcome.Done)?.path
         // Forward crumbs never lead into what is gone, even after a canceled or failed operation.
         outcome.gone.forEach { trail = MissingFolder.trailAfter(trail, it) }
+        forgetTotals(outcome)
         followInResults(outcome)
         val dir = currentDir
         if (mode == TAB_BROWSE && dir != null) {
@@ -3216,6 +3238,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             refreshCurrent()
         }
     }
+
+    /**
+     * Forgets the folder totals [outcome] changed: all of them unless it finished and names every
+     * place it changed, which one that failed, was canceled, left some of its sources or made books anew does not.
+     */
+    private fun forgetTotals(outcome: FileWork.Outcome) {
+        if (outcome !is FileWork.Outcome.Done || outcome.summary != null || outcome.sourceLeft || outcome.changed.isNotEmpty()) return folderSizes.clear()
+        val touched = outcome.gone + listOfNotNull(outcome.path)
+        folderSizes.keys.removeAll { folder -> touched.any { Transfer.isWithin(it, folder) || Transfer.isWithin(folder, it) } }
+    }
+
+    /** True for a book at [path] in the app's own cache, the copy of a document another app handed over: its folder is not the user's to browse. */
+    private fun isOwnCopy(path: String): Boolean = Transfer.isWithin(path, cacheDir.absolutePath)
 
     /** True when [entry] is listed in the folder Browse shows: "Show in folder" would lead nowhere new. */
     private fun isBrowsedHere(entry: BookEntry): Boolean =
@@ -3592,7 +3627,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
      * recently read book if it is unfinished, else the first unread book after it, else the
-     * first unread book. A dropped book counts as read. Throws when [dir] cannot be listed.
+     * first unread book. One left on its last page is passed over, though marked unread since;
+     * a dropped book counts as read. Throws when [dir] cannot be listed.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = itemsIn(dir)
@@ -3608,8 +3644,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
-            val page = pageOf(last)
-            if (page > 0 && !isRead(last)) return last to page
+            // Left on its first page too, as one just rolled on to.
+            if (!isRead(last) && !history.getValue(ids.getValue(last)!!).atEnd) return last to pageOf(last)
             books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }
                 ?.let { return it to pageOf(it) }
         }
@@ -3684,6 +3720,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     private fun openCleanup(cleanupMode: String) {
+        // What it deletes changes them.
+        folderSizes.clear()
         val root = currentDir ?: Environment.getExternalStorageDirectory()
         startActivity(
             Intent(this, CleanupActivity::class.java)
@@ -4054,7 +4092,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val match = NameMatch.Query(text)
         val ranked = root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
-            .onEnter { showHidden || !HiddenNames.isHidden(it) }
+            .onEnter { it == root || showHidden || !HiddenNames.isHidden(it) }
             .takeWhile { alive() }
             .filter { it != root && (showHidden || !HiddenNames.isHidden(it)) }
             .map { it to NameMatch.rank(match, it.name) }
@@ -4173,7 +4211,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_dupes -> openCleanup(CleanupActivity.MODE_DUPES)
             R.id.menu_large -> openCleanup(CleanupActivity.MODE_LARGE)
             R.id.menu_add_favorite, R.id.menu_bar_favorite -> toggleFavoriteFolder(currentDir?.absolutePath)
-            R.id.menu_refresh -> refreshCurrent()
+            R.id.menu_refresh -> {
+                // Other apps change what is in folders without the folder's own time telling.
+                folderSizes.clear()
+                refreshCurrent()
+            }
             R.id.menu_settings -> startActivity(Intent(this, SettingsActivity::class.java))
             R.id.menu_about -> startActivity(Intent(this, AboutActivity::class.java))
             R.id.menu_exit -> finish()

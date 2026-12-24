@@ -11,10 +11,13 @@ import minty.emanata.R
 import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.SimilarStore
+import minty.emanata.data.SpreadOverrides
 import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.ZipReader
+import minty.emanata.util.SimilarBooks
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,6 +115,20 @@ class NameCharsetDialogTest {
         assertNull(library.nameCharset(id))
     }
 
+    /** The pages compared are picked by their place in the book. */
+    @Test
+    fun switchingForgetsWhatTheSimilarBooksSearchCompares() {
+        val file = File(tmp.root, "a.cbz").apply { writeBytes(zipBytes(japanese, Charset.forName("Shift_JIS"))) }
+        val id = bookId(file)
+        val cache = tmp.newFolder("cache")
+        val entry = SimilarStore.Entry(SimilarBooks.Print(japanese.size, List(SimilarBooks.SLOTS) { emptyList() }), 100, 150, "cbz", "jpg")
+        SimilarStore.of(cache).put(id, entry)
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, NameCharset.AUTO, cache)
+        assertEquals(entry, SimilarStore.of(cache).get(id))
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, "windows-1251", cache)
+        assertNull(SimilarStore.of(cache).get(id))
+    }
+
     /** Japanese page names; each page's one byte is its place here. */
     private val japanese = listOf("表紙.jpg", "目次.jpg", "第一話.jpg", "第二話.jpg", "あとがき.jpg", "奥付.jpg", "裏表紙.jpg", "001.jpg")
 
@@ -156,5 +173,23 @@ class NameCharsetDialogTest {
         assertEquals(read, shownAfter[library.pageFor(book.id)])
         assertEquals(marked, shownAfter[library.bookmarksFor(book.id).single().page])
         assertEquals("note", library.bookmarksFor(book.id).single().note)
+    }
+
+    /** A thumbnail or spread choice alone moves too, as once the history was cleared. */
+    @Test
+    fun switchingMovesTheThumbnailAndSpreadChoicesWithTheirPages() {
+        val file = File(tmp.root, "book.cbz").apply { writeBytes(zipBytes(japanese, Charset.forName("Shift_JIS"))) }
+        val book = ref(file)
+        val before = order(file, NameCharset.AUTO)
+        val after = order(file, "windows-1251")
+        val picked = japanese.indexOf("奥付.jpg")
+        assertTrue(before.indexOf(picked) != after.indexOf(picked))
+        library.setCoverPage(book, before.indexOf(picked))
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, "windows-1251", tmp.newFolder("cache"))
+        assertEquals(picked, after[library.coverPage(book.id)!!])
+        library.setCoverPage(book, null)
+        library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(after.indexOf(picked))))
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, null, tmp.newFolder("cache2"))
+        assertEquals(picked, before[library.spreadOverrides(book.id).alone.single()])
     }
 }

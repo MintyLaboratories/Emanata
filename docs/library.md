@@ -21,7 +21,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Recent row
 
 - A **Recent** row sits above the browsing list, empty folders included. The recent folder itself shows none.
-- It opens the folder holding the last chapter you read.
+- It opens the folder holding the last chapter you read; a copy another app handed over has none.
 - It follows a book the moment it is opened, names a share's folder after the share, and redraws only when it changes.
 
 ### Folder rows
@@ -33,7 +33,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Search
 
 - Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
-- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once.
+- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once, and what a filter needs is read from the books found.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
   2. it holds your words side by side, in order;
@@ -64,7 +64,7 @@ Values found in the background:
 
 - Page counts, ComicInfo years, detected directions and folder totals are found in the background, paused while a book is open.
 - Directions are detected for slices by their header shape, or taken as the reader found them.
-- Page counts fill in without moving rows.
+- Page counts, years and directions fill in without moving rows, among search results too; the next time the list is sorted, they count. Folder totals sort it once all are in.
 - A book with inner archives not yet copied out takes ComicInfo's `PageCount`.
 
 ### Filter
@@ -232,6 +232,7 @@ The model:
 
 - Favorites are marked with a star.
 - **Favorites** are grouped into collapsible **Libraries**, **Sets** and **Comics** by what they hold.
+- A search shows what it finds in collapsed sections too.
 - A folder of comics is a Set; comics two or more levels down make a Library.
 - **Sections in Favorites** (Settings → Library) turns the grouping off.
 - Favorites with the same name get a grayed prefix that tells them apart (`stacks/Comics`, `books…Comics`, `Device…Comics`).
@@ -272,7 +273,7 @@ A book opens as [Resume where I left off](reader.md#resume-where-i-left-off) say
 
 ## Housekeeping
 
-The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore. The finder and the list skip hidden folders, `Android/`, `__MACOSX/` and Synology's `@eaDir/`.
+The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore. The finder and the list skip hidden folders below the one searched, `Android/`, `__MACOSX/` and Synology's `@eaDir/`.
 
 ### Duplicate file finder
 

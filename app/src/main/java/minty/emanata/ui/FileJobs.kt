@@ -35,6 +35,7 @@ import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
+import minty.emanata.data.Thumbs
 import minty.emanata.files.BookDelivery
 import minty.emanata.files.BookMeter
 import minty.emanata.files.BookPlan
@@ -361,6 +362,8 @@ internal class FileJobs(
         var failure: Exception? = null
         fun ended(outcome: FileWork.Outcome): FileWork.Outcome {
             val back = giveBack(clip, plans.map { it.item }.filter { it.path in unsettled })
+            // All of it went to one folder.
+            plans.firstOrNull()?.let { putAt(Transfer.child(targetDir, it.name)) }
             return when (outcome) {
                 is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
                 is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
@@ -850,6 +853,7 @@ internal class FileJobs(
                             without -= path
                             saved += result.before - result.after
                             last = new
+                            putAt(new)
                             made.gone?.let { gone += it }
                             if (Remotes.isRemote(path) && !Remotes.isRemote(new)) onDevice += new
                             if (made.originalKept) originalsKept += name
@@ -864,6 +868,7 @@ internal class FileJobs(
                 } catch (e: NotWrittenBack) {
                     if (failure == null) failure = e.why
                     onDevice += e.kept
+                    putAt(e.kept)
                     instead++
                     down.heard(e.why, path)
                 } catch (e: Compactor.Stop) {
@@ -1419,6 +1424,7 @@ internal class FileJobs(
                         without -= plan.folder
                         saved += packed.result.before - packed.result.after
                         last = packed.path
+                        putAt(packed.path)
                         if (packed.result.failed.isNotEmpty()) failedPages[name] = packed.result.failed
                         if (packed.result.infoKept) infoKept += name
                         if (!Remotes.isRemote(packed.path)) {
@@ -1515,6 +1521,7 @@ internal class FileJobs(
                     without -= plan.folder
                     saved += result.before - result.after
                     last = result.file.absolutePath
+                    putAt(result.file.absolutePath)
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
                     if (result.broken.isNotEmpty()) broken[result.file.name] = result.broken
                     if (result.infoKept) infoKept += result.file.name
@@ -1529,6 +1536,7 @@ internal class FileJobs(
                 } catch (e: NotWrittenBack) {
                     if (failure == null) failure = e.why
                     onDevice += e.kept
+                    putAt(e.kept)
                     instead++
                     down.heard(e.why, plan.folder)
                 } catch (e: Compactor.Stop) {
@@ -2111,11 +2119,17 @@ internal class FileJobs(
         return items.size
     }
 
+    /** After a file or folder was put at [path]: folders above it may show another cover ([Thumbs.forgetAbove]). */
+    private fun putAt(path: String) {
+        attempt { Thumbs.forgetAbove(app, path) }
+    }
+
     /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */
     private fun followMove(old: String, new: String) {
         library.replacePath(old, new)
         prefs.followPath(old, new)
         FileClipboard.edit { items -> items.map { if (Transfer.isWithin(it.path, old)) it.copy(path = new + it.path.removePrefix(old)) else it } }
+        Thumbs.forgetAbove(app, old, new)
     }
 
     /**

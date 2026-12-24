@@ -903,6 +903,33 @@ class ThumbsTest {
         assertTrue(Thumbs.cached(context, book, 100, 150) != null)
     }
 
+    /** A folder's own time does not change with what is deleted or moved further down. */
+    @Test
+    fun aFolderCoverFollowsWhatTheAppChangesBelowIt() {
+        val dir = File(context.cacheDir, "Shelf").apply { mkdirs() }
+        val volume = File(dir, "Vol 1").apply { mkdirs() }
+        fun loose(name: String, color: Int) = File(volume, name).apply {
+            val bitmap = Bitmap.createBitmap(100, 150, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+            outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val first = loose("01.png", Color.RED)
+        val second = loose("02.png", Color.GREEN)
+        loose("03.png", Color.BLUE)
+        val folder = BookEntry(dir, dir.name, true, EntryType.FOLDER, 0, dir.lastModified())
+        fun shown() = Thumbs.load(context, folder, "UTF-8", 100, 150)!!.getPixel(50, 75)
+        assertEquals(Color.RED, shown())
+        assertTrue(first.delete())
+        BookCaches.deleted(context, Library(context), first.absolutePath)
+        assertEquals(Color.GREEN, shown())
+        val moved = File(context.cacheDir, "02.png")
+        assertTrue(second.renameTo(moved))
+        Thumbs.forgetAbove(context, second.absolutePath, moved.absolutePath)
+        assertEquals(Color.BLUE, shown())
+        // From disk too.
+        Thumbs.dropMemory()
+        assertEquals(Color.BLUE, shown())
+    }
+
     @Test
     fun aFolderCoverSkipsTheHiddenPagesOfItsBook() {
         val dir = File(context.cacheDir, "Series").apply { mkdirs() }

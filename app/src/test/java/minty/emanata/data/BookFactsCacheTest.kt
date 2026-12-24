@@ -113,6 +113,21 @@ class BookFactsCacheTest {
     }
 
     @Test
+    fun aPageCountFillsInOnlyWhereItIsUnknown() {
+        val cache = BookFactsCache(context)
+        cache.keepPages(a, 12)
+        assertNull(cache.get(a))
+        cache.put(a, BookFacts(-1, 2001))
+        cache.put(b, BookFacts(5, 2001))
+        cache.keepPages(a, 12)
+        cache.keepPages(b, 12)
+        BookFactsCache.reset()
+        val read = BookFactsCache(context).apply { load() }
+        assertEquals(BookFacts(12, 2001), read.get(a))
+        assertEquals(BookFacts(5, 2001), read.get(b))
+    }
+
+    @Test
     fun slicesAreKeptOnlyWithFacts() {
         val seams = Slices.Checked(DirectionDetection.Detected(ReadingDirection.TTB, DirectionDetection.Source.SEAMS))
         val cache = BookFactsCache(context)

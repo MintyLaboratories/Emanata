@@ -7,12 +7,12 @@ import minty.emanata.net.Remotes
 /** What the "Recent" row of Browse points at: the folder of the book read last. */
 object RecentRow {
     /**
-     * The folder holding the most recent book of [history] (newest first) that is not on
-     * a share removed from the app ([isOrphan]); null when there is none.
+     * The folder holding the most recent book of [history] (newest first) that is not [leftOut],
+     * as one on a share removed from the app; null when there is none.
      */
-    fun folderOf(history: List<HistoryItem>, isOrphan: (String) -> Boolean = Remotes::isOrphan): String? =
+    fun folderOf(history: List<HistoryItem>, leftOut: (String) -> Boolean = Remotes::isOrphan): String? =
         history.asSequence()
-            .filter { it.path.isNotEmpty() && !isOrphan(it.path) }
+            .filter { it.path.isNotEmpty() && !leftOut(it.path) }
             .mapNotNull { h -> h.path.lastIndexOfAny(SEPARATORS).takeIf { it > 0 }?.let { h.path.substring(0, it) } }
             .firstOrNull()
 

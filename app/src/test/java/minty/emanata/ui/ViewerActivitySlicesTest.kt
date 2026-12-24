@@ -21,6 +21,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.BookDirection
+import minty.emanata.reader.BookFactsReader
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Slices
@@ -96,6 +97,20 @@ class ViewerActivitySlicesTest {
     private fun ViewerActivity.continuous() = findViewById<View>(R.id.viewer_vertical).visibility == View.VISIBLE
 
     private fun ViewerActivity.hint() = findViewById<TextView>(R.id.viewer_hint)
+
+    /** Looked at by the library before its inner archives were copied out, it could not be counted. */
+    @Test
+    fun openingABookOfInnerArchivesTellsTheLibraryItsPageCount() {
+        val pages = List(3) { Fixtures.entry("p$it.png", TestImages.png(100, 150)) }
+        val book = Fixtures.zip(File(dir, "Omnibus.cbz"), Fixtures.entry("Vol 1.cbz", Fixtures.zipBytes(*pages.toTypedArray())))
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val facts = BookFactsCache(context)
+        val id = bookId(book)
+        facts.put(id, BookFactsReader.read(book, "UTF-8", context.cacheDir))
+        assertEquals(-1, facts.get(id)?.pages)
+        launch(book)
+        assertEquals(3, facts.get(id)?.pages)
+    }
 
     @Test
     fun slicesReadInOneColumnFromTheFirstPage() {

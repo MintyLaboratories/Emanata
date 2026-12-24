@@ -36,6 +36,9 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.SortKey
+import minty.emanata.data.SortLevel
+import minty.emanata.data.TabSort
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
@@ -852,6 +855,65 @@ class ListActivityFileOpsTest {
         fab.performClick()
         idle()
         assertEquals(book.absolutePath, shadowOf(activity).nextStartedActivity.getStringExtra(ViewerActivity.EXTRA_PATH))
+    }
+
+    @Test
+    fun aFoldersTotalIsCountedAgainOnceItsBooksChanged() {
+        val inside = File(other, "big.cbz").apply { writeBytes(ByteArray(900) { 1 }) }
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Other", "Second"), folders())
+        activity.open(other)
+        activity.act(inside.absolutePath, R.id.selection_delete)
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !inside.exists() }
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        idle()
+        assertEquals(listOf("Second", "Other"), folders())
+    }
+
+    /** What failed, or made several books anew, does not name every folder it changed. */
+    @Test
+    fun totalsAreCountedAgainAfterAnOperationThatDoesNotSayWhereItWrote() {
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Second", "Other"), folders())
+        val pasted = File(other, "pasted.cbz")
+        FileWork.start(FileWork.Kind.COPY, pasted.name, 2) {
+            pasted.writeBytes(bytes)
+            FileWork.Outcome.Failed(java.io.IOException("one of two"), 1, 2)
+        }
+        settle { pasted.isFile }
+        assertEquals(listOf("Other", "Second"), folders())
+        val book = File(second, "small.cbz")
+        FileWork.start(FileWork.Kind.EMBED, "Second", 2) {
+            book.writeBytes(ByteArray(9_000) { 3 })
+            FileWork.Outcome.Done(pasted.absolutePath, count = 2, summary = FileWork.Summary(0))
+        }
+        settle { book.length() == 9_000L }
+        assertEquals(listOf("Second", "Other"), folders())
+    }
+
+    @Test
+    fun refreshCountsFolderTotalsAgain() {
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Second", "Other"), folders())
+        // Put there by another app.
+        File(other, "large.cbz").writeBytes(bytes)
+        shadowOf(activity).clickMenuItem(R.id.menu_refresh)
+        idle()
+        assertEquals(listOf("Other", "Second"), folders())
     }
 
     @Test

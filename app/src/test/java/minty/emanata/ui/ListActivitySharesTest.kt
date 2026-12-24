@@ -2,12 +2,14 @@ package minty.emanata.ui
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
 import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
+import minty.emanata.data.Bookmark
 import android.Manifest
 import android.app.Application
 import android.os.Environment
@@ -59,6 +61,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -72,6 +75,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.FutureTask
 import javax.crypto.spec.SecretKeySpec
 
 /** Network shares in the library: the location picker, browsing, failures and the share form. */
@@ -744,6 +748,45 @@ class ListActivitySharesTest {
         assertEquals(listOf("Loose.cbz"), rows(activity.findViewById(R.id.recycler)))
         assertEquals(0, fake.stats + fake.lists)
         assertNotNull(activity)
+    }
+
+    /** Listed before the share is asked, its books have no size yet: its answer brings it, and the order. */
+    @Test
+    fun historyOnAShareIsSortedBySizeOnceTheShareToldIt() {
+        val library = Library(context)
+        for ((i, book) in listOf("A small" to 10, "B large" to 1_000).withIndex()) {
+            File(tmp.root, "share/Series/${book.first}.cbz").writeBytes(ByteArray(book.second))
+            library.addHistory(minty.emanata.data.HistoryItem("/net/s1/Series/${book.first}.cbz", "${book.first}.cbz", 2, 10, 1000L + i, BookId(70L + i)))
+        }
+        Prefs(context).startupTab = Prefs.TAB_HISTORY
+        Prefs(context).setSort(Prefs.TAB_HISTORY, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        val entries = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+        assertEquals(listOf("B large.cbz" to 1_000L, "A small.cbz" to 10L), entries.map { it.name to it.size })
+    }
+
+    /** As after a restart, the folder's listing kept on disk says the books are there, not how large they are. */
+    @Test
+    fun booksOfAShareFolderListedInAnEarlierRunAreSortedBySizeToo() {
+        val library = Library(context)
+        for ((i, book) in listOf("A small" to 10, "B large" to 1_000).withIndex()) {
+            val (name, size) = book
+            File(tmp.root, "share/Series/$name.cbz").writeBytes(ByteArray(size))
+            val ref = BookRef(BookId(70L + i), "/net/s1/Series/$name.cbz")
+            library.addHistory(HistoryItem(ref.path, "$name.cbz", 2, 10, 1000L + i, ref.id))
+            library.addBookmark(Bookmark(ref.path, "$name.cbz", 1, "", 1000L + i, ref.id))
+            library.toggleFavorite(ref)
+        }
+        AppDispatchers.io.asExecutor().let { io -> FutureTask { Remotes.list("/net/s1/Series") }.also(io::execute).get() }
+        for (tab in listOf(Prefs.TAB_HISTORY, Prefs.TAB_FAVORITES, Prefs.TAB_BOOKMARKS)) {
+            Remotes.init(context)
+            assertEquals(setOf("001.cbz", "A small.cbz", "B large.cbz"), Remotes.cachedNames("/net/s1/Series"))
+            assertNull(Remotes.cachedStat("/net/s1/Series/B large.cbz"))
+            Prefs(context).startupTab = tab
+            Prefs(context).setSort(tab, TabSort(SortLevel(SortKey.SIZE)))
+            val entries = (launch().findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+            assertEquals("tab $tab", listOf("B large.cbz" to 1_000L, "A small.cbz" to 10L), entries.map { it.file.name to it.size })
+        }
     }
 
     @Test

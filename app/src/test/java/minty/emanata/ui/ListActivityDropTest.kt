@@ -603,6 +603,21 @@ class ListActivityDropTest {
         assertEquals(0, started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
     }
 
+    /** Rolled on to as the one before it ended, a book is in the history at its first page. */
+    @Test
+    fun continueReadingOpensTheBookLeftOnItsFirstPage() {
+        library.setRead(ref(one), true)
+        library.addHistory(HistoryItem(tagged.absolutePath, tagged.name, 0, 9, 7L, bookId(tagged)))
+        val activity = launch()
+        shadowOf(activity).clickMenuItem(R.id.menu_continue)
+        var started: android.content.Intent? = null
+        idleUntil("the book opened") {
+            started = started ?: shadowOf(activity).nextStartedActivity
+            started != null
+        }
+        assertEquals(tagged.absolutePath to 0, started!!.getStringExtra(ViewerActivity.EXTRA_PATH) to started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
+
     @Test
     fun continueReadingOpensTheNextBookWhereItWasLeft() {
         library.setRead(ref(one), true)

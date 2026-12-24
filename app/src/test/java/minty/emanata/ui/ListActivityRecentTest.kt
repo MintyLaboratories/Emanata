@@ -13,6 +13,7 @@ import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -80,6 +81,37 @@ class ListActivityRecentTest {
         assertEquals("Series", activity.adapter().header?.subtitle)
         assertEquals(1, activity.adapter().itemCount)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.empty_view).visibility)
+    }
+
+    /** A document another app handed over is kept in the app's cache, which is no folder to browse. */
+    @Test
+    fun aCopyInTheAppsCacheIsNoRecentFolder() {
+        read(book("Series", "01.cbz"))
+        val copy = File(context.cacheDir, "incoming").apply { mkdirs() }.let { File(it, "Mailed.cbz").apply { writeText("mailed") } }
+        read(copy)
+        Prefs(context).lastPath = File(root, "Elsewhere").apply { mkdirs() }.absolutePath
+        assertEquals("Series", launch().adapter().header?.subtitle)
+        // In History it names no folder of the app's, nor leads there.
+        Prefs(context).startupTab = Prefs.TAB_HISTORY
+        val history = launch()
+        val recycler = history.findViewById<RecyclerView>(R.id.recycler)
+        assertNull(history.adapter().entries().single { it.path == copy.absolutePath }.subtitle)
+        recycler.measure(0, 0)
+        recycler.layout(0, 0, 1000, 2000)
+        fun offered(file: File): Boolean {
+            recycler.findViewHolderForAdapterPosition(history.adapter().positionOf(file.absolutePath))!!.itemView.performLongClick()
+            history.settle()
+            history.findViewById<View>(R.id.selection_more).performClick()
+            history.settle()
+            val menu = history.moreMenu!!
+            return (0 until menu.childCount).any { menu.getChildAt(it).tag == MoreAction.SHOW_IN_FOLDER }.also {
+                @Suppress("DEPRECATION")
+                history.onBackPressed()
+                history.settle()
+                recycler.layout(0, 0, 1000, 2000)
+            }
+        }
+        assertEquals(listOf(false, true), listOf(copy, File(root, "Series/01.cbz")).map(::offered))
     }
 
     @Test

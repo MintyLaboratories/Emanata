@@ -1736,7 +1736,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 try {
                     ensureActive()
                     val raw = whole
-                    if (id != null && raw != null && s.isSuccess) Traces.section("open: embedded data") { seedEmbedded(target, id, raw) }
+                    if (id != null && raw != null && s.isSuccess) {
+                        Traces.section("open: embedded data") { seedEmbedded(target, id, raw) }
+                        // The library cannot count a book of inner archives before they are copied out.
+                        runCatching { factsCache.keepPages(id, raw.pageCount) }
+                    }
                     val siblings = around ?: siblingChapters(target)
                     // A book or folder with its own direction keeps it: nothing to detect. The book's own layout, known by its ID, decides over its folder's.
                     val own = if (perFolder) id?.let { library.bookLayout(it) } else null

@@ -136,6 +136,16 @@ class CleanupActivityTest {
     }
 
     @Test
+    fun aHiddenFolderOpenedItselfIsSearched() {
+        val hidden = File(root, ".vault")
+        for (name in listOf("a", "b")) File(hidden, "$name/Tale.cbz").apply { parentFile!!.mkdirs(); writeBytes(copies[0].readBytes()) }
+        root = hidden
+        val (_, list) = launch()
+        assertEquals(2, list.adapter!!.itemCount)
+        assertEquals(2, list.row(1).findViewById<LinearLayout>(R.id.locations).childCount)
+    }
+
+    @Test
     fun keepOneOfEachDeletesTheOtherCopies() {
         val (activity, list) = launch()
         activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()

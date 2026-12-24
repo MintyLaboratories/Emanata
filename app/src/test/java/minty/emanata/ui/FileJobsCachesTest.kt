@@ -9,13 +9,17 @@ import minty.emanata.compact.Compactor
 import minty.emanata.compact.Handovers
 import minty.emanata.compact.PageWork
 import minty.emanata.data.BookCaches
+import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.EntryType
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
+import minty.emanata.data.Thumbs
+import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Fixtures
@@ -139,6 +143,38 @@ class FileJobsCachesTest {
         val bitmap = Bitmap.createBitmap(8, 12, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
         for (i in names.indices) previews.put(PreviewStore.keyOf(key(id), i, names[i]), bitmap)
         BookFactsCache(context).put(id, facts)
+    }
+
+    /** Image [name] in [dir], all [color]. */
+    private fun image(dir: File, name: String, color: Int) = File(dir.apply { mkdirs() }, name).apply {
+        val bitmap = Bitmap.createBitmap(100, 150, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** A folder's own time does not change with what is put further down. */
+    @Test
+    fun aFolderCoverFollowsWhatIsCopiedOrPackedBelowIt() {
+        val top = File(tmp.root, "Top")
+        val series = File(top, "Series")
+        val volume = File(series, "Vol 2")
+        image(volume, "02.png", Color.RED)
+        val entry = BookEntry(top, top.name, true, EntryType.FOLDER, 0, top.lastModified())
+        fun shown() = Thumbs.load(context, entry, "UTF-8", 100, 150)!!.getPixel(50, 75)
+        assertEquals(Color.RED, shown())
+
+        val first = image(File(tmp.root, "Elsewhere"), "01.png", Color.GREEN)
+        val item = FileClipboard.Item(first.absolutePath, false)
+        val copied = jobs.transfer(FileClipboard.Clip(listOf(item), move = false), volume.absolutePath, listOf(FileJobs.Plan(item, item.name)), Going)
+        assertTrue("$copied", copied is FileWork.Outcome.Done)
+        assertEquals(Color.GREEN, shown())
+
+        // Books come before folders: the packed one is the first now, though its folder stays.
+        val other = File(series, "Vol 3")
+        image(other, "01.png", Color.BLUE)
+        val plan = FileJobs.PackPlan(other.absolutePath, "Vol 3.cbz", keepFolder = true)
+        val packed = jobs.pack(listOf(plan), false, jobs.look(listOf(other.absolutePath)), Going)
+        assertTrue("$packed", packed is FileWork.Outcome.Done && other.isDirectory && File(series, "Vol 3.cbz").isFile)
+        assertEquals(Color.BLUE, shown())
     }
 
     private fun size(i: Int) = intArrayOf(100 + i, 150)

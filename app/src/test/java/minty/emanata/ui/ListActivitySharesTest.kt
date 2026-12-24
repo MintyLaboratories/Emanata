@@ -741,6 +741,21 @@ class ListActivitySharesTest {
         assertNotNull(activity)
     }
 
+    /** Listed before the share is asked, its books have no size yet: its answer brings it, and the order. */
+    @Test
+    fun historyOnAShareIsSortedBySizeOnceTheShareToldIt() {
+        val library = Library(context)
+        for ((i, book) in listOf("A small" to 10, "B large" to 1_000).withIndex()) {
+            File(tmp.root, "share/Series/${book.first}.cbz").writeBytes(ByteArray(book.second))
+            library.addHistory(minty.emanata.data.HistoryItem("/net/s1/Series/${book.first}.cbz", "${book.first}.cbz", 2, 10, 1000L + i, BookId(70L + i)))
+        }
+        Prefs(context).startupTab = Prefs.TAB_HISTORY
+        Prefs(context).setSort(Prefs.TAB_HISTORY, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        val entries = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+        assertEquals(listOf("B large.cbz" to 1_000L, "A small.cbz" to 10L), entries.map { it.name to it.size })
+    }
+
     @Test
     fun aLostPasswordIsAskedForWithoutReplacingAFormBeingFilled() {
         ShareStore(context, box).remove("s1")

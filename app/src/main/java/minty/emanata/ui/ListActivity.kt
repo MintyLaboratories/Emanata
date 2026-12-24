@@ -1853,7 +1853,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Asks shares, [PresenceCheck.LANES] at a time, whether the items listed whose presence
      * could not be settled without the network are there, those nearest the rows in view
-     * first; rows change as answers come, at most every [PRESENCE_PUBLISH_MS]. Like
+     * first; rows change as answers come, at most every [PRESENCE_PUBLISH_MS], and are
+     * ordered again once all are in where that told files' sizes. Like
      * [scheduleFacts], it waits while the library is out of sight or battery saver pauses
      * scans; a new listing stops it.
      */
@@ -1870,6 +1871,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         presenceJob = lifecycleScope.launch {
             val answers = HashMap<String, PresenceCheck.Found>()
             var shownAt = SystemClock.uptimeMillis()
+            var told = false
             val batches = asking.chunked(PresenceCheck.LANES)
             for ((i, batch) in batches.withIndex()) {
                 withStarted {}
@@ -1880,24 +1882,34 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val now = SystemClock.uptimeMillis()
                 if (i < batches.lastIndex && now - shownAt < PRESENCE_PUBLISH_MS) continue
                 shownAt = now
-                showPresence(answers)
+                if (showPresence(answers)) told = true
                 answers.clear()
             }
+            if (told) applyFilterAndSort()
         }
     }
 
-    /** Shows what was [found] for the items listed, in place. */
-    private fun showPresence(found: Map<String, PresenceCheck.Found>) {
+    /**
+     * Shows what was [found] for the items listed, in place; true when that told the size of
+     * a book on a share, not known as it was listed.
+     */
+    private fun showPresence(found: Map<String, PresenceCheck.Found>): Boolean {
         presences.putAll(found)
         var changed = false
+        var told = false
         for ((i, e) in allEntries.withIndex()) {
             val presence = found[e.path]?.presence ?: continue
             if (e.presence == presence) continue
-            allEntries[i] = e.copy(presence = presence)
+            val stat = if (presence == Presence.PRESENT && !e.isDir && e.size <= 0) FileStat.of(e.file) else null
+            allEntries[i] = if (stat == null || stat.size <= 0) e.copy(presence = presence) else {
+                told = true
+                e.copy(presence = presence, size = stat.size, added = stat.created)
+            }
             changed = true
         }
         if (changed) applyFilterAndSort(resort = false)
         updateClearItems()
+        return told
     }
 
     /** The items listed that are missing for sure: what "Clear missing" takes. */

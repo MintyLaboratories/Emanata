@@ -458,6 +458,27 @@ class ListActivitySharesTest {
         assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
     }
 
+    @Test
+    fun aShareThereIsNoRoomForKeepsTheFormOpenSayingSo() {
+        val activity = launch()
+        openSheet(activity)
+        addLocation(R.string.share_add)
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val password = dialog.findViewById<TextInputLayout>(R.id.share_password_layout)!!
+        dialog.findViewById<TextView>(R.id.share_path)!!.text = "nas.local/books"
+        fun saved(typed: String): String {
+            password.editText!!.setText(typed)
+            password.error = null
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the store's failure said") { password.error != null }
+            return password.error.toString()
+        }
+        whileNotStored(context, "shares") { for (typed in listOf("", "pw")) assertEquals("Couldn't save it; check the free space", saved(typed)) }
+        assertTrue(dialog.isShowing)
+        assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
+    }
+
     /** Taps Remove in the menu of "Share A" in the location picker. */
     private fun tapRemove(activity: ListActivity) {
         openSheet(activity)

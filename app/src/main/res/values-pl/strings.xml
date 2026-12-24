@@ -94,6 +94,7 @@
     <string name="share_http_warning">Zwykłe http: komiksy są przesyłane przez sieć bez szyfrowania</string>
     <string name="share_http_password_warning">Zwykłe http: każdy w tej samej sieci może odczytać hasło</string>
     <string name="share_save_failed">Nie udało się bezpiecznie zapisać hasła; spróbuj ponownie</string>
+    <string name="share_not_stored">Nie udało się zapisać; sprawdź wolne miejsce</string>
     <string name="share_problem_empty">Wpisz ścieżkę udziału, np. nas.local/share/folder</string>
     <string name="share_problem_no_share">Dodaj nazwę udziału po nazwie hosta: host/udział</string>
     <string name="share_problem_host">To nie jest nazwa hosta ani adres</string>

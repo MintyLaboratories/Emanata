@@ -95,6 +95,7 @@
     <string name="share_http_warning">明文 http：漫画在网络上传输时不会加密</string>
     <string name="share_http_password_warning">明文 http：同一网络中的任何人都能看到密码</string>
     <string name="share_save_failed">无法安全地保存密码，请重试</string>
+    <string name="share_not_stored">无法保存，请检查可用空间</string>
     <string name="share_problem_empty">请输入共享的路径，例如 nas.local/share/folder</string>
     <string name="share_problem_no_share">请在主机后加上共享名称：主机/共享</string>
     <string name="share_problem_host">不是有效的主机名或地址</string>

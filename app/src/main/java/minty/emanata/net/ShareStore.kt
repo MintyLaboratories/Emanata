@@ -19,8 +19,11 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
     private val files = context.applicationContext.filesDir
     private val sp = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** Every share; a password or an OPDS address that cannot be opened any more (keystore reset) reads as empty and lost. */
-    fun all(): List<Share> = rows().mapNotNull(::shareOf)
+    /** The list could not be written to the device's storage, as with no space left. */
+    class NotStored : IOException("The shares could not be stored")
+
+    /** Every share; a password or an OPDS address that cannot be opened any more (keystore reset) reads as empty and lost, and [unopened] is told. */
+    fun all(unopened: () -> Unit = {}): List<Share> = rows().mapNotNull { shareOf(it, unopened) }
 
     /** The shares as stored, each with its ID. */
     private fun rows(): List<JSONObject> {
@@ -34,8 +37,9 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     private fun idOf(row: JSONObject): String = row.optString("id")
 
-    /** The share row [o] stores; null for one of no use. */
-    private fun shareOf(o: JSONObject): Share? {
+    /** The share row [o] stores, [unopened] told of each secret that cannot be opened; null for one of no use. */
+    private fun shareOf(o: JSONObject, unopened: () -> Unit = {}): Share? {
+        fun opened(key: String): String? = unseal(o.optString(key)).also { if (it == null) unopened() }
         val path = when (o.optString(KEY_KIND)) {
             KIND_WEBDAV -> {
                 val secure = o.optBoolean(KEY_SECURE, true)
@@ -44,12 +48,12 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
             KIND_ARCHIVE -> ArchiveAddress
             KIND_OPDS -> {
                 val secure = o.optBoolean(KEY_SECURE, true)
-                OpdsAddress(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), unseal(o.optString(KEY_FEED))?.takeIf { it.isNotEmpty() })
+                OpdsAddress(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), opened(KEY_FEED)?.takeIf { it.isNotEmpty() })
             }
             KIND_DOCUMENTS -> DocTree(o.optString(KEY_URI).takeIf { it.isNotEmpty() } ?: return null)
             else -> SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
         }
-        val password = unseal(o.optString(KEY_SECRET))
+        val password = opened(KEY_SECRET)
         val lost = password == null || o.optBoolean(KEY_LOST)
         return Share(
             idOf(o), o.optString("name"), path, o.optString("user"), password.orEmpty(),
@@ -63,14 +67,14 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
     /**
      * Adds [share], or replaces the one with its id in place; the others stay as stored, also while their
      * secrets cannot be opened, as does what [share] itself lost ([keepLost]). What is kept of a catalog's
-     * books goes when it becomes another one ([another]). Throws, changing nothing, when it cannot be stored.
+     * books goes when it becomes another one ([another]). Throws, changing nothing: [NotStored], or what sealing its secrets failed with.
      */
     fun put(share: Share) {
         synchronized(LOCK) {
             val list = rows().toMutableList()
             val at = list.indexOfFirst { idOf(it) == share.id }
             val row = rowOf(share)
-            val before = list.getOrNull(at)?.let(::shareOf)
+            val before = list.getOrNull(at)?.let { shareOf(it) }
             if (before != null) keepLost(row, share, list[at], before)
             if (at >= 0) list[at] = row else list.add(row)
             write(list)
@@ -139,13 +143,13 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         .apply { if (s.writeBack) put(KEY_WRITE_BACK, true) }
         .apply { if (s.encrypt) put(KEY_ENCRYPT, true) }
 
-    /** Stores [rows] on disk; throws when that fails, as with no space left, the list staying as it was. */
+    /** Stores [rows] on disk; throws [NotStored] when that fails, the list staying as it was. */
     private fun write(rows: List<JSONObject>) {
         val before = sp.getString(KEY_LIST, null)
         if (sp.edit().putString(KEY_LIST, JSONArray(rows).toString()).commit()) return
         // A failed commit still changes what is read until the app ends.
         sp.edit().putString(KEY_LIST, before).apply()
-        throw IOException("The shares could not be stored")
+        throw NotStored()
     }
 
     private fun seal(password: String): String =

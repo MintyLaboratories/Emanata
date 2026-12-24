@@ -94,6 +94,7 @@
     <string name="share_http_warning">暗号化なしのhttp: コミックは暗号化されずにネットワークを流れます</string>
     <string name="share_http_password_warning">暗号化なしのhttp: 同じネットワークにいる誰でもパスワードを読み取れます</string>
     <string name="share_save_failed">パスワードを安全に保存できませんでした。もう一度お試しください</string>
+    <string name="share_not_stored">保存できませんでした。空き容量を確認してください</string>
     <string name="share_problem_empty">共有フォルダのパスを入力してください（例: nas.local/share/folder）</string>
     <string name="share_problem_no_share">ホストの後に共有名を付けてください: ホスト/共有名</string>
     <string name="share_problem_host">ホスト名またはアドレスではありません</string>

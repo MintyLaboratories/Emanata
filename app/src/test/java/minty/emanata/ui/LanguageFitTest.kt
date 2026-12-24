@@ -15,6 +15,7 @@ import androidx.core.view.children
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceFragmentCompat
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import minty.emanata.data.DetailDisplay
 import minty.emanata.data.ListDensity
@@ -117,6 +118,25 @@ class LanguageFitTest : WholeTextsCase() {
             fragment.onDisplayPreferenceDialog(list)
             idle()
             for (dialog in dialogs()) dialog.look(list.key, found)
+        }
+        activity.finish()
+    }
+
+    @Test
+    fun whatCannotBeStoredOrCheckedShowsWhole() = everywhere(Place.DIALOGS) { found ->
+        val activity = open(SettingsActivity::class.java)
+        for (text in listOf(R.string.share_not_stored, R.string.share_save_failed)) {
+            ShareDialog.show(activity, null)
+            idle()
+            for (dialog in dialogs()) {
+                dialog.findViewById<TextInputLayout>(R.id.share_password_layout).error = activity.getString(text)
+                dialog.look("share not saved", found)
+            }
+        }
+        for (warning in listOf(R.string.carry_over_still_there, R.string.carry_over_cannot_check)) {
+            val message = sample(activity, "carry_over_msg") + "\n\n" + activity.getString(warning)
+            AlertDialog.Builder(activity).setTitle(R.string.carry_over_title).setMessage(message).setPositiveButton(R.string.carry_over, null).setNegativeButton(R.string.carry_over_no, null)
+                .show().look("carry over", found)
         }
         activity.finish()
     }

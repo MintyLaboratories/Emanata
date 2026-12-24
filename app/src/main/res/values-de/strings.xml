@@ -95,6 +95,7 @@
     <string name="share_http_warning">Einfaches http: Comics werden unverschlüsselt durchs Netzwerk übertragen</string>
     <string name="share_http_password_warning">Einfaches http: Alle im selben Netzwerk können das Passwort lesen</string>
     <string name="share_save_failed">Das Passwort konnte nicht sicher gespeichert werden; versuche es noch einmal</string>
+    <string name="share_not_stored">Konnte nicht gespeichert werden; prüfe den freien Speicherplatz</string>
     <string name="share_problem_empty">Gib den Pfad der Freigabe ein, etwa nas.local/share/folder</string>
     <string name="share_problem_no_share">Ergänze nach dem Host den Namen der Freigabe: Host/Freigabe</string>
     <string name="share_problem_host">Weder Hostname noch Adresse</string>

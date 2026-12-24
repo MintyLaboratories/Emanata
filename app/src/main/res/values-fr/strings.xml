@@ -94,6 +94,7 @@
     <string name="share_http_warning">http non sécurisé : les BD circulent sur le réseau sans chiffrement</string>
     <string name="share_http_password_warning">http non sécurisé : toute personne sur le même réseau peut lire le mot de passe</string>
     <string name="share_save_failed">Impossible d\'enregistrer le mot de passe de façon sécurisée ; réessayez</string>
+    <string name="share_not_stored">Enregistrement impossible ; vérifiez l\'espace libre</string>
     <string name="share_problem_empty">Saisissez le chemin du partage, par exemple nas.local/share/folder</string>
     <string name="share_problem_no_share">Ajoutez le nom du partage après l\'hôte : hôte/partage</string>
     <string name="share_problem_host">Ce n\'est pas un nom d\'hôte ni une adresse</string>

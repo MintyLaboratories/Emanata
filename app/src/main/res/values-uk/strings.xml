@@ -95,6 +95,7 @@
     <string name="share_http_warning">Звичайний http: комікси передаються мережею без шифрування</string>
     <string name="share_http_password_warning">Звичайний http: будь-хто в цій мережі може прочитати пароль</string>
     <string name="share_save_failed">Не вдалося безпечно зберегти пароль; спробуйте ще раз</string>
+    <string name="share_not_stored">Не вдалося зберегти; перевірте вільне місце</string>
     <string name="share_problem_empty">Введіть шлях до мережевої папки, наприклад nas.local/share/folder</string>
     <string name="share_problem_no_share">Додайте після хоста назву спільної папки: хост/спільна-папка</string>
     <string name="share_problem_host">Це не ім\'я й не адреса хоста</string>

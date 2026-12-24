@@ -44,6 +44,7 @@ import minty.emanata.data.withDetectedDirection
 import minty.emanata.files.DeviceSpace
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveJunk
@@ -150,6 +151,13 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /** True in a share folder: nothing is selected or deleted. */
     private var readOnly = false
 
+    /** The folder searched. */
+    private lateinit var root: File
+
+    /** Why the search could not list all of its share; null while it could. */
+    @Volatile
+    private var unlisted: RemoteException? = null
+
     /** Every file deleted here, so a search under way when they went lists none of them. */
     private val deleted = HashSet<String>()
 
@@ -172,7 +180,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         setContentView(R.layout.activity_cleanup)
 
         mode = if (intent.getStringExtra(EXTRA_MODE) == MODE_LARGE) MODE_LARGE else MODE_DUPES
-        val root = Remotes.file(intent.getStringExtra(EXTRA_ROOT) ?: android.os.Environment.getExternalStorageDirectory().absolutePath)
+        root = Remotes.file(intent.getStringExtra(EXTRA_ROOT) ?: android.os.Environment.getExternalStorageDirectory().absolutePath)
         readOnly = root is RemoteFile
 
         val toolbar = findViewById<MaterialToolbar>(R.id.cleanup_toolbar)
@@ -219,7 +227,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             finish()
             return
         }
-        scan(root)
+        scan()
     }
 
     @Deprecated("Deprecated in Java")
@@ -269,11 +277,12 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
      * Lists what the mode looks for below [root]. Duplicates: the exact copies, then the similar
      * books; [asked] (a Compare tap) reads share files whatever [NetPolicy] says.
      */
-    private fun scan(root: File, asked: Boolean = false) {
+    private fun scan(asked: Boolean = false) {
         progress.visibility = View.VISIBLE
         dupesAsked = asked
         skippedFiles.clear()
         skippedWhy = null
+        unlisted = null
         dupesMetered = false
         similarMetered = false
         lifecycleScope.launch {
@@ -296,7 +305,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             show(found)
             val again = { ->
                 stopped = false
-                scan(root, asked = true)
+                scan(asked = true)
             }
             if (!findSimilar(files, asked, again.takeIf { skippedFiles.isNotEmpty() })) endBar(emptyList(), again.takeIf { skippedFiles.isNotEmpty() })
         }
@@ -322,13 +331,28 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /**
      * Comic files below [root], without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
      * skipped, so a link loop cannot hang the scan and a link is never offered for deletion.
+     * A share folder that cannot be listed is noted ([noteUnlisted]).
      */
     private fun walk(root: File, alive: () -> Boolean): Sequence<File> =
         root.walkTopDown()
             .maxDepth(MAX_DEPTH)
             .onEnter { !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
+            .onFail { f, _ -> if (f is RemoteFile) noteUnlisted(f) }
             .takeWhile { alive() }
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.typeOf(it.name) != EntryType.OTHER && !isLink(it) }
+
+    /** Notes why share folder [dir] could not be listed; one inside [root] that its share alone keeps closed, or that went since, is passed over. */
+    private fun noteUnlisted(dir: RemoteFile) {
+        val why = runCatching { dir.entries() }.exceptionOrNull() as? RemoteException ?: RemoteException(RemoteException.Reason.UNREACHABLE)
+        if (dir.path == root.path || why.lasting || why.reason != RemoteException.Reason.DENIED && why.reason != RemoteException.Reason.MISSING) unlisted = why
+    }
+
+    /** What keeps the search from telling of all of its share, in a sentence; null when nothing does, as on the device. */
+    private fun shareLost(): String? {
+        val share = Remotes.idOf(root.path)?.let(Remotes::share) ?: return null
+        val why = unlisted ?: RemoteException(RemoteException.Reason.UNREACHABLE).takeIf { Remotes.unreachable(share.id) } ?: return null
+        return getString(LocationSheet.failureTextNamed(why, share), share.name)
+    }
 
     /** True for a symbolic link, on the device or on a share (as its listing says). */
     private fun isLink(f: File): Boolean = if (f is RemoteFile) f.stat()?.isLink == true else Files.isSymbolicLink(f.toPath())
@@ -527,21 +551,27 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /**
      * Ends the search's bar: says [dupesNote] and [notes], one a line, with Compare doing
-     * [compare] when given; hidden with nothing to say. Compare does not read share books left
+     * [compare] when given; hidden with nothing to say. With the share out of reach by now
+     * ([shareLost]) it says so first, and Compare searches all of it again. Compare does not read share books left
      * unread on a metered connection while what the user starts is blocked there ([NetPolicy.start]).
      */
     private fun endBar(notes: List<String>, compare: (() -> Unit)? = null) {
         comparing = false
-        val lines = listOfNotNull(dupesNote) + notes
+        val lost = shareLost()
+        val lines = listOfNotNull(lost, dupesNote) + notes
         if (lines.isEmpty()) {
             similarBar.visibility = View.GONE
             return
         }
         showSimilarBar(lines.joinToString("\n"), running = false)
-        similarCompare.visibility = if (compare == null) View.GONE else View.VISIBLE
+        similarCompare.visibility = if (compare == null && lost == null) View.GONE else View.VISIBLE
         similarCompare.setOnClickListener {
             if ((dupesMetered || similarMetered) && NetPolicy.startNow(0) == NetPolicy.Start.BLOCK) {
                 Toast.makeText(this, R.string.compare_blocked, Toast.LENGTH_LONG).show()
+            } else if (lost != null) {
+                Remotes.idOf(root.path)?.let(Remotes::retry)
+                stopped = false
+                scan(dupesAsked)
             } else {
                 compare?.invoke()
             }

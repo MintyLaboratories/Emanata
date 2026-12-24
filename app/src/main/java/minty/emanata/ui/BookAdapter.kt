@@ -336,6 +336,8 @@ class BookAdapter(
 
     init {
         setHasStableIds(true)
+        // A place given back to the list waits for its rows: laid out empty, the list would drop it.
+        stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
 
     /** The header, each section and each entry ([RowChanges.keyOf]) keep their id, so rows keep their views through a refresh. */

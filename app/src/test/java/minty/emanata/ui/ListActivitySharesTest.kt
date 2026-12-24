@@ -23,8 +23,10 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
+import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.PresenceCheck
 import minty.emanata.data.ShareRemoval
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
@@ -38,6 +40,7 @@ import minty.emanata.files.ShareUpload
 import minty.emanata.files.UploadJournal
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.SecretBox
 import minty.emanata.net.ShareSpeed
@@ -760,6 +763,45 @@ class ListActivitySharesTest {
         idle()
         assertTrue("the form being filled stays", typing === ShareDialog.find(activity))
         assertEquals("Half typed", (typing.dialog as AlertDialog).findViewById<TextView>(R.id.share_name)!!.text.toString())
+    }
+
+    @Test
+    fun aFolderRefusedIsListedOnceItsShareIsPutRight() {
+        ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
+        fake.refuse = RemoteException.Reason.DENIED
+        val activity = launch()
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.empty_retry).visibility)
+        val form = ShareDialog.find(activity)!!.dialog as AlertDialog
+        form.findViewById<TextView>(R.id.share_password)!!.text = "secret"
+        fake.refuse = null
+        form.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the form closed") { !form.isShowing }
+        idle()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.empty_view).visibility)
+        assertEquals(listOf("Loose.cbz", "Series"), rows(activity.findViewById(R.id.recycler)).sorted())
+    }
+
+    @Test
+    fun aBookInHistoryIsReachableOnceItsShareIsPutRight() {
+        Library(context).addHistory(HistoryItem("/net/s1/Loose.cbz", "Loose.cbz", 2, 10, 1000, BookId(0xf1)))
+        Prefs(context).startupTab = Prefs.TAB_HISTORY
+        PresenceCheck.Memo.shared.clear()
+        fake.offline = true
+        val activity = launch()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        fun offline(): Int {
+            assertEquals(listOf("Loose.cbz"), rows(recycler))
+            return recycler.getChildAt(0).findViewById<View>(R.id.offline).visibility
+        }
+        assertEquals(View.VISIBLE, offline())
+        fake.offline = false
+        ShareStore(context).put(FakeRemoteFs.share().copy(password = "another"))
+        activity.onSharesChanged()
+        idle()
+        assertEquals(View.GONE, offline())
     }
 
     /** The subtitle of the row titled [name]. */

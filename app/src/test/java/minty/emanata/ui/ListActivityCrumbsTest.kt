@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -178,6 +179,70 @@ class ListActivityCrumbsTest {
         controller.get().settle()
         assertEquals(root.absolutePath, controller.get().findViewById<CrumbBar>(R.id.pathbar).let { it.crumbs[it.currentIndex].path })
     }
+
+    /** The current folder, and a little of what is past it, in view of a path wider than its bar, either way the language runs. */
+    private fun currentCrumbInView() {
+        val deep = File(root, (1..20).joinToString("/") { "Shelf $it" }).apply { mkdirs() }
+        Prefs(ApplicationProvider.getApplicationContext()).lastPath = deep.absolutePath
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        val bar = activity.findViewById<CrumbBar>(R.id.pathbar)
+        fun check(what: String) {
+            val scroll = bar.row().parent as HorizontalScrollView
+            idleUntil("the crumbs laid out") { bar.row().width > scroll.width && scroll.width > 0 }
+            val current = bar.row().children.first { (it as TextView).text == bar.crumbs[bar.currentIndex].label }
+            val left = current.left - scroll.scrollX
+            assertTrue("$what at $left, ${current.width} of ${scroll.width}", left >= 0 && left + current.width <= scroll.width)
+        }
+        check("the last")
+        bar.onCrumbClick!!(bar.crumbs[8])
+        activity.settle()
+        assertEquals(8, bar.currentIndex)
+        check("one in the middle")
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h960dp")
+    fun theCurrentFolderShowsInALongPath() = currentCrumbInView()
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w600dp-h960dp")
+    fun theCurrentFolderShowsInALongPathRightToLeft() = currentCrumbInView()
+
+    /** A tap on "…" in a narrow window shows the path from its start, either way the language runs. */
+    private fun startInViewOnceAsked() {
+        val deep = File(root, (1..20).joinToString("/") { "Shelf $it" }).apply { mkdirs() }
+        Prefs(ApplicationProvider.getApplicationContext()).lastPath = deep.absolutePath
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        val bar = activity.findViewById<CrumbBar>(R.id.pathbar)
+        val scroll = bar.row().parent as HorizontalScrollView
+        val more = bar.findViewById<View>(R.id.crumbs_more)
+        idleUntil("crumbs left out") { more.isShown && scroll.width > 0 }
+        more.performClick()
+        idleUntil("the whole path laid out") { bar.row().width > scroll.width }
+        shadowOf(Looper.getMainLooper()).idle()
+        fun inView(at: Int): Boolean {
+            val crumb = bar.row().children.first { (it as TextView).text == bar.crumbs[at].label }
+            return crumb.left >= scroll.scrollX && crumb.right <= scroll.scrollX + scroll.width
+        }
+        assertTrue("at ${scroll.scrollX}", inView(0))
+        assertFalse(inView(bar.currentIndex))
+        // Scrolled on, it stays there when laid out again.
+        val middle = (bar.row().width - scroll.width) / 2
+        scroll.scrollTo(middle, 0)
+        scroll.requestLayout()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(middle, scroll.scrollX)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    fun theCrumbsLeftOutShowFromTheStart() = startInViewOnceAsked()
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w360dp-h780dp")
+    fun theCrumbsLeftOutShowFromTheStartRightToLeft() = startInViewOnceAsked()
 
     @Test
     fun forwardCrumbsReopenAndDropOnAnotherFolder() {

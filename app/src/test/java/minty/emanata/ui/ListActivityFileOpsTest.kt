@@ -18,6 +18,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.reader.Fixtures
@@ -913,6 +914,23 @@ class ListActivityFileOpsTest {
     }
 
     private fun AlertDialog.check(id: Int) = findViewById<android.widget.CompoundButton>(id)!!
+
+    @Test
+    fun aBookWithSeveralBookmarksSelectedIsSharedOnce() {
+        for (page in 1..2) library.addBookmark(Bookmark(book.absolutePath, book.name, page, "", page.toLong(), bookId(book)))
+        val activity = launch()
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(3)!!.select()
+        idle()
+        activity.select(book.absolutePath)
+        activity.findViewById<MaterialToolbar>(R.id.selection_bar).menu.performIdentifierAction(R.id.menu_select_all, 0)
+        assertEquals(2, activity.selection.size)
+        activity.bar(R.id.selection_share).performClick()
+        idle()
+        val dialog = latest()
+        assertEquals("one", dialog.findViewById<android.widget.TextView>(R.id.share_title_text)!!.text.toString())
+        assertTrue(dialog.findViewById<android.widget.TextView>(R.id.share_file_text)!!.text.startsWith(book.name))
+        dialog.dismiss()
+    }
 
     @Test
     fun shareSendsTheChoiceAndRemembersIt() {

@@ -25,6 +25,8 @@ import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.StorageRoot
+import minty.emanata.data.StorageRoots
 import minty.emanata.testing.bookId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 /**
@@ -149,6 +152,106 @@ class ListActivityMissingTest {
     /** No work of this test's screens runs on into the next. */
     @After
     fun awaitLeftovers() = awaitLeftoverWork()
+
+    /** A drive plugged in or pulled out while a list shows, or while the library is away. */
+    @Test
+    fun itemsOnADriveFollowItAsItComesAndGoes() {
+        fillHistory()
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        shown = controller.get()
+        idle()
+        var mounted = false
+        shown.presenceCheck = PresenceCheck(object : PresenceCheck.World by PresenceCheck.LiveWorld {
+            override fun mounted(root: String) = mounted
+            override fun exists(path: String) = if (path == away) mounted else File(path).exists()
+        })
+        shown.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        fun offline() = shown.laidOut().row("away.cbz").findViewById<View>(R.id.offline).visibility == View.VISIBLE
+        assertTrue(offline())
+
+        val device = StorageRoots.list(shown)
+        val drive = StorageRoot("/storage/1234-ABCD", "Drive A", StorageRoot.Kind.USB)
+        fun plug(present: Boolean) {
+            mounted = present
+            shown.listRoots = { if (present) device + drive else device }
+        }
+        plug(true)
+        shown.refreshRoots()
+        idle()
+        assertFalse("plugged in", offline())
+        plug(false)
+        shown.refreshRoots()
+        idle()
+        assertTrue("pulled out", offline())
+
+        controller.pause().stop()
+        plug(true)
+        controller.start().resume()
+        idle()
+        assertFalse("plugged in while away", offline())
+        assertEquals(2, shown.findViewById<TabLayout>(R.id.tabs).selectedTabPosition)
+    }
+
+    /** A favorite folder on a drive pulled out: nothing is said to be marked, nor read through. */
+    @Test
+    fun aFolderOnADrivePulledOutIsNotSaidToBeMarkedNorReadThrough() {
+        library.toggleFavoriteFolder(File(away).parent!!.replace('\\', '/'))
+        for (action in listOf(MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.CONTINUE_READING)) {
+            prefs.moreActions = prefs.moreActions.with(action, true)
+            val (activity, recycler) = launch(1)
+            val row = recycler.row("Comics")
+            assertEquals(View.VISIBLE, row.findViewById<View>(R.id.offline).visibility)
+            row.performLongClick()
+            idle()
+            activity.findViewById<View>(R.id.selection_more).performClick()
+            idle()
+            ShadowToast.reset()
+            val menu = activity.moreMenu!!
+            (0 until menu.childCount).map { menu.getChildAt(it) }.single { it.tag == action }.performClick()
+            idle()
+            if (action != MoreAction.CONTINUE_READING) latestDialog().press(DialogInterface.BUTTON_POSITIVE)
+            idleUntil("what came of $action told") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals("$action", context.getString(R.string.share_unreachable), ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    /** [here] in Favorites, History and Bookmarks. */
+    private fun fillEveryList() {
+        library.setFavorite(minty.emanata.data.BookRef(bookId(here), here.absolutePath), true)
+        history(here)
+        library.addBookmark(Bookmark(here.absolutePath, here.name, 2, "", 1L, bookId(here)))
+    }
+
+    @Test
+    fun aBookDeletedWhileTheLibraryIsAwayShowsMissingOnReturn() {
+        fillEveryList()
+        for (tab in 1..3) {
+            here.writeText("here")
+            val controller = start(tab)
+            assertEquals(1f, shown.laidOut().row("here.cbz").body().alpha, 0.001f)
+            controller.pause().stop()
+            here.delete()
+            controller.start().resume()
+            idle()
+            assertEquals("tab $tab", 0.38f, shown.laidOut().row("here.cbz").body().alpha, 0.001f)
+        }
+    }
+
+    @Test
+    fun aBookDeletedWhileItsListShowsOffersToRemoveItOnceTapped() {
+        fillEveryList()
+        for (tab in 1..3) {
+            here.writeText("here")
+            val (activity, recycler) = launch(tab)
+            here.delete()
+            recycler.row("here.cbz").performClick()
+            idle()
+            assertTrue("tab $tab", activity.missingSheet?.isShowing == true)
+            assertEquals("tab $tab", 0.38f, activity.laidOut().row("here.cbz").body().alpha, 0.001f)
+            assertNull(shadowOf(activity).nextStartedActivity)
+        }
+    }
 
     @Test
     fun missingRowsAreFaintAndSaySoUnreachableOnesShowTheOfflineIcon() {

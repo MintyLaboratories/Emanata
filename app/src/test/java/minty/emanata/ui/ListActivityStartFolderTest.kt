@@ -231,6 +231,32 @@ class ListActivityStartFolderTest {
         }
     }
 
+    /** Browse opened from another tab while its share is slow: that tab opens again when tapped, and stays. */
+    @Test
+    fun aTabGoneBackToWhileBrowseWaitsForItsShareStaysOpen() {
+        prefs.lastPath = "/net/s1"
+        fake.slow = CountDownLatch(1)
+        val activity = startWaiting().get()
+        val tabs = activity.findViewById<TabLayout>(R.id.tabs)
+        tabs.getTabAt(2)!!.select()
+        activity.awaitListed()
+        tabs.getTabAt(0)!!.select()
+        idleUntil("the startup share asked again") { startup(activity).attempt != null }
+        val attempt = activity.attempt()
+        tabs.getTabAt(2)!!.select()
+        fake.slow!!.countDown()
+        answered(attempt)
+        activity.awaitListed()
+        idle()
+        assertEquals(2, tabs.selectedTabPosition)
+        assertEquals(activity.getString(R.string.menu_history), activity.supportActionBar?.title.toString())
+        // Browse, tapped again, opens the folder.
+        tabs.getTabAt(0)!!.select()
+        idleUntil("the share's folder") { activity.crumbs() == listOf("Share A") }
+        activity.awaitListed()
+        assertEquals(listOf("Series", "Loose.cbz"), activity.titles())
+    }
+
     @Test
     fun aSearchOpenedBeforeTheFirstFolderStaysThereAndClosesInTheNext() {
         prefs.lastPath = "/net/s1"

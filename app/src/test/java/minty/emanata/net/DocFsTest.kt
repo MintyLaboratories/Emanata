@@ -2,6 +2,7 @@ package minty.emanata.net
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.files.Transfer
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -174,6 +175,21 @@ class DocFsTest {
         listing.join()
         assertEquals(listOf("001.cbz", "002.cbz"), found)
         assertEquals(2, provider.listings)
+    }
+
+    @Test
+    fun namesHoldingASlashAreReadToo() {
+        provider.shown = { it.name.replace("Series", "One/Two").replace("001", "No. 1/2") }
+        assertEquals(listOf("One_Two", "notes.txt"), names("/net/d1"))
+        assertEquals(listOf("No. 1_2.cbz", "002.cbz"), names("/net/d1/One_Two"))
+        val path = "/net/d1/One_Two/No. 1_2.cbz"
+        // As after a restart, when no id is known yet.
+        Remotes.serve(listOf(docs())) { Remotes.connect(it) }
+        assertEquals(book.size.toLong(), Remotes.stat(path)?.size)
+        assertArrayEquals(book, Remotes.readBytes(path))
+        val copies = tmp.newFolder("Copies")
+        Transfer().run(path, copies.path, "No. 1_2.cbz", move = false, replace = false)
+        assertArrayEquals(book, File(copies, "No. 1_2.cbz").readBytes())
     }
 
     @Test

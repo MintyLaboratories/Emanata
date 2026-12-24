@@ -204,6 +204,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - It is browsed and read like a share: crumbs, favorites, history, bookmarks, thumbnails and the reader work the same.
 - It is read-only: rename, delete, move, copy and New folder say so.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
+- A `/` in a name, which some cloud drives allow, shows as `_`.
 - A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
 - Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.

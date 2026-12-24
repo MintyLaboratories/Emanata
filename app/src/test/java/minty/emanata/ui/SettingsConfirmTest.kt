@@ -1,8 +1,5 @@
 package minty.emanata.ui
 
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
@@ -24,7 +21,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Adjustments
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
-import minty.emanata.util.AppDispatchers
+import minty.emanata.testing.whileOnItsWay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -177,28 +174,16 @@ class SettingsConfirmTest {
         assertEquals("sepia", prefs.filter)
     }
 
-    /** Marks [one] read once let go; what is asked for meanwhile comes after it. */
-    private fun whileMarkedRead(block: () -> Unit) {
-        val hold = CompletableDeferred<Unit>()
-        CoroutineScope(AppDispatchers.main).launch {
-            AskedWrites.make(AskedWrites.Kind.READ.at(listOf("/net/s1/one.cbz")), read = { hold.await() }) { Library(context).setRead(one, true) }
-        }
-        try {
-            block()
-            // Time for what wrongly does not wait.
-            repeat(25) {
-                shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(20)
-            }
-        } finally {
-            hold.complete(Unit)
-        }
-        idleUntil("all made and told") { !AskedWrites.busy && ShadowToast.getTextOfLatestToast() != null }
+    /** Does [tap] while [one] is still on its way to be marked read, up to where the screen says [told]. */
+    private fun whileMarkedRead(told: Int, tap: () -> Unit) {
+        whileOnItsWay(AskedWrites.Kind.READ, "/net/s1/one.cbz", { Library(context).setRead(one, true) }, tap)
+        assertTrue("what it waits for told", ShadowToast.showedToast(context.getString(R.string.op_waiting)))
+        idleUntil("all told") { ShadowToast.getTextOfLatestToast() == context.getString(told) }
     }
 
     @Test
     fun aMarkStillOnItsWayIsClearedWithTheLibraryData() {
-        whileMarkedRead {
+        whileMarkedRead(R.string.pref_cleared_library) {
             val asked = tap("pref_clear_library")
             asked.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.performClick()
             asked.press(DialogInterface.BUTTON_POSITIVE)

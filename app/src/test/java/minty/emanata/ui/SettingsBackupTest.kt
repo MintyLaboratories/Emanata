@@ -47,6 +47,7 @@ import minty.emanata.net.ShareStore
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileOnItsWay
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import org.junit.After
@@ -456,30 +457,18 @@ class SettingsBackupTest {
 
     private val one = BookRef(BookId(1), "/net/s1/one.cbz")
 
-    /** Marks [one] read once let go; what is asked for meanwhile comes after it. */
-    private fun whileMarkedRead(block: () -> Unit) {
-        val hold = CompletableDeferred<Unit>()
-        CoroutineScope(AppDispatchers.main).launch {
-            AskedWrites.make(AskedWrites.Kind.READ.at(listOf("/net/s1/one.cbz")), read = { hold.await() }) { Library(context).setRead(one, true) }
-        }
-        try {
-            block()
-            // Time for what wrongly does not wait.
-            repeat(25) {
-                shadowOf(Looper.getMainLooper()).idle()
-                Thread.sleep(20)
-            }
-        } finally {
-            hold.complete(Unit)
-        }
-        idleUntil("all made and told") { !AskedWrites.busy && ShadowToast.getTextOfLatestToast() != null }
+    /** Does [tap] while [one] is still on its way to be marked read, up to where the screen says [told]. */
+    private fun whileMarkedRead(told: Int, tap: () -> Unit) {
+        whileOnItsWay(AskedWrites.Kind.READ, "/net/s1/one.cbz", { Library(context).setRead(one, true) }, tap)
+        assertTrue("what it waits for told", ShadowToast.showedToast(context.getString(R.string.op_waiting)))
+        idleUntil("all told") { ShadowToast.getTextOfLatestToast() == context.getString(told) }
     }
 
     @Test
     fun aMarkStillOnItsWayIsReplacedByTheRestore() {
         Library(context).clearLibraryData()
         val backup = madeElsewhere(password = null)
-        whileMarkedRead { restore(backup.byteInputStream()) }
+        whileMarkedRead(R.string.restore_done) { restore(backup.byteInputStream()) }
         assertTrue(Prefs(context).volumeKeys)
         assertFalse(Library(context).isRead(one.id))
     }

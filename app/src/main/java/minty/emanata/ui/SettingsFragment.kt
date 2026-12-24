@@ -162,6 +162,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** Runs [write], [about] these, once those asked for before it are made ([AskedWrites]), and says so while there are any. */
+    private suspend fun <R> inTurn(app: Context, about: Set<Any>, write: () -> R): R {
+        if (AskedWrites.pending(about)) Toast.makeText(app, R.string.op_waiting, Toast.LENGTH_LONG).show()
+        return AskedWrites.make(about, write = write)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         exportPasswords = savedInstanceState?.getBoolean(STATE_PASSWORDS, true) ?: true
@@ -406,7 +412,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
-        val done = AskedWrites.make(AskedWrites.EVERYTHING) {
+        val done = inTurn(app, AskedWrites.EVERYTHING) {
             runCatching {
                 Backup.restore(app, content, unlocked = unlocked)
                 applyNetwork(app, Prefs(app))
@@ -804,7 +810,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .setPositiveButton(R.string.clear) { _, _ ->
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    AskedWrites.make(AskedWrites.EVERYTHING) { LibraryData.clear(app, library) }
+                    inTurn(app, AskedWrites.EVERYTHING) { LibraryData.clear(app, library) }
                     toast(R.string.pref_cleared_library)
                 }
             }

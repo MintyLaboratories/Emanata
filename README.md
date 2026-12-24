@@ -19,9 +19,9 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 
 ### [Find a book](docs/library.md)
 
-<!-- Screenshot: docs/img/library-grid.png: the Browse tab as a grid of covers. -->
+<!-- Screenshot: docs/img/library-grid.png: the Browse tab as a grid of thumbnails. -->
 
-- Browse folders as a list or a grid of covers.
+- Browse folders as a list or a grid of thumbnails.
 - Keep favorites, history and bookmarks, each in its own tab.
 - Sort, filter and search, subfolders included.
 - Spread two fingers on a comic to peek at its pages.

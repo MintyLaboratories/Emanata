@@ -6,9 +6,9 @@
 
 ## What goes online
 
-- **Network shares you add:** the app signs in with the user and password you entered, and lists and reads folders and books there, in the background too (covers and page counts, for example). It writes there only for file operations you start, and to clean up after ones that were cut off.
-- **Internet Archive:** once you add it as a library, archive.org is asked for what you browse, search for and read there, and for covers of its books in your lists. It is told the app's name and version, which it requires of apps; nothing about your device or library. Books come from archive.org's own servers only.
-- **OPDS catalogs you add:** the server is asked for what you browse, search for and read there, with the user and password you entered, and for covers of its books in your lists. What its links name on other servers is fetched there, without your sign-in. No reading progress is sent.
+- **Network shares you add:** the app signs in with the user and password you entered, and lists and reads folders and books there, in the background too (thumbnails and page counts, for example). It writes there only for file operations you start, and to clean up after ones that were cut off.
+- **Internet Archive:** once you add it as a library, archive.org is asked for what you browse, search for and read there, and for thumbnails of its books in your lists. It is told the app's name and version, which it requires of apps; nothing about your device or library. Books come from archive.org's own servers only.
+- **OPDS catalogs you add:** the server is asked for what you browse, search for and read there, with the user and password you entered, and for thumbnails of its books in your lists. What its links name on other servers is fetched there, without your sign-in. No reading progress is sent.
 - **Folders from other apps:** the app that serves one, such as a cloud drive, may go online when Emanata lists or reads it.
 - **Models:** GitHub and Hugging Face are asked for the models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default nothing downloads without your OK (Settings → Image processing → Model downloads).
 - **Search sites' icons:** when a list of search sites opens, the sites turned on are asked for their icons. Six are on at first: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads. Turn them off in Settings → Library → [Search sites](docs/settings.md#search-sites).

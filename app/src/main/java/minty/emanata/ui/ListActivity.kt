@@ -4147,7 +4147,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         refreshRoots()
         // It may name what was renamed.
         if (started && mode == TAB_BROWSE) updateRecentHeader()
-        // Covers follow a share's "Load covers".
+        // Covers follow a share's "Load thumbnails".
         adapter.notifyDataSetChanged()
     }
 

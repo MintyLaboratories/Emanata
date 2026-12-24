@@ -96,7 +96,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 All advanced:
 
-- **Scaling** of pages at rest, of zoom, and of thumbnails and covers: Hermite, Bicubic, Lanczos3 (default) or Lanczos6.
+- **Scaling** of pages at rest, of zoom, and of thumbnails: Hermite, Bicubic, Lanczos3 (default) or Lanczos6.
 - **Anti-ringing** when enlarging (0%) and when shrinking (50%): holds back the halos sharp filters leave beside hard edges.
 - **[Sharpen after scaling](formats.md#sharpen-after-scaling)** (0%).
 
@@ -399,7 +399,7 @@ Good to know:
 - [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
 - **Show hidden files** (off).
-- **Show covers** (on) in lists and grids. Off, icons show.
+- **Show thumbnails** (on) in lists and grids. Off, icons show.
 - [Suggest repacking solid archives](file-operations.md#solid-archives).
 - [Cover shape, Cover fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
@@ -433,7 +433,7 @@ Each acts only while Android's battery saver is on. All are on by default.
 
 | Setting | While battery saver is on |
 |---|---|
-| **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
+| **Thumbnails from the first layer only** | Thumbnails of layered images stay at their quick first layer |
 | **Preload fewer pages** | At most one screen is preloaded, and nothing from the network |
 | **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
 | **Pause image processing** | No new pages are processed. Pages processed before still show |
@@ -491,7 +491,7 @@ Every Clear or Reset asks first, Clear reading statistics included.
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
+| **Clear cache** | Thumbnails, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
 | **Clear all history** | History, with the page each book was left on | |

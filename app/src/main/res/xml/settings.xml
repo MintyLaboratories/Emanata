@@ -647,8 +647,8 @@
             app:min="0"
             app:seekBarIncrement="2"
             app:showSeekBarValue="true"
-            app:summary="@string/pref_cover_spacing_desc"
-            app:title="@string/pref_cover_spacing" />
+            app:summary="@string/pref_thumb_spacing_desc"
+            app:title="@string/pref_thumb_spacing" />
         <!-- One entry per tab; each opens that tab's view settings. -->
         <Preference
             app:key="view_browse"

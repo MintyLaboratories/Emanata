@@ -866,7 +866,7 @@ Everything kept for a book is kept by an ID made from its contents: favorite, re
 
 - An index of path, size and modification time keeps each file's ID, so a file seen before is never read again for it.
 - On a share both ends of a book are asked for at once, and opening it next starts from them.
-- Listings find the IDs of unseen books in the background, except loose images and on shares whose covers are not made.
+- Listings find the IDs of unseen books in the background, except loose images and on shares whose thumbnails are not made.
 - A share that sends files only whole is never read for them: a book there gets its ID from its local copy once fetched.
 
 ## Re-encoded copies

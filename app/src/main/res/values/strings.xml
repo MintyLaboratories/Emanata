@@ -105,8 +105,8 @@
     <string name="share_password_clear">Clear password</string>
     <string name="share_password_cleared">The saved password is removed when you save</string>
     <string name="share_password_none">No password is saved</string>
-    <string name="share_thumbnails">Load covers</string>
-    <string name="share_thumbnails_hint">Turn off for slow drives. Covers already made still show.</string>
+    <string name="share_thumbnails">Load thumbnails</string>
+    <string name="share_thumbnails_hint">Turn off for slow drives. Thumbnails already made still show.</string>
     <string name="share_speed">Speed</string>
     <!-- Three choices side by side: short words. -->
     <string name="share_speed_auto">Auto</string>
@@ -317,14 +317,14 @@
     <string name="cover_shape_book" translatable="false">2:3</string>
     <string name="cover_shape_wide" translatable="false">3:4</string>
     <string name="cover_shape_cell">Cell shape</string>
-    <string name="pref_thumb_fit">Cover fit</string>
-    <!-- Actions: Fill crops a cover to its cell, Fit shows it whole. -->
+    <string name="pref_thumb_fit">Thumbnail fit</string>
+    <!-- Actions: Fill crops a thumbnail to its shape, Fit shows it whole. -->
     <string name="thumb_fit_fill">Fill</string>
     <string name="thumb_fit_fit">Fit</string>
     <string name="thumb_fit_auto">Auto</string>
-    <!-- Which part of a cover stays when it is cropped to a cell: its top or its center. -->
+    <!-- Which part of a thumbnail stays when it is cropped: its top or its center. -->
     <string name="pref_crop_anchor">Crop anchor</string>
-    <string name="pref_cover_spacing">Cover spacing</string>
+    <string name="pref_thumb_spacing">Thumbnail spacing</string>
     <string name="pref_toolbar_buttons">Toolbar buttons</string>
     <string name="toolbar_buttons_none">None</string>
     <string name="pref_more_actions">Selection menu (⋮)</string>
@@ -423,7 +423,7 @@
     <string name="pref_drop">Drop</string>
     <!-- %1$s: a search site; %2$s: what Drop does then, as "Mark as Dropped". -->
     <string name="drop_summary_search">Search %1$s, then: %2$s</string>
-    <string name="pref_cover_spacing_desc">Space between covers in the grid, in dp</string>
+    <string name="pref_thumb_spacing_desc">Space between thumbnails in the grid, in dp</string>
     <string name="crop_anchor_top">Top</string>
     <string name="crop_anchor_center">Center</string>
     <string name="menu_mark_read">Mark as read</string>
@@ -599,7 +599,7 @@
     <string name="read_progress" translatable="false">%1$d / %2$d</string>
     <!-- How much of a book is read, in a small badge. -->
     <string name="read_percent">%1$d%%</string>
-    <!-- A finished book, on a badge over its cover: very short. -->
+    <!-- A finished book, on a badge over its thumbnail: very short. -->
     <string name="read_badge">Read</string>
     <plurals name="books_count">
         <item quantity="one">%1$d item</item>
@@ -1689,7 +1689,7 @@
     <!-- %1$s: the device's name, as "Device". -->
     <string name="onboarding_location_hint">The library opens here. To change it later, long-press %1$s in Locations.</string>
     <string name="onboarding_metered_none">None: nothing, not even what you start</string>
-    <string name="onboarding_metered_limited">Limited: no covers, preloading or automatic downloads</string>
+    <string name="onboarding_metered_limited">Limited: no thumbnails, preloading or automatic downloads</string>
     <string name="onboarding_metered_full">Full: no limits</string>
     <string name="onboarding_metered_ask">Ask before opening a large book or downloading a large model</string>
     <string name="onboarding_settings">Downloads and metered connections are also in Settings</string>
@@ -1731,8 +1731,8 @@
         <item quantity="one">JPEG XL on %1$d core</item>
         <item quantity="other">JPEG XL on %1$d cores</item>
     </plurals>
-    <string name="pref_saver_covers">Covers from the first layer only</string>
-    <string name="pref_saver_covers_desc">While battery saver is on, covers of layered images stay at their quick first layer</string>
+    <string name="pref_saver_covers">Thumbnails from the first layer only</string>
+    <string name="pref_saver_covers_desc">While battery saver is on, thumbnails of layered images stay at their quick first layer</string>
     <string name="pref_saver_read_ahead">Preload fewer pages</string>
     <string name="pref_saver_read_ahead_desc">While battery saver is on, at most one screen is preloaded, and nothing from network locations</string>
     <string name="pref_saver_scans">Pause background scans</string>
@@ -1770,8 +1770,8 @@
     <!-- %1$s: a size. Ask is the choice's name, metered_start_entry_ask. -->
     <string name="pref_metered_warn_mb_desc">%1$s. Ask applies above this size.</string>
     <!-- What to skip; several are joined into a list by list_separator. -->
-    <string name="net_skip_covers">Covers from shares</string>
-    <string name="net_skip_covers_slow">Covers of books not on screen</string>
+    <string name="net_skip_covers">Thumbnails from shares</string>
+    <string name="net_skip_covers_slow">Thumbnails of books not on screen</string>
     <string name="net_skip_hashing">Reading books on shares to find duplicates</string>
     <string name="net_skip_hashing_slow">Reading books to find duplicates</string>
     <string name="net_skip_read_ahead">Preloading pages from shares</string>
@@ -2175,7 +2175,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_cover_fronts_desc">Shows only the front of a cover image that holds the back too</string>
     <string name="pref_scale_pages">Scaling: pages at rest</string>
     <string name="pref_scale_zoom">Scaling: zoom</string>
-    <string name="pref_scale_thumbs">Scaling: thumbnails and covers</string>
+    <string name="pref_scale_thumbs">Scaling: thumbnails</string>
     <!-- Ringing: halos a filter leaves beside sharp edges. -->
     <string name="pref_ring_up">Anti-ringing when enlarging (%)</string>
     <string name="pref_ring_down">Anti-ringing when shrinking (%)</string>
@@ -2222,7 +2222,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_fling_desc">Zoomed pages keep gliding after a flick</string>
 
     <string name="pref_show_hidden">Show hidden files</string>
-    <string name="pref_thumbs">Show covers</string>
+    <string name="pref_thumbs">Show thumbnails</string>
     <string name="pref_suggest_repack">Suggest repacking solid archives</string>
     <string name="pref_suggest_repack_desc">Solid RAR and 7z archives are slow to jump around in. When one opens, offer to repack it as CBZ.</string>
     <string name="view_browse">Browse view</string>
@@ -2239,7 +2239,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_shorten_prefixes">Shorten repeated prefixes</string>
     <string name="pref_shorten_prefixes_desc">Inside a set, leave out the series name all items share</string>
     <string name="title_hidden">Hidden</string>
-    <!-- How a book's title shows under its cover. -->
+    <!-- How a book's title shows under its thumbnail. -->
     <string name="title_single">1 line</string>
     <string name="title_middle">1 line, middle</string>
     <string name="title_double">2 lines</string>
@@ -2295,7 +2295,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_auto_crop_desc">Trim blank borders from pages</string>
     <!-- A way of computing with light as it adds up, not as it is stored. -->
     <string name="pref_linear_light">Linear-light scaling</string>
-    <string name="pref_linear_light_desc">Shrink pages and covers in linear light: halftones and screentones keep their brightness, thin dark lines come out lighter</string>
+    <string name="pref_linear_light_desc">Shrink pages and thumbnails in linear light: halftones and screentones keep their brightness, thin dark lines come out lighter</string>
     <string name="pref_per_series">Per-folder layout</string>
     <string name="pref_per_series_desc">Keep a direction, or a whole layout, for each folder</string>
     <string name="pref_preload">Preload pages</string>
@@ -2344,7 +2344,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_clear_favorites_msg">Removes every favorite book and folder. The files stay, as do history, bookmarks and read marks.</string>
     <string name="confirm_clear_cache_title">Clear cache?</string>
     <!-- %1$s: the size freed. -->
-    <string name="confirm_clear_cache_msg">Frees %1$s: covers, page previews, AI-processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
+    <string name="confirm_clear_cache_msg">Frees %1$s: thumbnails, page previews, processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
     <string name="confirm_clear_library_title">Clear library data?</string>
     <string name="confirm_clear_library_msg">Deletes everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages, every book\'s and folder\'s own settings, and the links of books you shared. This can\'t be undone: export a backup first to keep them. Reading statistics, settings and network shares stay.</string>
     <string name="confirm_clear_library_check">Delete them for good</string>

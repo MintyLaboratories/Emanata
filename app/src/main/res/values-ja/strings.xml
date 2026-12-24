@@ -122,7 +122,7 @@
     <string name="facts_slow">低速な共有フォルダの本は読み取らないため、並べ替えと絞り込みが不完全な場合があります</string>
     <string name="share_open">開く</string>
     <string name="share_remove_title">ネットワーク共有フォルダの登録を解除しますか？</string>
-    <string name="share_remove_msg">「%1$s」を「場所」から外します。共有フォルダ内のファイルは残ります</string>
+    <string name="share_remove_msg">「%1$s」を「場所」から外します。中のファイルは残ります</string>
     <string name="share_remove_library">お気に入り、履歴、しおりの記録も削除する</string>
     <string name="share_remove_in_use">「%1$s」はファイル操作で使用中です。操作が終わってから登録を解除してください</string>
     <string name="share_connecting">接続中…</string>
@@ -1375,7 +1375,7 @@
     <string name="info_name_charset">ファイル名の文字コード</string>
     <string name="info_charset_auto">自動（%1$s）</string>
     <string name="info_charset_book">%1$s（この本のみ）</string>
-    <string name="pref_fullscreen">全画面表示で開始</string>
+    <string name="pref_fullscreen">全画面表示で開く</string>
     <string name="pref_keep_on">画面を点灯したままにする</string>
     <string name="pref_brightness_gesture">上下にスワイプして明るさを変更</string>
     <string name="pref_brightness_gesture_desc">「画面の明るさ」を変更し、その「自動」をOFFにします</string>

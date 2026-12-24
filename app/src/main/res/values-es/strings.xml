@@ -124,7 +124,7 @@
     <string name="share_remove_title">¿Quitar la carpeta de red?</string>
     <string name="share_remove_msg">%1$s se quita de Ubicaciones; sus archivos no se tocan</string>
     <string name="share_remove_library">Olvidar también sus favoritos, historial y marcadores</string>
-    <string name="share_remove_in_use">Una operación con archivos está usando %1$s: podrás quitar esta carpeta cuando termine</string>
+    <string name="share_remove_in_use">Una operación con archivos está usando %1$s: espera a que termine para quitar esta ubicación</string>
     <string name="share_connecting">Conectando…</string>
     <string name="share_unreachable">Inaccesible</string>
     <string name="share_denied">Inicio de sesión fallido</string>
@@ -1597,7 +1597,7 @@
     <string name="info_name_charset">Codificación de nombres</string>
     <string name="info_charset_auto">Auto (%1$s)</string>
     <string name="info_charset_book">%1$s, solo este libro</string>
-    <string name="pref_fullscreen">Iniciar en pantalla completa</string>
+    <string name="pref_fullscreen">Abrir en pantalla completa</string>
     <string name="pref_keep_on">Mantener la pantalla encendida</string>
     <string name="pref_brightness_gesture">Deslizar en vertical para cambiar el brillo</string>
     <string name="pref_brightness_gesture_desc">Cambia «Brillo de la pantalla» y desactiva su opción «Auto»</string>

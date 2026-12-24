@@ -412,10 +412,10 @@
     </plurals>
     <string name="dupes_stopped">동일한 사본: 모든 파일을 확인하기 전에 중지했습니다</string>
     <plurals name="dupes_metered">
-        <item quantity="other">동일한 사본: 공유 폴더의 파일 %1$d개를 확인하지 않았습니다. 데이터 제한 네트워크에서는 건너뜁니다.</item>
+        <item quantity="other">동일한 사본: 공유 폴더의 파일 %1$d개를 확인하지 않았습니다. 데이터 제한 네트워크여서 건너뛰었습니다.</item>
     </plurals>
     <plurals name="dupes_slow">
-        <item quantity="other">동일한 사본: 공유 폴더의 파일 %1$d개를 확인하지 않았습니다. 느린 공유 폴더는 건너뜁니다.</item>
+        <item quantity="other">동일한 사본: 공유 폴더의 파일 %1$d개를 확인하지 않았습니다. 느린 공유 폴더여서 건너뛰었습니다.</item>
     </plurals>
     <string name="dupes_similar">비슷한 책(추정)</string>
     <plurals name="dupes_similar_partial">
@@ -429,10 +429,10 @@
         <item quantity="other">비슷한 책: %2$d권 중 %1$d권을 아직 비교하지 않았습니다</item>
     </plurals>
     <plurals name="similar_metered">
-        <item quantity="other">비슷한 책: 공유 폴더의 책 %1$d권을 비교하지 않았습니다. 데이터 제한 네트워크에서는 건너뜁니다. ‘비교’를 탭하면 읽습니다.</item>
+        <item quantity="other">비슷한 책: 공유 폴더의 책 %1$d권을 비교하지 않았습니다. 데이터 제한 네트워크여서 건너뛰었습니다. ‘비교’를 탭하면 읽습니다.</item>
     </plurals>
     <plurals name="similar_slow">
-        <item quantity="other">비슷한 책: 공유 폴더의 책 %1$d권을 비교하지 않았습니다. 느린 공유 폴더는 건너뜁니다. ‘비교’를 탭하면 읽습니다.</item>
+        <item quantity="other">비슷한 책: 공유 폴더의 책 %1$d권을 비교하지 않았습니다. 느린 공유 폴더여서 건너뛰었습니다. ‘비교’를 탭하면 읽습니다.</item>
     </plurals>
     <plurals name="similar_pages">
         <item quantity="other">%1$d페이지 · %2$s</item>
@@ -1376,7 +1376,7 @@
     <string name="info_name_charset">파일 이름 인코딩</string>
     <string name="info_charset_auto">자동(%1$s)</string>
     <string name="info_charset_book">%1$s, 이 책만</string>
-    <string name="pref_fullscreen">전체 화면으로 시작</string>
+    <string name="pref_fullscreen">전체 화면으로 열기</string>
     <string name="pref_keep_on">화면 켜진 상태로 유지</string>
     <string name="pref_brightness_gesture">세로로 스와이프하여 밝기 변경</string>
     <string name="pref_brightness_gesture_desc">‘화면 밝기’를 변경하고 ‘자동’을 끕니다</string>
@@ -1514,7 +1514,7 @@
     <string name="ai_blurb_anime4k_upscale_denoise">노이즈가 조금 있는 그림용. Anime4K C와 비슷하지만 또렷함과 깨끗함이 조금 떨어집니다.</string>
     <string name="ai_blurb_anime4k_restore">선명함을 유지하면서 선을 정리하고 살짝 굵게 합니다. JPEG 정리용이 아닙니다.</string>
     <string name="ai_blurb_anime4k_restore_soft">Restore보다 부드럽게 선을 정리하고 살짝 굵게 합니다. JPEG 정리용이 아닙니다.</string>
-    <string name="ai_model_default">%1$s (기본값)</string>
+    <string name="ai_model_default">%1$s(기본값)</string>
     <string name="ai_model_slow">느림(페이지당 약 %1$d초)</string>
     <string name="ai_rating_speed">속도</string>
     <string name="ai_rating_crisp">또렷함</string>

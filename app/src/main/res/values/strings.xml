@@ -171,12 +171,12 @@
     <string name="location_rename">Rename…</string>
     <!-- A message once it is set. %1$s: the folder the location opens at from now on. -->
     <string name="location_start_set">Opens at %1$s</string>
-    <!-- %1$s: the share asked; %2$s: the location shown in its place. -->
+    <!-- %1$s: the share or catalog asked; %2$s: the location shown in its place. -->
     <string name="network_wait_gave_up">%1$s didn\'t answer, so %2$s opened instead</string>
     <!-- Two buttons: go on waiting for the share; show the device's own files instead. -->
     <string name="network_wait">Wait</string>
     <string name="network_open_device">Open device</string>
-    <!-- %1$s: a share. -->
+    <!-- %1$s: a share, an online catalog or a folder from another app. -->
     <string name="share_answering">%1$s is answering now</string>
     <!-- Sorting or filtering needed facts found only inside the books. "Them": Sort and Filter. -->
     <string name="facts_metered">Sort and filter may be incomplete: books on shares aren\'t read for them on a metered connection</string>
@@ -184,10 +184,10 @@
     <!-- A button: opens a link, a share or an item of a catalog. -->
     <string name="share_open">Open</string>
     <string name="share_remove_title">Remove network share?</string>
-    <!-- %1$s: a share. -->
+    <!-- %1$s: a share, an online catalog or a folder from another app. -->
     <string name="share_remove_msg">%1$s is removed from Locations; its files stay</string>
     <string name="share_remove_library">Also forget its favorites, history and bookmarks</string>
-    <!-- %1$s: a share. "File operation": a copy, move, conversion and so on, running or waiting. -->
+    <!-- %1$s: a share, an online catalog or a folder from another app. "File operation": a copy, move, conversion and so on, running or waiting. -->
     <string name="share_remove_in_use">A file operation is using %1$s: remove it once that ends</string>
     <!-- Here to share_no_encryption: the state of a share, under its name. Short. "Not reachable" also stands alone in a message, and for a card, drive or book: word it without a gender. -->
     <string name="share_connecting">Connecting…</string>
@@ -197,7 +197,7 @@
     <string name="share_no_guest">Guests not allowed</string>
     <!-- Of a share's server. -->
     <string name="share_no_encryption">Can\'t encrypt</string>
-    <!-- Here and in the four below, %1$s: a share. -->
+    <!-- Here and in the four below, %1$s: a share, an online catalog or a folder from another app. -->
     <string name="share_unreachable_named">%1$s isn\'t reachable</string>
     <string name="share_denied_named">%1$s didn\'t accept the user name or password</string>
     <string name="share_no_guest_named">%1$s doesn\'t allow guests: add a user name</string>
@@ -287,8 +287,8 @@
     <!-- Two actions. Share: send the link to another app. -->
     <string name="catalog_share_link">Share link</string>
     <string name="catalog_open_browser">Open in browser</string>
-    <!-- On a row: what the catalog refused is lent to members or private. Not about its price. -->
-    <string name="catalog_closed">Not free to read here</string>
+    <!-- On a row: what the catalog refused is lent to members or private. -->
+    <string name="catalog_closed">Can\'t be read here</string>
     <!-- %1$s: the catalog, as "Internet Archive". -->
     <string name="catalog_closed_named">%1$s doesn\'t let this book be read here: it\'s lent to members or private</string>
     <string name="catalog_busy">The server asked for a pause: try again later</string>
@@ -301,7 +301,7 @@
     <string name="archive_link_msg">This adds the Internet Archive to your locations, then asks archive.org for what the link names</string>
     <string name="catalog_following">Opening the link…</string>
     <string name="share_metered">Blocked on a metered connection</string>
-    <!-- %1$s: a share. -->
+    <!-- %1$s: a share, an online catalog or a folder from another app. -->
     <string name="share_metered_named">%1$s: blocked on a metered connection</string>
     <!-- Adds a folder that another app (such as a cloud storage) offers. -->
     <string name="docs_add">From another app…</string>
@@ -324,7 +324,7 @@
     <!-- %1$d: percent fetched so far. -->
     <string name="share_fetching">Fetching from the share… %1$d%%</string>
     <string name="network_waiting">Waiting for network location…</string>
-    <!-- %1$s: a share. -->
+    <!-- %1$s: a share, an online catalog or a folder from another app. -->
     <string name="network_waiting_named">Waiting for %1$s…</string>
     <!-- Why a book didn't open. "Network cache" is a setting: pref_network_cache. -->
     <string name="error_open_too_large">Larger than the network cache; raise it in Settings › Network</string>

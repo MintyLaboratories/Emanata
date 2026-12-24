@@ -136,7 +136,8 @@ data class ReaderSettings(
     /** The reader's processing indicator shows ([Prefs.aiDot]). */
     val aiDot: Boolean = false,
     /** What optional network work is skipped on metered connections and slow shares: read-ahead and scans of share books. */
-    val netRules: NetRules = NetRules()
+    val netRules: NetRules = NetRules(),
+    val screenBrightness: ScreenBrightness = ScreenBrightness()
 ) {
     companion object {
         fun from(p: Prefs, saving: Boolean = false) = ReaderSettings(
@@ -184,7 +185,8 @@ data class ReaderSettings(
             thrift = Thrift.of(saving, p),
             ai = if (p.aiEnabled) ChainKind.entries.associateWith { AiPicks.of(p, it) } else null,
             aiDot = p.aiDot,
-            netRules = p.netRules
+            netRules = p.netRules,
+            screenBrightness = p.screenBrightness
         )
     }
 }

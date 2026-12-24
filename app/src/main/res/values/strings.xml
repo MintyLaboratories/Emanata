@@ -122,7 +122,7 @@
     <string name="share_speed_unmeasured">Not measured yet: open a book from it to measure it</string>
     <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
-    <string name="share_speed_hint_slow">Slow shares skip what\'s chosen in Settings › Network › Skip on slow shares</string>
+    <string name="share_speed_hint_slow">Slow shares skip some background reading</string>
     <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
     <string name="share_save_failed">The password couldn\'t be saved securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
@@ -1774,12 +1774,13 @@
     <string name="pref_metered_use">Background network use on metered connections</string>
     <!-- Starts with the name of the choice; Limited and Full below do too. -->
     <string name="metered_use_none">None: nothing uses the network on a metered connection, not even what you start</string>
-    <string name="metered_use_limited">Limited: everything under Skip on metered connections is skipped</string>
+    <string name="metered_use_limited">Limited: only what you start uses the network</string>
     <string name="metered_use_full">Full: nothing is skipped</string>
-    <string name="metered_use_custom">Custom: as chosen under Skip on metered connections</string>
+    <string name="metered_use_custom">Custom: some background network use is skipped</string>
     <string name="pref_metered_start">Actions I start on metered connections</string>
     <string name="metered_start_block">Block: opening books on shares, downloads, Paste, Convert and Compare don\'t run</string>
-    <string name="metered_start_ask">Ask: opening books on shares, downloads, Paste and Convert ask first above the large book size</string>
+    <!-- %1$s: a size, as "100 MB". -->
+    <string name="metered_start_ask">Ask: opening books on shares, downloads, Paste and Convert ask first above %1$s</string>
     <string name="metered_start_allow">Allow: opening books on shares, downloads, Paste, Convert and Compare always run</string>
     <string name="metered_start_none">Blocked: background network use is None</string>
     <string name="pref_metered_warn_mb">Large book size</string>

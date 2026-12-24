@@ -112,6 +112,17 @@ class SettingsSectionsTest {
         assertEquals(advanced, all(fragment.preferenceScreen).filter(AdvancedSettings::isAdvanced).map { it.key })
     }
 
+    /** A summary that names a setting not on screen sends its reader looking for it. */
+    @Test
+    fun underKeepItSimpleNoSummaryNamesAHiddenSetting() {
+        val (_, fragment) = open()
+        val hidden = advanced.map { fragment.pref(it).title.toString() }
+        for (pref in all(fragment.preferenceScreen).filter { it.isVisible }) {
+            val summary = pref.summary?.toString().orEmpty()
+            assertEquals(pref.key, emptyList<String>(), hidden.filter { summary.contains(it, ignoreCase = true) })
+        }
+    }
+
     @Test
     fun aSectionOfAdvancedSettingsAloneShowsNoHeaderUnderKeepItSimple() {
         val (_, fragment) = open()
@@ -189,7 +200,12 @@ class SettingsSectionsTest {
         assertTrue(reader.isVisible)
         AdvancedSettings.apply(fragment.preferenceScreen, true, setOf(fragment.pref("pref_spreads")))
         assertTrue(heading.isVisible)
+        assertTrue(fragment.pref("pref_spreads").isVisible)
         assertFalse(fragment.pref("pref_two_page_mode").isVisible)
+        // So does the heading itself, found by its own name.
+        AdvancedSettings.apply(fragment.preferenceScreen, true, setOf(heading))
+        assertTrue(heading.isVisible)
+        assertFalse(fragment.pref("pref_spreads").isVisible)
         AdvancedSettings.apply(fragment.preferenceScreen, false)
         assertTrue(heading.isVisible)
     }
@@ -202,10 +218,6 @@ class SettingsSectionsTest {
         val headings = (0 until adapter.itemCount).filter { adapter.getItem(it) is SettingsHeading }
         assertEquals(listOf("heading_page_grouping", "heading_adjustments", "ai_chain_manga", "ai_chain_other"), headings.map { adapter.getItem(it)!!.key })
         for (i in headings) {
-        // So does the heading itself, found by its own name.
-        AdvancedSettings.apply(fragment.preferenceScreen, true, setOf(heading))
-        assertTrue(heading.isVisible)
-        assertFalse(fragment.pref("pref_spreads").isVisible)
             val holder = adapter.onCreateViewHolder(list, adapter.getItemViewType(i))
             adapter.onBindViewHolder(holder, i)
             val title = holder.itemView.findViewById<android.widget.TextView>(android.R.id.title)

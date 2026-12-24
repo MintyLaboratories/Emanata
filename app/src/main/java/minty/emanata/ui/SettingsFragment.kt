@@ -296,7 +296,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         if (section != null && section.collapsed) {
             section.collapsed = false
             prefs.collapsedSettings = prefs.collapsedSettings - section.key
-            AdvancedSettings.apply(preferenceScreen, prefs.keepSimple)
         }
         revealed += pref
         AdvancedSettings.apply(preferenceScreen, prefs.keepSimple, revealed)
@@ -708,8 +707,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
         AdvancedSettings.apply(screen, prefs.keepSimple)
-            revealed.clear()
         findPreference<Preference>("pref_keep_simple")?.setOnPreferenceChangeListener { _, value ->
+            revealed.clear()
             AdvancedSettings.apply(screen, value as Boolean)
             refreshFoldItem()
             fillAi(value)
@@ -800,7 +799,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val start = findPreference<ListPreference>(Prefs.KEY_METERED_START)
         val size = findPreference<ListPreference>(Prefs.KEY_METERED_WARN_MB)
         val skip = findPreference<Preference>(Prefs.KEY_METERED_SKIP)
-        fun show() {
+        fun show(largeMb: Int = prefs.meteredWarnMb) {
             if (!isAdded) return
             val rules = prefs.netRules
             val preset = MeteredUse.of(rules)
@@ -821,7 +820,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     rules.started == MeteredStart.BLOCK -> R.string.metered_start_block
                     rules.started == MeteredStart.ASK -> R.string.metered_start_ask
                     else -> R.string.metered_start_allow
-                }
+                },
+                Locales.megabytes(resources, largeMb)
             )
             size?.isEnabled = !rules.meteredNone && rules.started == MeteredStart.ASK
         }
@@ -837,6 +837,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             show()
             false
+        }
+        size?.setOnPreferenceChangeListener { _, value ->
+            (value as? String)?.toIntOrNull()?.let { show(it) }
+            true
         }
         size?.summaryProvider = Preference.SummaryProvider<ListPreference> {
             getString(R.string.pref_metered_warn_mb_desc, it.entry ?: Locales.megabytes(resources, prefs.meteredWarnMb))

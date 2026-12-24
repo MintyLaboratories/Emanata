@@ -24,6 +24,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.ComicFolders
@@ -55,6 +56,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
@@ -92,6 +94,7 @@ class FolderPickerTest {
         ComicFolders.maxListings = ComicFolders.MAX_LISTINGS
         ComicFolders.beforeLook = null
         DeviceSpace.canWrite = { it.canWrite() }
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     }
 
     /** Waits until a dialog other than [shown] opens: each list of folders is read on the IO pool. Returns it. */
@@ -812,6 +815,73 @@ class FolderPickerTest {
         val primary = color(list, androidx.appcompat.R.attr.colorPrimary)
         assertEquals(primary, nameAt("Stuff").currentTextColor)
         assertFalse(primary == nameAt("Plain").currentTextColor)
+    }
+
+    /** The picker at a folder of 40, used by touch and scrolled to its end, where "top/Z" is [fill]ed. */
+    private fun scrolledPicker(fill: (File) -> Unit): Pair<FolderPicker, AlertDialog> {
+        val top = File(root, "top")
+        repeat(40) { File(top, "Plain $it").mkdirs() }
+        fill(File(top, "Z"))
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        idleUntil("the search over") { picker.browser!!.suggesting?.isCompleted == true }
+        val list = dialog.list()
+        assertTrue("a list touched keeps its place by its first row, not a selected one", list.isInTouchMode)
+        list.setSelection(list.count - 1)
+        idleUntil("the list at its end") { !list.isLayoutRequested && list.lastVisiblePosition == list.count - 1 }
+        assertTrue("${list.firstVisiblePosition}", list.firstVisiblePosition > 0)
+        return picker to dialog
+    }
+
+    private fun assertAtTop(list: ListView) {
+        assertEquals(0, list.firstVisiblePosition)
+        assertEquals(list.paddingTop, list.getChildAt(0).top)
+    }
+
+    @Test
+    fun aFolderEnteredFromAScrolledListOpensAtItsTopWithNamesSuggestedAtOnce() {
+        val (_, dialog) = scrolledPicker { z -> repeat(40) { File(z, "Comics $it").mkdirs() } }
+        dialog.tapRow("Z")
+        waitFor(dialog, "Storage", "top", "Z")
+        idleUntil("the list laid out") { !dialog.list().isLayoutRequested }
+        assertAtTop(dialog.list())
+        assertEquals(40, dialog.suggestedRows().size)
+    }
+
+    @Test
+    fun aFolderMarkedBeforeItsListIsLaidOutOpensAtItsTop() {
+        val (picker, dialog) = scrolledPicker { z ->
+            repeat(40) {
+                File(z, "Set $it").mkdirs()
+                File(z, "Set $it/a.cbz").createNewFile()
+            }
+        }
+        val list = dialog.list()
+        // Frames only as the clock moves: every mark comes before the new list's first layout.
+        ShadowChoreographer.setPaused(true)
+        try {
+            dialog.tapRow("Z")
+            waitFor(dialog, "Storage", "top", "Z")
+            idleUntil("the search over") { picker.browser!!.suggesting?.isCompleted == true }
+            assertTrue("no layout yet", list.isLayoutRequested)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            assertFalse(list.isLayoutRequested)
+            assertAtTop(list)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+        }
+        assertEquals(40, dialog.suggestedRows().size)
+        // Laid out, a later change leaves the list where the reader scrolled it.
+        list.setSelection(20)
+        idleUntil("the list scrolled") { !list.isLayoutRequested && list.firstVisiblePosition > 0 }
+        val at = list.firstVisiblePosition
+        (list.adapter as FolderBrowser.RowAdapter).notifyDataSetChanged()
+        idleUntil("the list laid out again") { !list.isLayoutRequested }
+        assertEquals(at, list.firstVisiblePosition)
     }
 
     @Test

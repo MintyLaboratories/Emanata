@@ -657,6 +657,7 @@ A reading direction changed in the reader leaves the file as it was. Back in the
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so apps that read front to back find one ComicInfo.xml.
+- When the only ComicInfo.xml is in a folder, as in a book zipped with its folder, it stays there as it is; the new one has all it says.
 - Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
 - Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.

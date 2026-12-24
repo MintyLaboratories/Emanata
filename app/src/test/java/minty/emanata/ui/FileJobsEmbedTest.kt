@@ -333,15 +333,15 @@ class FileJobsEmbedTest {
     }
 
     /** What a book made on another device holds: choices this library knows nothing of. */
-    private fun made(): Pair<EmanataData, List<Pair<String, ByteArray>>> {
-        val all = pages + ("11.png" to page(4))
+    private fun made(folder: String = "", fields: String = ""): Pair<EmanataData, List<Pair<String, ByteArray>>> {
+        val all = (pages + ("11.png" to page(4))).map { folder + it.first to it.second }
         val verdict = Verdict(Seam.MATCH, 0.8)
         val entries = all.mapIndexed { i, (name, data) -> ArchiveEntry(name, data.size.toLong(), i, CRC32().apply { update(data) }.value) }
         val data = EmanataData(
-            pages = PagesHash.of(entries, BookIds.xxh3), direction = rtl.direction, cover = "02.png", firstAlone = false, alone = setOf("01.png"), pairs = listOf("10.png" to "11.png"),
-            seams = listOf(EmanataData.Seam("01.png", "02.png", verdict, verdict)), sizes = all.associate { it.first to it.second.size.toLong() }
+            pages = PagesHash.of(entries, BookIds.xxh3), direction = rtl.direction, cover = all[1].first, firstAlone = false, alone = setOf(all[0].first), pairs = listOf(all[2].first to all[3].first),
+            seams = listOf(EmanataData.Seam(all[0].first, all[1].first, verdict, verdict)), sizes = all.associate { it.first to it.second.size.toLong() }
         )
-        return data to all + ("ComicInfo.xml" to "<ComicInfo>${data.xml()}</ComicInfo>".toByteArray())
+        return data to all + ("${folder}ComicInfo.xml" to "<ComicInfo>$fields${data.xml()}</ComicInfo>".toByteArray())
     }
 
     private fun assertHolds(data: EmanataData, file: File) {
@@ -363,6 +363,22 @@ class FileJobsEmbedTest {
         assertTrue(offered.embedded)
         assertTrue(embed(book) { offered.best } is FileWork.Outcome.Done)
         assertHolds(data, book)
+    }
+
+    @Test
+    fun embeddingIntoABookZippedWithItsFolderKeepsWhatItsFileSays() {
+        val (data, files) = made("Book/", "<Series>Sample</Series><Number>3</Number>")
+        val sources = EmbedSources(context, library, Prefs(context))
+        for (reviewed in listOf(false, true)) {
+            val book = zip("Book $reviewed.cbz", files)
+            val paths = listOf(book.absolutePath)
+            val answers = if (reviewed) mapOf(book.absolutePath to sources.proposal(book.absolutePath, folder = false).best) else emptyMap()
+            val outcome = jobs.embedInPlace(paths, answers, jobs.look(paths), Going) as FileWork.Outcome.Done
+            assertEquals(emptyList<String>(), outcome.summary!!.infoKept)
+            assertHolds(data, book)
+            val now = ArchiveReader.open(book, "UTF-8")!!.use { ComicInfo.read(it) }!!
+            assertEquals("Sample" to "3", now.series to now.number)
+        }
     }
 
     @Test

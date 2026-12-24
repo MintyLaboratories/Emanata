@@ -747,7 +747,8 @@ internal object Sessions {
                             }
                             return Session(
                                 model, g, size, half, tooLarge = tooLarge, paced = paced, untiled = whole,
-                                tight = if (TileSizing.tight(check.peakBytes, budget)) setOf(size) else emptySet()
+                                tight = if (TileSizing.tight(check.peakBytes, budget)) setOf(size) else emptySet(),
+                                crowded = if (whole != null) { pixels -> TileSizing.tight(pixels * perPixel, budget) } else null
                             ).also { kept = true }
                         }
                         // fp16 rounding past the margin: the margin widens; a size to explore is checked again at it.

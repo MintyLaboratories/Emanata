@@ -97,7 +97,8 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
  * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size. With
  * [untiled] (whether one run may take an input of so many pixels wide and high), a 1x page
  * runs in one go where it fits, else in the fewest large pieces that fit ([pieces]). Tiles
- * of a size in [tight] share their GPU buffers on every page ([shares]).
+ * of a size in [tight], and pieces of so many input pixels as [crowded] says, share their GPU
+ * buffers on every page ([shares]).
  */
 internal class Session(
     val model: TileModel,
@@ -109,7 +110,8 @@ internal class Session(
     private val paced: ((RunStats) -> Unit)? = null,
     private val untiled: ((Int, Int) -> Boolean)? = null,
     private val geometries: Map<Int, Geometry> = emptyMap(),
-    private val tight: Set<Int> = emptySet()
+    private val tight: Set<Int> = emptySet(),
+    private val crowded: ((Long) -> Boolean)? = null
 ) : AutoCloseable {
     init {
         require(TilePlan.fits(size, geometry)) { "Tile $size too small for margin ${geometry.margin}" }
@@ -174,14 +176,15 @@ internal class Session(
     /**
      * Whether a [width] x [height] page in tiles of [size], or in [pieces] where given, shares its
      * GPU buffers ([TileModel.shareBuffers]): a page large itself ([LARGE_PIXELS]), or one whose
-     * tiles ([tight]) or pieces fit the memory budget but may pass it with what ncnn's pool
-     * holds for them ([TileSizing.POOL_GROWTH]). Others take the pool: whether sharing slows a
-     * page is open.
+     * tiles ([tight]) or pieces ([crowded]) fit the memory budget but may pass it with what
+     * ncnn's pool holds for them ([TileSizing.tight]). The GPU's largest single buffer does not
+     * count: the pool makes none larger. Others take the pool: whether sharing slows a page is
+     * open.
      */
     fun shares(width: Int, height: Int, size: Int, pieces: List<Tile>? = null): Boolean = when {
         width.toLong() * height >= LARGE_PIXELS -> true
         pieces == null -> size in tight
-        else -> pieces.any { untiled?.invoke(it.input.width, ceil(it.input.height * TileSizing.POOL_GROWTH).toInt()) == false }
+        else -> pieces.any { crowded?.invoke(it.input.width.toLong() * it.input.height) == true }
     }
 
     /** True when a [width] x [height] page runs in one go ([pieces]). */

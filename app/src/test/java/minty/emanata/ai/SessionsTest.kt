@@ -523,6 +523,19 @@ class SessionsTest {
     }
 
     @Test
+    fun anUntiledPageSharesGpuBuffersByItsMemoryNotByTheLargestBuffer() {
+        // 100 MiB buffers at 400 bytes a pixel end a run at 249 kpx, before the 300 MiB do at 314; the pool may pass those from 196 kpx on.
+        val s = untiled(buffer = 400, maxBuffer = 100L shl 20)
+        fun shares(w: Int, h: Int): Boolean {
+            assertTrue(s.whole(w, h))
+            return s.shares(w, h, s.size, s.pieces(w, h))
+        }
+        assertFalse(s.whole(500, 520))
+        assertFalse(shares(400, 450))
+        assertTrue(shares(400, 600))
+    }
+
+    @Test
     fun anUntiledModelsTilesKeepItsMeasuredBytesWithinOneGpuBuffer() {
         // fp16: 500 measured bytes a pixel; a 512 tile's 125 MiB is past a 100 MiB buffer, a 384 tile's 70 MiB is not.
         assertEquals(384, untiled(maxBuffer = 100L shl 20).size)

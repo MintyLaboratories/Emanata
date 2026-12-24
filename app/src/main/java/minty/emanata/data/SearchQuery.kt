@@ -69,24 +69,24 @@ object SearchQuery {
 
     /**
      * [title] without the issue, chapter or volume number at its end, and without those before
-     * it that are marked ([MARKER]) or zero padded: "Zorp v02 013" is "Zorp". Numbers likely
-     * part of the title stay ([cut]).
+     * it that are marked ([MARKER]): "Zorp v02 013" is "Zorp", "Zorp 007 013" is "Zorp 007".
+     * Numbers likely part of the title stay ([cut]).
      */
     internal fun withoutNumber(title: String): String {
-        var left = cut(title, clearOnly = false) ?: return title
-        while (true) left = cut(left, clearOnly = true) ?: return left
+        var left = cut(title, markedOnly = false) ?: return title
+        while (true) left = cut(left, markedOnly = true) ?: return left
     }
 
     /**
-     * [title] without the number it ends with, or null when that stays. A number is clear when it
-     * is marked or zero padded; [clearOnly] takes no other. A rising range ("1-6") goes whole, and
-     * so does a decimal of one digit other than 0 ("12.5"). These stay:
+     * [title] without the number it ends with, or null when that stays; [markedOnly] takes only
+     * one that is marked. A rising range ("1-6", spaced: [spacedRange]) goes whole, and so does a
+     * decimal of one digit other than 0 ("12.5"). These stay:
      * - a number with nothing but digits before it, or right after a letter or symbol ("Zorp-9");
-     * - one with a letter after it ("3D"), unless clear ("003b");
+     * - one with a letter after it ("3D"), unless marked or zero padded ("003b");
      * - a year or larger, unless marked;
      * - one that the words before it lead up to ([BINDS]).
      */
-    private fun cut(title: String, clearOnly: Boolean): String? {
+    private fun cut(title: String, markedOnly: Boolean): String? {
         val numbers = Spreads.tokens(title)
         val last = numbers.lastOrNull()?.takeIf { it.endAll == title.length } ?: return null
         val before = numbers.getOrNull(numbers.size - 2)
@@ -97,23 +97,39 @@ object SearchQuery {
                 if (last.end - last.start != 1 || last.value == 0L || last.suffix.isNotEmpty()) return null
                 before
             }
-            between.none { it.isWhitespace() } && Spreads.joined(title, before, last) -> {
+            !Spreads.joined(title.replace('–', '-'), before, last) -> last
+            between.none { it.isWhitespace() } -> {
                 if (before.value >= last.value) return null
                 before
             }
+            before.value < last.value && spacedRange(title, before, last) -> before
             else -> last
         }
         if (first.value < 0 || last.value < 0) return null
         val mark = MARKER.find(title.substring(0, first.start))
-        val padded = title[first.start] == '0' && first.end - first.start > 1
-        val clear = mark != null || padded
-        if (!clear && (clearOnly || last.suffix.isNotEmpty())) return null
+        val padded = padded(title, first)
+        if (mark == null && (markedOnly || last.suffix.isNotEmpty() && !padded)) return null
         if (mark == null && maxOf(first.value, last.value) >= FIRST_YEAR) return null
         val head = title.substring(0, mark?.range?.first ?: first.start)
         if (mark == null && !(head.endsWith(' ') || padded && head.endsWith('-'))) return null
         if (BINDS.containsMatchIn(head)) return null
         return tidy(head).takeIf { left -> left.any { it.isLetter() } }
     }
+
+    /**
+     * True when the numbers [a] and [b] of [title], with spaces between them, are a range and not
+     * a title's number and the book's: [a] is marked, is 0 or 1 (a title's starts at 2), or both
+     * are zero padded alike. "Zorp 1 - 6" and "Zorp 001 - 006" are, "Zorp 2 - 13" is not.
+     */
+    private fun spacedRange(title: String, a: Spreads.Token, b: Spreads.Token): Boolean {
+        val head = title.substring(0, a.start)
+        if (MARKER.containsMatchIn(head)) return true
+        if (!head.endsWith(' ') || BINDS.containsMatchIn(head)) return false
+        val longer = (b.end - b.start) - (a.end - a.start)
+        return a.value in 0..1 || padded(title, a) && (longer == 0 || longer > 0 && !padded(title, b))
+    }
+
+    private fun padded(title: String, number: Spreads.Token): Boolean = title[number.start] == '0' && number.end - number.start > 1
 
     private fun tidy(text: String): String = text.replace('_', ' ').replace(SPACES, " ").trim { it in EDGES }
 }

@@ -60,6 +60,8 @@ class SearchQueryTest {
             "Zorp (Un)bound 3 (2019).cbz" to "Zorp (Un)bound",
             "Zorp Tales 1999 Annual (1999).cbr" to "Zorp Tales 1999 Annual",
             "(2019) Zorp Tales 02.cbz" to "Zorp Tales",
+            "Zorp 007 03 (2019).cbz" to "Zorp 007",
+            "Zorp (Blorb) (2019).cbz" to "Zorp",
             // Nothing but tags or a number: searched as on any site.
             "(2019).cbz" to "(2019)",
             "[only tags 3].cbz" to "[only tags 3]",
@@ -78,19 +80,34 @@ class SearchQueryTest {
             "Zorp v2019", "Zorp #1999",
             // A letter after a clear number.
             "Zorp 003b", "Zorp #3a", "Zorp c012v2",
-            // Several clear numbers.
-            "Zorp v02 #05", "Zorp Vol. 2 Ch. 13", "Zorp v02c013", "Zorp v2 13", "Zorp 01 - 02",
+            // Marked numbers before it.
+            "Zorp v02 #05", "Zorp Vol. 2 Ch. 13", "Zorp v02c013", "Zorp v2 13", "Zorp v02 013",
             // Decimals and rising ranges.
-            "Zorp 12.5", "Zorp ch 012.5", "Zorp 0.5", "Zorp 1-6", "Zorp 001-006", "Zorp v01-v03", "Zorp v1-3", "Zorp #1-#6", "Zorp 001 - 006",
+            "Zorp 12.5", "Zorp ch 012.5", "Zorp 0.5", "Zorp 1-6", "Zorp 001-006", "Zorp v01-v03", "Zorp v1-3", "Zorp #1-#6", "Zorp 1–6",
+            // Spaced ranges: from 1, zero padded alike, or marked.
+            "Zorp 1 - 6", "Zorp 1 – 6", "Zorp 1, 2", "Zorp 1 & 2", "Zorp 1 - 12", "Zorp 01 - 02", "Zorp 001 - 006", "Zorp 007 - 012", "Zorp 05 - 100",
+            "Zorp v1 - v3", "Zorp Vol. 1 - 6", "Zorp Vol. 2 & 3", "Zorp #1 - #6",
         )
         assertEquals(gone.associateWith { "Zorp" }, gone.associateWith(SearchQuery::withoutNumber))
     }
 
     @Test
-    fun onlyTheLastNumberGoesUnlessThoseBeforeItAreClear() {
+    fun onlyTheLastNumberGoesUnlessThoseBeforeItAreMarked() {
         val expected = mapOf(
             "Zorp 2 03" to "Zorp 2",
             "Zorp 2 - 03" to "Zorp 2",
+            "Zorp 2 - 13" to "Zorp 2",
+            "Zorp 007 #3" to "Zorp 007",
+            "Zorp 007 03" to "Zorp 007",
+            "Zorp 007 13" to "Zorp 007",
+            "Zorp 007 013" to "Zorp 007",
+            "Zorp 007 - 03" to "Zorp 007",
+            "Zorp 007 - 13" to "Zorp 007",
+            "Zorp 007 v02 #3" to "Zorp 007",
+            "Zorp X1 - 06" to "Zorp X1",
+            "Zorp 1.1 - 6" to "Zorp 1.1",
+            "Zorp Part 1 - 6" to "Zorp Part 1",
+            "Zorp 2099 - 12" to "Zorp 2099",
             "Zorp 2099 12" to "Zorp 2099",
             "Zorp Part 2 #03" to "Zorp Part 2",
             "12 Zorps 3" to "12 Zorps",

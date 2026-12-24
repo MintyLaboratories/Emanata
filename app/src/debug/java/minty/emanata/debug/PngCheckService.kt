@@ -29,6 +29,7 @@ import minty.emanata.reader.ImageKind
 import minty.emanata.reader.PlatformPages
 import minty.emanata.reader.PngPages
 import minty.emanata.reader.Target
+import minty.emanata.ui.PageAdapter
 import org.json.JSONObject
 import java.io.File
 import java.nio.ByteBuffer
@@ -45,16 +46,19 @@ import kotlin.math.max
  *  [--es do check,time,memory,cancel|on|off] --es from /folder,/book.cbz [--ei pages 40] [--ei reps 9]
  *  [--es cores big|any|prime] [--ei gap 0]`
  *
- * Pages: the first `pages` PNG files by name of each folder, ZIP or CBZ of `from`, read whole into
- * memory first, as many as fit in half the heap; the log names them by number alone. Decodes
- * run on one thread, pinned to `cores` (the large ones by default, as the reader's pages are).
+ * Pages: the first `pages` PNG files by name of each folder, ZIP or CBZ of `from`, each read whole
+ * into memory in its turn; the log names them by number alone. A `source` line tells how many each
+ * has, an `other` line names one that is no PNG. Decodes run on one thread, pinned to `cores` (the
+ * large ones by default, as the reader's pages are).
  *
  * - check: each page by both: whether the candidate took it (else `refused` says why, and both ran
  *   the platform's), and whether size, pixels, alpha, color space and density are equal.
  * - time: each page by both in turns (A B, B A...), one warm-up round and `reps` timed ones, `gap` ms
  *   of rest before each: the median and spread of the wall time to a finished bitmap and of the
- *   thread's CPU time, and `ratio`, the candidate's median wall time over the platform's.
- * - memory: each page by both in turns, three times: the most resident memory over what the
+ *   thread's CPU time, and `ratio`, the candidate's median wall time over the platform's. `shown` is
+ *   the candidate with the copy the reader makes of its bitmap where a page is shown at its own
+ *   size ([PageAdapter.frozen]; the platform's bitmap needs none), `shownRatio` its ratio.
+ * - memory: each page by all three in turns, three times: the most resident memory over what the
  *   process held before (median), in MB.
  * - cancel: each page by the candidate, no longer wanted 3 ms in: how long it took to stop.
  * - on, off: sends the reader's PNG pages through the candidate until the process ends, or not; nothing else runs.
@@ -90,15 +94,21 @@ class PngCheckService : Service() {
                 if (cores == null) error("unreadable cores")
                 log(JSONObject().put("cores", cores.key).put("reps", reps).put("gapMs", gap).put("conditions", conditions()))
                 for ((n, path) in from.withIndex()) {
-                    val pages = PngRuns.pages(File(path), most, Runtime.getRuntime().maxMemory() / 2)
-                    log(JSONObject().put("source", n).put("pages", pages.size).put("bytes", pages.sumOf { it.bytes.size.toLong() }))
                     val mask = ResampleRuns.mask(cores, CpuCores.device)
-                    for ((i, page) in pages.withIndex()) {
-                        val named = { key: String -> JSONObject().put(key, "$n/$i").put("kind", page.kind).put("w", page.width).put("h", page.height) }
-                        if ("check" in what) log(check(page, mask, named("check")))
-                        if ("time" in what) log(time(page, mask, reps, gap, named("time")))
-                        if ("memory" in what) log(memory(page, mask, named("memory")))
-                        if ("cancel" in what) log(cancel(page, mask, named("cancel")))
+                    PngRuns.pages(File(path), most) { count, read ->
+                        log(JSONObject().put("source", n).put("pages", count))
+                        for (i in 0 until count) {
+                            val page = read(i)
+                            if (page == null) {
+                                log(JSONObject().put("other", "$n/$i"))
+                                continue
+                            }
+                            val named = { key: String -> JSONObject().put(key, "$n/$i").put("kind", page.kind).put("w", page.width).put("h", page.height) }
+                            if ("check" in what) log(check(page, mask, named("check")))
+                            if ("time" in what) log(time(page, mask, reps, gap, named("time")))
+                            if ("memory" in what) log(memory(page, mask, named("memory")))
+                            if ("cancel" in what) log(cancel(page, mask, named("cancel")))
+                        }
                     }
                 }
             } catch (t: Throwable) {
@@ -124,11 +134,12 @@ class PngCheckService : Service() {
             .put("state", ProcStats.now(this, memory = false).toJson())
     }
 
-    /** [page] by [arm] on the cores of [mask], as the reader decodes it. */
+    /** [page] by [arm], decoded on the cores of [mask] as the reader does. */
     @RequiresApi(Build.VERSION_CODES.P)
     private fun decode(page: Page, arm: Arm, mask: Long): Bitmap {
-        PngPages.enabled = arm == Arm.LIBDEFLATE
-        return PlatformPages.on(mask) { Decoders.decodeOther(page.bytes, ImageKind.PNG, Target.DEFAULT_CAP_PIXELS) }
+        PngPages.enabled = arm != Arm.PLATFORM
+        val bitmap = PlatformPages.on(mask) { Decoders.decodeOther(page.bytes, ImageKind.PNG, Target.DEFAULT_CAP_PIXELS) }
+        return if (arm == Arm.SHOWN) PageAdapter.frozen(bitmap) else bitmap
     }
 
     @RequiresApi(Build.VERSION_CODES.P)
@@ -198,8 +209,8 @@ class PngCheckService : Service() {
         }
         val after = conditions()
         for (arm in Arm.entries) line.put(arm.key, JSONObject().put("wallMs", spread(walls.getValue(arm))).put("cpuMs", spread(cpus.getValue(arm))))
-        val ratio = PngRuns.median(walls.getValue(Arm.LIBDEFLATE)) / PngRuns.median(walls.getValue(Arm.PLATFORM))
-        return line.put("ratio", Math.round(ratio * 1000) / 1000.0).put("bytes", page.bytes.size).put("thermalPeak", heat.peak)
+        fun ratio(arm: Arm) = Math.round(PngRuns.median(walls.getValue(arm)) / PngRuns.median(walls.getValue(Arm.PLATFORM)) * 1000) / 1000.0
+        return line.put("ratio", ratio(Arm.LIBDEFLATE)).put("shownRatio", ratio(Arm.SHOWN)).put("bytes", page.bytes.size).put("thermalPeak", heat.peak)
             .put("valid", before.getBoolean("valid") && after.getBoolean("valid") && heat.cool)
     }
 

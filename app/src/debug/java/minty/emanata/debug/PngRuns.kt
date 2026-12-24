@@ -9,10 +9,14 @@ import kotlin.math.abs
 
 /** Parts of [PngCheckService] that need no device: the decoders it compares, and the pages it takes. */
 internal object PngRuns {
-    /** The decoders compared: Android's own, and the candidate ([minty.emanata.reader.PngPages]). */
+    /**
+     * What is compared: Android's own decoder, the candidate ([minty.emanata.reader.PngPages]), and
+     * the candidate with the copy the reader makes of its mutable bitmap for a page shown at its own size.
+     */
     enum class Arm(val key: String) {
         PLATFORM("platform"),
-        LIBDEFLATE("libdeflate")
+        LIBDEFLATE("libdeflate"),
+        SHOWN("shown")
     }
 
     /** A PNG page: what [kind] it is ("RGB 8"), its size, its file. */
@@ -29,18 +33,18 @@ internal object PngRuns {
     }
 
     /**
-     * The first [most] PNG files by name of [source], a folder or a ZIP or CBZ, read whole, as many
-     * as fit in [budget] bytes; empty when there are none.
+     * [use] with the first [most] PNG files by name of [source], a folder or a ZIP or CBZ: how many
+     * they are, and what reads the one of an index, null when it is no PNG.
      */
-    fun pages(source: File, most: Int, budget: Long): List<Page> {
+    fun <T> pages(source: File, most: Int, use: (count: Int, read: (Int) -> Page?) -> T): T {
         if (source.isDirectory) {
             val files = source.listFiles { f -> f.isFile && isPngName(f.name) }.orEmpty().sortedBy { it.name }.take(most)
-            return files.take(DecodeRuns.fitting(files.map { it.length() }, budget)).mapNotNull { page(it.readBytes()) }
+            return use(files.size) { page(files[it].readBytes()) }
         }
-        if (!source.isFile) return emptyList()
+        if (!source.isFile) return use(0) { null }
         return ZipFile(source).use { zip ->
             val entries = zip.entries().asSequence().filter { !it.isDirectory && isPngName(it.name) }.sortedBy { it.name }.take(most).toList()
-            entries.take(DecodeRuns.fitting(entries.map { it.size }, budget)).mapNotNull { e -> page(zip.getInputStream(e).use { it.readBytes() }) }
+            use(entries.size) { i -> page(zip.getInputStream(entries[i]).use { it.readBytes() }) }
         }
     }
 

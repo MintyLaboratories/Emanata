@@ -33,7 +33,7 @@ class PngRunsTest {
         assertNull(PngRuns.page(TestImages.png(4, 4).copyOf(20)))
     }
 
-    private val files = mapOf("b.png" to TestImages.png(2, 1), "a.PNG" to TestImages.png(1, 1), "c.jpg" to ByteArray(9), "d.png" to TestImages.png(3, 1))
+    private val files = mapOf("b.png" to TestImages.png(2, 1), "a.PNG" to TestImages.png(1, 1), "c.jpg" to ByteArray(9), "d.png" to TestImages.png(3, 1), "e.png" to ByteArray(40))
 
     @Test
     fun pagesOfAFolderOrAnArchiveComeByName() {
@@ -46,13 +46,13 @@ class PngRunsTest {
                 zip.write(bytes)
             }
         }
+        fun widths(source: File, most: Int) = PngRuns.pages(source, most) { count, read -> List(count) { read(it)?.width } }
         for (source in listOf(folder, book)) {
-            assertEquals(listOf(1, 2, 3), PngRuns.pages(source, 9, 1 shl 20).map { it.width })
-            assertEquals(listOf(1, 2), PngRuns.pages(source, 2, 1 shl 20).map { it.width })
-            // The first is taken whatever its size.
-            assertEquals(listOf(1), PngRuns.pages(source, 9, 10).map { it.width })
+            // One that is no PNG inside keeps its place.
+            assertEquals(listOf(1, 2, 3, null), widths(source, 9))
+            assertEquals(listOf(1, 2), widths(source, 2))
         }
-        assertEquals(emptyList<PngRuns.Page>(), PngRuns.pages(File(temp.root, "none"), 9, 9))
+        assertEquals(emptyList<Int?>(), widths(File(temp.root, "none"), 9))
     }
 
     @Test

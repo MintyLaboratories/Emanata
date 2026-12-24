@@ -474,6 +474,16 @@ class CompactorTest {
         assertEquals(listOf("01.jpg", "Extra_02.jpg"), ComicInfo.parse(out[3].second).pages.map { it.key })
     }
 
+    @Test
+    fun pagesOfOneNameKeepTheirOwnTypeAndBookmark() {
+        val info = """<ComicInfo><Pages><Page Image="0" Type="FrontCover" Key="1.png" Bookmark="One" /><Page Image="1" Type="Story" Key="1.png" Bookmark="Two" /></Pages></ComicInfo>"""
+        val files = listOf("ch1/1.png" to page(PNG), "ch2/1.png" to page(PNG), "ComicInfo.xml" to info.toByteArray())
+        fun pages(skip: Set<Int>) = (run(zip("Keys.cbz", files), inPlace = true, skip = skip) as Compactor.Result.Rebuilt)
+            .let { ComicInfo.parse(entries(it.file).last().second).pages.map { p -> p.type to p.attribute("Bookmark") } }
+        assertEquals(listOf("FrontCover" to "One", "Story" to "Two"), pages(emptySet()))
+        assertEquals(listOf("Story" to "Two"), pages(setOf(0)))
+    }
+
     /** The first bytes of a PNG of [width] by [height]: enough for its size to be read. */
     private fun pngHead(width: Int, height: Int): ByteArray {
         val head = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52)

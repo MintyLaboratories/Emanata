@@ -73,7 +73,8 @@ object ComicInfoWriter {
     /**
      * The `<Page>`s of a book whose pages are [pages], carrying what the [source] ComicInfo's
      * pages hold: a source page is matched by its `Key` against [OutputPage.source] (its path,
-     * else its file name) when it has one, else by its `Image` against [OutputPage.sourceIndex].
+     * else its file name) when it has one naming one page, else by its `Image` against
+     * [OutputPage.sourceIndex]: a `Key` given twice, or a file name several folders hold, names none.
      * - `Image` counts pages from 0; `Key`, `ImageSize` and, where known, `ImageWidth` and
      *   `ImageHeight` are this book's (unknown ones are carried only for a page kept as it was).
      * - `DoublePage="true"` marks a wide page; a page known not to be wide has none; an unknown
@@ -83,12 +84,15 @@ object ComicInfoWriter {
     fun pages(pages: List<OutputPage>, source: List<ComicInfo.Page> = emptyList()): List<ComicInfo.Page> {
         val byKey = HashMap<String, ComicInfo.Page>()
         val byImage = HashMap<Int, ComicInfo.Page>()
+        val paths = pages.mapNotNullTo(HashSet()) { it.source }
+        val named = pages.mapNotNull { p -> p.source?.let(::fileName) }.groupingBy { it }.eachCount()
+        val keyed = source.mapNotNull { it.key }.groupingBy { it }.eachCount()
         for (p in source) {
-            val key = p.key
-            if (key != null) byKey.putIfAbsent(key, p) else byImage.putIfAbsent(p.image, p)
+            val key = p.key?.takeIf { keyed.getValue(it) == 1 && (it in paths || (named[it] ?: 0) <= 1) }
+            if (key != null) byKey[key] = p else byImage.putIfAbsent(p.image, p)
         }
         return pages.mapIndexed { i, p ->
-            val old = p.source?.let { byKey[it] ?: byKey[it.substringAfterLast('/')] } ?: byImage[p.sourceIndex]?.takeIf { p.sourceIndex >= 0 }
+            val old = p.source?.let { byKey[it] ?: fileName(it).takeIf { n -> named[n] == 1 }?.let(byKey::get) } ?: byImage[p.sourceIndex]?.takeIf { p.sourceIndex >= 0 }
             val attributes = ArrayList<Pair<String, String>>()
             attributes += "Image" to i.toString()
             old?.attribute("Type")?.let { attributes += "Type" to it }
@@ -110,6 +114,8 @@ object ComicInfoWriter {
             ComicInfo.Page.of(attributes)!!
         }
     }
+
+    private fun fileName(path: String) = path.substringAfterLast('/').substringAfterLast('\\')
 
     /**
      * A new ComicInfo.xml for a book whose pages are [pages]: [fields] (other tools' values, for

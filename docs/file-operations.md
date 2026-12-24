@@ -314,7 +314,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Other files are copied as they are.
 - The ComicInfo.xml is brought in line with the new pages and written last, named `ComicInfo.xml`. Only these change; every other element, comment and space stays as it was:
   - its `PageCount`,
-  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key`, else by place.
+  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key` where it names one page, else by place.
 - A ComicInfo.xml in another encoding is converted to UTF-8.
 - One that can't be read (not well-formed, with a document type, or over 4 MB) is copied as it is, and the result says so.
 - ComicBookInfo (JSON some taggers keep in a ZIP's comment) moves into the ComicInfo.xml, made when there is none: it fills only fields the file has no value for, and leaves the comment. Other comment text stays.

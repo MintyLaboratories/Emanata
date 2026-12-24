@@ -82,7 +82,7 @@ object BookCaches {
     /**
      * After the app deleted [path], a file or folder: forgets what [library] keeps there
      * ([Library.removePathsUnder]), and what is cached for the books there ([forget]),
-     * unless a copy elsewhere keeps them. Book [again], put there in its place, keeps its own
+     * unless a copy elsewhere keeps them, and for the folders above ([Thumbs.forgetAbove]). Book [again], put there in its place, keeps its own
      * where it was there before. Blocking.
      */
     fun deleted(context: Context, library: Library, path: String, again: BookId? = null) {
@@ -90,6 +90,7 @@ object BookCaches {
         val books = known - BookIds.elsewhere(known, path).keys - setOfNotNull(again)
         library.removePathsUnder(path, again)
         forget(context, books)
+        Thumbs.forgetAbove(context, path)
     }
 
     /**

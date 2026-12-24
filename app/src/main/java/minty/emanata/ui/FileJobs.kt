@@ -35,6 +35,7 @@ import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
+import minty.emanata.data.Thumbs
 import minty.emanata.files.BookDelivery
 import minty.emanata.files.BookMeter
 import minty.emanata.files.BookPlan
@@ -1996,6 +1997,7 @@ internal class FileJobs(
         library.replacePath(old, new)
         prefs.followPath(old, new)
         FileClipboard.edit { items -> items.map { if (Transfer.isWithin(it.path, old)) it.copy(path = new + it.path.removePrefix(old)) else it } }
+        Thumbs.forgetAbove(app, old, new)
     }
 
     /**

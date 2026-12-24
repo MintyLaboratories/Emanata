@@ -529,6 +529,22 @@ class ListActivitySearchTest {
         assertEquals(listOf(inner.name), activity.listed())
     }
 
+    /** The keyboard's search key only puts the keyboard away: what was found as the text was typed stays. */
+    @Test
+    fun committingASearchKeepsWhatWasFoundInSubfolders() {
+        val inner = File(folder, "Zorp Tales 10.cbz").apply { writeBytes(ByteArray(0)) }
+        prefs.deepSearch = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", false)
+        idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) { inner.name in activity.listed() }
+        val found = activity.listed()
+        activity.holdSearch()
+        activity.searchView!!.setQuery("zorp tales", true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(found, activity.listed())
+    }
+
     @Test
     fun comingBackKeepsWhatWasFoundInSubfoldersAndSelected() {
         val inner = List(3) { File(folder, "Zorp Tales 1$it.cbz").apply { writeBytes(ByteArray(0)) } }

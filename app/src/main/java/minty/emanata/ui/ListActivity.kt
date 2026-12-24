@@ -3761,7 +3761,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(q: String?): Boolean {
                 val site = searchSite
-                if (site == null) applyQuery(q) else if (!q.isNullOrBlank()) WebSearch.open(this@ListActivity, site, q, prefs.searchOpen)
+                // Searched as it was typed: what was found below the folder since stays.
+                if (site == null) {
+                    if (q.orEmpty() != query) applyQuery(q)
+                } else if (!q.isNullOrBlank()) WebSearch.open(this@ListActivity, site, q, prefs.searchOpen)
                 searchView.clearFocus() // collapse the keyboard once the search is committed
                 return true
             }

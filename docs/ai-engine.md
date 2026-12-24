@@ -123,14 +123,17 @@ ncnn's own pool gives each buffer the first free range that is large enough. A m
 
 Pages take the pool, except where memory needs the smaller layout (`Session.shares`):
 
-- a page of 16 MP or more, half the largest models run on,
-- tiles, or pieces of a page run untiled, that fit the memory budget but may pass it with what the pool holds for them, taken as 1.6 times what they use.
+- a page that takes 128 MB or more with its output: from 16.8 MP at 1x, 6.7 MP at 2x, 3.4 MP at 3x and 2 MP at 4x, or with an output reduced to 32 MP,
+- tiles, or pieces of a page run untiled, that fit the memory budget but may pass it with what the pool holds for them, taken as 1.6 times what they use. The GPU's largest single buffer does not count here: the pool makes none larger.
+
+The 1.6 is a cautious guess, not a measured limit. On a PC's GPU the pool held 1.4 times the shared layout for waifu2x vgg_7 at 384 px, 1.2 times for compact models at 256 px and as much at 192 px. Computed for vgg_7, it holds 1.3 to 1.4 times what a tile uses at 512 to 256 px and more than 1.6 only for tiles of 51 MB or less. Other models were not measured.
 
 How it works:
 
 - The first run of each input shape, usually in the check at a model's opening, takes the pool and is recorded. Later runs of the shape can share.
 - A run that asks for other buffers than recorded gets them from the pool, and so does its shape from then on.
-- The check at a model's opening runs on the pool, so it does not check shared buffers. On a PC's GPU both ways gave the same output to the bit.
+- The check at a model's opening runs its first page on the pool and the second, shifted one in shared buffers, then compares the two. A GPU that goes wrong with shared buffers fails it as with any wrong output: smaller tiles, fp32, then the CPU. The check runs the model's tiles, not the larger pieces of an untiled model.
+- On a PC's GPU both ways gave the same output to the bit: five models with the layout as first built, and waifu2x vgg_7 alone with the code as it is now. Not compared on the tablet's GPU.
 
 **Speed.** One run suggests that sharing slows pages by about 9%. It is not settled whether sharing does. Measured on the reference tablet: the same book of 23 MP pages, model (waifu2x vgg_7, 384 px tiles) and pace, one run a row, in this order:
 
@@ -145,8 +148,10 @@ Times are the model's part of each page. The builds also differed in when zoom d
 What speaks against sharing itself:
 
 - The first page of the shared run already shared (its graphics memory was 65 MB lower) and was as fast as the pool's. Every page takes its buffers anew, in the same layout.
-- On a PC's GPU both ways ran the same 25 dispatches and 51 barriers a tile. With the pool 18 of the barriers wait for nothing, with sharing all wait, but every dispatch has another wait before it either way: no work ran in parallel that sharing serializes.
-- There a tile's GPU time was the same at 384 and 256 px (median ratio 1.00, 24 pages each way in turns) and 7% shorter with sharing at 192 px. Leaving out the added waits changed nothing. Memory type, staging buffers and descriptors were the same.
+- On a PC's GPU both ways ran the same 25 dispatches and 51 barriers for a tile of this model. With the pool 18 of the barriers wait for nothing, with sharing all wait, but every dispatch has another wait before it either way: no work ran in parallel that sharing serializes.
+- There a tile of this model took the same GPU time at 384 and 256 px (median ratio 1.00, 24 pages each way in turns) and 7% less with sharing at 192 px. Leaving out the added waits changed nothing. Memory type, staging buffers and descriptors were the same.
+
+These two PC results are for waifu2x vgg_7 only, a plain chain of layers. Models with branches were not measured for barriers or time; there the pool may let work run in parallel that sharing serializes.
 
 Ruled out from the code and the log: the pace held for a tile size only picks sizes and adds no waits; zoom details let go of earlier free memory before a page and leave its tiles alone; CPU time was the same.
 
@@ -154,8 +159,13 @@ Still open:
 
 - Whether the tablet's GPU ran at a lower clock in that run. It was not logged, and ncnn's times on this GPU have differed by more between sessions with no change of code.
 - Whether where the buffers lie in memory costs time on that GPU. The 192 px result shows that it can matter by several percent.
+- Whether the added barriers cost time on that GPU. With sharing, 18 more barriers a tile name a write to make visible, which can cost cache work, depending on the driver. That was timed on the PC's GPU only. The fast first page of the shared run speaks against a fixed cost a tile, but it is one page.
 
-`AiCheckService --es do a3 --ez buffers true` times one page both ways in turns, with the clocks, in one session ([development.md](development.md#ai-models)).
+`AiCheckService --es do a3 --ez buffers true` times one page both ways in turns, with the clocks, in one session ([development.md](development.md#ai-models)). Reading it:
+
+- As fast both ways at the same GPU clock: sharing does not cost time, and the slow run had another cause.
+- Slower with sharing at the same GPU clock: sharing costs time. This does not tell the buffers' place from the barriers. A build that gives the pool's buffers the same access flags as shared ones would: it adds the barriers and leaves the buffers in the pool.
+- Different GPU clocks: no answer; run again.
 
 ### Gray pages
 

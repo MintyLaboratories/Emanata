@@ -615,7 +615,8 @@ Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
 - Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks known between its pages, each page by its new name, bound to a hash of the pages. Those are the checks already made, and those Compact and Make compatible make themselves (below). Other readers ignore it.
-- The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`), or while Synology's thumbnails did (`v="2"`), is still read with its own page set.
+- The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
+- So is data that counted Synology's thumbnails (up to `v="2"`).
 
 Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, model picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
 
@@ -652,11 +653,12 @@ A reading direction changed in the reader leaves the file as it was. Back in the
 - Once per change. Several books changed are offered together.
 
 How the book is written:
-- The pages are never touched, and OS litter stays in the book. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
+- The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so readers that read front to back find one ComicInfo.xml.
 - Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
 - Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
+- OS litter stays in the book.
 - Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
 
 A book on a share is written the same way, in a copy:

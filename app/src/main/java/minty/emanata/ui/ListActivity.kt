@@ -3201,8 +3201,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val path = (outcome as? FileWork.Outcome.Done)?.path
         // Forward crumbs never lead into what is gone, even after a canceled or failed operation.
         outcome.gone.forEach { trail = MissingFolder.trailAfter(trail, it) }
-        val touched = outcome.gone + listOfNotNull(path)
-        folderSizes.keys.removeAll { folder -> touched.any { Transfer.isWithin(it, folder) || Transfer.isWithin(folder, it) } }
+        forgetTotals(outcome)
         followInResults(outcome)
         val dir = currentDir
         if (mode == TAB_BROWSE && dir != null) {
@@ -3210,6 +3209,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         } else {
             refreshCurrent()
         }
+    }
+
+    /**
+     * Forgets the folder totals [outcome] changed: all of them unless it finished and names every
+     * place it changed, which one that failed, was canceled, left some of its sources or made books anew does not.
+     */
+    private fun forgetTotals(outcome: FileWork.Outcome) {
+        if (outcome !is FileWork.Outcome.Done || outcome.summary != null || outcome.sourceLeft || outcome.changed.isNotEmpty()) return folderSizes.clear()
+        val touched = outcome.gone + listOfNotNull(outcome.path)
+        folderSizes.keys.removeAll { folder -> touched.any { Transfer.isWithin(it, folder) || Transfer.isWithin(folder, it) } }
     }
 
     /** True for a book at [path] in the app's own cache, the copy of a document another app handed over: its folder is not the user's to browse. */

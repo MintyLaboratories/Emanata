@@ -823,7 +823,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
                 val bitmap = withContext(AppDispatchers.io) {
                     // While covers from shares are skipped ([NetPolicy]), only those made before show.
                     runCatching {
-                        if (NetPolicy.mayAt(NetWork.COVER, entry.path)) Thumbs.load(applicationContext, entry, charset, w, h, style)
+                        if (NetPolicy.mayAt(NetWork.COVER, entry.path)) Thumbs.load(applicationContext, entry, charset, w, h, style) { !isActive }
                         else Thumbs.cached(applicationContext, entry, w, h, style)
                     }.getOrNull()
                 }

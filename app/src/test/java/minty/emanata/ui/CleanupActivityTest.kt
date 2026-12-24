@@ -150,6 +150,35 @@ class CleanupActivityTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aClosedScreenMakesNoMoreCovers() {
+        root.deleteRecursively()
+        val book = Fixtures.zip(File(root.apply { mkdirs() }, "a.cbz"), "01.png" to TestImages.png(37, 53))
+        book.copyTo(File(root, "b.cbz"))
+        val covers = File(context.cacheDir, "covers").apply { deleteRecursively() }
+        val release = CountDownLatch(1)
+        val held = AtomicInteger()
+        val before = Thumbs.arrivals
+        // Asked as each cover starts, before its page is read.
+        Thumbs.arrivals = {
+            held.incrementAndGet()
+            release.await()
+            0
+        }
+        try {
+            launch()
+            idleUntil("a cover started") { held.get() > 0 }
+            controller.close()
+            release.countDown()
+            awaitLeftoverWork()
+            assertEquals(emptyList<String>(), covers.walk().filter { it.isFile }.map { it.name }.toList())
+        } finally {
+            release.countDown()
+            Thumbs.arrivals = before
+        }
+    }
+
+    @Test
     fun deletingTheShownCopyKeepsTheGroupOnTheOthers() {
         val (activity, list) = launch()
         list.row(1).findViewById<LinearLayout>(R.id.locations).getChildAt(0).performClick()

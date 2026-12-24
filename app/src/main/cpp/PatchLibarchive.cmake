@@ -1,8 +1,10 @@
-# Mends two things in libarchive's RAR readers. Run from its source directory by FetchContent's patch
+# Mends three things in libarchive's RAR readers. Run from its source directory by FetchContent's patch
 # step (LibarchivePin.cmake), again whenever this file changes: each change is made once.
 # - The checksum of a stored entry (RAR 4 and 5) is checked once its last byte is read, as it is
 #   for a compressed one: a damaged one fails instead of ending cleanly.
 # - An entry of a solid RAR 5 is not refused for having only stored entries, folders or nothing before it.
+# - In a volume of a RAR 5 set, an entry whose data ends before its size fails: the next entry's is not
+#   taken for the rest of it unless it goes on in the next volume.
 
 # Replaces old with new, once, in a source file.
 function(patch file old new)
@@ -43,8 +45,8 @@ patch("libarchive/archive_read_support_format_rar5.c" "${old}" "	/* Stored entri
 ${old}")
 
 # Only unpacking makes the window, so without one nothing was unpacked yet; that does not make the
-# archive invalid. do_uncompress_file makes it when it is needed, and the checksums tell where
-# an entry lacks what it was packed with (a later volume of a set).
+# archive invalid. do_uncompress_file makes it when it is needed. An entry lacking what it was
+# packed with (in a later volume of a set) fails by its checksum, or for ending early.
 patch("libarchive/archive_read_support_format_rar5.c" "	/* Archives which declare solid files without initializing the window
 	 * buffer first are invalid, unless previous data was encrypted, in
 	 * which case we may never have had the chance */
@@ -57,4 +59,10 @@ patch("libarchive/archive_read_support_format_rar5.c" "	/* Archives which declar
 		return ARCHIVE_FATAL;
 	}
 " "	/* A solid file may be the first one to be unpacked: it needs no window yet. */
+")
+
+set(old "	if(rar5->main.volume && rar5->file.bytes_remaining == 0) {
+")
+patch("libarchive/archive_read_support_format_rar5.c" "${old}" "	if(rar5->main.volume && rar5->file.bytes_remaining == 0 &&
+	    rar5->generic.split_after) {
 ")

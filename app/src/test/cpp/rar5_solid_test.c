@@ -4,8 +4,10 @@
 // unpacked with what the first left behind, and from stored text.
 // - Every entry reads, in order, after the entries before it were skipped, or read in part.
 // - So does the archive's first entry when it is flagged solid itself, unless it was packed with
-//   entries the archive lacks: then it fails by its checksum.
-// - In a later volume of a set, the entries after the end of the file begun before it read.
+//   entries the archive lacks: then it fails, by its checksum or for ending early.
+// - In a later volume of a set, the stored entries after the end of the file begun before it read;
+//   a compressed one packed with entries of the volume before fails, never taking the data of the
+//   entries after it, which still read when packed with nothing the volume lacks.
 // - A damaged byte fails its entry; the one after damaged stored data still reads.
 // Argument: the test files' folder.
 #include <archive.h>
@@ -219,13 +221,22 @@ static void reads(const char *label, const Entry *entries, int count) {
     reads_all(label, entries, count, 1);
 }
 
-// A later volume of a set: the entries after the end of the file begun before it read.
-static void later_volume(const char *label, const Entry *entries, int count) {
+// A later volume of a set, the first of entries the end of the file begun before it: of those after
+// it, the ones whose bits are set in lost fail and the others read, whatever was read of those before.
+static void later_volume(const char *label, const Entry *entries, int count, unsigned lost) {
     Buffer in = archive_of(entries, count, 1);
-    for (int i = 0; i < count - 1; i++) {
-        struct archive *a = open_rar(&in);
-        if (walk_to(label, a, entries + 1, i, 0)) check_entry(label, a, &entries[i + 1]);
-        archive_read_free(a);
+    for (int i = 1; i < count; i++) {
+        for (long limit = 0; limit <= 10; limit += 10) {
+            struct archive *a = open_rar(&in);
+            struct archive_entry *e;
+            unsigned long crc, size;
+            if (walk_to(label, a, entries + 1, i - 1, limit)) {
+                if (!(lost >> i & 1)) check_entry(label, a, &entries[i]);
+                else CHECK(read_entry(a, -1, &crc, &size) < 0, "%s: %s read: %lu bytes", label, entries[i].name, size);
+                if (i == count - 1 && !limit) CHECK(archive_read_next_header(a, &e) == ARCHIVE_EOF, "%s: more than %d entries", label, count);
+            }
+            archive_read_free(a);
+        }
     }
 }
 
@@ -307,7 +318,9 @@ int main(int argc, char **argv) {
 
     Entry end = c;
     end.rest = 1;
-    later_volume("a later volume", (Entry[]){end, a, b}, 3);
+    later_volume("a later volume", (Entry[]){end, a, b}, 3, 0);
+    later_volume("a later volume, compressed", (Entry[]){end, two, one, two}, 4, 1 << 1);
+    later_volume("a later volume, compressed between stored", (Entry[]){end, a, two, b, two, c}, 6, 1 << 2 | 1 << 4);
 
     // The second image without the first.
     lacking("the rest of a stream", (Entry[]){two, a}, 2, 0);

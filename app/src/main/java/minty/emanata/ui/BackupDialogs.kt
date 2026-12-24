@@ -23,8 +23,8 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 
 /**
- * The password typed for a backup while its file is picked: kept in memory only, never with the
- * screen's saved state, so it is gone when the app is stopped meanwhile.
+ * The password typed for a backup while its file is picked or the screen is made again: kept in
+ * memory only, never with the screen's saved state, so it is gone when the app is stopped meanwhile.
  */
 class BackupPassword : ViewModel() {
     private var typed: CharArray? = null
@@ -53,9 +53,9 @@ object BackupDialogs {
      * Asks before an export, saying what stays readable in the file. With share passwords [saved], offers
      * a password that locks them and "Without passwords", and says where they work without one:
      * nowhere, unless this device can seal them ([sealable]). [export] gets whether they go along,
-     * and the password typed, if any, to wipe once used.
+     * and the password typed, if any, to wipe once used. The field starts with [typed], which is wiped.
      */
-    fun askExport(context: Context, saved: Boolean, sealable: Boolean, export: (withPasswords: Boolean, password: CharArray?) -> Unit) {
+    fun askExport(context: Context, saved: Boolean, sealable: Boolean, typed: CharArray? = null, export: (withPasswords: Boolean, password: CharArray?) -> Unit): AlertDialog {
         val form = LayoutInflater.from(context).inflate(R.layout.dialog_backup, null)
         form.findViewById<TextView>(R.id.dialog_message).setText(R.string.backup_readable)
         val layout = form.findViewById<TextInputLayout>(R.id.backup_password_layout)
@@ -71,7 +71,8 @@ object BackupDialogs {
             layout.isEnabled = !checked
             layout.helperText = if (checked) context.getString(R.string.backup_without_passwords_hint) else unlocked
         }
-        AlertDialog.Builder(context)
+        field.fill(typed)
+        return AlertDialog.Builder(context)
             .setTitle(R.string.pref_backup)
             .setView(form)
             .setPositiveButton(R.string.backup_export) { _, _ ->
@@ -87,8 +88,9 @@ object BackupDialogs {
     /**
      * Asks for the password that opens [content]'s share passwords, again while it is wrong, then
      * calls [restore] with what opens them, or with null for Skip; or [cancel], to restore nothing.
+     * The field starts with [typed], which is wiped.
      */
-    fun askUnlock(context: Context, scope: CoroutineScope, content: Backup.Content, cancel: () -> Unit, restore: (unlocked: AesGcmBox?) -> Unit): AlertDialog {
+    fun askUnlock(context: Context, scope: CoroutineScope, content: Backup.Content, typed: CharArray? = null, cancel: () -> Unit, restore: (unlocked: AesGcmBox?) -> Unit): AlertDialog {
         val canceled = {
             dropAutofill(context)
             cancel()
@@ -115,6 +117,7 @@ object BackupDialogs {
             layout.error = null
             button.isEnabled = !it.isNullOrEmpty()
         }
+        field.fill(typed)
         button.setOnClickListener {
             val password = field.typed() ?: return@setOnClickListener
             button.isEnabled = false
@@ -137,6 +140,17 @@ object BackupDialogs {
             }
         }
         return dialog
+    }
+
+    /** The password typed in [dialog], one of these, to wipe once used; null when none is. */
+    fun typedIn(dialog: AlertDialog): CharArray? = dialog.findViewById<EditText>(R.id.backup_password)?.typed()
+
+    /** Puts [password] here, the cursor after it, and wipes it. */
+    private fun EditText.fill(password: CharArray?) {
+        if (password == null) return
+        setText(password, 0, password.size)
+        setSelection(text.length)
+        password.fill('\u0000')
     }
 
     /** What is typed here, without a copy in a String, which could not be wiped; null when nothing is. */

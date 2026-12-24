@@ -314,4 +314,42 @@ class SettingsSearchSitesTest {
         val row = fragment.findPreference<Preference>("drop_default")!!.summary.toString()
         assertTrue(row, row.startsWith("Search A,"))
     }
+
+    @Test
+    fun turningTheDeviceKeepsWhatIsTypedInASitesForm() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}")))
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        fun fragment() = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+        fun latest() = ShadowDialog.getLatestDialog() as AlertDialog
+        fun AlertDialog.input(id: Int) = findViewById<TextInputEditText>(id)!!
+        fun turn(): AlertDialog {
+            val before = latest()
+            controller.recreate()
+            idle()
+            assertFalse(before.isShowing)
+            return latest().also { assertTrue(it !== before && it.isShowing) }
+        }
+        idle()
+        open(fragment()).rows().site(1)!!.itemView.findViewById<View>(R.id.search_site_text).performClick()
+        idle()
+        latest().input(R.id.search_site_name_input).setText("Bee")
+        latest().seriesOnly().performClick()
+        val form = turn()
+        assertEquals("Bee", form.input(R.id.search_site_name_input).text.toString())
+        assertEquals("https://b.example/{q}", form.input(R.id.search_site_url_input).text.toString())
+        form.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("Bee", "https://b.example/{q}", seriesOnly = true)), prefs.searchSites.all)
+
+        // The list came back under the form; a new site's form comes back as one.
+        val list = ShadowDialog.getShownDialogs().last { it.isShowing } as AlertDialog
+        list.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        latest().input(R.id.search_site_name_input).setText("C")
+        turn().fill("C", "https://c.example/{q}")
+        assertEquals(listOf("A", "Bee", "C"), prefs.searchSites.all.map { it.name })
+        ShadowDialog.getShownDialogs().last { it.isShowing }.dismiss()
+        idle()
+        assertEquals("A, Bee, C", fragment().findPreference<Preference>("search_sites")!!.summary.toString())
+    }
 }

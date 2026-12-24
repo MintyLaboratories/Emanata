@@ -789,6 +789,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (roots == before) return false
         StorageRoot.added(before, roots)?.let { pluggedDrive = it.path }
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showPluggedDrive()
+        // Whether the items of the other tabs can be reached, and their labels, follow the roots.
+        if (started && mode != TAB_BROWSE) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshCurrent() else relistOnResume = true
+        }
         val dir = currentDir ?: return false
         val gone = StorageRoot.removed(dir.absolutePath, before, roots)
         if (gone != null) {

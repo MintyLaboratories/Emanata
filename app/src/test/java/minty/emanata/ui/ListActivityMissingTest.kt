@@ -25,6 +25,8 @@ import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.StorageRoot
+import minty.emanata.data.StorageRoots
 import minty.emanata.testing.bookId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -149,6 +151,46 @@ class ListActivityMissingTest {
     /** No work of this test's screens runs on into the next. */
     @After
     fun awaitLeftovers() = awaitLeftoverWork()
+
+    /** A drive plugged in or pulled out while a list shows, or while the library is away. */
+    @Test
+    fun itemsOnADriveFollowItAsItComesAndGoes() {
+        fillHistory()
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        shown = controller.get()
+        idle()
+        var mounted = false
+        shown.presenceCheck = PresenceCheck(object : PresenceCheck.World by PresenceCheck.LiveWorld {
+            override fun mounted(root: String) = mounted
+            override fun exists(path: String) = if (path == away) mounted else File(path).exists()
+        })
+        shown.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        fun offline() = shown.laidOut().row("away.cbz").findViewById<View>(R.id.offline).visibility == View.VISIBLE
+        assertTrue(offline())
+
+        val device = StorageRoots.list(shown)
+        val drive = StorageRoot("/storage/1234-ABCD", "Drive A", StorageRoot.Kind.USB)
+        fun plug(present: Boolean) {
+            mounted = present
+            shown.listRoots = { if (present) device + drive else device }
+        }
+        plug(true)
+        shown.refreshRoots()
+        idle()
+        assertFalse("plugged in", offline())
+        plug(false)
+        shown.refreshRoots()
+        idle()
+        assertTrue("pulled out", offline())
+
+        controller.pause().stop()
+        plug(true)
+        controller.start().resume()
+        idle()
+        assertFalse("plugged in while away", offline())
+        assertEquals(2, shown.findViewById<TabLayout>(R.id.tabs).selectedTabPosition)
+    }
 
     @Test
     fun missingRowsAreFaintAndSaySoUnreachableOnesShowTheOfflineIcon() {

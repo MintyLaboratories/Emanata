@@ -503,6 +503,13 @@ internal object AiPages {
         return intArrayOf(ow, oh)
     }
 
+    /** The pixels of [step]'s output, [models] its chain's: its input's times its scale (2 for a 2x choice or fallback), at most [maxOutput] where it is reduced as it is made. */
+    fun outputPixels(step: ChainStep, models: List<ChainModel>, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): Long {
+        val scale = if (step.half || step.fallback) 2 else models[step.index].scale
+        val full = step.pixels * scale * scale
+        return if (step.shrunk) minOf(full, maxOutput) else full
+    }
+
     /**
      * The handles of [thresholds] that decide some of [models] ([ChainModel.rule]), as part of a
      * processed page's key where the models that run are not known before its decode: "u" and

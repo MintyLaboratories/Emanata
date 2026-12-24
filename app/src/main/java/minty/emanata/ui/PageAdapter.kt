@@ -1898,7 +1898,7 @@ class PageAdapter(
     private fun queueOf(e: PageEnhancer): AiQueue<PageKey> = ai ?: AiQueue<PageKey>(scope, e.worker, { key, canceled, models ->
         val p = aiPages[key] ?: return@AiQueue AiOutcome.Skipped(Fallback.UNNEEDED)
         e.enhance(
-            p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = models, detailBytes = p.detailBytes,
+            p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = { models(); makeRoom(e, key, p) }, detailBytes = p.detailBytes,
             remake = key in remakes, canceled = canceled
         )
     }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why ->
@@ -1911,6 +1911,17 @@ class PageAdapter(
     }).also {
         ai = it
         if (aiPaused) it.pause()
+    }
+
+    /** As models start on [key]'s page [p]: lets go of the processed details its own will take the place of ([DetailStore.makeRoom]). Any thread. */
+    private fun makeRoom(e: PageEnhancer, key: PageKey, p: AiPage) {
+        val bytes = e.detailSize(p.source, p.index, key.target, p.width, p.height, p.detailBytes)
+        if (bytes <= 0) return
+        scope.launch {
+            if (released || ai?.current != key) return@launch
+            details.makeRoom(detailKey(key), bytes)
+            madeFrom.keys.retainAll { details.made(it) }
+        }
     }
 
     /** The reader's touches and scrolling, which AI work waits out between tiles, a whole book's too ([AiTurns]). */

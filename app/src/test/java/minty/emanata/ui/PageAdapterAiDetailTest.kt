@@ -86,14 +86,17 @@ class PageAdapterAiDetailTest {
 
     /**
      * A model stand-in: every page [color], its output at twice the size kept as its detail when
-     * asked for; pages [kept] read back from disk with none, unless remade; [later] puts pages off.
+     * asked for ([times] the size); pages [kept] read back from disk with none, unless remade; [later] puts pages off.
      */
-    private inner class Enhancer(private val color: Int) : PageEnhancer {
+    private inner class Enhancer(private val color: Int, private val times: Int = 2) : PageEnhancer {
         // On the main looper: the work runs as the tests idle it.
         override val worker: CoroutineDispatcher = Dispatchers.Main
         val asked: MutableList<Ask> = Collections.synchronizedList(ArrayList())
         val outputs: MutableList<Output> = Collections.synchronizedList(ArrayList())
         val kept: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
+        /** The pages whose outputs were held as each page's was made, by its index. */
+        val heldAsMade = HashMap<Int, Set<Int>>()
 
         @Volatile
         var later = false
@@ -104,6 +107,9 @@ class PageAdapterAiDetailTest {
 
         override fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = index in kept
 
+        override fun detailSize(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): Long =
+            minOf(width.toLong() * times * height * times * 4, detailBytes)
+
         override fun enhance(
             source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
             detailBytes: Long, remake: Boolean, canceled: () -> Boolean
@@ -111,7 +117,11 @@ class PageAdapterAiDetailTest {
             asked += Ask(index, remake, detailBytes)
             if (later) return AiOutcome.Later
             val readBack = index in kept && !remake
-            val output = if (detailBytes > 0 && !readBack) Output(index, filled(width * 2, height * 2, color)).also { outputs += it } else null
+            if (!readBack) {
+                models()
+                heldAsMade[index] = outputs.filter { !it.released }.map { it.page }.toSet()
+            }
+            val output = if (detailBytes > 0 && !readBack) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
             return AiOutcome.Done(filled(width, height, color), stored = readBack, detail = output?.let(::ProcessedDetail))
         }
     }
@@ -231,6 +241,26 @@ class PageAdapterAiDetailTest {
             assertEquals("at item $item", setOf(item - 1, item, item + 1), held())
         }
         assertTrue((0..3).all { p -> enhancer.outputs.filter { it.page == p }.all { it.released } })
+        adapter.release()
+    }
+
+    @Test
+    fun theDetailAPageBeingMadeWillReplaceIsLetGoOfBeforeItsModelsRun() {
+        // The least budget, 32 MB: one output of 1800 x 2700, not two.
+        shadowOf(context.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 256L shl 20 })
+        val size = 1800L * 2700 * 4
+        assertTrue(budget in size until 2 * size)
+        val source = Source(4)
+        val enhancer = Enhancer(processed, times = 3)
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("item 1 processed") { enhancer.outputs.any { it.page == 1 } }
+        // Farther than the page read, item 1's own output is the one that goes.
+        assertEquals("page 0 keeps its own while item 1 is made", setOf(0), enhancer.heldAsMade[1])
+        turnTo(adapter, rv, 1)
+        idleUntil("item 2 processed") { enhancer.outputs.any { it.page == 2 } }
+        assertEquals("the page before gave way as item 2 was made", emptySet<Int>(), enhancer.heldAsMade[2])
         adapter.release()
     }
 

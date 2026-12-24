@@ -158,16 +158,27 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
      * ([rank] null) at once, then the farthest first while over it, the item zoomed last and
      * the page zoomed ([focus]) never. Call when what [rank] says may have changed.
      */
-    fun trim() {
+    fun trim() = trim(null, 0)
+
+    /**
+     * Lets go now of the made details that [offer]ing [key] one of [bytes] would, so they do not
+     * take memory while it is made. None for a detail held already, or one that would not stay itself.
+     */
+    fun makeRoom(key: K, bytes: Long) {
+        if (key !in entries && (key in zoomed || rank(key) != null)) trim(key, bytes)
+    }
+
+    /** [trim], with a made detail of [bytes] for [coming] (null: none) counted as held. */
+    private fun trim(coming: K?, bytes: Long) {
         for ((key, entry) in entries.entries.toList()) {
             if (entry.made && key !in zoomed && rank(key) == null) drop(key)
         }
-        var held = heldBytes
+        var held = heldBytes + bytes
         if (held <= budget) return
-        val farthestFirst = entries.filter { (k, e) -> e.made && k != focus }.keys
+        val farthestFirst = (entries.filter { it.value.made }.keys + listOfNotNull(coming)).filter { it != focus }
             .sortedWith(compareBy<K>({ it in zoomed }, { -(rank(it) ?: 0) }))
         for (key in farthestFirst) {
-            if (held <= budget) break
+            if (held <= budget || key == coming) break
             held -= entries[key]?.let { synchronized(it) { it.detail?.byteCount } } ?: 0L
             drop(key)
         }

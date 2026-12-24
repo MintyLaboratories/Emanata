@@ -82,6 +82,13 @@ interface PageEnhancer {
     fun runs(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean? = null
 
     /**
+     * About the bytes the zoom detail of page [index] of [source] takes, made as [enhance] would
+     * make it, within [detailBytes]; 0 while its size is unknown or no model runs on it. Cheap;
+     * any thread; reads no page.
+     */
+    fun detailSize(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): Long = 0
+
+    /**
      * True while the last page put off ([AiOutcome.Later]) was put off for something other than its
      * chain's speed: battery saver, a model not downloaded yet or short of memory, or heat while a
      * job on a whole book is under way, whose doing it may be; false once a page's models run, or a
@@ -368,6 +375,16 @@ class ReaderAi internal constructor(
         val size = sizes[placeOf(source, index)] ?: return null
         val plain = target.copy(scaling = target.scaling.unsharpened)
         return planned(chain, plain, size, width, height, thresholds(), readSize(source.bookKey), modelsOf(source.bookKey, chain), limits)?.isNotEmpty()
+    }
+
+    override fun detailSize(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): Long {
+        val chain = chainFor(source.bookKey)
+        if (chain.isEmpty() || source.isVector) return 0
+        val size = sizes[placeOf(source, index)] ?: return 0
+        val models = modelsOf(source.bookKey, chain)
+        val plain = target.copy(scaling = target.scaling.unsharpened)
+        val last = planned(chain, plain, size, width, height, thresholds(), readSize(source.bookKey), models, limits)?.lastOrNull() ?: return 0
+        return minOf(AiPages.outputPixels(last, models, limits.maxOutputPixels) * 4, detailBytes)
     }
 
     /** What [heldBack] says. */

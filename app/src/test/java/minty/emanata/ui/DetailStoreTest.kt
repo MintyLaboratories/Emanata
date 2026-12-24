@@ -299,6 +299,43 @@ class DetailStoreTest {
     }
 
     @Test
+    fun roomForADetailToComeIsMadeOfTheOnesOfferingItWouldLetGoOf() {
+        val s = madeStore(100)
+        ranks["before"] = 2
+        ranks["read"] = 0
+        ranks["next"] = 1
+        val before = FakeDetail("before", 45)
+        val read = FakeDetail("read", 45)
+        s.offer("before", before)
+        s.offer("read", read)
+        // Small enough beside them, or for a page too far to keep its own: nothing goes.
+        s.makeRoom("next", 10)
+        s.makeRoom("far", 45)
+        assertEquals(setOf("before", "read"), s.keys)
+        s.makeRoom("next", 45)
+        assertTrue(before.released)
+        assertFalse(read.released)
+        s.offer("next", FakeDetail("next", 45))
+        assertEquals(setOf("read", "next"), s.keys)
+        // One farther than those held would go itself: they stay.
+        ranks["later"] = 3
+        s.makeRoom("later", 45)
+        assertEquals(setOf("read", "next"), s.keys)
+    }
+
+    @Test
+    fun roomForADetailToComeIsNeverMadeOfThePageZoomed() {
+        val s = madeStore(100)
+        ranks["zoomed"] = 2
+        ranks["next"] = 1
+        val zoomed = FakeDetail("zoomed", 60)
+        s.offer("zoomed", zoomed)
+        s.prepare("zoomed", listOf("zoomed"), loader("zoomed"))
+        s.makeRoom("next", 60)
+        assertFalse(zoomed.released)
+    }
+
+    @Test
     fun madeDetailsCountBesideTheLoadedOnesOfTheItemZoomed() {
         val s = madeStore(100)
         ranks["next"] = 1

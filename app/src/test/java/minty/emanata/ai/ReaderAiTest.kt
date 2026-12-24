@@ -217,6 +217,9 @@ class ReaderAiTest {
         val b = bookOf()
         val s = upscale.scale
         assertNull("none unless asked for", (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).detail)
+        assertEquals("told ahead", 30L * s * 45 * s * 4, ai.detailSize(b, 0, target, 40, 60, Long.MAX_VALUE))
+        assertEquals("within its share", 1_000L, ai.detailSize(b, 0, target, 40, 60, 1_000L))
+        assertEquals("its size not read yet", 0L, ai.detailSize(b, 1, target, 40, 60, Long.MAX_VALUE))
         val other = bookOf(id = BookId(0xcc))
         // Zoomed in: its details are kept on disk.
         ai.zoomed(other, 0)
@@ -1498,6 +1501,7 @@ class ReaderAiTest {
         assertEquals(40, made.bitmap.width)
         val detail = made.detail!!
         assertEquals("the 2x output", 60L * 90 * 4, detail.byteCount)
+        assertEquals(detail.byteCount, ai.detailSize(b, 0, target, 40, 60, Long.MAX_VALUE))
         detail.release()
         assertEquals("not the model it replaces", setOf("${two.id}.param"), scaled.opened.toSet())
         assertEquals(listOf<AiModel>(four), ai.note(b, 0)!!.half)

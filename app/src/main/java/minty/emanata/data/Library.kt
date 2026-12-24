@@ -809,15 +809,17 @@ class Library(context: Context) {
     /**
      * Re-points what is kept by path after a file or folder was renamed or moved by the app:
      * favorite folders, folder layouts, where books inside were last seen, and their known IDs.
+     * It goes before what is left at [new] of a folder no longer there.
      */
     fun replacePath(old: String, new: String) {
         synchronized(LOCK) {
             fun remap(p: String) = if (under(p, old)) new + p.removePrefix(old) else p
-            writeStringList(KEY_FAVORITES, readStringList(KEY_FAVORITES).map { if (isFolderToken(it)) remap(it) else it })
+            writeStringList(KEY_FAVORITES, readStringList(KEY_FAVORITES).map { if (isFolderToken(it)) remap(it) else it }.distinct())
             for (key in FOLDER_KEYS) {
-                val old = readObject(key)
+                val all = readObject(key)
                 val moved = JSONObject()
-                old.keys().forEach { k -> moved.put(remap(k), old.get(k)) }
+                val (going, staying) = all.keys().asSequence().toList().partition { under(it, old) }
+                for (k in staying + going) moved.put(remap(k), all.get(k))
                 sp.edit().putString(key, moved.toString()).apply()
             }
             val books = readObject(KEY_BOOKS)

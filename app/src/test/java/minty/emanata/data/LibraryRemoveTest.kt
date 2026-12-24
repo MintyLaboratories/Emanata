@@ -80,4 +80,22 @@ class LibraryRemoveTest {
         assertTrue(library.bookmarks().isEmpty())
         assertEquals(3, library.favoriteItems().size)
     }
+
+    @Test
+    fun aMovedFolderKeepsItsOwnDataOverWhatIsLeftOfOneGone() {
+        val new = "/storage/emulated/0/Comics/Another"
+        // In either order: which was kept first tells nothing.
+        for (first in listOf(folder, new)) {
+            library.clearFavorites()
+            for (f in listOf(folder, new)) library.setFolderLayout(f, null)
+            for (f in listOf(first, if (first == folder) new else folder)) {
+                library.toggleFavoriteFolder(f)
+                library.setFolderLayout(f, FolderLayout.Direction(if (f == folder) "rtl" else "ttb"))
+            }
+            library.replacePath(folder, new)
+            assertEquals(listOf(new), library.favorites())
+            assertEquals("rtl", library.folderLayout(new)?.dir)
+            assertEquals(null, library.folderLayout(folder))
+        }
+    }
 }

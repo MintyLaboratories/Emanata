@@ -16,11 +16,13 @@ import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogShare
 import minty.emanata.catalog.FakeCatalog
 import minty.emanata.catalog.Follows
+import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Bookmark
+import minty.emanata.data.EntryType
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
@@ -29,6 +31,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
+import minty.emanata.data.Thumbs
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.Remotes
 import minty.emanata.reader.Fixtures
@@ -128,6 +131,23 @@ class ListActivityCatalogTest {
         }
         assertEquals(copy.path to 1, opened(copy.path))
         assertEquals(path to 3, opened(path))
+    }
+
+    @Test
+    fun theThumbnailsOfABookOnlineAndItsCopyAreKeptApart() {
+        val library = Library(context)
+        library.setPageCounts(id, PageCounts(7, 2, setOf(0, 2, 3, 4, 5)))
+        library.setCoverPage(BookRef(id, path), 6)
+        fun tag(at: String) = Thumbs.hiddenTag(BookEntry(Remotes.file(at), "a.cbz", false, EntryType.ARCHIVE, 1, 1, id = id), library.hiddenAll())
+        val copy = File(tmp.root, "a.cbz").path
+        assertEquals("|c6|o" to "|c1", tag(path) to tag(copy))
+        assertEquals(mapOf(path to 6), library.hiddenAll().coversByPath)
+        library.countPages(id, 2)
+        assertEquals("|c6|o" to "|c1", tag(path) to tag(copy))
+        assertEquals(mapOf(path to 6), library.hiddenAll().coversByPath)
+        // Both show their first page: two images all the same.
+        library.setCoverPage(BookRef(id, path), null)
+        assertEquals("|o" to "", tag(path) to tag(copy))
     }
 
     @Test

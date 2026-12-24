@@ -44,7 +44,7 @@ import minty.emanata.util.AppDispatchers
  */
 class ThumbAdapter(
     private val source: PageSource,
-    private val currentPage: Int,
+    internal val currentPage: Int,
     private val linear: Boolean = false,
     private val scaling: Scaling = Scaling.PLAIN,
     private val thumbHeight: Int = 0,

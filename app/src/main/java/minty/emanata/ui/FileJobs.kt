@@ -1052,8 +1052,8 @@ internal class FileJobs(
         /** Where on the device new files of books on shares went; null when none did. */
         val place: OutputLocation.Place? get() = delivery.place
 
-        /** The pages of book [id] to leave out. */
-        private fun hiddenOf(id: BookId?): Set<Int> = if (skipHidden && id != null) library.hiddenPages(id) else emptySet()
+        /** The pages of book [id]'s file to leave out. */
+        private fun hiddenOf(id: BookId?): Set<Int> = if (skipHidden) library.hiddenIn(id, online = false) else emptySet()
 
         /** True when the mark in [file], book [id], says it had this done already and no page is to be left out; for Upscale, never done twice, either way. */
         private fun done(file: File, id: BookId?): Boolean = (upscaling != null || hiddenOf(id).isEmpty()) && how.doneIn(OutputMarks.verified(file, BookIds.xxh3))

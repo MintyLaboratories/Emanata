@@ -13,6 +13,7 @@ import minty.emanata.data.BookRef
 import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.PageCounts
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
@@ -133,6 +134,17 @@ class FileJobsRebuildTest {
         val now = bookId(cbz)
         assertTrue(library.hiddenPages(now).isEmpty())
         assertEquals(1, library.historyFor(now)!!.page)
+    }
+
+    @Test
+    fun pagesHiddenOnlineAreLeftOutByTheirPlaceInTheFile() {
+        val book = sevenZip("Book.cb7", 3)
+        val old = ref(book)
+        // Online, pages 0 and 2 are not in the file; page 3 is the file's second.
+        library.setPageCounts(old.id, PageCounts(5, 3, setOf(0, 2)))
+        library.setHiddenPages(old, setOf(0, 3), 5)
+        rebuild(book, skipHidden = true) as FileWork.Outcome.Done
+        assertEquals(listOf("1.jxl", "3.jxl"), ZipFile(File(tmp.root, "Book.cbz")).use { z -> z.entries().toList().map { it.name } })
     }
 
     @Test

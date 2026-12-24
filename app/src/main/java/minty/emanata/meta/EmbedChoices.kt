@@ -23,15 +23,15 @@ object EmbedChoices {
             val own = library.bookLayout(id)
             if (own != null) own.direction(BookMetadata.From.BOOK) else library.folderLayout(f)?.direction(BookMetadata.From.FOLDER)
         }
-        val spreads = library.spreadOverrides(id)
+        val spreads = library.spreadsIn(id, online = false)
         val firstAlone = library.firstPageAlone(id)
         return BookMetadata(
             direction = direction,
-            cover = library.coverPage(id)?.let(::name),
+            cover = library.coverIn(id, online = false)?.let(::name),
             alone = spreads.alone.mapNotNullTo(HashSet(), ::name),
             pairedWithNext = spreads.paired.mapNotNullTo(HashSet(), ::name),
             firstAlone = firstAlone,
-            firstShown = if (firstAlone == null) null else HiddenPages.shown(pageNames.size, library.hiddenPages(id)).firstOrNull()?.let(::name)
+            firstShown = if (firstAlone == null) null else HiddenPages.shown(pageNames.size, library.hiddenIn(id, online = false)).firstOrNull()?.let(::name)
         )
     }
 

@@ -55,7 +55,7 @@ class FileWorkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
-            FileWork.cancel()
+            FileWork.cancel(intent.getLongExtra(EXTRA_ID, 0))
             return START_NOT_STICKY
         }
         val operations = FileWork.operations.value
@@ -175,7 +175,8 @@ class FileWorkService : Service() {
         // Several items stop between two.
         if ((lasting || (status?.count ?: 1) > 1) && status?.stoppable == true && status.running) {
             val cancel = PendingIntent.getService(
-                this, 0, Intent(this, FileWorkService::class.java).setAction(ACTION_CANCEL),
+                // One of its own: tapped just as the next operation starts, it still means this one.
+                this, status.id.toInt(), Intent(this, FileWorkService::class.java).setAction(ACTION_CANCEL).putExtra(EXTRA_ID, status.id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             builder.addAction(0, text.getString(R.string.cancel), cancel)
@@ -273,6 +274,7 @@ class FileWorkService : Service() {
         private const val NOTIFICATION_ID = 7301
         private const val ENDED_ID = 7302
         private const val ACTION_CANCEL = "cancel"
+        private const val EXTRA_ID = "id"
         private const val WAKE_TAG = "emanata:file-work"
 
         /** How long the device stays awake after the last progress: a stalled operation lets it sleep. */

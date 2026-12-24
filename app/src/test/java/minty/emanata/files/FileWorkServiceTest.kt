@@ -189,6 +189,31 @@ class FileWorkServiceTest {
         assertFalse(heldAfter(FileWork.Kind.COMPACT, FileWorkService.WAKE_MS + 1_000))
     }
 
+    /** What Cancel in the notification of [service] sends. */
+    private fun cancelOf(service: FileWorkService): Intent = shadowOf(shadowOf(service).lastForegroundNotification.actions.single().actionIntent).savedIntent
+
+    @Test
+    fun cancelTappedAsTheNextOperationStartsLeavesThatAlone() {
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "one.cbz") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val next = FileWork.start(FileWork.Kind.COPY, "two.cbz") { p ->
+            go.acquire()
+            if (p.alive) FileWork.Outcome.Done(null) else throw java.util.concurrent.CancellationException()
+        }
+        awaitUntil("the first") { FileWork.current?.name == "one.cbz" }
+        val controller = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1)
+        val cancel = cancelOf(controller.get())
+        go.release()
+        awaitUntil("the second") { FileWork.current?.id == next }
+        controller.withIntent(cancel).startCommand(0, 2)
+        go.release()
+        awaitUntil("both ended") { !FileWork.busy }
+        assertEquals(FileWork.Outcome.Done(null), FileWork.operations.value.last().outcome)
+    }
+
     @Test
     fun cancelFromTheNotificationCancelsTheOperation() {
         FileWork.start(FileWork.Kind.COPY, "big.cbz") { p ->
@@ -196,7 +221,7 @@ class FileWorkServiceTest {
             throw java.util.concurrent.CancellationException()
         }
         val controller = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1)
-        controller.withIntent(Intent(context, FileWorkService::class.java).setAction("cancel")).startCommand(0, 2)
+        controller.withIntent(cancelOf(controller.get())).startCommand(0, 2)
         idleUntil("the operation to end") { FileWork.operations.value.firstOrNull()?.outcome != null }
         assertEquals(FileWork.Outcome.Canceled(), FileWork.operations.value.firstOrNull()?.outcome)
     }

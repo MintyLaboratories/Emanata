@@ -810,4 +810,23 @@ class ViewerActivitySpreadsTest {
         findViewById<View>(R.id.btn_prev_page).performClick()
         idle()
     }
+
+    @Test
+    fun turningTheScreenThereAndBackKeepsThePageRead() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(pages(8)), 4)
+        viewer.sizesRead()
+        assertEquals("5 / 8", viewer.indicator())
+        viewer.turn("land")
+        // [1] [2 3] [4 5] …
+        assertEquals("4 / 8", viewer.indicator())
+        viewer.turn("port")
+        assertEquals("5 / 8", viewer.indicator())
+        // Turned to another pair and back meanwhile, the pair is read from its first page.
+        viewer.turn("land")
+        viewer.next()
+        viewer.previous()
+        viewer.turn("port")
+        assertEquals("4 / 8", viewer.indicator())
+    }
 }

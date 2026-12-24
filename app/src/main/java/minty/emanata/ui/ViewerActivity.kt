@@ -376,6 +376,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The item on screen in paged reading: a page, a pair, or one half of a page. */
     private var currentItem = 0
 
+    /** The page read as turning the screen paired it, while its pair shows; -1 for none ([onConfigurationChanged]). */
+    private var pairedPage = -1
+
     /** How items map to pages on screen ([buildLayout]). */
     private var layout = PageLayout(spread = false)
 
@@ -2254,6 +2257,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             endDismissed = true
             landedAtEnd = true
         }
+        pairedPage = -1
         bookChapters = chaptersOf(src)
         seenPages.clear()
         scansReleased = false
@@ -3384,7 +3388,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (source != null && useSpread() != spread) {
+            if (pairedPage >= 0) currentIndex = pairedPage
+            val read = currentIndex
             attach()
+            pairedPage = if (spread) read else -1
             syncSheet()
         }
         // In landscape no page is drawn turned, so none locks the screen.
@@ -3603,6 +3610,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun onPageChanged() {
+        if (pairedPage >= 0 && pageToItem(pairedPage) != shownItem()) pairedPage = -1
         if (currentIndex != backPage) {
             repeatedBack.reset()
             hideHintNow()

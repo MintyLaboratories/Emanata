@@ -249,13 +249,14 @@ class ArchiveOrg(
         return if (inFile && scan) leaves.take(at).count { it.second } else at
     }
 
-    /** A scan's PDF has the leaves the web reader shows, as its scan data tells: taken only where the file has as many pages. */
+    /** A scan's PDF has the leaves the web reader shows, as its scan data tells: taken only where that has a leaf for each page image, and the file as many pages as leaves shown. */
     override fun leftOut(folder: String, book: CatalogBook, filePages: () -> Int): Set<Int>? {
         val pages = book.pages ?: return emptySet()
         if (!isScan(fileOf(book, folder))) return emptySet()
         val count = filePages()
         if (count == pages.count) return emptySet()
         val leaves = leaves(folder, stemOf(book, folder))
+        if (pages.count > 0 && leaves.size != pages.count) return null
         return leaves.indices.filterTo(HashSet()) { !leaves[it].second }.takeIf { leaves.size - it.size == count }
     }
 

@@ -256,5 +256,10 @@ class ArchiveOrgTest {
         assertEquals(setOf(0, 3), catalog.leftOut("item-s", scan) { 4 })
         assertEquals(1, scanDataAsked())
         assertNull("not what the file has", catalog.leftOut("item-s", scan) { 5 })
+        // A leaf more, or fewer, than there are page images: their places are not the images'.
+        archive.scandata("item-s", "scan", listOf(1 to false, 2 to true, 3 to true, 4 to false, 5 to true, 6 to true, 7 to true))
+        assertNull("a leaf more", catalog.leftOut("item-s", scan) { 5 })
+        archive.scandata("item-s", "scan", listOf(1 to false, 2 to true, 3 to true, 4 to true, 5 to true))
+        assertNull("a leaf fewer", catalog.leftOut("item-s", scan) { 4 })
     }
 }

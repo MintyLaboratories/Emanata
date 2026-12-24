@@ -678,8 +678,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private val pictures = PictureSaver(this)
 
+    /** True from asking for the Pages grid until it closes. */
+    private var pagesOpen = false
+
     private val pagesLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            pagesOpen = false
             if (result.resultCode == RESULT_OK) {
                 val page = result.data?.getIntExtra(PagesActivity.EXTRA_RESULT_PAGE, -1) ?: -1
                 // A reader rebuilt behind the grid is still opening: the book opens there.
@@ -6136,6 +6140,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun openPages() {
         val f = file ?: return
+        // A second tap before the grid shows would open another over it.
+        if (pagesOpen) return
+        pagesOpen = true
         pagesLauncher.launch(
             Intent(this, PagesActivity::class.java)
                 .putExtra(PagesActivity.EXTRA_PATH, f.absolutePath)

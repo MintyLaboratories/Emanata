@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.test.core.app.ApplicationProvider
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import minty.emanata.R
@@ -23,6 +24,7 @@ import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import javax.crypto.spec.SecretKeySpec
@@ -46,6 +49,7 @@ class SettingsBackupTest {
 
     private lateinit var context: Context
     private lateinit var before: SecretBox
+    private lateinit var controller: ActivityController<SettingsActivity>
     private lateinit var shown: SettingsActivity
 
     @Before
@@ -64,7 +68,8 @@ class SettingsBackupTest {
 
     /** Taps "Export backup" and waits for the dialog it opens. */
     private fun tapBackup(): AlertDialog {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get().also { shown = it }
+        controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
         shadowOf(Looper.getMainLooper()).idle()
         val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
         val pref = fragment.findPreference<Preference>("pref_backup")!!
@@ -100,6 +105,19 @@ class SettingsBackupTest {
         val dialog = tapBackup()
         assertEquals(context.getString(R.string.backup_passwords_unsealable), dialog.message())
         assertNull(dialog.findViewById<View>(R.id.dialog_check))
+    }
+
+    @Test
+    fun aBackupIsWrittenThoughSettingsClosesAtOnce() {
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, null)
+        tapBackup().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val asked = shadowOf(shown).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/closed.json")
+        val out = ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStream(uri, out)
+        controller.closeRightAfter { shown.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri)) }
+        idleUntil("the backup written") { out.size() > 0 }
     }
 
     @Test

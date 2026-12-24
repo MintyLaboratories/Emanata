@@ -18,6 +18,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Adjustments
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
@@ -54,9 +56,13 @@ class SettingsConfirmTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** The settings screen opened last. */
+    private lateinit var controller: ActivityController<SettingsActivity>
+
     /** Taps [key] on a fresh settings screen and returns the dialog it opened. */
     private fun tap(key: String): AlertDialog {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
         idle()
         val fragment = activity.supportFragmentManager
             .findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
@@ -111,7 +117,8 @@ class SettingsConfirmTest {
 
     /** Taps [key] and waits for the dialog it opens after work off the main thread. */
     private fun tapLater(key: String): AlertDialog {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
         idle()
         val fragment = activity.supportFragmentManager
             .findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
@@ -163,6 +170,23 @@ class SettingsConfirmTest {
         assertEquals(60, library.stats().seconds)
         assertEquals(1, library.stats().books)
         assertEquals("sepia", prefs.filter)
+    }
+
+    @Test
+    fun theCacheIsClearedThoughSettingsClosesAtOnce() {
+        val thumb = File(context.cacheDir, "covers/b.png").apply { parentFile!!.mkdirs(); writeText("x") }
+        val asked = tapLater("pref_clear_cache")
+        controller.closeRightAfter { asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("the cache cleared") { !thumb.exists() }
+    }
+
+    @Test
+    fun theLibraryDataIsClearedThoughSettingsClosesAtOnce() {
+        library.setRead(one, true)
+        val asked = tap("pref_clear_library")
+        asked.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.performClick()
+        controller.closeRightAfter { asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("the library data cleared") { !library.isRead(one.id) }
     }
 
     @Test

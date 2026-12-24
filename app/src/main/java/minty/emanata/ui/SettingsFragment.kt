@@ -48,6 +48,7 @@ import minty.emanata.ai.PageLimits
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.UserModels
 import minty.emanata.data.AiSuggest
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookCaches
 import minty.emanata.data.CropAnchor
 import minty.emanata.data.Library
@@ -77,6 +78,8 @@ import minty.emanata.util.Languages
 import minty.emanata.util.Locales
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -117,8 +120,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val app = requireContext().applicationContext
             val withPasswords = exportPasswords
             lifecycleScope.launch {
-                // Sealing share passwords takes a moment.
-                val failure = withContext(AppDispatchers.io) {
+                // Sealing share passwords takes a moment; the file is written even when the screen closes meanwhile.
+                val failure = withContext(NonCancellable + AppDispatchers.io) {
                     runCatching {
                         app.contentResolver.openOutputStream(uri, "wt")!!.use {
                             it.write(Backup.export(app, withPasswords).toByteArray(Charsets.UTF_8))
@@ -359,22 +362,27 @@ class SettingsFragment : PreferenceFragmentCompat() {
             if (uri == null) return@registerForActivityResult
             val app = requireContext().applicationContext
             lifecycleScope.launch {
-                // Opening share passwords takes a moment, and closing their connections may wait on the network.
-                val ok = withContext(NonCancellable + AppDispatchers.io) {
-                    val done = runCatching { readCapped(app, uri) }.getOrNull()?.let { text -> runCatching { Backup.import(app, text) }.getOrDefault(false) } ?: false
-                    if (done) applyNetwork(app, Prefs(app))
+                val screen = coroutineContext.job
+                // Finishes even when the screen closes meanwhile.
+                val ok = withContext(NonCancellable) {
+                    // Opening share passwords takes a moment, and closing their connections may wait on the network.
+                    val done = AskedWrites.make {
+                        val done = runCatching { readCapped(app, uri) }.getOrNull()?.let { text -> runCatching { Backup.import(app, text) }.getOrDefault(false) } ?: false
+                        if (done) applyNetwork(app, Prefs(app))
+                        done
+                    }
+                    if (done) {
+                        // Theme and language come from the restored settings.
+                        val restored = Prefs(app)
+                        LiveTheme.reload(app, remakeShown = !screen.isActive)
+                        AppCompatDelegate.setDefaultNightMode(restored.nightMode)
+                        Locales.apply(app, restored.localeTag)
+                    }
                     done
                 }
-                if (!ok) {
-                    toast(R.string.restore_failed)
-                    return@launch
-                }
-                // Theme and language come from the restored settings.
-                val restored = Prefs(app)
-                LiveTheme.reload(app, remakeShown = false)
-                AppCompatDelegate.setDefaultNightMode(restored.nightMode)
-                Locales.apply(app, restored.localeTag)
-                toast(R.string.restore_done)
+                ensureActive()
+                toast(if (ok) R.string.restore_done else R.string.restore_failed)
+                if (!ok) return@launch
                 activity?.recreate()
             }
         }
@@ -742,7 +750,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             confirm(context, R.string.confirm_clear_cache_title, getString(R.string.confirm_clear_cache_msg, used), R.string.clear) {
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    withContext(AppDispatchers.io) { BookCaches.clear(app) }
+                    withContext(NonCancellable + AppDispatchers.io) { BookCaches.clear(app) }
                     toast(R.string.pref_cleared_cache)
                     if (isAdded) showCacheUsed(pref)
                 }
@@ -765,7 +773,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .setPositiveButton(R.string.clear) { _, _ ->
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    withContext(AppDispatchers.io) { LibraryData.clear(app, library) }
+                    AskedWrites.make { LibraryData.clear(app, library) }
                     toast(R.string.pref_cleared_library)
                 }
             }

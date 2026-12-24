@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.widget.SeekBar
+import androidx.core.view.children
 import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -340,5 +341,20 @@ class ViewerActivityRollOnTest {
             assertTrue(lm.findViewByPosition(page)!!.height > strip.height)
             assertEquals(page, seek.progress)
         }
+    }
+
+    @Test
+    fun screenReadersHearWhichChapterAPageInSightIsOf() {
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+        val strip = viewer.strip()
+        fun names() = strip.children.map { (strip.getChildViewHolder(it) as PageAdapter.PageHolder).images[0].createAccessibilityNodeInfo().contentDescription?.toString() }.toList()
+        assertEquals("Page 1", names().first())
+        viewer.scrollUntil("the second book's first page in sight") { strip.findViewHolderForAdapterPosition(3) != null }
+        assertEquals(first.absolutePath, viewer.openPath())
+        assertEquals(listOf("Page 3", "Next chapter, Page 1"), names())
+        viewer.scrollUntil("the second book open") { viewer.openPath() == second.absolutePath }
+        assertTrue(names().toString(), names().all { it == "Page 1" || it == "Page 2" || it == "Previous chapter, Page 3" })
+        assertTrue(names().toString(), "Page 1" in names())
     }
 }

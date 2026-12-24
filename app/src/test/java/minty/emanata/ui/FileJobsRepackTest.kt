@@ -187,6 +187,41 @@ class FileJobsRepackTest {
         assertFalse(library.hasData(old.id))
     }
 
+    /** Named by letters, the pages would come after the thumbnails if those counted. */
+    @Test
+    fun synologyThumbnailsAreLeftOutAndTheBooksDataStaysOnItsPages() {
+        val pages = (1..3).map { entry("p$it.jpg", jpeg(it)) }
+        for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT)) {
+            val book = File(tmp.root, "$how.cbr").apply { writeBytes(Fixtures.rar5Bytes(*(pages.flatMap { Fixtures.synology(it.first, jpeg(9)) } + pages).toTypedArray())) }
+            val old = ref(book)
+            library.setHiddenPages(old, setOf(1), 3)
+            library.addBookmark(Bookmark(book.absolutePath, book.name, 2, "note", 5, old.id))
+            run(book, how, inPlace = true) as FileWork.Outcome.Done
+            val cbz = File(tmp.root, "$how.cbz")
+            val ext = if (how == FileJobs.Rebuild.REPACK) "jpg" else "jxl"
+            assertEquals((1..3).map { "p$it.$ext" }, entries(cbz).map { it.first })
+            assertFalse(book.exists())
+            assertEquals(setOf(1), library.hiddenPages(bookId(cbz)))
+            assertEquals(listOf(2), library.bookmarksFor(bookId(cbz)).map { it.page })
+        }
+    }
+
+    @Test
+    fun aBookOfSynologyThumbnailsAloneIsLeftAsItIs() {
+        val book = File(tmp.root, "Book.cbr").apply { writeBytes(Fixtures.rar5Bytes(*Fixtures.synology("1.jpg", jpeg(1)).toTypedArray())) }
+        val bytes = book.readBytes()
+        for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE)) {
+            for (inPlace in listOf(true, false)) {
+                val outcome = run(book, how, inPlace) as FileWork.Outcome.Done
+                assertEquals("$how", 0, outcome.count)
+                assertEquals("$how", 1, outcome.summary!!.unchanged)
+                assertTrue("$how", outcome.gone.isEmpty())
+                assertEquals("$how", listOf("Book.cbr"), tmp.root.list()!!.toList())
+                assertArrayEquals("$how", bytes, book.readBytes())
+            }
+        }
+    }
+
     @Test
     fun aSolidSevenZipRepacksInPlace() {
         val book = Fixtures.solidSevenZip(File(tmp.root, "Book.cb7"), *files)

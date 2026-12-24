@@ -167,6 +167,36 @@ class CompactorTest {
     }
 
     @Test
+    fun synologyThumbnailsAreLeftOutPagesInFoldersNamedMuchLikeTheirsStay() {
+        val source = zip(
+            "Nas.cbz",
+            listOf(
+                "Book/@eaDir/1.png/SYNOFILE_THUMB_M.png" to page(PNG), "Book/@EADIR/Part 2.cbz" to page(3), "Book/1.png" to page(PNG),
+                "eaDir/2.png" to page(PNG), "My @eaDir/3.png" to page(PNG)
+            )
+        )
+        val result = run(source) as Compactor.Result.Rebuilt
+        assertEquals(listOf("1.jxl", "2.jxl", "3.jxl"), entries(result.file).map { it.first })
+        assertArrayEquals(intArrayOf(0, 1, 2), result.moves)
+        assertEquals(3, result.pageCount)
+    }
+
+    @Test
+    fun aBookOfLitterAloneIsNeverReplacedByAnEmptyOne() {
+        for ((i, path) in listOf("@eaDir/1.png/SYNOFILE_THUMB_M.png", "__MACOSX/1.png").withIndex()) {
+            val source = sevenZip("Litter $i.cb7", listOf(path to page(PNG)))
+            val before = source.readBytes()
+            for (convert in listOf(null, halve)) {
+                val request = Compactor.Request(source, convert, inPlace = true, suffix = "repacked", always = true)
+                val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
+                assertEquals(path, Compactor.Why.NOTHING, (result as Compactor.Result.Unchanged).why)
+                assertArrayEquals(path, before, source.readBytes())
+                assertFalse(path, File(tmp.root, "Litter $i.cbz").exists())
+            }
+        }
+    }
+
+    @Test
     fun inPlaceANonZipBookBecomesACbzAndItsFileGoes() {
         val source = sevenZip("Book.cb7", book)
         source.setLastModified(1_600_000_000_000)

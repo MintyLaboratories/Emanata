@@ -69,6 +69,17 @@ Pages sort naturally per path component (`NaturalOrder`):
 - Padding is ignored.
 - A folder comes before its longer-named siblings.
 
+### Files that are no pages
+
+These never show, count or take part in the similar books search (`ArchiveJunk`):
+
+- Empty files.
+- Files and folders whose name starts with a dot (`._001.jpg`, `.DS_Store`), but not with two (`...Extras`).
+- What is in a `__MACOSX` folder (macOS) or an `@eaDir` folder (Synology's thumbnails), in any case. One whose name merely contains either (`My @eaDir`) holds pages.
+- `Thumbs.db`, `ehthumbs.db`, `desktop.ini`.
+
+[Convert](file-operations.md#other-files) and [Pack](file-operations.md#folders-that-cant-be-packed) say what becomes of them.
+
 ## Nested archives
 
 Archives inside an archive open up to two levels deep. They sort by file name among their siblings.

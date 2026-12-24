@@ -48,11 +48,13 @@ class NestedArchivesTest {
     /** A book holding one archive per issue, mixed formats, a zip named `.cbr` and junk alongside. */
     private fun omnibus(): File = Fixtures.zip(
         File(tmp.root, "omnibus.cbr"),
-        entry("Set/Issue 10.cbr", Fixtures.zipBytes(entry("01.jpg", "issue10/01".toByteArray()))),
+        entry("Set/Issue 10.cbr", Fixtures.zipBytes(entry("01.jpg", "issue10/01".toByteArray()), entry("@eaDir/01.jpg/SYNOFILE_THUMB_M.jpg"))),
         entry("Set/Issue 2.cbz", Fixtures.zipBytes(entry("02.jpg", "issue2/02".toByteArray()), entry("01.jpg", "issue2/01".toByteArray()))),
         entry("Set/Issue 1.cb7", sevenZipBytes(entry("p/01.jpg", "issue1/01".toByteArray()))),
         entry("Set/000 cover.jpg"),
         entry("__MACOSX/Set/._Issue 2.cbz"),
+        entry("Set/@eaDir/Issue 2.cbz/SYNOFILE_THUMB_M.jpg"),
+        entry("Set/@eaDir/Issue 3.cbz"),
         entry("Set/notes.txt")
     )
 

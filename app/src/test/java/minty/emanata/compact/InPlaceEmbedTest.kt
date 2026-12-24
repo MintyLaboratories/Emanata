@@ -4,6 +4,7 @@ import minty.emanata.data.BookIdBytes
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
 import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.PagesHash
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
@@ -100,6 +101,21 @@ class InPlaceEmbedTest {
         assertTrue(xml, xml.contains("<PageCount>3</PageCount>"))
         assertTrue(xml, xml.contains("em:Emanata"))
         assertTrue(journals.listFiles().isNullOrEmpty())
+    }
+
+    @Test
+    fun synologyThumbnailsStayInTheBookAndAreNoPages() {
+        val thumbnails = pages.flatMap { Fixtures.synology(it.first) }
+        val book = zip("Book.cbz", thumbnails + pages + ("ComicInfo.xml" to info))
+        assertEquals(pages.map { it.first }, plan(book).pages)
+        embed(book)
+        assertEquals((thumbnails + pages).map { it.first } + "ComicInfo.xml", listed(book))
+        for ((name, bytes) in thumbnails) assertArrayEquals(name, bytes, read(book, name))
+        val written = ComicInfo.parse(read(book, "ComicInfo.xml"))
+        assertEquals(3, written.pageCount)
+        // Bound to the pages alone: as in a book that never held any.
+        val plain = zip("Plain.cbz", pages)
+        assertEquals(ArchiveReader.open(plain, "UTF-8")!!.use { PagesHash.of(it.entries, Xxh3Port) }, written.emanata!!.pages)
     }
 
     @Test

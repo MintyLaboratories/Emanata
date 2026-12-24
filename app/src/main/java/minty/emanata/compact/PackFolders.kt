@@ -51,7 +51,7 @@ object PackFolders {
     /** OS litter beside the images, left out and removed with the folder. */
     fun isJunk(name: String): Boolean = FlatNames.isJunk(name) || name.lowercase(Locale.ROOT) in MORE_JUNK
 
-    /** An OS litter folder (`__MACOSX/`): removed, whole, with the folder. */
+    /** An OS litter folder (`__MACOSX/`, `@eaDir/`): removed, whole, with the folder. */
     fun isJunkFolder(name: String): Boolean = !isDotName(name) && FlatNames.isJunk("$name/-")
 
     /** A file Pack packs beside the images: `ComicInfo.xml`, or ComicRack CE's `ComicBook.xml`. */

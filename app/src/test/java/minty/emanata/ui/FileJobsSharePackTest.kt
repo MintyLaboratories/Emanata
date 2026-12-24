@@ -353,6 +353,24 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
     }
 
     @Test
+    fun synologyThumbnailsAreNeverPackedAndGoWithTheFolder() {
+        for (back in listOf(true, false)) {
+            fresh()
+            val folder = folder(pages = 2)
+            for (i in 1..2) {
+                on("Loose/@eaDir/$i.jpg").mkdirs()
+                put("Loose/@eaDir/$i.jpg/SYNOFILE_THUMB_M.jpg", jpeg(9))
+            }
+            val outcome = pack(folder, back = back) as FileWork.Outcome.Done
+            assertEquals(1, outcome.count)
+            assertEquals(if (back) listOf("Loose.cbz") else listOf("Loose"), names())
+            assertEquals(listOf("1.jpg", "2.jpg"), pagesOf(if (back) on("Loose.cbz") else File(outcome.path!!)))
+            // Not written back, the folder stays whole.
+            assertEquals(!back, on("Loose/@eaDir/2.jpg/SYNOFILE_THUMB_M.jpg").isFile)
+        }
+    }
+
+    @Test
     fun unusualFilesNotAskedAboutLeaveTheFolderAlone() {
         val folder = oddFolder()
         val outcome = pack(plan(folder).copy(unusual = listOf(".cover.jpg"))) as FileWork.Outcome.Failed

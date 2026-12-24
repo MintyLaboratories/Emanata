@@ -10,6 +10,8 @@ import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.awaitUntil
+import minty.emanata.testing.refuseDatabase
+import minty.emanata.testing.refuseRows
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -223,5 +225,32 @@ class BookIdsTest {
         assertEquals("volume:1234-ABCD", BookLocation.of("/storage/1234-ABCD/Comics/a.cbz"))
         assertEquals("volume:1234-ABCD", BookLocation.of("/mnt/media_rw/1234-ABCD/a.cbz"))
         assertEquals("share:s1", BookLocation.of("/net/s1/Comics/a.cbz"))
+    }
+
+    @Test
+    fun anIdIsFoundThoughTheIndexCannotStoreIt() {
+        val first = book("first.cbz", 100, seed = 1)
+        BookIds.of(first)
+        refuseRows(context, "book_ids.db", "ids")
+        val book = book("book.cbz", 200, seed = 2)
+        assertEquals(expected(book.readBytes()), BookIds.find(book))
+        assertEquals(expected(book.readBytes()), BookIds.known(book))
+        // Several at once, and moved.
+        val other = book("other.cbz", 300, seed = 3)
+        assertEquals(expected(other.readBytes()), BookIds.together { BookIds.of(other) })
+        BookIds.moved(first.path, first.path + ".old")
+        assertEquals(expected(first.readBytes()), BookIds.last(first.path + ".old"))
+        assertNull(BookIds.last(first.path))
+        BookIds.removed(first.path + ".old")
+        assertNull(BookIds.last(first.path + ".old"))
+    }
+
+    @Test
+    fun idsAreFoundThoughTheIndexCannotBeOpened() {
+        refuseDatabase(context, "book_ids.db")
+        BookIds.load()
+        val book = book("book.cbz", 200, seed = 2)
+        assertEquals(expected(book.readBytes()), BookIds.find(book))
+        assertEquals(expected(book.readBytes()), BookIds.known(book))
     }
 }

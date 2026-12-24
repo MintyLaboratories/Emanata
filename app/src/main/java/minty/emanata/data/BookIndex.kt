@@ -3,7 +3,9 @@ package minty.emanata.data
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.ConcurrentHashMap
 
@@ -12,7 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
  * so a file seen before costs no read: a different size or time means it changed (or
  * another file took its place) and is hashed again. Stored one row per path in a small
  * database and held in memory once [load]ed; every instance shares one store. Lookups
- * ([get], [last]) never block: until loaded they know nothing.
+ * ([get], [last]) never block: until loaded they know nothing. Where the database cannot be
+ * written or opened, as with no space left, what is found serves this run alone.
  */
 class BookIndex(context: Context) {
     private val store = storeFor(context.applicationContext)
@@ -85,14 +88,21 @@ class BookIndex(context: Context) {
     private fun write(rows: Map<String, Row>) {
         if (rows.isEmpty()) return
         val map = loaded()
+        onDisk { db -> for ((path, row) in rows) if (map[path] === row) insert(db, path, row) }
+    }
+
+    /** Runs [change] on the database, whole or not at all. */
+    private fun onDisk(change: (SQLiteDatabase) -> Unit) = try {
         val db = store.helper.writableDatabase
         db.beginTransaction()
         try {
-            for ((path, row) in rows) if (map[path] === row) insert(db, path, row)
+            change(db)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
+    } catch (e: SQLiteException) {
+        Log.w(TAG, "Not stored", e)
     }
 
     private fun insert(db: SQLiteDatabase, path: String, row: Row) {
@@ -112,7 +122,7 @@ class BookIndex(context: Context) {
         if (known != null && known.size == size && known.modified == modified && known.id == id.value) return
         val row = Row(size, modified, id.value)
         map[path] = row
-        unwritten.get()?.let { it[path] = row } ?: insert(store.helper.writableDatabase, path, row)
+        unwritten.get()?.let { it[path] = row } ?: onDisk { insert(it, path, row) }
     }
 
     /** Re-points the rows of [old], a file or folder renamed or moved by the app, to [new]. Blocking. */
@@ -120,19 +130,12 @@ class BookIndex(context: Context) {
         val map = loaded()
         val moved = map.keys.filter { under(it, old) }
         if (moved.isEmpty()) return
-        val db = store.helper.writableDatabase
-        db.beginTransaction()
-        try {
-            for (p in moved) {
-                val row = map.remove(p) ?: continue
-                val to = new + p.removePrefix(old)
-                map[to] = row
-                db.delete(TABLE, "$PATH = ?", arrayOf(p))
-                insert(db, to, row)
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
+        val rows = LinkedHashMap<String, Row>()
+        for (p in moved) rows[new + p.removePrefix(old)] = map.remove(p) ?: continue
+        map.putAll(rows)
+        onDisk { db ->
+            for (p in moved) db.delete(TABLE, "$PATH = ?", arrayOf(p))
+            for ((path, row) in rows) insert(db, path, row)
         }
     }
 
@@ -143,17 +146,8 @@ class BookIndex(context: Context) {
         val map = loaded()
         val gone = map.entries.filter { goes(it.key, it.value) }.map { it.key }
         if (gone.isEmpty()) return
-        val db = store.helper.writableDatabase
-        db.beginTransaction()
-        try {
-            for (p in gone) {
-                map.remove(p)
-                db.delete(TABLE, "$PATH = ?", arrayOf(p))
-            }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+        gone.forEach(map::remove)
+        onDisk { db -> for (p in gone) db.delete(TABLE, "$PATH = ?", arrayOf(p)) }
     }
 
     /** Reads every stored row into memory. Blocking; does nothing once loaded. */
@@ -166,10 +160,14 @@ class BookIndex(context: Context) {
         synchronized(store) {
             store.loaded?.let { return it }
             val map = ConcurrentHashMap<String, Row>()
-            val db = store.helper.readableDatabase
-            reading()
-            db.query(TABLE, arrayOf(PATH, SIZE, MODIFIED, ID), null, null, null, null, null).use { c ->
-                while (c.moveToNext()) map[c.getString(0)] = Row(c.getLong(1), c.getLong(2), c.getLong(3))
+            try {
+                val db = store.helper.readableDatabase
+                reading()
+                db.query(TABLE, arrayOf(PATH, SIZE, MODIFIED, ID), null, null, null, null, null).use { c ->
+                    while (c.moveToNext()) map[c.getString(0)] = Row(c.getLong(1), c.getLong(2), c.getLong(3))
+                }
+            } catch (e: SQLiteException) {
+                Log.w(TAG, "Not read", e)
             }
             store.loaded = map
             return map
@@ -194,6 +192,7 @@ class BookIndex(context: Context) {
     }
 
     companion object {
+        private const val TAG = "BookIndex"
         private const val FILE = "book_ids.db"
         private const val TABLE = "ids"
         private const val PATH = "path"

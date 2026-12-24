@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
@@ -18,6 +19,7 @@ import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.StyleSpan
+import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
@@ -1871,31 +1873,37 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val paused = applied.thrift.pausedScans
         val charset = prefs.charset
         likenessJob = lifecycleScope.launch {
-            val found = withContext(AppDispatchers.io) {
-                val store = LikenessStore(app)
-                if (!CopyMatch.needed(store, id, book.name, fresh)) return@withContext null
-                val raw = (src as? HidingSource)?.inner ?: src
-                val info = if (raw.comicInfoCostly()) {
-                    if (paused || sharedHeld(book)) return@withContext null
-                    withContext(AppDispatchers.background) { BookFactsReader.comicInfo(book, charset, cacheDir) } ?: return@withContext null
-                } else {
-                    runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull()
-                }
-                ensureActive()
-                val likeness = runCatching {
-                    // A rebuild moves ComicBookInfo from a ZIP's comment into its ComicInfo: the copy then still matches.
-                    val converted = if (!Remotes.isRemote(book.path) && book.isFile && ArchiveKind.sniff(book) == ArchiveKind.ZIP) {
-                        ComicBookInfo.find(OutputMarks.commentOf(book))?.fields.orEmpty()
+            val found = try {
+                withContext(AppDispatchers.io) {
+                    val store = LikenessStore(app)
+                    if (!CopyMatch.needed(store, id, book.name, fresh)) return@withContext null
+                    val raw = (src as? HidingSource)?.inner ?: src
+                    val info = if (raw.comicInfoCostly()) {
+                        if (paused || sharedHeld(book)) return@withContext null
+                        withContext(AppDispatchers.background) { BookFactsReader.comicInfo(book, charset, cacheDir) } ?: return@withContext null
                     } else {
-                        emptyList()
+                        runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull()
                     }
-                    Likeness.of(info, (0 until raw.pageCount).map { raw.pageName(it) }, book.name, converted)
-                }.getOrNull() ?: return@withContext null
-                ensureActive()
-                val match = CopyMatch.note(store, library, id, likeness, book.name, fresh) ?: return@withContext null
-                // A book on this device still where it was may be another of the same name; shares are not asked.
-                val stillThere = library.pathOf(match.id)?.let { !Remotes.isRemote(it) && File(it).isFile } == true
-                Triple(store, match, Triple(likeness, raw.pageCount, stillThere))
+                    ensureActive()
+                    val likeness = runCatching {
+                        // A rebuild moves ComicBookInfo from a ZIP's comment into its ComicInfo: the copy then still matches.
+                        val converted = if (!Remotes.isRemote(book.path) && book.isFile && ArchiveKind.sniff(book) == ArchiveKind.ZIP) {
+                            ComicBookInfo.find(OutputMarks.commentOf(book))?.fields.orEmpty()
+                        } else {
+                            emptyList()
+                        }
+                        Likeness.of(info, (0 until raw.pageCount).map { raw.pageName(it) }, book.name, converted)
+                    }.getOrNull() ?: return@withContext null
+                    ensureActive()
+                    val match = CopyMatch.note(store, library, id, likeness, book.name, fresh) ?: return@withContext null
+                    // A book on this device still where it was may be another of the same name; shares are not asked.
+                    val stillThere = library.pathOf(match.id)?.let { !Remotes.isRemote(it) && File(it).isFile } == true
+                    Triple(store, match, Triple(likeness, raw.pageCount, stillThere))
+                }
+            } catch (e: SQLiteException) {
+                // As with no space left: taken again on a later open.
+                Log.w(TAG, "The likeness of a book is not kept", e)
+                null
             } ?: return@launch
             if (source !== src || file != book || bookId != id) return@launch
             val (store, match, mine) = found
@@ -6275,6 +6283,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         internal fun forgetKeepUp() {
             keepUp = null
         }
+
+        private const val TAG = "ViewerActivity"
 
         /** How long [learnSize] gathers sizes before laying the book out again. */
         private const val LEARN_DELAY_MS = 300L

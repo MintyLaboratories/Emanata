@@ -21,6 +21,7 @@ import minty.emanata.reader.ComicInfo
 import minty.emanata.testing.bookId
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.refuseRows
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -125,5 +127,21 @@ class ViewerActivityLikenessTest {
         val id = bookId(book)
         idleUntil("the likeness of ${book.name} kept") { LikenessStore(context).get(id) != null }
         return LikenessStore(context).get(id)!!
+    }
+
+    @Test
+    fun aBookOpensThoughItsLikenessCannotBeStored() {
+        refuseRows(context, "likeness.db", "likeness")
+        val book = cbz("book.cbz", null)
+        val failed = CopyOnWriteArrayList<Throwable>()
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> failed += e }
+        try {
+            open(book)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+        assertEquals(emptyList<Throwable>(), failed)
+        assertFalse(controllers.last().get().isFinishing)
     }
 }

@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import minty.emanata.catalog.ArchiveLink
 import minty.emanata.catalog.ArchiveOrg
 import minty.emanata.catalog.Catalog
+import minty.emanata.catalog.CatalogBook
 import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogRoot
@@ -307,9 +308,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         level.failure = null
         level.held = false
         level.forRest = more
-        changed()
         // Left before it is listed again, it is asked for on return.
         if (!more) level.listed = false
+        changed()
         level.job = viewModelScope.launch {
             var opened = false
             if (!more && level.entries == null) {
@@ -370,7 +371,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
      */
     private suspend fun findLinked(level: Level, folder: CatalogFolder?, sure: Boolean) {
         val link = level.link ?: return
-        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) { book -> copyOf(CatalogEntry.Book(f.key, book)) != null } } }.getOrNull() } }
+        val found = folder?.let { f -> withContext(AppDispatchers.io) { find(link, f) } }
         // Given up, or another link followed, meanwhile.
         if (level.link !== link || level !in levels) return
         val book = found?.book
@@ -381,6 +382,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         save()
         if (opened != null) opening.value = opened
         changed()
+    }
+
+    /** What [link] leads to among the books of [folder]; while the catalog can't be asked, only a book copied to the device, its page as far as told without asking. Blocking. */
+    private fun find(link: ArchiveLink, folder: CatalogFolder): ArchiveOrg.Found? {
+        fun copied(book: CatalogBook) = copyOf(CatalogEntry.Book(folder.key, book)) != null
+        return runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, folder, copied = ::copied) } }
+            .getOrElse { catalog { (it as? ArchiveOrg)?.find(link, folder, ask = false, copied = ::copied) }?.takeIf { found -> found.book?.let(::copied) == true } }
     }
 
     private fun entriesOf(folder: CatalogFolder) = folder.books.map { CatalogEntry.Book(folder.key, it) }

@@ -166,6 +166,30 @@ class ArchiveLinkActivityTest {
     }
 
     @Test
+    fun offlineALinkOpensTheCopyAtItsPage() {
+        val one = archive.pdf("One.pdf")
+        archive.item("item-a", "Item A", one, archive.pdf("Two.pdf"))
+        val online = CatalogShare.path("item-a", "One.pdf")
+        assertEquals(online to 2, follow("https://archive.org/details/item-a/One/page/n2")!!.book())
+        val id = CompletableFuture.supplyAsync { BookIds.of(Remotes.file(online)) }.get()
+        val copy = tmp.newFile("One.pdf").apply { writeBytes(one.bytes) }
+        assertEquals(id, BookIds.of(copy))
+        Remotes.online = { false }
+        val asked = web.asked.size
+        for ((page, at) in listOf("n2" to 2, "7" to -1)) {
+            catalog!!.pause().stop().destroy()
+            assertEquals("page $page", copy.path to at, follow("https://archive.org/details/item-a/One/page/$page")!!.book())
+        }
+        catalog!!.pause().stop().destroy()
+        assertNull("not copied", follow("https://archive.org/details/item-a/Two/page/n2"))
+        assertEquals(asked, web.asked.size)
+        // Online again, that link still leads there.
+        Remotes.online = { true }
+        screen.findViewById<View>(R.id.catalog_retry).performClick()
+        assertEquals(CatalogShare.path("item-a", "Two.pdf") to 2, followed()!!.book())
+    }
+
+    @Test
     fun severalBooksOrACollectionAreListed() {
         archive.item("item-a", "Item A", archive.pdf("One.pdf"), archive.pdf("Two.pdf"))
         assertNull(follow("https://archive.org/details/item-a"))
@@ -348,6 +372,19 @@ class ArchiveLinkActivityTest {
     }
 
     @Test
+    fun aCatalogThatCannotBeStoredIsNotOpened() {
+        Remotes.serve({ ShareStore(context).all() }) { throw AssertionError("not asked") }
+        val taker = shareLink(sent("https://archive.org/details/item-a")).get()
+        whileNotStored(context, "shares") {
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { taker.isFinishing }
+        }
+        assertNull(shadowOf(taker).nextStartedActivity)
+        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
+        assertEquals(emptyList<Any>(), ShareStore(context).all())
+    }
+
+    @Test
     fun blockAndNoneStopItBeforeAnyRequest() {
         archive.item("item-a", "Item A", archive.pdf("One.pdf"))
         CatalogShare.metered(true)
@@ -371,19 +408,6 @@ class ArchiveLinkActivityTest {
         assertNull(follow("https://archive.org/details/item-a/One/page/n2"))
         idleUntil("the question") { screen.supportFragmentManager.fragments.any { it is LargeBookWarning.Ask } }
     }
-    @Test
-    fun aCatalogThatCannotBeStoredIsNotOpened() {
-        Remotes.serve({ ShareStore(context).all() }) { throw AssertionError("not asked") }
-        val taker = shareLink(sent("https://archive.org/details/item-a")).get()
-        whileNotStored(context, "shares") {
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-            idleUntil("the failure told") { taker.isFinishing }
-        }
-        assertNull(shadowOf(taker).nextStartedActivity)
-        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
-        assertEquals(emptyList<Any>(), ShareStore(context).all())
-    }
-
 
     @Test
     fun anythingElseStartsNothing() {

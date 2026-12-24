@@ -1890,8 +1890,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Shows what was [found] for the items listed, in place; true when that told the size of
-     * a book on a share, not known as it was listed.
+     * Shows what was [found] for the items listed, in place; true when that told another size of
+     * a book on a share than it was listed with, or its first.
      */
     private fun showPresence(found: Map<String, PresenceCheck.Found>): Boolean {
         presences.putAll(found)
@@ -1899,9 +1899,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         var told = false
         for ((i, e) in allEntries.withIndex()) {
             val presence = found[e.path]?.presence ?: continue
-            if (e.presence == presence) continue
-            val stat = if (presence == Presence.PRESENT && !e.isDir && e.size <= 0) FileStat.of(e.file) else null
-            allEntries[i] = if (stat == null || stat.size <= 0) e.copy(presence = presence) else {
+            val stat = if (presence == Presence.PRESENT && !e.isDir) FileStat.of(e.file).takeIf { it.size > 0 && it.size != e.size } else null
+            if (e.presence == presence && stat == null) continue
+            allEntries[i] = if (stat == null) e.copy(presence = presence) else {
                 told = true
                 e.copy(presence = presence, size = stat.size, added = stat.created)
             }

@@ -378,7 +378,7 @@ class FileActionsManyTest {
         val part = context.resources.getQuantityString(R.plurals.moved_part, 5, 3, 5)
         stays(FileWork.Outcome.Failed(denied, 3, 5, changed = listOf(name)), context.getString(R.string.file_failed_part, left(part), context.getString(R.string.file_denied)))
         stays(FileWork.Outcome.Done(null, changed = listOf(name)), left(context.getString(R.string.file_moved)))
-        val back = context.getString(R.string.file_canceled_back_part, part, context.resources.getQuantityString(R.plurals.move_back, 2, 2))
+        val back = context.resources.getQuantityString(R.plurals.file_canceled_back_part, 2, part, 2)
         stays(FileWork.Outcome.Canceled(3, 5, givenBack = 2, sourceLeft = true), context.getString(R.string.file_originals_left, back))
         // One a toast has room for passes, the longer time.
         end(FileWork.Outcome.Failed(denied, 0, 1))
@@ -575,7 +575,7 @@ class FileActionsManyTest {
         assertEquals(listOf("/net/s1/b.cbz"), FileClipboard.clips.value.single().items.map { it.path })
         val res = context.resources
         assertEquals(
-            context.getString(R.string.file_canceled_back_part, res.getQuantityString(R.plurals.moved_part, 2, 1, 2), res.getQuantityString(R.plurals.move_back, 1, 1)),
+            res.getQuantityString(R.plurals.file_canceled_back_part, 1, res.getQuantityString(R.plurals.moved_part, 2, 1, 2), 1),
             ShadowToast.getTextOfLatestToast()
         )
     }
@@ -600,7 +600,7 @@ class FileActionsManyTest {
         idleUntil("the move canceled") { finished.any { it is FileWork.Outcome.Canceled } }
         assertEquals(1, (finished.single { it is FileWork.Outcome.Canceled } as FileWork.Outcome.Canceled).givenBack)
         assertEquals(
-            context.getString(R.string.file_canceled_back, context.resources.getQuantityString(R.plurals.move_back, 1, 1)),
+            context.resources.getQuantityString(R.plurals.file_canceled_back, 1, 1),
             ShadowToast.getTextOfLatestToast()
         )
         val back = FileClipboard.clips.value.single()

@@ -313,8 +313,8 @@ class PageAdapterAiTest {
             // Page 0 in the cache, the main thread not yet told: reading ahead is not asked for yet.
             awaitUntil("page 0 cached") { adapter.decoded(source).keys.any { it.page == 0 } }
             adapter.reading(0)
-            shadowOf(Looper.getMainLooper()).idle()
-            assertTrue("page 0's decode handled", 0 in loaded)
+            // Cached before its decode ends: the end may still be on its way to the main thread.
+            idleUntil("page 0's decode handled") { 0 in loaded }
             assertFalse("page 1 still decoding", 1 in loaded)
             assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
             held.countDown()

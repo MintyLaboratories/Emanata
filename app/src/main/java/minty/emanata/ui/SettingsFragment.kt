@@ -164,7 +164,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     withContext(AppDispatchers.io) { app.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup) } }
                 }.also { password?.fill('\u0000') }.exceptionOrNull()
             }
-            if (failure == null) return@launch if (unopened) toast(R.string.backup_partly, Toast.LENGTH_LONG) else toast(R.string.backup_done)
+            if (failure == null && unopened) return@launch tell(app, R.string.backup_partly)
+            if (failure == null) return@launch toast(R.string.backup_done)
             Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
         }
     }
@@ -424,26 +425,28 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
+    /** Restores [content], its share passwords opened by [unlocked] if any, and puts it in force; says so while [screen] is there, and a failure in any case. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
-        val whole = inTurn(app, AskedWrites.EVERYTHING) {
-            runCatching { Backup.restore(app, content, unlocked = unlocked).also { applyNetwork(app, Prefs(app)) } }.getOrNull()
+        var whole = true
+        val done = inTurn(app, AskedWrites.EVERYTHING) {
+            runCatching {
+                whole = Backup.restore(app, content, unlocked = unlocked)
+                applyNetwork(app, Prefs(app))
+            }.isSuccess
         }
-        if (whole != null) {
+        if (done) {
             // Theme and language come from the restored settings.
             val restored = Prefs(app)
             LiveTheme.reload(app, remakeShown = !screen.isActive)
             AppCompatDelegate.setDefaultNightMode(restored.nightMode)
             Locales.apply(app, restored.localeTag)
         }
+        if (!done) return tell(app, R.string.restore_failed)
+        if (!whole) tell(app, R.string.restore_partly)
         if (!screen.isActive) return
-        when (whole) {
-            true -> toast(R.string.restore_done)
-            false -> toast(R.string.restore_partly, Toast.LENGTH_LONG)
-            null -> toast(R.string.restore_failed)
-        }
-        if (whole != null) activity?.recreate()
+        if (whole) toast(R.string.restore_done)
+        activity?.recreate()
     }
 
     /** Puts the network cache's limit and the network timeout stored in [prefs] in force. */
@@ -1279,9 +1282,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    private fun toast(res: Int, length: Int = Toast.LENGTH_SHORT) {
+    /** Says [res], also once this screen is closed. */
+    private fun tell(app: Context, res: Int) = Toast.makeText(context ?: Locales.localized(app), res, Toast.LENGTH_LONG).show()
+
+    private fun toast(res: Int) {
         val context = context ?: return
-        Toast.makeText(context, res, length).show()
+        Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
     }
 
     private companion object {

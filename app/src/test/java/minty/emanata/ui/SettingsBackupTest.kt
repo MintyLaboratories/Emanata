@@ -268,6 +268,36 @@ class SettingsBackupTest {
         written()
     }
 
+    /** One that lacks nothing says nothing then. */
+    @Test
+    fun aBackupWithoutPasswordsThatCannotBeOpenedSaysSoOnceSettingsAreLeft() {
+        deviceId("0123456789abcdef")
+        val box = ShareStore.defaultBox
+        for (down in listOf(false, true)) {
+            if (down) ShareStore.defaultBox = object : SecretBox by box {
+                override fun open(sealed: ByteArray): ByteArray = error("busy")
+            }
+            tapBackup().press(DialogInterface.BUTTON_POSITIVE)
+            val writing = CountDownLatch(1)
+            val left = CountDownLatch(1)
+            shadowOf(context.contentResolver).registerOutputStream(uri, object : ByteArrayOutputStream() {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    writing.countDown()
+                    left.await()
+                    super.write(b, off, len)
+                }
+            })
+            ShadowToast.reset()
+            pick()
+            idleUntil("the file written to") { writing.count == 0L }
+            val work = work()
+            close()
+            left.countDown()
+            idleUntil("the backup done") { work.children.none() }
+            assertEquals(context.getString(R.string.backup_partly).takeIf { down }, ShadowToast.getTextOfLatestToast())
+        }
+    }
+
     /** All bytes of [this] as text, in each way a parcel may hold text. */
     private fun Bundle.texts(): String {
         val parcel = Parcel.obtain()
@@ -489,6 +519,7 @@ class SettingsBackupTest {
         close()
         file.go.countDown()
         idleUntil("the restore done") { work.children.none() }
+        assertNull("nothing told", ShadowToast.getTextOfLatestToast())
         assertTrue(Prefs(context).volumeKeys)
         assertEquals(share.id, ShareStore(context).all().single().id)
     }
@@ -502,6 +533,21 @@ class SettingsBackupTest {
         }
         assertTrue(Prefs(context).volumeKeys)
         assertTrue(ShareStore(context).all().isEmpty())
+    }
+
+    @Test
+    fun aRestoreThereIsNoRoomForSaysSoOnceSettingsAreLeftOrTurned() {
+        for (leave in listOf(::close, ::turn)) {
+            val file = HeldFile(madeElsewhere(password = null))
+            whileNotStored(context, "shares") {
+                restore(file)
+                awaitUntil("the file read") { file.asked.count == 0L }
+                leave()
+                file.go.countDown()
+                awaitRestored(R.string.restore_partly)
+            }
+            assertTrue(leave.name, Prefs(context).volumeKeys)
+        }
     }
 
     private val one = BookRef(BookId(1), "/net/s1/one.cbz")

@@ -120,7 +120,17 @@ target_include_directories(png_page_test PRIVATE "${MAIN}" "${libspng_SOURCE_DIR
 target_compile_options(png_page_test PRIVATE -Wall -Wextra -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all)
 target_link_options(png_page_test PRIVATE -fsanitize=address,undefined)
 target_link_libraries(png_page_test PRIVATE libdeflate_static png_static ZLIB::ZLIB m)
-add_test(NAME png_page COMMAND png_page_test)
+# Without address randomization where the host allows it: with it, GCC 11's AddressSanitizer hangs at the start now and then.
+find_program(SETARCH setarch)
+if(SETARCH)
+    execute_process(COMMAND ${SETARCH} -R true RESULT_VARIABLE SETARCH_FAILED OUTPUT_QUIET ERROR_QUIET)
+endif()
+if(SETARCH AND SETARCH_FAILED EQUAL 0)
+    add_test(NAME png_page COMMAND ${SETARCH} -R $<TARGET_FILE:png_page_test>)
+else()
+    add_test(NAME png_page COMMAND png_page_test)
+endif()
+set_tests_properties(png_page PROPERTIES TIMEOUT 300)
 
 add_executable(png_page_bench png_page_bench.c)
 target_include_directories(png_page_bench PRIVATE "${libpng_SOURCE_DIR}" "${libpng_BINARY_DIR}")

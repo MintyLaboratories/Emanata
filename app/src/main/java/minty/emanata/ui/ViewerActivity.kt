@@ -1740,9 +1740,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * "Repack as CBZ" or "Not now" for solid archive [book], with how long it takes, In
-     * place as Compact shares it, and Embed metadata ([EmbedRow]). Not now, or the note
-     * dismissed, is kept for the book: not offered again.
+     * "Repack as CBZ", "Not now" or "Never suggest again" for solid archive [book], with how
+     * long it takes, In place as Compact shares it, and Embed metadata ([EmbedRow]). Not now, or
+     * the note dismissed, is kept for the book: not offered again. Never suggest again turns the
+     * setting off and keeps nothing for the book.
      */
     private fun askRepack(book: BookRef) {
         var answered = false
@@ -1760,6 +1761,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 repack(jobs, File(book.path), inPlace.isChecked, forecast, embed.confirmed())
             }
             .setNegativeButton(R.string.repack_not_now, null)
+            .setNeutralButton(R.string.repack_never) { _, _ ->
+                answered = true
+                prefs.suggestRepack = false
+            }
             .setOnDismissListener {
                 repackAsk = null
                 if (!answered) library.setRepackDeclined(book)

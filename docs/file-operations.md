@@ -397,8 +397,8 @@ Lossy re-encoding is the one step that changes pixels. The dialog says so, and t
 
 Solid RAR and 7z archives, told from their headers, unpack every page before the one asked for. So they are slow to jump around in and never read for seam checks.
 
-- With **Suggest repacking solid archives** (Settings → Library, on by default), opening one on the device offers **Repack as CBZ** (with In place and Embed metadata) or **Not now**.
-- The answer is kept for that book by its Book ID.
+- With **Suggest repacking solid archives** (Settings → Library, advanced, on by default), opening one on the device offers **Repack as CBZ** (with In place and Embed metadata), **Not now** or **Never suggest again**.
+- Not now is kept for that book by its Book ID. Never suggest again turns the setting off.
 - Repacking from there closes the reader; the operation shows in the library.
 
 ## Pack

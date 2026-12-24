@@ -1066,6 +1066,8 @@
     <!-- Solid: packed as one stream. -->
     <string name="repack_note">This archive is solid: each page unpacks the pages before it, so jumping around is slow. Repack it as CBZ? Every page and file is copied as it is.</string>
     <string name="repack_not_now">Not now</string>
+    <!-- A button beside the two above: turns the question off for every book. -->
+    <string name="repack_never">Never suggest again</string>
     <string name="repack_started">Repacking as CBZ; it shows in the library</string>
     <string name="repack_message">Copies every page and file as it is into a CBZ, which opens quickly at any page. Nothing is converted.</string>
     <!-- Readers, here and in the texts of Make compatible: other apps that open comics, not people. -->

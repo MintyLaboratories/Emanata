@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -35,9 +36,11 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
@@ -137,6 +140,53 @@ class ViewerActivityRepackTest {
         ShadowDialog.reset()
         launch(book)
         assertEquals(null, offer())
+    }
+
+    @Test
+    fun neverSuggestAgainTurnsTheSettingOffAndKeepsNothingForTheBook() {
+        val book = solid()
+        launch(book)
+        val dialog = offer() ?: throw AssertionError("no offer")
+        assertEquals("Never suggest again", dialog.getButton(DialogInterface.BUTTON_NEUTRAL).text.toString())
+        dialog.getButton(DialogInterface.BUTTON_NEUTRAL).performClick()
+        idle()
+        assertFalse(dialog.isShowing)
+        assertFalse(Prefs(context).suggestRepack)
+        assertFalse(library.repackDeclined(bookId(book)))
+        assertTrue(book.exists())
+        // Neither this book nor another asks.
+        ShadowDialog.reset()
+        launch(book)
+        assertEquals(null, offer())
+        launch(solid("two.cbr"))
+        assertEquals(null, offer())
+        // Turned on again, this one does.
+        Prefs(context).suggestRepack = true
+        launch(book)
+        assertNotNull(offer())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theThreeButtonsFitOnAPhone() {
+        for (language in listOf("", "en-rXA-")) {
+            RuntimeEnvironment.setQualifiers("${language}w360dp-h780dp-port-xhdpi")
+            ShadowDialog.reset()
+            val viewer = launch(solid("fits$language.cbr"))
+            val dialog = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing } ?: throw AssertionError("no offer")
+            val window = dialog.window!!.decorView
+            assertTrue("${window.width}", window.width in 1..viewer.resources.displayMetrics.widthPixels)
+            val places = listOf(DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE, DialogInterface.BUTTON_NEUTRAL).map { which ->
+                val button = dialog.getButton(which)
+                val at = IntArray(2).also(button::getLocationInWindow)
+                val place = Rect(at[0], at[1], at[0] + button.width, at[1] + button.height)
+                assertTrue("${button.text} at $place of ${window.width}x${window.height}", !place.isEmpty && Rect(0, 0, window.width, window.height).contains(place))
+                val text = button.layout
+                assertTrue("${button.text} is cut", (0 until text.lineCount).none { text.getEllipsisCount(it) > 0 } && text.height <= button.height)
+                place
+            }
+            for (i in places.indices) for (j in 0 until i) assertFalse("$places", Rect.intersects(places[i], places[j]))
+        }
     }
 
     @Test

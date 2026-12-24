@@ -1,7 +1,8 @@
 // A PNG page decoded into RGBA pixels as Android's own decoder leaves them: premultiplied, in the
 // image's own colors, 16-bit gray cut to 8 bits. libdeflate inflates the image whole, libspng makes
 // rows of it (png_spng.h). Anything not known to come out the same is refused, for the platform to
-// decode: damaged or cut files, chunks of unknown effect, color profiles, 16-bit color.
+// decode: damaged or cut files, chunks of unknown effect, 16-bit color. What a color profile does to
+// the pixels only the platform can tell (`profiled`).
 #pragma once
 
 #include <stddef.h>
@@ -32,6 +33,9 @@ typedef struct {
     int alpha;
     // It has gAMA or cHRM chunks that make it other than sRGB: the platform's color space goes with the pixels.
     int tagged;
+    // It has a color profile (iCCP), and is of one channel of up to 8 bits, or 8-bit RGB without a color
+    // key; others with one are refused. Decoded as if it had none, unless png_page_colors tells its pixels.
+    int profiled;
     int interlaced;
     // What was refused (PNG_PAGE_CHUNK): the chunk's type, big-endian.
     uint32_t chunk;
@@ -45,6 +49,10 @@ typedef int (*png_page_stop)(void * arg);
 // Reads the headers of a PNG of `length` bytes and copies its compressed pixels, so `data` need not
 // outlive the call. PNG_PAGE_OK gives a page to close with png_page_close; `info` is filled as far as read.
 int png_page_open(const uint8_t * data, size_t length, uint64_t most_pixels, png_page ** out, png_page_info * info);
+
+// Makes `colors` the pixels of the sample values 0, 1, ... of a page of one channel of up to 8 bits: RGBA as
+// they go into the bitmap, `size` bytes, 4 for each value there can be. 0 when the page or the size is another.
+int png_page_colors(png_page * page, const uint8_t * colors, size_t size);
 
 // Decodes `page`, once, into the first `height` rows of `pixels`, `size` bytes of rows `stride` apart.
 // After anything but PNG_PAGE_OK the pixels hold garbage.

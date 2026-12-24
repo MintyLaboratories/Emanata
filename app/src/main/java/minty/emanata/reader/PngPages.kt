@@ -20,6 +20,8 @@ internal class PngHead(
     val alpha: Boolean = false,
     /** Its gAMA or cHRM chunks give it a color space of its own. */
     val tagged: Boolean = false,
+    /** It has a color profile and is of one channel or RGB: only the platform tells its colors ([PngColors]). */
+    val profiled: Boolean = false,
     /** The chunk it was refused for. */
     val chunk: String? = null
 )
@@ -34,9 +36,10 @@ internal interface PngKernel {
 
     /**
      * Decodes what [handle] holds, once, into the first rows of [out], an ARGB_8888 bitmap of
-     * [PngHead.rows] rows; [stop] is asked before inflating and every few rows after. One of the results below.
+     * [PngHead.rows] rows; [stop] is asked before inflating and every few rows after. [colors], when
+     * given, are the pixels of each sample value of a page of one channel ([PngColors.pixels]). One of the results below.
      */
-    fun decode(handle: Long, out: Bitmap, stop: PixelKernels.Stop): Int
+    fun decode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int
 
     fun close(handle: Long)
 
@@ -59,13 +62,13 @@ internal object LibPng : PngKernel {
     }
 
     override fun open(png: ByteArray, mostPixels: Long): PngHead {
-        val v = IntArray(7)
+        val v = IntArray(8)
         val handle = nOpen(png, mostPixels, v)
-        val chunk = v[6].takeIf { it != 0 }?.let { type -> String(CharArray(4) { (type ushr (24 - 8 * it) and 0xFF).toChar() }) }
-        return PngHead(handle, v[0], v[1], v[2], v[3], v[4] != 0, v[5] != 0, chunk)
+        val chunk = v[7].takeIf { it != 0 }?.let { type -> String(CharArray(4) { (type ushr (24 - 8 * it) and 0xFF).toChar() }) }
+        return PngHead(handle, v[0], v[1], v[2], v[3], v[4] != 0, v[5] != 0, v[6] != 0, chunk)
     }
 
-    override fun decode(handle: Long, out: Bitmap, stop: PixelKernels.Stop): Int = nDecode(handle, out, stop)
+    override fun decode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int = nDecode(handle, out, colors, stop)
 
     override fun close(handle: Long) = nClose(handle)
 
@@ -73,7 +76,7 @@ internal object LibPng : PngKernel {
     private external fun nOpen(png: ByteArray, mostPixels: Long, out: IntArray): Long
 
     @JvmStatic
-    private external fun nDecode(handle: Long, out: Bitmap, stop: PixelKernels.Stop): Int
+    private external fun nDecode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int
 
     @JvmStatic
     private external fun nClose(handle: Long)
@@ -86,8 +89,9 @@ internal object LibPng : PngKernel {
  * pixels from the start, so an 8-bit page takes no memory but the bitmap and its compressed bytes.
  *
  * Pixels, alpha and color space are the platform decoder's. An image not known to come out so
- * returns null, for the platform to decode: a damaged or cut one, one with an ICC profile, an
- * EXIF or animation chunk or one unknown, one with 16-bit color, one past [PixelLimits.WHOLE]. So
+ * returns null, for the platform to decode: a damaged or cut one, one with an
+ * EXIF or animation chunk or one unknown, one with 16-bit color, one past [PixelLimits.WHOLE], one with an
+ * ICC profile the platform converts from, unless it is gray or has a palette ([PngColors]). So
  * does one decoded sampled ([takes]): the platform reads it a row at a time, where inflating it whole
  * would take more memory.
  */
@@ -120,9 +124,10 @@ object PngPages {
         val head = k.open(bytes, PixelLimits.WHOLE)
         if (head.handle == 0L) return refuse(head.result, head.chunk)
         try {
-            val out = bitmapFor(bytes, head) ?: return null
+            val colors = if (head.profiled) PngColors.of(bytes) ?: return refuse(PROFILE, null) else null
+            val out = bitmapFor(bytes, head, colors) ?: return null
             val result = try {
-                k.decode(head.handle, out) { canceled() }
+                k.decode(head.handle, out, colors?.pixels) { canceled() }
             } catch (t: Throwable) {
                 out.recycle()
                 throw t
@@ -136,6 +141,9 @@ object PngPages {
         }
     }
 
+    /** Refused for a color profile the platform converts RGB from; no result of [PngKernel]'s. */
+    private const val PROFILE = -1
+
     private fun refuse(result: Int, chunk: String?): Bitmap? {
         refusal.set(
             when (result) {
@@ -144,6 +152,7 @@ object PngPages {
                 PngKernel.CHUNK -> "chunk $chunk"
                 PngKernel.TOO_LARGE -> "size"
                 PngKernel.DEEP -> "16-bit color"
+                PROFILE -> "profile"
                 else -> "result $result"
             }
         )
@@ -152,8 +161,8 @@ object PngPages {
 
     /** The bitmap [head]'s image decodes into; null, with the [refusal], when it must be the platform's. */
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun bitmapFor(bytes: ByteArray, head: PngHead): Bitmap? {
-        val space = if (head.tagged) Decoders.platformColorSpace(bytes) else ColorSpace.get(ColorSpace.Named.SRGB)
+    private fun bitmapFor(bytes: ByteArray, head: PngHead, colors: PngColors?): Bitmap? {
+        val space = if (colors != null) colors.space else if (head.tagged) Decoders.platformColorSpace(bytes) else ColorSpace.get(ColorSpace.Named.SRGB)
         val out = space?.let {
             // A color space without the plain curve bitmaps need throws. Made with alpha: without, it would be filled black first.
             try {

@@ -26,8 +26,9 @@ struct png_page {
     // It has a color key, its samples as stored.
     int keyed;
     uint16_t key[3];
-    // Below 8 bits, the pixel of each sample value.
-    uint8_t shades[16][4];
+    // The pixel of each sample value: below 8 bits, and of 8 bits where `colored`.
+    uint8_t shades[256][4];
+    int colored;
     // The zlib stream: the IDAT chunks' data in a row.
     uint8_t * packed;
     size_t packed_size;
@@ -254,7 +255,7 @@ static int read_chunks(png_page * page, const uint8_t * data, size_t length, uin
     uint32_t colors = 0;
     uint8_t alphas[256];
     memset(alphas, 255, sizeof(alphas));
-    int trns = 0, srgb = 0, gama = 0, chrm = 0, bits = 0, foreign = 0;
+    int trns = 0, srgb = 0, gama = 0, chrm = 0, iccp = 0, bits = 0, foreign = 0;
     // Where the first IDAT chunk is (0: none yet), the bytes in all, and whether another chunk came after.
     size_t first = 0, packed = 0;
     int past = 0;
@@ -299,6 +300,9 @@ static int read_chunks(png_page * page, const uint8_t * data, size_t length, uin
                 if (!before_palette || chrm++ || size != 32) return PNG_PAGE_DAMAGED;
                 if (!srgb_chrm(d)) foreign = 1;
                 break;
+            case CHUNK('i', 'C', 'C', 'P'):
+                if (!before_palette || iccp++) return PNG_PAGE_DAMAGED;
+                break;
             case CHUNK('s', 'B', 'I', 'T'):
                 // On gray with alpha it may say that only the alpha counts.
                 if (page->color == GRAY_ALPHA) {
@@ -325,6 +329,12 @@ static int read_chunks(png_page * page, const uint8_t * data, size_t length, uin
     }
     // zlib's header and checksum alone.
     if (packed < 6) return PNG_PAGE_DAMAGED;
+    // The platform may convert alpha and color together, which no table of a sample's values holds.
+    if (iccp && (page->color == RGB ? page->keyed : channels(page->color) != 1 || page->depth > 8)) {
+        info->chunk = CHUNK('i', 'C', 'C', 'P');
+        return PNG_PAGE_CHUNK;
+    }
+    info->profiled = iccp;
     // Beside an sRGB chunk, sRGB's own gAMA and cHRM say nothing new; alone, gAMA is a plain power curve.
     info->tagged = foreign || (!srgb && (gama || chrm));
 
@@ -371,6 +381,21 @@ void png_page_close(png_page * page)
     if (page == NULL) return;
     free(page->packed);
     free(page);
+}
+
+int png_page_colors(png_page * page, const uint8_t * colors, size_t size)
+{
+    if (channels(page->color) != 1 || page->depth > 8 || size != (size_t)4 << page->depth) return 0;
+    memcpy(page->shades, colors, size);
+    if (page->depth < 8) return 1;
+    // Grays as they are take the faster way of any gray page.
+    int plain = page->color == GRAY && !page->keyed;
+    for (uint32_t i = 0; plain && i < 256; i++) {
+        const uint8_t gray[4] = { (uint8_t)i, (uint8_t)i, (uint8_t)i, 255 };
+        plain = memcmp(page->shades[i], gray, 4) == 0;
+    }
+    page->colored = !plain;
+    return 1;
 }
 
 // ---------------------------------------------------------------- pixels
@@ -490,10 +515,16 @@ static void packed_row(const uint8_t * restrict table, uint32_t depth, const uin
     if (rest > 0) memcpy(out + 4 * (size_t)(n - rest), table + 32 * in[bytes], 4 * (size_t)rest);
 }
 
-// How libspng gives this page's rows: palettes of 8 bits as RGBA, others as stored, 16 bits in the CPU's byte order.
+static void colored_row(const png_page * page, const uint8_t * restrict in, uint8_t * restrict out, uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++) memcpy(out + 4 * (size_t)i, page->shades[in[i]], 4);
+}
+
+// How libspng gives this page's rows: palettes of 8 bits as RGBA, others and colored pages as stored, 16 bits in the
+// CPU's byte order.
 static int row_format(const png_page * page)
 {
-    return page->color == PALETTE && page->depth == 8 ? SPNG_FMT_RGBA8 : SPNG_FMT_PNG;
+    return page->color == PALETTE && page->depth == 8 && !page->colored ? SPNG_FMT_RGBA8 : SPNG_FMT_PNG;
 }
 
 // True when libspng's row already is RGBA, so it needs no buffer of its own.
@@ -507,6 +538,10 @@ static void to_pixels(const png_page * page, const uint8_t * table, const void *
 {
     if (page->depth < 8) {
         packed_row(table, page->depth, in, out, n);
+        return;
+    }
+    if (page->colored) {
+        colored_row(page, in, out, n);
         return;
     }
     const int deep = page->depth == 16;

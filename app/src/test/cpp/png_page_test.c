@@ -1,5 +1,5 @@
 // Host tests of png_page.c against libpng and zlib (png_reference.h): every color type, depth,
-// interlacing and size; color keys, palettes, chunk order and what is refused; files cut and
+// interlacing and size; color keys, palettes, colors given, chunk order and what is refused; files cut and
 // damaged at every byte, which must be refused or decode as libpng decodes them; stopping.
 // With folders named, every PNG in them too (PngSuite, say). Built with the address and undefined
 // behavior sanitizers; every buffer has exactly the size asked for.
@@ -160,6 +160,9 @@ typedef struct {
 } page;
 
 static int stops_after;
+// The colors each page decoded is given, `colors_size` bytes, when not NULL.
+static const uint8_t * colors;
+static size_t colors_size;
 
 static int stop(void * arg)
 {
@@ -183,6 +186,7 @@ static page decode(const uint8_t * data, size_t size, size_t pad)
     const size_t line = (size_t)out.info.width * 4, stride = line + pad, room = stride * out.info.rows;
     uint8_t * pixels = malloc(room);
     int asked = 0;
+    if (colors != NULL) CHECK(png_page_colors(p, colors, colors_size), "colors refused");
     out.result = png_page_decode(p, pixels, stride, room, stop, &asked);
     if (out.result == PNG_PAGE_OK) {
         out.pixels = malloc(line * out.info.height);
@@ -246,6 +250,90 @@ static void every_kind(void)
     }
 }
 
+// Pages of one channel with a color for each sample value, against those colors at the values libpng reads.
+static void colored(void)
+{
+    static const uint32_t SIDES[][2] = { { 1, 1 }, { 7, 8 }, { 17, 33 }, { 300, 129 } };
+    uint8_t own[1024], values[1024], grays[1024];
+    for (int i = 0; i < 1024; i++) {
+        own[i] = (uint8_t)next();
+        values[i] = (uint8_t)(i / 4);
+        grays[i] = i % 4 == 3 ? 255 : (uint8_t)(i / 4);
+    }
+    for (int k = 0; k < 15; k++) {
+        const int color = KINDS[k][0], depth = KINDS[k][1];
+        if ((color != 0 && color != 3) || depth == 16) continue;
+        for (int variant = 0; variant < 16; variant++) {
+            const uint32_t * side = SIDES[variant >> 2];
+            spec sp = { side[0], side[1], depth, color, variant & 1, 1 << depth, variant >> 1 & 1, 0, NULL, NULL, NULL };
+            file f = make(&sp);
+            reference_image want;
+            CHECK(reference_decode(f.data, f.size, &want), "libpng refuses it");
+            colors_size = (size_t)4 << depth;
+            colors = values;
+            page v = decode(f.data, f.size, 12);
+            colors = own;
+            page o = decode(f.data, f.size, 0);
+            colors = NULL;
+            CHECK(v.result == PNG_PAGE_OK && o.result == PNG_PAGE_OK, "color %d depth %d variant %d: %d %d", color, depth, variant, v.result, o.result);
+            int seen[256];
+            memset(seen, -1, sizeof(seen));
+            int bad = 0;
+            for (size_t at = 0; at < (size_t)side[0] * side[1] && v.pixels && o.pixels; at++) {
+                const int value = v.pixels[4 * at];
+                // Gray says its own value unless it is the key's; a palette's always is the same color.
+                if (color == 0 && want.pixels[4 * at + 3] != 0) bad += value * 255 / ((1 << depth) - 1) != want.pixels[4 * at];
+                if (seen[value] < 0) seen[value] = (int)at;
+                bad += memcmp(want.pixels + 4 * at, want.pixels + 4 * (size_t)seen[value], 4) != 0;
+                bad += memcmp(o.pixels + 4 * at, own + 4 * value, 4) != 0;
+            }
+            CHECK(bad == 0, "color %d depth %d variant %d: %d wrong", color, depth, variant, bad);
+            free(v.pixels);
+            free(o.pixels);
+            if (color == 0 && depth == 8 && !sp.alphas) {
+                colors = grays;
+                CHECK(same("grays as they are", f.data, f.size, 0), "refused");
+                colors = NULL;
+            }
+            free(want.pixels);
+            free(f.data);
+        }
+    }
+    // Of another size, or for pages of more channels or bits.
+    static const int OTHERS[4][3] = { { 0, 8, 1020 }, { 3, 4, 1024 }, { 2, 8, 1024 }, { 0, 16, 1024 } };
+    for (int i = 0; i < 4; i++) {
+        spec sp = { 4, 4, OTHERS[i][1], OTHERS[i][0], 0, 4, 0, 0, NULL, NULL, NULL };
+        file f = make(&sp);
+        png_page * p;
+        png_page_info info;
+        CHECK(png_page_open(f.data, f.size, 60000000, &p, &info) == PNG_PAGE_OK && !png_page_colors(p, own, (size_t)OTHERS[i][2]), "colors taken %d", i);
+        png_page_close(p);
+        free(f.data);
+    }
+}
+
+// Which pages may have a color profile.
+static void profiles(void)
+{
+    file icc = { 0 };
+    chunk(&icc, "iCCP", "abcd", 4);
+    for (int k = 0; k < 15; k++) {
+        for (int keyed = 0; keyed < 2; keyed++) {
+            const int color = KINDS[k][0], depth = KINDS[k][1];
+            if (color >= 4 && keyed) continue;
+            spec sp = { 9, 7, depth, color, 0, 2, keyed, 0, &icc, NULL, NULL };
+            file f = make(&sp);
+            page p = decode(f.data, f.size, 0);
+            const int taken = depth <= 8 && (color == 0 || color == 3 || (color == 2 && !keyed));
+            if (taken) CHECK(p.result == PNG_PAGE_OK && p.info.profiled && same("profiled", f.data, f.size, 0), "color %d depth %d", color, depth);
+            else CHECK(p.result == PNG_PAGE_DEEP || (p.result == PNG_PAGE_CHUNK && p.info.chunk == 0x69434350), "color %d depth %d: %d", color, depth, p.result);
+            free(p.pixels);
+            free(f.data);
+        }
+    }
+    free(icc.data);
+}
+
 static void cut_and_damaged(void)
 {
     int kept = 0, tried = 0;
@@ -305,7 +393,7 @@ static void chunks(void)
     uint8_t chrm[32];
     for (int i = 0; i < 8; i++) put32(chrm + 4 * i, CHRM[i]);
     page p = with(NULL, NULL, 0, NULL, NULL, 0);
-    CHECK(p.result == PNG_PAGE_OK && !p.info.tagged && !p.info.alpha, "plain");
+    CHECK(p.result == PNG_PAGE_OK && !p.info.tagged && !p.info.alpha && !p.info.profiled, "plain");
     p = with("sRGB", "", 1, "gAMA", GAMMA, 4);
     CHECK(p.result == PNG_PAGE_OK && !p.info.tagged, "sRGB with its gamma");
     p = with("sRGB", "", 1, "cHRM", chrm, 32);
@@ -319,7 +407,7 @@ static void chunks(void)
     chrm[3]++;
     p = with("sRGB", "", 1, "cHRM", chrm, 32);
     CHECK(p.result == PNG_PAGE_OK && p.info.tagged, "sRGB with other primaries");
-    static const char * REFUSED[] = { "iCCP", "cICP", "mDCV", "cLLI", "eXIf", "acTL", "fcTL", "npTc", "gmAP", "zzZz", "CgBI" };
+    static const char * REFUSED[] = { "cICP", "mDCV", "cLLI", "eXIf", "acTL", "fcTL", "npTc", "gmAP", "zzZz", "CgBI" };
     for (size_t i = 0; i < sizeof(REFUSED) / sizeof(REFUSED[0]); i++) {
         p = with(REFUSED[i], "abcd", 4, NULL, NULL, 0);
         const char * t = REFUSED[i];
@@ -328,6 +416,7 @@ static void chunks(void)
     static const char * TAKEN[] = { "tEXt", "zTXt", "iTXt", "pHYs", "tIME", "bKGD", "sBIT" };
     for (size_t i = 0; i < sizeof(TAKEN) / sizeof(TAKEN[0]); i++) CHECK(with(TAKEN[i], "\1\1\1", 3, NULL, NULL, 0).result == PNG_PAGE_OK, "%s", TAKEN[i]);
     CHECK(with("sRGB", "", 1, "sRGB", "", 1).result == PNG_PAGE_DAMAGED, "two sRGB chunks");
+    CHECK(with("iCCP", "a", 1, "iCCP", "a", 1).result == PNG_PAGE_DAMAGED, "two profiles");
     CHECK(with("gAMA", "\0\0\0\0", 4, NULL, NULL, 0).result == PNG_PAGE_DAMAGED, "gamma 0");
     CHECK(with("tRNS", "\1\0\0\0\0\0", 6, NULL, NULL, 0).result == PNG_PAGE_DAMAGED, "a key past the depth");
 
@@ -337,7 +426,7 @@ static void chunks(void)
         const char * type;
         const void * data;
         size_t size;
-    } LATE[] = { { "tRNS", ZEROS, 6 }, { "PLTE", ZEROS, 6 }, { "sRGB", ZEROS, 1 }, { "gAMA", GAMMA, 4 }, { "cHRM", ZEROS, 32 } };
+    } LATE[] = { { "tRNS", ZEROS, 6 }, { "PLTE", ZEROS, 6 }, { "sRGB", ZEROS, 1 }, { "iCCP", ZEROS, 4 }, { "gAMA", GAMMA, 4 }, { "cHRM", ZEROS, 32 } };
     for (size_t i = 0; i < sizeof(LATE) / sizeof(LATE[0]); i++) {
         file late = { 0 };
         chunk(&late, LATE[i].type, LATE[i].data, LATE[i].size);
@@ -436,6 +525,8 @@ static void folder(const char * dir)
 int main(int argc, char ** argv)
 {
     every_kind();
+    colored();
+    profiles();
     chunks();
     limits();
     cut_and_damaged();

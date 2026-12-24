@@ -1122,7 +1122,7 @@ object Decoders {
 
     /** [source] decoded under [capPixels]; one of [kind] over [PixelLimits], for which [head] gives its first bytes, is refused once its header is read. */
     @RequiresApi(Build.VERSION_CODES.P)
-    private fun decodePlatform(source: ImageDecoder.Source, capPixels: Long, kind: ImageKind?, head: () -> ByteArray): Bitmap =
+    internal fun decodePlatform(source: ImageDecoder.Source, capPixels: Long, kind: ImageKind?, head: () -> ByteArray): Bitmap =
         eightBit(ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
             PixelLimits.check(kind, info.size.width, info.size.height, head)
             // Software pixels: the resampler, auto-crop and export read them back.

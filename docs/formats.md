@@ -110,7 +110,8 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - libdeflate inflates the image at once, at the end of the page's own bitmap; libspng undoes the row filters, and pixels are written from the bitmap's start; below 8 bits a table gives the pixels of each byte. Beside the bitmap an 8-bit page takes only its compressed bytes. Interlaced images take a buffer for the inflated image besides.
 - It inflates in one go because libdeflate cannot stop halfway. So a decode stops before inflating or between rows, not during it.
 - Pixels, alpha and color space are the platform's: premultiplied, palette indices past the end the last color, 16-bit gray cut to its high byte. An image with gAMA or cHRM of its own gets its color space from the platform's header pass.
-- The platform decodes what it refuses: damaged and cut files, images with an ICC profile, CICP, EXIF, animation or unknown chunks, 16-bit color (the platform rounds it through color math of its own), and every image decoded sampled down, which the platform reads a row at a time.
+- Of an image with an ICC profile the platform is asked for the colors (`PngColors`), by a small PNG with the same color chunks. Of gray up to 8 bits and palettes it has every sample value, so its pixels are a table for the page's. The platform leaves samples under a gray gamma or sRGB's curve as they are, and converts those under a curve such as dot gain. Of 8-bit RGB it has 4352 colors: the page is taken when they come out as stored, as with sRGB and Adobe RGB, and refused when the platform converts them.
+- The platform decodes what it refuses: damaged and cut files, images with an ICC profile and alpha, a color key in RGB or 16 bits, images with CICP, EXIF, animation or unknown chunks, 16-bit color (the platform rounds it through color math of its own), and every image decoded sampled down, which the platform reads a row at a time.
 
 ### JPEG XL
 

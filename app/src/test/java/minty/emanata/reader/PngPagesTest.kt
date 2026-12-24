@@ -3,6 +3,7 @@ package minty.emanata.reader
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
+import minty.emanata.testing.IccProfiles
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -32,6 +33,7 @@ class PngPagesTest {
         var opened = 0
         var closed = 0
         var out: Bitmap? = null
+        var colors: ByteArray? = null
 
         override fun open(png: ByteArray, mostPixels: Long): PngHead {
             assertEquals(PixelLimits.WHOLE, mostPixels)
@@ -39,9 +41,10 @@ class PngPagesTest {
             return head(w, h).also { if (it.handle != 0L) opened++ }
         }
 
-        override fun decode(handle: Long, out: Bitmap, stop: PixelKernels.Stop): Int {
+        override fun decode(handle: Long, out: Bitmap, colors: ByteArray?, stop: PixelKernels.Stop): Int {
             assertEquals(7L, handle)
             this.out = out
+            this.colors = colors
             if (stop.stop()) return PngKernel.CANCELED
             out.eraseColor(RED)
             return result
@@ -128,7 +131,7 @@ class PngPagesTest {
     @Test
     fun whatItRefusesThePlatformDecodes() {
         val refusals = mapOf(
-            PngHead(0, PngKernel.DAMAGED) to "damaged", PngHead(0, PngKernel.CHUNK, chunk = "iCCP") to "chunk iCCP",
+            PngHead(0, PngKernel.DAMAGED) to "damaged", PngHead(0, PngKernel.CHUNK, chunk = "eXIf") to "chunk eXIf",
             PngHead(0, PngKernel.TOO_LARGE) to "size", PngHead(0, PngKernel.NO_MEMORY) to "memory", PngHead(0, PngKernel.DEEP) to "16-bit color"
         )
         for ((head, why) in refusals) {
@@ -210,6 +213,40 @@ class PngPagesTest {
         assertEquals(want.transferParameters, got.transferParameters)
         candidate(FakeKernel())
         assertEquals(plain, PngPages.decode(png)!!.colorSpace)
+    }
+
+    private val profiled = FakeKernel({ w, h -> PngHead(7, PngKernel.DONE, w, h, profiled = true) })
+
+    @Test
+    fun aProfiledGrayPageGetsThePlatformsColors() {
+        for (profile in listOf(IccProfiles.dotGain(), IccProfiles.gray(563), IccProfiles.srgbGray())) {
+            val page = TestImages.pngOf(40, 30, 8, 0, ByteArray(41 * 30), listOf(TestImages.iccp(profile)))
+            PngPages.enabled = false
+            val want = Decoders.decode(page, Target.NATIVE).colorSpace as ColorSpace.Rgb
+            PngPages.enabled = true
+            val k = candidate(profiled)
+            val got = Decoders.decode(page, Target.NATIVE).colorSpace as ColorSpace.Rgb
+            assertNull(PngPages.refusal.get())
+            assertArrayEquals(PngColors.of(page)!!.pixels, k.colors)
+            assertArrayEquals(want.transform, got.transform, 1e-6f)
+            assertEquals(want.transferParameters, got.transferParameters)
+        }
+        candidate(FakeKernel()).let {
+            PngPages.decode(png)
+            assertNull(it.colors)
+        }
+    }
+
+    @Test
+    fun aProfiledColorPageIsTakenOnlyWhenNotConverted() {
+        fun page(profile: ByteArray) = TestImages.pngOf(40, 30, 8, 2, ByteArray(121 * 30), listOf(TestImages.iccp(profile)))
+        val k = candidate(profiled)
+        assertTrue(red(Decoders.decode(page(IccProfiles.srgb()), Target.NATIVE)))
+        assertNull(k.colors)
+        assertEquals(1, k.closed)
+        assertFalse(red(Decoders.decode(page(IccProfiles.rgbTable()), Target.NATIVE)))
+        assertEquals("profile", PngPages.refusal.get())
+        assertEquals(2, k.closed)
     }
 
     private companion object {

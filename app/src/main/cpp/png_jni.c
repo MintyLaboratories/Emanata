@@ -37,15 +37,22 @@ EXPORT jlong JNICALL Java_minty_emanata_reader_LibPng_nOpen(JNIEnv * env, jclass
         (*env)->ReleasePrimitiveArrayCritical(env, data, bytes, JNI_ABORT);
     }
     const jint values[] = {
-        result, (jint)info.width, (jint)info.height, (jint)info.rows, info.alpha, info.tagged, (jint)info.chunk,
+        result, (jint)info.width, (jint)info.height, (jint)info.rows, info.alpha, info.tagged, info.profiled, (jint)info.chunk,
     };
     (*env)->SetIntArrayRegion(env, out, 0, (jsize)(sizeof(values) / sizeof(values[0])), values);
     return (jlong)(intptr_t)page;
 }
 
-EXPORT jint JNICALL Java_minty_emanata_reader_LibPng_nDecode(JNIEnv * env, jclass type, jlong handle, jobject bitmap, jobject stop)
+EXPORT jint JNICALL Java_minty_emanata_reader_LibPng_nDecode(JNIEnv * env, jclass type, jlong handle, jobject bitmap, jbyteArray colors, jobject stop)
 {
     (void)type;
+    if (colors != NULL) {
+        uint8_t rgba[4 * 256];
+        const jsize size = (*env)->GetArrayLength(env, colors);
+        if ((size_t)size > sizeof(rgba)) return PNG_PAGE_BITMAP;
+        (*env)->GetByteArrayRegion(env, colors, 0, size, (jbyte *)rgba);
+        if (!png_page_colors((png_page *)(intptr_t)handle, rgba, (size_t)size)) return PNG_PAGE_BITMAP;
+    }
     AndroidBitmapInfo info;
     void * pixels = NULL;
     asker a = { env, stop, (*env)->GetMethodID(env, (*env)->GetObjectClass(env, stop), "stop", "()Z") };

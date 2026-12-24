@@ -31,6 +31,21 @@ object IccProfiles {
     /** Gray samples of gamma [gamma] / 256. */
     fun gray(gamma: Int): ByteArray = profile("GRAY", listOf("wtpt" to D50, "kTRC" to curve(gamma)))
 
+    /** Gray samples of a curve given as a table of [values], evenly spaced, of 65535. */
+    fun grayTable(values: IntArray): ByteArray = profile("GRAY", listOf("wtpt" to D50, "kTRC" to curve(*values)))
+
+    /** Gray as scanners and image editors tag it for print: dots grow by 20% of a page in the midtones. */
+    fun dotGain(): ByteArray = grayTable(IntArray(256) { i ->
+        val ink = 1 - i / 255.0
+        ((1 - ink - 0.8 * ink * (1 - ink)) * 65535).roundToInt()
+    })
+
+    /** sRGB's primaries under a gamma of 1.8 stored as a table. */
+    fun rgbTable(): ByteArray = matrix(
+        doubleArrayOf(0.43607, 0.22249, 0.01392), doubleArrayOf(0.38515, 0.71687, 0.09708), doubleArrayOf(0.14307, 0.06061, 0.71410),
+        curve(*IntArray(1024) { (Math.pow(it / 1023.0, 1.8) * 65535).roundToInt() })
+    )
+
     /** Gray samples of sRGB's curve. */
     fun srgbGray(): ByteArray = profile("GRAY", listOf("wtpt" to D50, "kTRC" to srgbTable()))
 

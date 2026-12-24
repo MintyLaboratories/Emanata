@@ -31,6 +31,12 @@ object TestImages {
         return out.toByteArray()
     }
 
+    /**
+     * The `iCCP` chunk of [profile], for [png]'s or [pngOf]'s extra chunks. Under the longest name there
+     * may be: libpng drops chunks of less than 92 bytes, and these profiles hold no text as real ones do.
+     */
+    fun iccp(profile: ByteArray): Pair<String, ByteArray> = "iCCP" to ByteArray(79) { 'p'.code.toByte() } + byteArrayOf(0, 0) + deflate(profile)
+
     /** The APP1 segment of a JPEG holding its EXIF [orientation]. */
     private fun exif(orientation: Int, little: Boolean = true): ByteArray {
         fun u16(v: Int) = if (little) bytes(v, v shr 8) else bytes(v shr 8, v)

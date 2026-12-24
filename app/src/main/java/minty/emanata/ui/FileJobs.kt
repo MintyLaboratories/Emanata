@@ -293,6 +293,8 @@ internal class FileJobs(
         var failure: Exception? = null
         fun ended(outcome: FileWork.Outcome): FileWork.Outcome {
             val back = giveBack(clip, plans.map { it.item }.filter { it.path in unsettled })
+            // All of it went to one folder.
+            plans.firstOrNull()?.let { putAt(Transfer.child(targetDir, it.name)) }
             return when (outcome) {
                 is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
                 is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
@@ -773,6 +775,7 @@ internal class FileJobs(
                             done++
                             saved += result.before - result.after
                             last = new
+                            putAt(new)
                             made.gone?.let { gone += it }
                             if (Remotes.isRemote(path) && !Remotes.isRemote(new)) onDevice += new
                             if (made.originalKept) originalsKept += name
@@ -787,6 +790,7 @@ internal class FileJobs(
                 } catch (e: NotWrittenBack) {
                     if (failure == null) failure = e.why
                     onDevice += e.kept
+                    putAt(e.kept)
                     instead++
                     down.heard(e.why, path)
                 } catch (e: Compactor.Stop) {
@@ -1341,6 +1345,7 @@ internal class FileJobs(
                         done++
                         saved += packed.result.before - packed.result.after
                         last = packed.path
+                        putAt(packed.path)
                         if (packed.result.failed.isNotEmpty()) failedPages[name] = packed.result.failed
                         if (packed.result.infoKept) infoKept += name
                         if (!Remotes.isRemote(packed.path)) {
@@ -1436,6 +1441,7 @@ internal class FileJobs(
                     done++
                     saved += result.before - result.after
                     last = result.file.absolutePath
+                    putAt(result.file.absolutePath)
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
                     if (result.broken.isNotEmpty()) broken[result.file.name] = result.broken
                     if (result.infoKept) infoKept += result.file.name
@@ -1450,6 +1456,7 @@ internal class FileJobs(
                 } catch (e: NotWrittenBack) {
                     if (failure == null) failure = e.why
                     onDevice += e.kept
+                    putAt(e.kept)
                     instead++
                     down.heard(e.why, plan.folder)
                 } catch (e: Compactor.Stop) {
@@ -1990,6 +1997,11 @@ internal class FileJobs(
         if (!clip.move || items.isEmpty()) return 0
         FileClipboard.add(clip.copy(items = items, id = FileWork.nextOrder()))
         return items.size
+    }
+
+    /** After a file or folder was put at [path]: folders above it may show another cover ([Thumbs.forgetAbove]). */
+    private fun putAt(path: String) {
+        attempt { Thumbs.forgetAbove(app, path) }
     }
 
     /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */

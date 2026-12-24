@@ -10,6 +10,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -21,6 +22,7 @@ import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
+import minty.emanata.data.CoverStyle
 import minty.emanata.data.EntryType
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
@@ -493,8 +495,15 @@ class ListActivityPeekTest {
             val slow = CountDownLatch(1)
             val peek = activity.peekHeld("/net/s1/far.cbz", { fake.slow = slow }) { fake.held.get() > 0 }
             peek.hide()
+            // Another peek, loaded at once, does not hide the first still opening its book.
+            val entry = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries().single()
+            val box = Box(0f, 0f, 300f, 400f)
+            peek.begin(entry, box, box, activity.lifecycleScope, "UTF-8", activity.cacheDir, false, PeekOverlay.Folder(null, CoverStyle(), { emptyList() }))
+            val busy = peek.busy
+            peek.hide()
             slow.countDown()
             awaitLeftoverWork()
+            assertTrue("the first peek still opened its book", busy)
             assertEquals(0, fake.openFiles.get())
         } finally {
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }

@@ -80,13 +80,21 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
     private var adapter: ThumbAdapter? = null
     private var covers: CoverPeekAdapter? = null
     private var loadJob: Job? = null
+        set(value) {
+            field = value
+            loads.removeAll { it.isCompleted }
+            value?.let { loads += it }
+        }
+
+    /** Every peek's [loadJob] not ended yet, those of peeks closed since included. */
+    private val loads = ArrayList<Job>()
 
     /** Holds the cover grids' loads; a closed grid's stay in it until the blocking step each is in returns. */
     private val coverLoads = SupervisorJob()
 
     /** True while it opens a book, lists a folder or looks up or makes covers, those told to stop included until they have; tests wait for none. */
     internal val busy: Boolean
-        get() = loadJob?.isCompleted == false || covers?.busy == true || coverLoads.children.any { it.isCancelled }
+        get() = loads.any { !it.isCompleted } || covers?.busy == true || coverLoads.children.any { it.isCancelled }
 
     private var animator: ValueAnimator? = null
     private var tile = Box(0f, 0f, 0f, 0f)

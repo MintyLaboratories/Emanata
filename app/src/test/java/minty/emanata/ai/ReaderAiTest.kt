@@ -1748,6 +1748,24 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aThinStripTellsNoPace() {
+        install(upscale)
+        var tileMs = 0L
+        ai.close()
+        ai = reader(runtime = FakeRuntime(make = { gpu, _ -> FakeModel(onGpu = gpu, onRun = { now += tileMs }) }))
+        for ((w, h) in listOf(2400 to 80, 32 to 6000)) {
+            val strip = Book(w, h, "id:${BookId(w.toLong()).hex}", onLoad = { tileMs = upscale.pageMs / 70 })
+            assertTrue(ai.enhance(strip, 0, Target(w * 5 / 4, h * 5 / 4), w * 5 / 4, h * 5 / 4) { false } is AiOutcome.Done)
+            assertEquals("$w x $h", ReaderAi.priorRate(upscale), ai.rateOf(upscale), 1e-9)
+        }
+        // A banner of two rows of tiles, both full, keeps a page's own pace.
+        val banner = Book(1600, 350, "id:${BookId(0xbb).hex}")
+        assertTrue(ai.enhance(banner, 0, Target(1920, 420), 1920, 420) { false } is AiOutcome.Done)
+        assertNotEquals(ReaderAi.priorRate(upscale), ai.rateOf(upscale), 1e-9)
+        assertEquals(1.0, ai.rateOf(upscale) / ReaderAi.priorRate(upscale), 0.35)
+    }
+
+    @Test
     fun aPagesTimeFollowsTheModelsItsLastPageRan() {
         val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
         prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)

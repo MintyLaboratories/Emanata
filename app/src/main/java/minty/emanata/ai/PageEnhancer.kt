@@ -36,6 +36,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Image processing of the reader's pages, as [minty.emanata.ui.PageAdapter] asks for it through an [AiQueue]. */
 interface PageEnhancer {
@@ -777,17 +779,20 @@ class ReaderAi internal constructor(
         val work = { i: Int, px: Long -> sessions[i]?.workPixels(px, inW, inH) ?: px }
         val expect = { i: Int, px: Long -> (rateOf(runs[i]) * work(i, px) / 1e6).toLong() }
         var learned = false
+        fun teach(i: Int, px: Long, stats: RunStats) {
+            if (sessions[i]?.let { skew(it, stats.size, px, inW, inH) <= MAX_SKEW } != false) learned = learn(runs[i], work(i, px), stats) || learned
+        }
         val run = try {
             Urgency.later {
                 AiPages.chain(
                     sessions, page, plan, target.scaling, target.linear, limits(runs, steps) { work(it.index, it.pixels) }, canceled, gate, clock, hold = held,
                     expect = expect,
                     onStep = { i, px, stats ->
-                        learned = learn(runs[i], work(i, px), stats) || learned
+                        teach(i, px, stats)
                         sessions[i]?.heard(stats)
                     },
                     // Never heard as a page by the session: a turn cut it, not its tile size.
-                    onCut = { i, px, stats -> learned = learn(runs[i], work(i, px), stats) || learned },
+                    onCut = ::teach,
                     onOutput = { if (detailBytes > 0) making(minOf(AiPages.outputPixels(steps.last(), ready.models, cap) * 4, detailBytes)) },
                     steps = steps, keepBytes = detailBytes, filters = filters, consume = true
                 )
@@ -959,6 +964,18 @@ class ReaderAi internal constructor(
     internal fun limitsFor(chain: List<AiModel>, steps: List<ChainStep>, work: (ChainStep) -> Long = { it.pixels }): PageLimits {
         val cool = steps.sumOf { priorRate(chain[it.index]) * work(it) / 1e6 }
         return limits.copy(timeoutMs = (cool * WARM).toLong().coerceIn(limits.timeoutMs, maxOf(limits.timeoutMs, MAX_TIMEOUT_MS)))
+    }
+
+    /**
+     * How many times as many tiles of [size] the input of [pixels], shaped as [width] x [height],
+     * takes in [s] for its pixels as the reference page ([TileTiming.PAGE]): well over 1 for a thin
+     * strip, whose tiles reach far past it. 1 for a run in no such tiles ([RunStats.size] 0).
+     */
+    private fun skew(s: Session, size: Int, pixels: Long, width: Int, height: Int): Double {
+        if (size <= 0) return 1.0
+        val f = sqrt(pixels.toDouble() / (width.toLong() * height))
+        fun perPixel(page: Dims) = TileTiming.tilesFor(page, size, s.geometryFor(size)).toDouble() / (page.width.toLong() * page.height)
+        return perPixel(Dims((width * f).roundToInt().coerceAtLeast(1), (height * f).roundToInt().coerceAtLeast(1))) / perPixel(TileTiming.PAGE)
     }
 
     /**
@@ -1188,6 +1205,9 @@ class ReaderAi internal constructor(
          * one, as a banner or a logo, takes a whole tile and a filter's setup for its few pixels.
          */
         const val LEARN_PIXELS = 187_500L
+
+        /** The most tiles for its pixels, beside the reference page's, an input may take and still tell a model's pace ([skew]). */
+        const val MAX_SKEW = 1.5
 
         /**
          * How much longer than the catalog's cool time a model may take in the reader: up to

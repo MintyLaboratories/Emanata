@@ -240,6 +240,7 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 - Those rates drift back toward the catalog's with each page refused so.
 - A run cut short after four tiles, or half of them if fewer, counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
 - Nor does an input under 187,500 pixels (an eighth of the reference page), as a banner or a logo: it takes a whole tile for its few pixels. The page's time is not learned from it either.
+- Nor does a thin strip that takes over 1.5 times the reference page's tiles for its pixels.
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - A page that times out or fails keeps its plain rendering.
 

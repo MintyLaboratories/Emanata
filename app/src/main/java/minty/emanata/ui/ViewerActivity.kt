@@ -1691,7 +1691,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (found != bookId) {
                 bookId = found
                 refreshFavorites()
-                loadAdjustments()
+                takeAdjustments()
                 // A book keeping its own layout shows it rather than its folder's.
                 if (layoutOwn || (layoutFolder() != null && found?.let { library.bookLayout(it) } != null)) resolveLayout()
             }
@@ -4012,6 +4012,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         showAdjustments(own ?: prefs.defaultAdjustments)
     }
 
+    /** [loadAdjustments] once an opening book's ID is known, with each one changed meanwhile kept and stored. */
+    private fun takeAdjustments() {
+        val changed = adjustments.takeIf { adjustmentsDirty }
+        loadAdjustments()
+        if (changed == null) return
+        val shown = prefs.defaultAdjustments
+        val kept = adjustSliders.filter { it.get(changed) != it.get(shown) }.fold(adjustments) { all, s -> s.with(all, s.get(changed)) }
+        if (kept != adjustments) setAdjustments(kept)
+    }
+
     private fun showAdjustments(value: Adjustments) {
         adjustments = value
         adapter?.adjustments = value
@@ -4028,11 +4038,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (persist) persistAdjustments()
     }
 
-    /** Stores the book's adjustments, or forgets them when it follows the defaults. */
+    /** Stores the book's adjustments, or forgets them when it follows the defaults; while its ID is unknown they wait for it ([takeAdjustments]). */
     private fun persistAdjustments() {
         if (!adjustmentsDirty) return
-        adjustmentsDirty = false
         val ref = book() ?: return
+        adjustmentsDirty = false
         library.setAdjustments(ref, if (ownAdjustments) adjustments else null)
     }
 

@@ -39,6 +39,7 @@ import minty.emanata.reader.Filters
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -179,6 +180,54 @@ class ViewerActivitySheetTest {
             assertFalse("strip: $strip", alone.isChecked)
             controller.pause().stop().destroy()
         }
+    }
+
+    @Test
+    fun anAdjustmentChangedWhileTheBookOpensIsKeptBesideThoseStored() {
+        val library = Library(context)
+        val id = bookId(book)
+        for (own in listOf(null, Adjustments(contrast = 30, saturation = 10))) {
+            library.setAdjustments(BookRef(id, book.path), own)
+            val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent)
+            val viewer = controller.get()
+            // The sheet left open the first time, closed before the book opened the second.
+            val contrast = withIoBusy {
+                controller.setup()
+                val sheet = ReaderSheet(viewer)
+                val slider = sheet.view<Slider>(R.id.adjust_contrast)
+                assertEquals("still opening", 0f, slider.value, 0f)
+                slider.onKeyDown(KeyEvent.KEYCODE_PLUS, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PLUS))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue("$own", slider.value > 0f)
+                if (own != null) sheet.dialog.dismiss()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("still opening", View.VISIBLE, viewer.findViewById<View>(R.id.viewer_progress).visibility)
+                slider.value.toInt()
+            }
+            idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
+            val kept = Adjustments(contrast = contrast, saturation = own?.saturation ?: 0)
+            assertEquals(kept, library.adjustmentsFor(id))
+            assertEquals(kept, viewer.pageAdapter!!.adjustments)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    /** Reset while the book's own adjustments aren't known yet, and so can't be asked about. */
+    @Test
+    fun aResetWhileTheBookOpensLeavesItsStoredAdjustments() {
+        val library = Library(context)
+        val own = Adjustments(contrast = 30)
+        library.setAdjustments(BookRef(bookId(book), book.path), own)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath))
+        val viewer = controller.get()
+        withIoBusy {
+            controller.setup()
+            ReaderSheet(viewer).tap(R.id.adjust_reset)
+        }
+        idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
+        assertEquals(own, library.adjustmentsFor(bookId(book)))
+        assertEquals(own, viewer.pageAdapter!!.adjustments)
     }
 
     @Test

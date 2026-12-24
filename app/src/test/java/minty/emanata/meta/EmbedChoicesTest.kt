@@ -144,6 +144,54 @@ class EmbedChoicesTest {
         assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED, vetted = false)), EmbedChoices.best(library, null, folder, names, cover))
     }
 
+    /** What the file of [book] says already: every choice there is. */
+    private val said = EmbeddedSeed(
+        bound = true, direction = Direction(ReadingDirection.RTL, From.FOLDER), cover = 2, firstAlone = false, alone = setOf(1), paired = setOf(3)
+    )
+
+    @Test
+    fun whatAFileNeverOpenedSaysGoesInAgain() {
+        fun best(folder: String? = this.folder) = EmbedChoices.best(library, book.id, folder, names, null, said)
+        val all = BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("002.jpg"), pairedWithNext = setOf("004.jpg"), firstAlone = false, firstShown = "001.jpg")
+        assertEquals(all, best())
+        // Confirmed, it beats the folder's, as once the book is opened.
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        assertEquals(all, best())
+        assertEquals(Direction(ReadingDirection.RTL, From.DETECTED, vetted = true), best(folder = null).direction)
+        // What the library has goes first.
+        library.setCoverPage(book, 4)
+        library.setFirstPageAlone(book, true)
+        library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(0)))
+        library.setBookLayout(book, FolderLayout.Direction(ReaderLayout.DIR_TTB))
+        assertEquals(BookMetadata(Direction(ReadingDirection.TTB, From.BOOK), cover = "005.jpg", alone = setOf("001.jpg"), firstAlone = true, firstShown = "001.jpg"), best())
+    }
+
+    @Test
+    fun onceReadInOnlyTheLibraryTellsSoAChoiceClearedStaysCleared() {
+        said.apply(library, book, names.size, store = null)
+        library.setCoverPage(book, null)
+        assertNull(EmbedChoices.best(library, book.id, folder, names, null, said).cover)
+    }
+
+    @Test
+    fun anUnconfirmedDirectionInTheFileStaysSo() {
+        val unsure = EmbeddedSeed(direction = Direction(ReadingDirection.RTL, From.DETECTED, vetted = false))
+        fun best() = EmbedChoices.best(library, book.id, folder, names, null, unsure).direction
+        assertEquals(Direction(ReadingDirection.RTL, From.DETECTED, vetted = false), best())
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        assertEquals(Direction(ReadingDirection.LTR, From.FOLDER), best())
+    }
+
+    @Test
+    fun aPackedFoldersComicInfoFillsWhatTheFolderHasNoChoiceFor() {
+        val loose = "$folder/Loose"
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        fun packed() = EmbedChoices.ofFolder(library, loose, folder, names, said)
+        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("002.jpg"), pairedWithNext = setOf("004.jpg"), firstAlone = false, firstShown = "001.jpg"), packed())
+        library.setFolderLayout(loose, FolderLayout.Direction(ReaderLayout.DIR_TTB))
+        assertEquals(Direction(ReadingDirection.TTB, From.BOOK), packed().direction)
+    }
+
     @Test
     fun aPackedFolderEmbedsItsOwnDirectionElseItsParents() {
         val loose = "$folder/Loose"

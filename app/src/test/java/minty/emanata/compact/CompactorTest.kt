@@ -418,8 +418,8 @@ class CompactorTest {
             listOf("a/1.png" to page(PNG), "b/1.png" to page(PNG), "c.jpg" to page(3), "d.jpg" to page(4), "e.jpg" to page(5))
         )
         var given: List<String>? = null
-        val embed = Compactor.Embedding("T", "2026-12-01") { pages ->
-            given = pages
+        val embed = Compactor.Embedding("T", "2026-12-01") { source ->
+            given = source.pages
             BookMetadata(cover = "b/1.png", alone = setOf("c.jpg"), pairedWithNext = setOf("d.jpg", "e.jpg"))
         }
         val out = Compactor(scratch, 2, hash = { Xxh3Port })

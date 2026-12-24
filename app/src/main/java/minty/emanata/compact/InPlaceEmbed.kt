@@ -9,6 +9,7 @@ import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmbedBuilder
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import java.io.ByteArrayOutputStream
@@ -117,7 +118,9 @@ class InPlaceEmbed(
             }
             val found = ComicBookInfo.find(layout.comment)
             val names = pages.map { it.path }
-            val embed = EmbedBuilder.of(embedding.metadata(names), outPages, others, hash(), embedding.tool, embedding.written, embedding.seams(names))
+            val said = source?.let { EmbeddedSeed.of(ComicInfo.parse(it), names, entries, hash()) }
+            val seams = embedding.seams(names) + said?.seamsOf(names).orEmpty()
+            val embed = EmbedBuilder.of(embedding.metadata(Compactor.Embedding.Source(names, said)), outPages, others, hash(), embedding.tool, embedding.written, seams)
             val xml = ComicInfoSplice.splice(source ?: ComicInfoSplice.EMPTY, outPages, found?.fields.orEmpty(), embed)
                 ?: throw Refused(Why.INFO_KEPT, book.name)
             // From the old ComicInfo.xml when nothing follows it but the directory; else from the directory.

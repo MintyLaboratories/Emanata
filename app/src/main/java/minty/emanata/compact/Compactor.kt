@@ -13,6 +13,7 @@ import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmanataData
 import minty.emanata.meta.EmbedBuilder
 import minty.emanata.meta.EmbedCarry
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveJunk
@@ -144,8 +145,8 @@ class Compactor(
     class Stamp(val tool: String?, val written: String?)
 
     /**
-     * "Embed metadata" for one book: [metadata] gives what is embedded for the book's pages
-     * (their entry names in book order, pages left out included), naming pages by those names;
+     * "Embed metadata" for one book: [metadata] gives what is embedded for the book as it is
+     * ([Source]), naming pages by its names;
      * [seams] the seam verdicts already known between those pages, kept for pages that show the
      * same pictures ([EmbedBuilder]); the Emanata element says [tool] wrote it on [written] (`yyyy-MM-dd`).
      */
@@ -153,8 +154,11 @@ class Compactor(
         val tool: String?,
         val written: String?,
         val seams: (pages: List<String>) -> List<EmanataData.Seam> = { emptyList() },
-        val metadata: (pages: List<String>) -> BookMetadata
-    )
+        val metadata: (Source) -> BookMetadata
+    ) {
+        /** The book before the work: its [pages]' entry names in book order, pages left out included, and what its ComicInfo.xml says of them already ([embedded]); null without such data. */
+        class Source(val pages: List<String>, val embedded: EmbeddedSeed? = null)
+    }
 
     /** Hears how long each part of a book's work took, so this device's speeds can be learned. */
     interface Meter {
@@ -465,13 +469,13 @@ class Compactor(
                         val sides = request.sides?.takeIf { progress.alive && stop.get() == null }?.let { runCatching { it(bytes) }.getOrNull() }
                         pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1, sides, broken)
                         advance(i)
+                    } catch (t: Throwable) {
+                        stop.compareAndSet(null, t)
+                        throw t
                     } finally {
                         budget.give(taken)
                         room.release()
                     }
-                    } catch (t: Throwable) {
-                        stop.compareAndSet(null, t)
-                        throw t
                 }
             }
             for (f in futures) {
@@ -546,15 +550,18 @@ class Compactor(
         val at = names.indices.firstOrNull { '/' !in names[it] && '\\' !in names[it] && ComicInfo.isComicInfo(names[it]) }
         val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
         val sourceNames = sourcePages.map { it.path }
-        val embed = request.embed?.let { e ->
-            // Those read from the pages now first; those known before where a page was not read.
-            EmbedBuilder.of(e.metadata(sourceNames), outPages, entries, hash(), e.tool, e.written, seamsOf(made, outPages) + e.seams(sourceNames))
-        }
-        val xml = if (at != null) {
-            val piece = pieces[at]
+        val bytes = at?.let { i ->
+            val piece = pieces[i]
             if (piece.size > ComicInfo.MAX_BYTES) return Info(names.indices.toList(), comment, kept = true)
-            val bytes = piece.file.readBytes()
-            if (bytes.size.toLong() != piece.size || crcOf(bytes) != piece.crc) throw IOException("${names[at]} changed")
+            piece.file.readBytes().also { if (it.size.toLong() != piece.size || crcOf(it) != piece.crc) throw IOException("${names[i]} changed") }
+        }
+        val embed = request.embed?.let { e ->
+            val said = bytes?.let { EmbeddedSeed.of(ComicInfo.parse(it), sourceNames, sourceEntries, hash()) }
+            // Those read from the pages now first; then those known before, and those the file says, where a page was not read.
+            val seams = seamsOf(made, outPages) + e.seams(sourceNames) + said?.seamsOf(sourceNames).orEmpty()
+            EmbedBuilder.of(e.metadata(Embedding.Source(sourceNames, said)), outPages, entries, hash(), e.tool, e.written, seams)
+        }
+        val xml = if (bytes != null) {
             val carried = if (embed != null) null else request.carry?.let { c ->
                 EmbedCarry.of(ComicInfo.parse(bytes), sourceNames, sourceEntries, outPages, entries, hash(), c.tool, c.written)
             }
@@ -826,6 +833,9 @@ class Compactor(
         /** Seconds since [start], a [System.nanoTime]. */
         private fun seconds(start: Long): Double = (System.nanoTime() - start) / 1e9
 
+        /** True when [entries], a book's files, hold archives the reader opens as part of the book: not hidden, empty or litter. */
+        fun holdsArchives(entries: List<ArchiveEntry>): Boolean = entries.any { Formats.isArchiveName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }
+
         /**
          * The places among [files] (path, size) of the book's pages, in the book's order: as
          * the reader lists them, images by name in natural order, litter left out.
@@ -833,8 +843,5 @@ class Compactor(
         fun pagesOf(files: List<Pair<String, Long>>): List<Int> =
             files.indices.filter { !ArchiveJunk.isJunk(files[it].first, files[it].second) && Formats.isImageName(files[it].first) }
                 .sortedWith(compareBy(NaturalOrder) { files[it].first })
-        /** True when [entries], a book's files, hold archives the reader opens as part of the book: not hidden, empty or litter. */
-        fun holdsArchives(entries: List<ArchiveEntry>): Boolean = entries.any { Formats.isArchiveName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }
-
     }
 }

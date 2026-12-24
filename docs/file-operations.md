@@ -629,7 +629,9 @@ Unchecked, an Emanata element the book already holds still follows its pages, as
 What goes in, unreviewed:
 - The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.
 - Else the direction detection found when the book was last opened: in Emanata's element only, marked unconfirmed.
-- For Pack: the folder's own direction, else its parent's.
+- For a book never opened on this device, also what its Emanata element says already, as opening it would read it in: a confirmed direction before the folder's, the thumbnail and the spread choices.
+- For Pack: the folder's own direction, else one confirmed in its ComicInfo.xml, else its parent's; and the thumbnail and spread choices that file holds.
+- Seam checks the file holds stay where the app knows none.
 
 **Review…** opens the Embed dialog on top, a book at a time:
 - The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.

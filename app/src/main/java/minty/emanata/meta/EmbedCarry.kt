@@ -42,12 +42,7 @@ object EmbedCarry {
             alone = seed.alone.sorted().mapNotNullTo(LinkedHashSet()) { name(it) },
             pairedWithNext = seed.paired.sorted().mapNotNullTo(LinkedHashSet()) { name(it) }
         )
-        val seams = seed.seams.entries.sortedBy { it.key }.mapNotNull { (i, v) ->
-            val a = name(i) ?: return@mapNotNull null
-            val b = name(i + 1) ?: return@mapNotNull null
-            EmanataData.Seam(a, b, v.first, v.second)
-        }
-        val carried = EmbedBuilder.of(metadata, pages, entries, hash, tool, written, seams).emanata ?: return null
+        val carried = EmbedBuilder.of(metadata, pages, entries, hash, tool, written, seed.seamsOf(sourcePages)).emanata ?: return null
         if (carried.copy(tool = old.tool, written = old.written).xml() == old.xml()) return null
         // No direction: unchecked, Embed never changes `Manga`.
         return ComicInfoSplice.Embed(BookMetadata(), carried)

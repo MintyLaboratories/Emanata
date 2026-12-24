@@ -19,6 +19,8 @@ import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.EmanataData
+import minty.emanata.meta.PagesHash
+import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.DirectionDetection
@@ -328,6 +330,54 @@ class FileJobsEmbedTest {
         val skipped = jobs.rebuild(paths, FileJobs.Rebuild.REPACK, false, true, jobs.look(paths), Going, embed = FileJobs.Embed(emptyMap()))
         assertTrue(skipped is FileWork.Outcome.Done)
         assertEquals(false, first(File(tmp.root, "Book (repacked).cbz")))
+    }
+
+    /** What a book made on another device holds: choices this library knows nothing of. */
+    private fun made(): Pair<EmanataData, List<Pair<String, ByteArray>>> {
+        val all = pages + ("11.png" to page(4))
+        val verdict = Verdict(Seam.MATCH, 0.8)
+        val entries = all.mapIndexed { i, (name, data) -> ArchiveEntry(name, data.size.toLong(), i, CRC32().apply { update(data) }.value) }
+        val data = EmanataData(
+            pages = PagesHash.of(entries, BookIds.xxh3), direction = rtl.direction, cover = "02.png", firstAlone = false, alone = setOf("01.png"), pairs = listOf("10.png" to "11.png"),
+            seams = listOf(EmanataData.Seam("01.png", "02.png", verdict, verdict)), sizes = all.associate { it.first to it.second.size.toLong() }
+        )
+        return data to all + ("ComicInfo.xml" to "<ComicInfo>${data.xml()}</ComicInfo>".toByteArray())
+    }
+
+    private fun assertHolds(data: EmanataData, file: File) {
+        val now = ComicInfo.parse(comicInfo(file).toByteArray()).emanata!!
+        assertEquals(file.name, data.copy(tool = now.tool, written = now.written), now)
+    }
+
+    @Test
+    fun embeddingIntoABookNeverOpenedKeepsWhatItsFileSays() {
+        val (data, files) = made()
+        val book = zip("Book.cbz", files)
+        val paths = listOf(book.absolutePath)
+        assertTrue(jobs.rebuild(paths, FileJobs.Rebuild.REPACK, false, false, jobs.look(paths), Going, embed = FileJobs.Embed()) is FileWork.Outcome.Done)
+        assertHolds(data, File(tmp.root, "Book (repacked).cbz"))
+        assertTrue(jobs.embedInPlace(paths, emptyMap(), jobs.look(paths), Going) is FileWork.Outcome.Done)
+        assertHolds(data, book)
+        // Confirmed in the dialog as it offers it.
+        val offered = EmbedSources(context, library, Prefs(context)).proposal(book.absolutePath, folder = false)
+        assertTrue(offered.embedded)
+        assertTrue(embed(book) { offered.best } is FileWork.Outcome.Done)
+        assertHolds(data, book)
+    }
+
+    @Test
+    fun packingAFolderKeepsWhatItsComicInfoSays() {
+        val (data, files) = made()
+        val sources = EmbedSources(context, library, Prefs(context))
+        for (reviewed in listOf(false, true)) {
+            val dir = tmp.newFolder("Loose $reviewed")
+            for ((name, bytes) in files) File(dir, name).writeBytes(bytes)
+            val best = if (reviewed) mapOf(dir.absolutePath to sources.proposal(dir.absolutePath, folder = true).best) else emptyMap()
+            val plan = FileJobs.PackPlan(dir.absolutePath, "${dir.name}.cbz")
+            assertTrue(jobs.pack(listOf(plan), false, jobs.look(listOf(dir.absolutePath)), Going, FileJobs.Embed(best)) is FileWork.Outcome.Done)
+            // Files have no CRC-32 to bind them by: First page alone is not taken.
+            assertHolds(data.copy(firstAlone = null), File(tmp.root, "${dir.name}.cbz"))
+        }
     }
 
     /** Stores a verdict for every seam between [names] in [book] but the last, which stays unchecked. */

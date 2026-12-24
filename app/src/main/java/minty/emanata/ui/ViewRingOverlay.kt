@@ -2,7 +2,6 @@ package minty.emanata.ui
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.content.res.Configuration
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants

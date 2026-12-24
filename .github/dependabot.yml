@@ -1,0 +1,28 @@
+# Monthly, one pull request for all actions and one for all libraries.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Its pull requests need new checksums before they build: docs/development.md, Library checksums.
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: build
+    groups:
+      libraries:
+        patterns: ["*"]
+    ignore:
+      # Its libjxl must match the headers app/src/main/cpp/CMakeLists.txt pins.
+      - dependency-name: io.github.awxkee:jxl-coder

@@ -3,6 +3,8 @@ package minty.emanata.data
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.AiPicks
+import minty.emanata.ai.ChainKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -97,5 +99,30 @@ class LibraryRemoveTest {
             assertEquals("rtl", library.folderLayout(new)?.dir)
             assertEquals(null, library.folderLayout(folder))
         }
+    }
+
+    @Test
+    fun aMovedFolderTakesNothingOfOneGoneThatHadItsNewName() {
+        val new = "/storage/emulated/0/Comics/Another"
+        val beside = "$new Two"
+        library.clearFavorites()
+        val all = listOf(new, "$new/Inside", beside)
+        for (f in all) {
+            library.toggleFavoriteFolder(f)
+            library.setFolderLayout(f, FolderLayout.Direction("rtl"))
+            library.setFolderTallStrip(f, true)
+            library.setFolderRead(f, true)
+            library.setFolderChainKind(f, ChainKind.MANGA)
+            library.setFolderDrop(f, DropChoice(DropDoes.DELETE))
+            library.setFolderAiPicks(f, AiPicks())
+            library.setAiSuggestDeclined(f, true)
+        }
+        fun kept(f: String) = listOf(
+            library.isFavoriteFolder(f), library.folderLayout(f) != null, library.folderTallStrip(f) != null, library.isFolderRead(f), library.folderChainKind(f) != null,
+            library.folderDrop(f) != null, library.folderAiPicks(f) != null, library.aiSuggestDeclined(f)
+        )
+        for (f in all) assertEquals(f, List(8) { true }, kept(f))
+        library.replacePath(folder, new)
+        assertEquals(listOf(List(8) { false }, List(8) { false }, List(8) { true }), all.map(::kept))
     }
 }

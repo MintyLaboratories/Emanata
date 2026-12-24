@@ -68,8 +68,11 @@ class DialogRoomTest {
         return rect.height()
     }
 
-    /** The dialog [open] shows on each screen and text size: fails with those whose first button is not whole. */
-    private fun <A : AppCompatActivity> everywhere(screen: Class<A>, open: (A) -> Unit) {
+    /**
+     * The dialog [open] shows on each screen and text size: fails with those whose first button is
+     * not whole, or whose view [reach] can't be scrolled to whole, at a finger's height.
+     */
+    private fun <A : AppCompatActivity> everywhere(screen: Class<A>, reach: Int? = null, open: (A) -> Unit) {
         val cut = ArrayList<String>()
         for (size in SIZES) for (scale in SCALES) {
             RuntimeEnvironment.setQualifiers(size)
@@ -89,6 +92,13 @@ class DialogRoomTest {
             val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
             val visible = shown(button, root)
             if (button.height == 0 || visible < button.height) cut += "$size, text $scale: $visible of ${button.height} px"
+            if (reach != null) {
+                val view = dialog.findViewById<View>(reach)!!
+                view.requestRectangleOnScreen(Rect(0, 0, view.width, view.height), true)
+                val least = (48 * screenSize.density).toInt()
+                val there = shown(view, root)
+                if (view.height < least || there < view.height) cut += "$size, text $scale: scrolled to $there of ${view.height} px, at least $least"
+            }
             dialog.dismiss()
             controller.pause().stop().destroy()
         }
@@ -125,7 +135,7 @@ class DialogRoomTest {
     }
 
     @Test
-    fun searchSiteForm() = everywhere(AboutActivity::class.java) { SearchSitesDialog.editor(it, prefs, 0) {} }
+    fun searchSiteForm() = everywhere(AboutActivity::class.java, reach = R.id.search_site_series_only) { SearchSitesDialog.editor(it, prefs, 0) {} }
 
     @Test
     fun viewRingOptions() = everywhere(AboutActivity::class.java) { RingOptionsDialog.show(it, prefs) }

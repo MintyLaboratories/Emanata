@@ -90,7 +90,8 @@ class CleanupActivityTest {
     /** The screen [launch] started. */
     private lateinit var controller: ActivityController<CleanupActivity>
 
-    private fun launch(): Pair<CleanupActivity, RecyclerView> {
+    /** Opens the screen and waits for its search and, unless not [covers], the covers in view: a file being read cannot be deleted on every system. */
+    private fun launch(covers: Boolean = true): Pair<CleanupActivity, RecyclerView> {
         val intent = Intent(context, CleanupActivity::class.java)
             .putExtra(CleanupActivity.EXTRA_MODE, CleanupActivity.MODE_DUPES)
             .putExtra(CleanupActivity.EXTRA_ROOT, root.absolutePath)
@@ -100,6 +101,7 @@ class CleanupActivityTest {
         val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
         list.measure(0, 0)
         list.layout(0, 0, 1200, 2400)
+        if (covers) awaitLeftoverWork()
         return activity to list
     }
 
@@ -166,7 +168,7 @@ class CleanupActivityTest {
             0
         }
         try {
-            launch()
+            launch(covers = false)
             idleUntil("a cover started") { held.get() > 0 }
             controller.close()
             release.countDown()

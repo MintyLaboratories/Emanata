@@ -45,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowLog
@@ -255,6 +256,123 @@ class ListActivityViewLiveTest {
             }
             screen.get().awaitListing()
             settle()
+            assertEquals("grid $grid", before, screen.get().firstRow())
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** Opens the library, its lists as grids or not, at a folder of 40 folders; "Series 30" holds 40 books. */
+    private fun launchAtSeries(grid: Boolean): ActivityController<ListActivity> {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        for (tab in Prefs.TABS) {
+            prefs.setGrid(tab, grid)
+            prefs.setGridSize(tab, 4, 3)
+        }
+        val top = File(dir, "Series")
+        (1..40).forEach { File(top, "Series %02d".format(it)).mkdirs() }
+        (1..40).forEach { File(top, "Series 30/Issue %02d.cbz".format(it)).createNewFile() }
+        prefs.lastPath = top.absolutePath
+        return Robolectric.buildActivity(ListActivity::class.java).setup().also { it.get().awaitListing() }
+    }
+
+    private fun ListActivity.scrollTo(position: Int, offset: Int = -20): Triple<Int, Int, Int> {
+        (recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(position, offset)
+        settle()
+        return firstRow().also { assertTrue("$it", it.first > 4) }
+    }
+
+    private fun ListActivity.tap(name: String) {
+        val adapter = recycler().adapter as BookAdapter
+        val row = (0 until adapter.itemCount).first { adapter.entryAt(it)?.name == name }
+        recycler().findViewHolderForAdapterPosition(row)!!.itemView.performClick()
+    }
+
+    private fun ListActivity.awaitShown() {
+        awaitListing()
+        settle()
+    }
+
+    private fun ListActivity.select(tab: Int) {
+        findViewById<TabLayout>(R.id.tabs).getTabAt(tab)!!.select()
+        awaitShown()
+    }
+
+    private fun ListActivity.back() {
+        @Suppress("DEPRECATION")
+        onBackPressed()
+        awaitShown()
+    }
+
+    private fun atTop(what: String, list: ListActivity) = assertEquals(what, 0 to 0, list.firstRow().let { it.first to it.second })
+
+    @Test
+    fun aFolderOpensAtItsTopAndTheOneAboveWhereItWasLeft() {
+        for (grid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            val list = screen.get()
+            val before = list.scrollTo(28)
+            list.tap("Series 30")
+            list.awaitShown()
+            assertEquals(40, list.recycler().adapter?.itemCount)
+            atTop("grid $grid", list)
+            // Listed again, it stays where it is.
+            val inside = list.scrollTo(12)
+            list.onOptionsItemSelected(list.menuItem(R.id.menu_refresh))
+            list.awaitShown()
+            assertEquals("grid $grid", inside, list.firstRow())
+            list.back()
+            assertEquals("grid $grid", before, list.firstRow())
+            list.tap("Series 30")
+            list.awaitShown()
+            atTop("grid $grid, opened again", list)
+            if (!grid) {
+                // The folder left follows its item.
+                File(dir, "Series/Series 00").mkdirs()
+                list.back()
+                assertEquals(before.copy(first = before.first + 1), list.firstRow())
+            }
+            screen.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun anotherTabOpensAtItsTopAndBrowseWhereItWasLeft() {
+        val library = Library(context)
+        for (i in 1..40) {
+            val book = File(dir, "Book %02d.cbz".format(i))
+            library.addHistory(HistoryItem(book.absolutePath, book.name, 1, 10, i.toLong(), BookId(0x2000L + i)))
+        }
+        for (grid in listOf(true, false)) for (historyGrid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            prefs.setGrid(Prefs.TAB_HISTORY, historyGrid)
+            val list = screen.get()
+            for (position in listOf(6, 16)) {
+                val before = list.scrollTo(position)
+                list.select(2)
+                atTop("grid $grid to $historyGrid", list)
+                list.scrollTo(12)
+                list.select(0)
+                assertEquals("grid $historyGrid to $grid", before, list.firstRow())
+            }
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** A folder slow to list, tapped just before the screen is turned: the place given back is of the folder left. */
+    @Test
+    fun aFolderStillBeingListedAsTheScreenIsMadeAnewOpensAtItsTop() {
+        for (grid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            val before = screen.get().scrollTo(28)
+            withIoBusy {
+                screen.get().tap("Series 30")
+                screen.recreate()
+                settle()
+            }
+            screen.get().awaitShown()
+            assertEquals(40, screen.get().recycler().adapter?.itemCount)
+            atTop("grid $grid", screen.get())
+            screen.get().back()
             assertEquals("grid $grid", before, screen.get().firstRow())
             screen.pause().stop().destroy()
         }

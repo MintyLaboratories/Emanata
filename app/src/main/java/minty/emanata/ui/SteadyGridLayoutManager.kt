@@ -26,7 +26,11 @@ class SteadyGridLayoutManager(context: Context, spanCount: Int) : GridLayoutMana
     /** Whether [held] is still to be laid out. */
     private var waiting = false
 
+    /** Whether a scroll was asked for since the last layout: a place given back does not undo it. */
+    private var asked = false
+
     override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+        asked = false
         // A focused cell holds the place by itself.
         if (!state.isPreLayout && focusedChild == null) scrapRowAbove(recycler, state)
         super.onLayoutChildren(recycler, state)
@@ -58,6 +62,7 @@ class SteadyGridLayoutManager(context: Context, spanCount: Int) : GridLayoutMana
 
     override fun onRestoreInstanceState(state: Parcelable?) {
         if (state !is Bundle) return super.onRestoreInstanceState(state)
+        if (asked) return
         held = state.getInt(KEY_FIRST)
         heldTop = state.getInt(KEY_TOP)
         waiting = true
@@ -71,11 +76,13 @@ class SteadyGridLayoutManager(context: Context, spanCount: Int) : GridLayoutMana
 
     override fun scrollToPosition(position: Int) {
         letGo()
+        asked = true
         super.scrollToPosition(position)
     }
 
     override fun scrollToPositionWithOffset(position: Int, offset: Int) {
         letGo()
+        asked = true
         super.scrollToPositionWithOffset(position, offset)
     }
 

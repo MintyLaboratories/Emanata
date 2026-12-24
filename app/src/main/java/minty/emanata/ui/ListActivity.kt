@@ -281,8 +281,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private var switchBack: Place? = null
 
-    /** True while a switch between grid and list scrolls the new layout into place. */
-    private var placing = false
+    /** The layout a switch between grid and list still scrolls into place ([applyLayoutManager]). */
+    private var placing: LinearLayoutManager? = null
+
+    /** Where the list starts once another tab or folder shows. */
+    private val places: ListPlaces by viewModels()
 
     /** A row shown first: its first item, where the row starts ([offset], negative above the list's top) and its height. */
     private data class Place(val position: Int, val offset: Int, val height: Int)
@@ -584,7 +587,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 // Scrolled by the reader: switching goes on from where the list is now.
-                if (dy != 0 && !placing) switchBack = null
+                if (dy != 0 && placing == null) switchBack = null
             }
         })
         recycler.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
@@ -1526,11 +1529,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * the first folder opened takes one begun before it.
      */
     private fun switchingTo(tab: Int, dir: File? = null) {
+        val switched = mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)
+        // The first list shown is at the place given back to it, if any.
+        if (switched && listing > 0) places.switch(currentDir?.absolutePath?.takeIf { mode == TAB_BROWSE }, dir?.absolutePath, placeNow())
         searchedAt?.let { (searched, folder) ->
             if (searched != tab || (folder != null && folder != dir?.absolutePath)) closeSearch()
             else searchedAt = searchPlace(tab, dir?.absolutePath)
         }
-        if (mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)) {
+        if (switched) {
             adapter.cancelCovers()
             endSelection()
             switchBack = null
@@ -1846,6 +1852,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         allEntries.clear()
         allEntries.addAll(list)
         applyFilterAndSort()
+        places.take()?.let(::scrollToPlace)
         if (query.isNotBlank()) scheduleDeepSearch()
         updateClearItems()
         checkPresence()
@@ -2155,6 +2162,21 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dir = currentDir ?: return
         Remotes.idOf(dir.absolutePath)?.let { Remotes.retry(it) }
         loadDirectory(dir)
+    }
+
+    /** Where the list is; null when it shows what a search found, or nothing. */
+    private fun placeNow(): ListPlaces.Place? {
+        if (query.isNotBlank()) return null
+        val row = (recycler.layoutManager as? LinearLayoutManager)?.let { placeOf(it) } ?: return null
+        return ListPlaces.Place(adapter.entryAt(row.position)?.path, row.position, row.offset)
+    }
+
+    /** Starts the list at [place]: at its item wherever that is now, else at the same position. */
+    private fun scrollToPlace(place: ListPlaces.Place) {
+        // The place a new layout was to keep is of the list before.
+        placing = null
+        val position = place.path?.let(adapter::positionOf)?.takeIf { it >= 0 } ?: place.position.coerceAtMost(adapter.itemCount - 1)
+        if (position >= 0) (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, place.offset)
     }
 
     private fun scrollToHighlight(path: String) {
@@ -3249,15 +3271,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         // Rows differ in height between grid and list: the same share of the row stays above the top, never all of it.
         next.scrollToPositionWithOffset(target.position, 0)
-        placing = true
+        placing = next
         recycler.doOnPreDraw {
+            if (placing !== next) return@doOnPreDraw
             val v = next.findViewByPosition(target.position)
             if (recycler.layoutManager === next && v != null) {
                 val height = outerHeight(next, v)
                 val offset = (target.offset.toLong() * height / target.height).toInt().coerceAtLeast(1 - height)
                 recycler.scrollBy(0, outerTop(next, v) - offset)
             }
-            placing = false
+            placing = null
         }
     }
 

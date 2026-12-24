@@ -29,18 +29,22 @@ class NetworkClientsTest {
         "Socket" to setOf("EndingSockets.kt", "ShareSpeedService.kt") // the SMB clients' own
     )
 
-    /** What opening a way online calls: class and method, to the name in [known]. */
+    /** What opening a way online calls: class and method, with its parameters where others share its name, to the name in [known]. */
     private val ways = mapOf(
         "okhttp3/OkHttpClient.<init>" to "OkHttpClient",
         "okhttp3/OkHttpClient\$Builder.<init>" to "OkHttpClient",
         "com/hierynomus/smbj/SMBClient.<init>" to "SMBClient",
         "java/net/Socket.<init>" to "Socket",
         "java/net/DatagramSocket.<init>" to "Socket",
+        "java/net/MulticastSocket.<init>" to "Socket",
         "java/nio/channels/SocketChannel.open" to "Socket",
+        "java/nio/channels/DatagramChannel.open" to "Socket",
         "javax/net/SocketFactory.createSocket" to "Socket",
+        "javax/net/ssl/SSLSocketFactory.createSocket" to "Socket",
         "java/net/URL.openConnection" to "URL",
         "java/net/URL.openStream" to "URL",
         "java/net/URL.getContent" to "URL",
+        "kotlin/io/TextStreamsKt.readBytes(Ljava/net/URL;)" to "URL", // readText too: it is inlined
         "android/net/Network.openConnection" to "URL",
         "android/webkit/WebView.<init>" to "WebView",
         "android/app/DownloadManager.enqueue" to "DownloadManager"
@@ -59,7 +63,7 @@ class NetworkClientsTest {
                 override fun visitMethod(access: Int, name: String, descriptor: String, signature: String?, exceptions: Array<out String>?) =
                     object : MethodVisitor(Opcodes.ASM9) {
                         override fun visitMethodInsn(opcode: Int, owner: String, name: String, descriptor: String, isInterface: Boolean) {
-                            ways["$owner.$name"]?.let(found::add)
+                            (ways["$owner.$name"] ?: ways["$owner.$name${descriptor.substringBeforeLast(')')})"])?.let(found::add)
                         }
                     }
             },
@@ -92,9 +96,29 @@ class NetworkClientsTest {
         fun url() = java.net.URL("https://example.com").openStream()
     }
 
+    /** A page read in one call, for [aNewWayOnlineIsSeen]. */
+    @Suppress("unused")
+    private class Page {
+        fun text(address: String) = java.net.URL(address).readText()
+        fun file(file: File) = file.readBytes()
+    }
+
+    /** Sockets of the less usual kinds, for [aNewWayOnlineIsSeen]. */
+    @Suppress("unused")
+    private class Sockets {
+        fun group() = java.net.MulticastSocket()
+    }
+
+    @Suppress("unused")
+    private class SecureSockets {
+        fun layered(factory: javax.net.ssl.SSLSocketFactory, socket: java.net.Socket) = factory.createSocket(socket, "example.com", 443, true)
+    }
+
     @Test
     fun aNewWayOnlineIsSeen() {
         assertEquals(setOf("OkHttpClient" to "NetworkClientsTest.kt", "URL" to "NetworkClientsTest.kt"), waysIn(classBytes(Sample::class.java)))
+        assertEquals(setOf("URL" to "NetworkClientsTest.kt"), waysIn(classBytes(Page::class.java)))
+        for (sockets in listOf(Sockets::class.java, SecureSockets::class.java)) assertEquals(setOf("Socket" to "NetworkClientsTest.kt"), waysIn(classBytes(sockets)))
         assertEquals(emptySet<Pair<String, String>>(), waysIn(classBytes(WebGuard::class.java)))
     }
 }

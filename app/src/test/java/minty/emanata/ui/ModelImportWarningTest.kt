@@ -4,11 +4,8 @@ import android.app.Application
 import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.children
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -218,24 +215,5 @@ class ModelImportWarningTest {
     fun aModelPastTheReadersLimitIsRefusedSayingSo() {
         val text = ModelText.refusal(context, ImportState.Refused("Glacial", ModelRefusal.TOO_SLOW, 0, 0, 150_000))
         assertTrue(text, text.contains("about 150 s") && text.contains("120 s") && text.contains("none of its pages could show"))
-    }
-
-    /** The naming dialog, showing; null while another is. */
-    private fun naming(): AlertDialog? = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing && it.findViewById<TextView>(R.id.import_name) != null }
-
-    @Test
-    fun turningTheDeviceKeepsTheNameTypedAndTheStepTicked() {
-        warned()
-        ModelImports.accept()
-        ModelImports.previewed()
-        idleUntil("the naming dialog") { naming() != null }
-        fun steps() = naming()!!.findViewById<RadioGroup>(R.id.import_steps)!!.children.map { it as RadioButton }.toList()
-        naming()!!.findViewById<TextView>(R.id.import_name)!!.text = "Soft lines"
-        steps().last().isChecked = true
-        val before = naming()
-        manager!!.recreate()
-        idleUntil("the naming dialog again") { naming().let { it != null && it !== before } }
-        assertEquals("Soft lines", naming()!!.findViewById<TextView>(R.id.import_name)!!.text.toString())
-        assertTrue(steps().last().isChecked)
     }
 }

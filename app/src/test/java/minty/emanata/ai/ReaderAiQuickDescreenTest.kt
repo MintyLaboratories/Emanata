@@ -228,11 +228,17 @@ class ReaderAiQuickDescreenTest {
     @Test
     fun aGpuThatCannotRunOrFailsLeavesThePageAsItIs() {
         gpu.unusableBecause = "no OpenGL ES 3"
+        gpu.lacking = true
         assertEquals(Fallback.UNNEEDED, (enhance(screened) as AiOutcome.Skipped).why)
+        gpu.lacking = false
+        gpu.unusableBecause = "failed 3 pages in a row"
+        assertEquals(Fallback.FAILED, (enhance(screened) as AiOutcome.Skipped).why)
+        assertEquals("Page info tells", Fallback.FAILED, ai.note(Book(screened), 0)!!.why)
+        assertEquals("needs none", Fallback.UNNEEDED, (enhance(plain) as AiOutcome.Skipped).why)
         assertTrue(gpu.runs.isEmpty())
         gpu.unusableBecause = null
         gpu.fail = true
-        assertEquals(Fallback.UNNEEDED, (enhance(screened) as AiOutcome.Skipped).why)
+        assertEquals(Fallback.FAILED, (enhance(screened) as AiOutcome.Skipped).why)
         assertEquals(1, gpu.runs.size)
     }
 
@@ -265,12 +271,6 @@ class ReaderAiQuickDescreenTest {
     }
 
     @Test
-    fun aPageMadeForABookIsNoneWhereTheGpuFailedOnIt() {
-        val chain = UpscaleChain(listOf(BuiltInModels.QUICK_DESCREEN, BuiltInModels.XBRZ_2X))
-        fun upscaled(page: ByteArray) = ai.upscale(page, chain, { false }) { false }
-        gpu.fail = true
-        assertEquals(Fallback.FAILED, (upscaled(screened) as Upscaled.Failed).why)
-    @Test
     fun aPageWithoutAScreenIsKeptAndMadeForABookWhileTheDescreenIsOff() {
         prefs.setAiModel(AiStep.UPSCALE, BuiltInModels.XBRZ_2X.id)
         gpu.unusableBecause = "failed 3 pages in a row"
@@ -281,6 +281,12 @@ class ReaderAiQuickDescreenTest {
         assertEquals(Fallback.FAILED, (ai.upscale(screened, chain, { false }) { false } as Upscaled.Failed).why)
     }
 
+    @Test
+    fun aPageMadeForABookIsNoneWhereTheGpuFailedOnIt() {
+        val chain = UpscaleChain(listOf(BuiltInModels.QUICK_DESCREEN, BuiltInModels.XBRZ_2X))
+        fun upscaled(page: ByteArray) = ai.upscale(page, chain, { false }) { false }
+        gpu.fail = true
+        assertEquals(Fallback.FAILED, (upscaled(screened) as Upscaled.Failed).why)
         assertTrue("a page with no dot screen needs none", upscaled(plain) is Upscaled.Made)
         gpu.fail = false
         assertEquals(GRAY, Color.red((upscaled(screened) as Upscaled.Made).bitmap.getPixel(W, H)))

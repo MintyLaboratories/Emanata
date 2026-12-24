@@ -672,7 +672,7 @@ class ReaderAi internal constructor(
                 val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { failed = true }, ::limitsFor)
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
-                    else -> AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
+                    else -> AiOutcome.Skipped(whyNone(run, failed))
                 }
                 val shown = immutable(out)
                 // A page a filter failed on shows, but is made whole another time.
@@ -857,7 +857,7 @@ class ReaderAi internal constructor(
                 out != null -> Upscaled.Made(out, run.gray, decodeMs + run.ms, sides)
                 run.fallback == Fallback.PAUSED -> Upscaled.Paused
                 run.fallback == Fallback.TRANSLUCENT -> Upscaled.Kept(Fallback.TRANSLUCENT)
-                else -> Upscaled.Failed(run.fallback ?: Fallback.FAILED)
+                else -> Upscaled.Failed(whyNone(run, failed))
             }
         } finally {
             page.recycle()
@@ -872,12 +872,12 @@ class ReaderAi internal constructor(
      * [pageMs] tells of pages that run alike; not a tiny page's ([LEARN_PIXELS]), next to nothing beside theirs.
      */
     private fun learnPage(chain: List<AiModel>, models: List<ChainModel>, steps: List<ChainStep>, ms: Long) {
+        if (steps.first().pixels < LEARN_PIXELS) return
         val signature = AiChain.signature(chain)
         val ran = AiPages.runKey(steps, models)
         pageTimes.merge("$signature|$ran", ms) { old, now -> (old + now) / 2 }
         lastRuns[signature] = ran
     }
-        if (steps.first().pixels < LEARN_PIXELS) return
 
     /** A zoom detail made and not written, as its book was not zoomed in yet: its page's store [key] and the [detail]. */
     private class Unwritten(val key: String, val detail: LeasedDetail)

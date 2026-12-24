@@ -6,6 +6,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +19,7 @@ import minty.emanata.data.LikenessStore
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.ComicInfo
+import minty.emanata.testing.allFilesAccess
 import minty.emanata.testing.bookId
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
@@ -107,19 +109,36 @@ class ViewerActivityLikenessTest {
         assertFalse(kept(plain).likeness.strong)
     }
 
-    @Test
-    fun whatIsKeptIsCarriedOverThoughTheReaderClosesAtOnce() {
+    /** Opens a copy of a read book last seen at /books, gone since, and returns it with the question whether to carry over. */
+    private fun asked(): Pair<File, AlertDialog> {
         val copy = cbz("owls.cbz", """{"appID": "Tagger/1.0", "ComicBookInfo/1.0": {"series": "Night Owls", "issue": "4"}}""")
         val old = BookRef(BookId(0x51), "/books/owls old.cbr")
-        val library = Library(context)
-        library.setRead(old, true)
+        Library(context).setRead(old, true)
         val info = ComicInfo.parse("<ComicInfo><Series>Night Owls</Series><Number>4</Number></ComicInfo>")
         LikenessStore(context).put(old.id, Likeness.of(info, listOf("a", "b", "c"), "owls old.cbr"), "owls old.cbr")
         open(copy)
         idleUntil("the question") { (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
-        controllers.last().closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        return copy to ShadowDialog.getLatestDialog() as AlertDialog
+    }
+
+    private fun AlertDialog.saysItIsStillThere() =
+        findViewById<TextView>(android.R.id.message)!!.text.endsWith(context.getString(R.string.carry_over_still_there))
+
+    @Test
+    fun whatIsKeptIsCarriedOverThoughTheReaderClosesAtOnce() {
+        val (copy, question) = asked()
+        assertFalse(question.saysItIsStillThere())
+        controllers.last().closeRightAfter { question.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         awaitLeftoverWork()
-        assertTrue(library.isRead(bookId(copy)))
+        assertTrue(Library(context).isRead(bookId(copy)))
+    }
+
+    @Test
+    fun withoutAccessToStorageABookNotSeenCountsAsStillThere() {
+        allFilesAccess(context, given = false)
+        val (_, question) = asked()
+        assertTrue(question.saysItIsStillThere())
+        question.dismiss()
     }
 
     /** The likeness kept for [book], once it is. */

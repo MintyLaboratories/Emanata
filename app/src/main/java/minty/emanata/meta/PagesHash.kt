@@ -15,7 +15,7 @@ import java.util.Locale
  */
 object PagesHash {
     /** The page-set rule and byte layout [of] hashes by unless told otherwise; written as the element's `v`. */
-    const val VERSION = 2
+    const val VERSION = 3
 
     /** Versions whose page sets are known, so their hashes can be checked. */
     val KNOWN = 1..VERSION
@@ -29,23 +29,32 @@ object PagesHash {
     /** Version 2's page extensions: version 1's plus JPEG 2000. */
     private val PAGES_V2 = PAGES_V1 + setOf("jp2", "j2k", "jpx")
 
+    /** Versions 1 and 2's litter folders, in any case: what is in one is no page. */
+    private val LITTER_V1 = listOf("__MACOSX")
+
+    /** Version 3's litter folders: version 1's plus Synology's thumbnails. */
+    private val LITTER_V3 = LITTER_V1 + "@eaDir"
+
     private fun extensions(version: Int) = when (version) {
         1 -> PAGES_V1
-        2 -> PAGES_V2
+        2, 3 -> PAGES_V2
         else -> throw IllegalArgumentException("pages hash version $version")
     }
+
+    private fun litter(version: Int) = if (version < 3) LITTER_V1 else LITTER_V3
 
     /**
      * True when entry [path] of [size] bytes counts as a page under [version]: an image or an
      * inner archive (which stands for its pages) by extension, not empty, and neither hidden
-     * nor under a hidden or `__MACOSX` folder.
+     * nor under a hidden or litter folder.
      */
     fun isPage(path: String, size: Long, version: Int = VERSION): Boolean {
         val extensions = extensions(version)
+        val litter = litter(version)
         if (size == 0L) return false
         val parts = path.split('/', '\\').filter { it.isNotEmpty() && it != "." && it != ".." }
         val last = parts.lastOrNull() ?: return false
-        if (parts.any { (it.startsWith('.') && !it.startsWith("..")) || it.equals("__MACOSX", ignoreCase = true) }) return false
+        if (parts.any { (it.startsWith('.') && !it.startsWith("..")) || litter.any { l -> l.equals(it, ignoreCase = true) } }) return false
         val dot = last.lastIndexOf('.')
         return dot >= 0 && last.substring(dot + 1).lowercase(Locale.ROOT) in extensions
     }

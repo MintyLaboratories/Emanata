@@ -615,7 +615,7 @@ Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
 - Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks known between its pages, each page by its new name, bound to a hash of the pages. Those are the checks already made, and those Compact and Make compatible make themselves (below). Other readers ignore it.
-- The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
+- The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`), or while Synology's thumbnails did (`v="2"`), is still read with its own page set.
 
 Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, model picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
 
@@ -671,7 +671,7 @@ Everything kept for the book follows it, as for any book written in place below,
 The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`), never by its prefix or place. Other readers ignore it.
 
 ```xml
-<em:Emanata xmlns:em="urn:emanata:meta" v="2" pages="9f86d081884c7d65" tool="Emanata 1.0" written="2026-12-10">
+<em:Emanata xmlns:em="urn:emanata:meta" v="3" pages="9f86d081884c7d65" tool="Emanata 1.0" written="2026-12-10">
   <em:Book dir="rtl" from="book" vetted="true" cover="02.jpg" first="paired" />
   <em:Img k="02.jpg" n="183402" />
   <em:Alone k="04.jpg" />
@@ -690,7 +690,7 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
   - Runs of the digits 0-9 compare as numbers, leading zeros ignored (`9` before `10`).
   - Other characters compare by UTF-16 code unit, lowercased, after NFC (`a` before `B`); a name that ends first comes first.
   - Paths equal by all of this compare as they are, by UTF-16 code unit.
-- Which entries are pages is fixed per `v`: an image or archive extension, not empty, not hidden nor under a hidden or `__MACOSX` folder. `v="1"`: `jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `avif`, `heic`, `heif`, `jxl`, `tif`, `tiff`, `zip`, `cbz`, `rar`, `cbr`, `7z`, `cb7`, `tar`, `cbt`; `v="2"` adds `jp2`, `j2k`, `jpx`.
+- Which entries are pages is fixed per `v`: an image or archive extension, not empty, not hidden nor under a hidden or `__MACOSX` folder. `v="1"`: `jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `avif`, `heic`, `heif`, `jxl`, `tif`, `tiff`, `zip`, `cbz`, `rar`, `cbr`, `7z`, `cb7`, `tar`, `cbt`; `v="2"` adds `jp2`, `j2k`, `jpx`; `v="3"` leaves out what is under an `@eaDir` folder (any case).
 - So recompressing the archive, storing its entries in another order, or editing its ComicInfo.xml, comment or other files leaves the data whole. Changing, renaming, adding or removing a page breaks the binding: then a page's data holds only while its name and byte size still match, pairs and seams only while both pages match and stay next to each other, and the direction always. Two pages of the same size swapped pass this check.
 - Without CRC-32s (TAR, and RAR or 7z as read today) the name and size check always decides.
 

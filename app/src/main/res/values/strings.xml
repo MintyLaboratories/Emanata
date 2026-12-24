@@ -818,6 +818,7 @@
     <string name="file_failed">Couldn\'t finish: %1$s</string>
     <!-- %1$s: what was done, as "Moved 3 of 5 items". -->
     <string name="file_canceled_part">%1$s, then canceled; nothing was left half-written</string>
+    <!-- Here and below, where "one" also stands for 21, 31 and so on, show the number. -->
     <plurals name="file_canceled_back">
         <item quantity="one">Canceled; the item not moved can be pasted again</item>
         <item quantity="other">Canceled; the %1$d items not moved can be pasted again</item>
@@ -845,7 +846,7 @@
     <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <!-- %1$s: the file or folder that could not be changed or made. -->
     <string name="file_in_read_only">%1$s is in a read-only location</string>
-    <!-- After "Could not finish: ". %1$s: the file or folder an operation of many megabytes stopped before. -->
+    <!-- After "Couldn't finish: ". %1$s: the file or folder an operation of many megabytes stopped before. -->
     <string name="file_large">Large transfer on a metered connection, stopped at %1$s; start it again to confirm</string>
     <string name="file_read_only">The share is read-only</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
@@ -1060,6 +1061,7 @@
     <string name="repack_not_now">Not now</string>
     <string name="repack_started">Repacking as CBZ; it shows in the library</string>
     <string name="repack_message">Copies every page and file as it is into a CBZ, which opens quickly at any page. Nothing is converted.</string>
+    <!-- Readers, here and in the texts of Make compatible: other apps that open comics, not people. -->
     <string name="compact_warning">Pixel-perfect and reversible, but older readers may not open JPEG XL pages</string>
     <string name="compatible_message">Converts the comic into legacy formats every reader opens. This may be lossy if no better way is found, but aims for minimal visible loss. Comics compacted by Emanata convert losslessly.</string>
     <!-- A check box: the new file takes the old one's place. -->

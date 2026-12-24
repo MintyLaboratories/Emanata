@@ -14,7 +14,8 @@ object PixelLimits {
 
     /**
      * True when an image of [kind] starting with [head] decodes a few rows at a time, or by resolution
-     * levels: a JPEG 2000, TIFF, BMP, sequential JPEG or PNG that is not interlaced.
+     * levels: a JPEG 2000, TIFF (the JPEGs in one are asked about alone), BMP, sequential JPEG or PNG
+     * that is not interlaced.
      */
     fun byRows(kind: ImageKind?, head: ByteArray): Boolean = when (kind) {
         ImageKind.JPEG -> ImageHeaders.jpegByRows(head)

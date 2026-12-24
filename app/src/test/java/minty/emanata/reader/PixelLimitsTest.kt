@@ -95,6 +95,19 @@ class PixelLimitsTest {
         return out.array()
     }
 
+    /** A TIFF of [w] x [h], its samples of [bits], in one strip, or in one tile of [tile], of [data] compressed by [compression]. */
+    private fun oneChunk(w: Int, h: Int, bits: Int, samples: Int, compression: Int, data: ByteArray, tile: Pair<Int, Int>? = null): ByteArray {
+        val at = 8 + 2 + 12 * 10 + 4
+        val color = if (samples == 3) 6 else 1
+        val entries = listOf(256 to w, 257 to h, 258 to bits, 259 to compression, 262 to color, 277 to samples) +
+            (if (tile == null) listOf(273 to at, 278 to h, 279 to data.size) else listOf(322 to tile.first, 323 to tile.second, 324 to at, 325 to data.size))
+        val out = ByteBuffer.allocate(at + data.size).order(ByteOrder.LITTLE_ENDIAN)
+        out.put("II".toByteArray()).putShort(42).putInt(8).putShort(entries.size.toShort())
+        for ((tag, value) in entries.sortedBy { it.first }) out.putShort(tag.toShort()).putShort(4).putInt(1).putInt(value)
+        out.position(at)
+        return out.put(data).array()
+    }
+
     private fun assertTooLarge(what: String, decode: () -> Unit) {
         val e = assertThrows(what, DecodeException::class.java) { decode() }
         assertEquals(what, DecodeException.Why.TOO_LARGE, e.why)
@@ -189,5 +202,26 @@ class PixelLimitsTest {
         ByteBuffer.wrap(tiff).putShort(at + 5, 8000).putShort(at + 7, 8000)
         val e = assertThrows(DecodeException::class.java) { Decoders.decode(tiff, Target.NATIVE) }
         assertEquals(DecodeException.Why.DAMAGED, e.why)
+    }
+
+    @Test
+    fun aTileFarLargerThanItsTiffPageIsRefused() {
+        fun refused(tiff: ByteArray) = assertEquals(DecodeException.Why.DAMAGED, assertThrows(DecodeException::class.java) { Decoders.decode(tiff, Target.NATIVE) }.why)
+        // A JPEG that would decode, its tile as large as it says; and one row of a deflated tile, never read.
+        refused(oneChunk(37, 23, 8, 3, compression = 7, jpeg(8000, 8000), tile = 8000 to 8000))
+        refused(oneChunk(37, 23, 8, 1, compression = 8, ByteArray(20), tile = 100_000_000 to 1))
+        // The same page and JPEG with a tile of a usual size.
+        assertEquals(37, Decoders.decode(oneChunk(37, 23, 8, 3, compression = 7, encoded(48, 32, Bitmap.CompressFormat.JPEG), tile = 48 to 32), Target.NATIVE).width)
+        // A page over 4096 x 4096 in one tile, whose sides are multiples of 16.
+        val padded = Decoders.decode(oneChunk(5000, 5000, 1, 1, compression = 1, ByteArray(626 * 5008), tile = 5008 to 5008), small)
+        assertEquals(200, padded.width)
+    }
+
+    @Test
+    fun aTiffsProgressiveJpegIsHeldWhole() {
+        fun page(progressive: Boolean) = oneChunk(15_000, 15_000, 8, 3, compression = 7, jpeg(15_000, 15_000, progressive))
+        assertTooLarge("progressive") { Decoders.decode(page(progressive = true), small) }
+        val other = runCatching { Decoders.decode(page(progressive = false), small) }.exceptionOrNull()
+        assertTrue("$other", (other as? DecodeException)?.why != DecodeException.Why.TOO_LARGE)
     }
 }

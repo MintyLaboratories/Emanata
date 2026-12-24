@@ -106,6 +106,9 @@ object Tiff {
                 else -> false
             }
 
+        /** The most pixels a tile, or the JPEG of one, may have: twice the page's, as tiles reach past it, or [TILE_PIXELS] where that is more. */
+        internal val mostChunkPixels: Long get() = maxOf(2L * width * height, TILE_PIXELS)
+
         /** Samples per pixel [decodeSamples] gives: gray or RGB, then alpha when there is one. */
         val channels: Int get() = (if (isGray) 1 else 3) + (if (hasAlpha) 1 else 0)
 
@@ -207,10 +210,12 @@ object Tiff {
         } else {
             null
         }
-        return Page(
+        val page = Page(
             width, height, compression, photometric, bits, samples, planar, predictor, alpha,
             chunkWidth, chunkHeight, offsets, counts, colorMap, ifd.bytes(JPEG_TABLES), ifd.bigEndian, colorMap8, colorMap16
         )
+        if (chunkWidth.toLong() * chunkHeight > page.mostChunkPixels) throw DecodeException("TIFF tiles are far larger than their page")
+        return page
     }
 
     /**
@@ -990,6 +995,9 @@ object Tiff {
     private const val MAX_VALUES = 16L * 1024 * 1024
     private const val MAX_PAGES = 64
     private const val MAX_JPEG_CHUNK = 256L * 1024 * 1024
+
+    /** A tile up to this large (4096 x 4096) may hold a page of any size. */
+    private const val TILE_PIXELS = 1L shl 24
 
     /** APP14 "Adobe", version 100, transform 0: the three components are R, G, B. */
     private val ADOBE_RGB = byteArrayOf(

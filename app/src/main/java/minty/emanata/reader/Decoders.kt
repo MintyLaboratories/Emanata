@@ -1048,16 +1048,13 @@ object Decoders {
     /** The first page, point-sampled under [capPixels] and turned as its Orientation tag says; JPEG strips and tiles go to the platform decoder. */
     private fun decodeTiff(input: Tiff.Input, capPixels: Long): Bitmap {
         val page = Tiff.page(input)
-        // The larger of the page and one strip or tile, which may reach past it.
-        val chunk = page.chunkWidth.toLong() * page.chunkHeight
-        val most = maxOf(page.width.toLong() * page.height, chunk)
-        if (most > PixelLimits.BY_ROWS) throw PixelLimits.tooLarge(ImageKind.TIFF, page.width, page.height)
+        if (page.width.toLong() * page.height > PixelLimits.BY_ROWS) throw PixelLimits.tooLarge(ImageKind.TIFF, page.width, page.height)
         val sample = capSample(page.width, page.height, capPixels)
         val bitmap = Bitmap.createBitmap(
             (page.width + sample - 1) / sample, (page.height + sample - 1) / sample, Bitmap.Config.ARGB_8888
         )
         try {
-            Tiff.decode(input, page, sample, { jpeg, s -> tiffJpeg(jpeg, s, most) }) { x, y, pixels, count -> bitmap.setPixels(pixels, 0, count, x, y, count, 1) }
+            Tiff.decode(input, page, sample, { jpeg, s -> tiffJpeg(jpeg, s, page) }) { x, y, pixels, count -> bitmap.setPixels(pixels, 0, count, x, y, count, 1) }
         } catch (t: Throwable) {
             bitmap.recycle()
             throw t
@@ -1066,10 +1063,15 @@ object Decoders {
         return OrientedRegions.turned(bitmap, Tiff.orientation(input))
     }
 
-    /** One JPEG strip or tile, reduced by [sample] inside libjpeg-turbo as the cap asks; refused when it says it has more pixels than its page or tile ([most]), a small one aside. */
-    private fun tiffJpeg(jpeg: ByteArray, sample: Int, most: Long): Tiff.Raster {
-        val size = ImageHeaders.jpegSize(jpeg)
-        if (size != null && size[0].toLong() * size[1] > maxOf(most, Target.BASE_DECODE_PIXELS)) throw DecodeException("A JPEG strip of this TIFF image is larger than its page")
+    /**
+     * One JPEG strip or tile of [page], reduced by [sample] inside libjpeg-turbo as the cap asks; refused
+     * when its own header says it is far larger than the page ([Tiff.Page.mostChunkPixels]) or past [PixelLimits].
+     */
+    private fun tiffJpeg(jpeg: ByteArray, sample: Int, page: Tiff.Page): Tiff.Raster {
+        val (w, h) = ImageHeaders.jpegSize(jpeg) ?: legacyBounds { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, it) }
+            ?: throw DecodeException("Could not decode a JPEG strip of this TIFF image")
+        if (w.toLong() * h > page.mostChunkPixels) throw DecodeException("A JPEG strip of this TIFF image is far larger than its page")
+        if (!PixelLimits.allows(ImageKind.JPEG, w, h) { jpeg }) throw PixelLimits.tooLarge(ImageKind.TIFF, page.width, page.height)
         val opts = BitmapFactory.Options().apply {
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inSampleSize = sample

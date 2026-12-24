@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
 import minty.emanata.R
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Thumbs
 import minty.emanata.files.DeviceSpace
 import minty.emanata.reader.Fixtures
@@ -195,6 +196,20 @@ class CleanupActivityTest {
         activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
         confirmDelete(activity)
         assertEquals(listOf(false, false, false), copies.map { it.exists() })
+    }
+
+    /** As in another window. */
+    @Test
+    fun aBookOpenInTheReaderStays() {
+        val (activity, _) = launch()
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        OpenBooks.opened(copies[1].absolutePath)
+        try {
+            assertEquals(context.getString(R.string.failed_because, "Couldn't delete 1 file", context.getString(R.string.file_in_reader)), deleteTold(activity))
+        } finally {
+            OpenBooks.closed(copies[1].absolutePath)
+        }
+        assertEquals(listOf(true, true, false), copies.map { it.exists() })
     }
 
     @Test

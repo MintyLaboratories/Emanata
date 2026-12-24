@@ -280,7 +280,7 @@ The **duplicate file finder** lists exact copies, SHA-256 verified.
 
 - Each is shown as one thumbnail with every place a copy is.
 - **Keep one of each** selects all copies but the first. It never selects images: folders of images that are chapters share blank and credits pages, and each needs its own.
-- Delete goes by what the search found. It leaves a file changed since, and one whose copies you left unticked are all gone or changed since, and says why.
+- Delete goes by what the search found. It leaves a file changed since, one open in the reader, and one whose copies you left unticked are all gone or changed since, and says why.
 - What you ticked stays ticked when the screen turns. After a change of dark mode, font size or language the search runs again, and ticks it again as it finds it.
 - Spread two fingers on it to peek.
 

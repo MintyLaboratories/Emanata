@@ -33,6 +33,7 @@ import minty.emanata.data.Crumbs
 import minty.emanata.data.EntryType
 import minty.emanata.data.Library
 import minty.emanata.data.LibrarySnapshot
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.SimilarFinder
 import minty.emanata.data.SimilarStore
@@ -666,7 +667,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     /**
-     * Deletes the files at [paths], but for one no longer as it was found
+     * Deletes the files at [paths], but for one open in the reader, one no longer as it was found,
      * and one that is all that is left of the copies, or books alike, it is listed with: the rest
      * of those was to stay ([whyStays]).
      */
@@ -682,7 +683,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             val deleted = AskedWrites.make {
                 for (path in paths) runCatching {
                     whyStays(path, alike[path].orEmpty(), going, sizes)?.let { throw it }
-                    DeviceSpace.remove(path)
+                    OpenBooks.unlessOpenUnder(listOf(path)) { DeviceSpace.remove(path) }
                 }.onFailure { failures[path] = it }
                 (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
             }

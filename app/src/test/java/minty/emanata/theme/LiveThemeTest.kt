@@ -3,13 +3,21 @@ package minty.emanata.theme
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
 import android.os.Looper
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ProgressBar
+import android.widget.SeekBar
 import androidx.appcompat.widget.SearchView
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -19,6 +27,8 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import minty.emanata.ui.AboutActivity
+import minty.emanata.ui.CropActivity
+import minty.emanata.ui.CropView
 import minty.emanata.ui.SettingsActivity
 import minty.emanata.ui.SettingsFragment
 import minty.emanata.ui.ThemedActivity
@@ -27,6 +37,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
@@ -40,6 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.w3c.dom.Element
 import java.io.File
 import java.io.IOException
@@ -251,6 +263,76 @@ class LiveThemeTest {
         assertFalse(reader.isDestroyed)
         assertEquals(page, reader.findViewById<TextView>(R.id.viewer_page_text).text.toString())
         assertSame("the pages stay", pages, reader.findViewById<ViewPager2>(R.id.viewer_pager).adapter)
+    }
+
+    /** The color in the middle of [drawable] as drawn. */
+    private fun middle(drawable: Drawable): Int {
+        val w = drawable.intrinsicWidth
+        val h = drawable.intrinsicHeight
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bounds = drawable.copyBounds()
+        drawable.setBounds(0, 0, w, h)
+        drawable.draw(Canvas(bitmap))
+        drawable.bounds = bounds
+        return bitmap.getPixel(w / 2, h / 2)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theReadersSeekBarSpinnerAndNoteButtonsChangeInPlace() {
+        val reader = reader()
+        val seek = reader.findViewById<SeekBar>(R.id.viewer_seek)
+        val spinner = reader.findViewById<ProgressBar>(R.id.viewer_progress)
+        val buttons = reader.findViewById<ViewGroup>(R.id.viewer_note_buttons)
+        val button = reader.layoutInflater.inflate(R.layout.item_note_button, buttons, false) as Button
+        buttons.addView(button)
+        val at = seek.progress
+        val seen = HashSet<Int>()
+        for (id in listOf(ThemePresets.PUMPKIN, ThemePresets.ANAGLYPH, ThemePresets.INFINITY)) {
+            choose(id)
+            idle()
+            val control = color(reader, androidx.appcompat.R.attr.colorControlActivated)
+            assertEquals("$id seek bar", control, middle(seek.thumb))
+            assertEquals("$id spinner", control, spinner.indeterminateTintList!!.defaultColor)
+            assertEquals("$id note", color(reader, R.attr.colorReaderAccent), button.currentTextColor)
+            seen += control
+        }
+        assertEquals("each theme has its own", 3, seen.size)
+        assertEquals("the place stays", at, seek.progress)
+    }
+
+    @Test
+    fun theReadersPreviewStripIsMadeAnew() {
+        val reader = reader()
+        reader.openSeekPanel()
+        val strip = reader.findViewById<RecyclerView>(R.id.seek_panel)
+        val old = strip.adapter
+        choose(ThemePresets.PUMPKIN)
+        idle()
+        assertFalse(reader.seekPanelShown)
+        reader.openSeekPanel()
+        assertNotSame(old, strip.adapter)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theCropScreenChangesInPlace() {
+        val page = tmp.newFile("page.png").apply { writeBytes(TestImages.png(26, 40)) }
+        val intent = Intent(context, CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)
+        val controller = Robolectric.buildActivity(CropActivity::class.java, intent).setup()
+        val crop = controller.get()
+        val spinner = crop.findViewById<ProgressBar>(R.id.crop_progress)
+        idleUntil("the page loaded") { spinner.visibility != View.VISIBLE }
+        val rect = crop.findViewById<CropView>(R.id.crop_view).bitmapCropRect()
+        for (id in listOf(ThemePresets.PUMPKIN, ThemePresets.ANAGLYPH)) {
+            choose(id)
+            idle()
+            val colors = ThemeDerivation.derive(ThemeStore(context).find(id)!!).light
+            assertEquals(id, colors.getValue(ThemeRole.PRIMARY), crop.findViewById<MaterialButton>(R.id.crop_save).backgroundTintList!!.getColorForState(intArrayOf(android.R.attr.state_enabled), 0))
+            assertEquals(id, color(crop, androidx.appcompat.R.attr.colorControlActivated), spinner.indeterminateTintList!!.defaultColor)
+        }
+        assertSame(crop, controller.get())
+        assertEquals("the crop stays", rect, crop.findViewById<CropView>(R.id.crop_view).bitmapCropRect())
     }
 
     @Test

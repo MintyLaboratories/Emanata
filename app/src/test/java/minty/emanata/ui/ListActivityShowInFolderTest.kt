@@ -12,6 +12,7 @@ import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -22,6 +23,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 /** "Show in folder" is offered only where it leads somewhere new. */
@@ -51,8 +53,8 @@ class ListActivityShowInFolderTest {
     /** Runs the main looper until the screen is quiet. */
     private fun ListActivity.settle() = idleUntil("the library screen quiet") { quiet() }
 
-    /** The selection's ⋮ menu of the book selected on tab [tab]. */
-    private fun menu(tab: Int): List<String> {
+    /** The library with the ⋮ menu open of the book selected on tab [tab]. */
+    private fun opened(tab: Int): ListActivity {
         val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
         activity.settle()
         if (tab != 0) {
@@ -67,9 +69,17 @@ class ListActivityShowInFolderTest {
         activity.settle()
         activity.findViewById<android.view.View>(R.id.selection_more).performClick()
         activity.settle()
-        val menu = activity.moreMenu!!
-        return (0 until menu.childCount).map { menu.getChildAt(it).findViewById<android.widget.TextView>(R.id.more_action_label).text.toString() }
+        return activity
     }
+
+    /** The rows of the open ⋮ menu, by label. */
+    private fun ListActivity.rows(): Map<String, android.view.View> {
+        val menu = moreMenu!!
+        return (0 until menu.childCount).map { menu.getChildAt(it) }
+            .associateBy { it.findViewById<android.widget.TextView>(R.id.more_action_label).text.toString() }
+    }
+
+    private fun menu(tab: Int): Set<String> = opened(tab).rows().keys
 
     /** No work of this test's screens runs on into the next. */
     @After
@@ -83,5 +93,13 @@ class ListActivityShowInFolderTest {
     @Test
     fun offeredFromFavorites() {
         assertTrue(menu(tab = 1).contains(context.getString(R.string.menu_open_location)))
+    }
+
+    @Test
+    fun showingSaysWhereTheBookIs() {
+        val activity = opened(tab = 1)
+        activity.rows().getValue("Show in folder").performClick()
+        activity.settle()
+        assertEquals("Shown in its folder", ShadowToast.getTextOfLatestToast())
     }
 }

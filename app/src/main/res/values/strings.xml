@@ -72,6 +72,8 @@
     <string name="menu_set_startup">Set as startup folder</string>
     <!-- Opens the folder the item is in. -->
     <string name="menu_open_location">Show in folder</string>
+    <!-- After Show in folder: the folder is open, the item marked. -->
+    <string name="location_opened">Shown in its folder</string>
     <string name="menu_rename">Rename</string>
     <string name="menu_refresh">Refresh</string>
     <string name="menu_new_folder">New folder</string>

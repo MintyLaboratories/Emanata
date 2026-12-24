@@ -1,6 +1,7 @@
 package minty.emanata.data
 
 import minty.emanata.reader.ComicInfo
+import minty.emanata.reader.Spreads
 import minty.emanata.util.Formats
 
 /** What a book or a folder is searched for by, on a search site or in the library. */
@@ -11,6 +12,24 @@ object SearchQuery {
     private val PARENTHESIZED = Regex("\\([^)]*\\)")
     private val SPACES = Regex("\\s+")
     private const val EDGES = " -–—_,;:"
+
+    /** Tags in parentheses at the end. */
+    private val END_TAGS = Regex("(?:\\s*\\([^)]*\\))+\\s*$")
+
+    /** What marks the number after it as an issue, chapter or volume: `#`, `v` or `c` right before it, or a word for one. */
+    private val MARKER = Regex(
+        "(?:(?<![\\p{L}\\p{N}.])(?:[vc]\\.?|(?:vol|volume|ch|chap|chapter|ep|episode|issue|tome)\\.?\\s*#?\\s*)|#\\s*)$",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** An ending whose number belongs to the title: "No. 6", "Part 2", "3 of 4", "Zorp & 7". */
+    private val BINDS = Regex(
+        "(?:[+&=/×*№]|n[°º]|(?<![\\p{L}\\p{N}])(?:no|nr|num|number|part|pt|book|act|season|of|the|and|to|in|at|for|vs|plus|minus))\\.?\\s*$",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** From here on an unmarked number is a year or part of the title. */
+    private const val FIRST_YEAR = 1900L
 
     /** A folder's query: its name as it is. */
     fun ofFolder(name: String): String = name.trim()
@@ -30,6 +49,70 @@ object SearchQuery {
         val year = YEAR.find(bare)?.takeIf { tidy(bare.substring(0, it.range.first)).isNotEmpty() }
         val kept = if (year != null) bare.substring(0, year.range.last + 1) else PARENTHESIZED.replace(bare, " ")
         return tidy(kept).ifEmpty { tidy(stem) }
+    }
+
+    /** A book's query for [site]: [ofBook], or [seriesOfBook] where only series are listed. */
+    fun forSite(site: SearchSite, fileName: String, info: ComicInfo? = null): String =
+        if (site.seriesOnly) seriesOfBook(fileName, info) else ofBook(fileName, info)
+
+    /**
+     * A book's query without its number: ComicInfo's Series alone when it names one, else
+     * [ofBook]'s without the tags in parentheses at its end (its year) and [withoutNumber].
+     */
+    fun seriesOfBook(fileName: String, info: ComicInfo? = null): String {
+        val series = info?.series?.trim().orEmpty()
+        if (series.isNotEmpty()) return series
+        val query = ofBook(fileName)
+        val title = tidy(END_TAGS.replace(query, ""))
+        return if (title.isEmpty()) query else withoutNumber(title)
+    }
+
+    /**
+     * [title] without the issue, chapter or volume number at its end, and without those before
+     * it that are marked ([MARKER]) or zero padded: "Zorp v02 013" is "Zorp". Numbers likely
+     * part of the title stay ([cut]).
+     */
+    internal fun withoutNumber(title: String): String {
+        var left = cut(title, clearOnly = false) ?: return title
+        while (true) left = cut(left, clearOnly = true) ?: return left
+    }
+
+    /**
+     * [title] without the number it ends with, or null when that stays. A number is clear when it
+     * is marked or zero padded; [clearOnly] takes no other. A rising range ("1-6") goes whole, and
+     * so does a decimal of one digit other than 0 ("12.5"). These stay:
+     * - a number with nothing but digits before it, or right after a letter or symbol ("Zorp-9");
+     * - one with a letter after it ("3D"), unless clear ("003b");
+     * - a year or larger, unless marked;
+     * - one that the words before it lead up to ([BINDS]).
+     */
+    private fun cut(title: String, clearOnly: Boolean): String? {
+        val numbers = Spreads.tokens(title)
+        val last = numbers.lastOrNull()?.takeIf { it.endAll == title.length } ?: return null
+        val before = numbers.getOrNull(numbers.size - 2)
+        val between = before?.let { title.substring(it.endAll, last.start) }.orEmpty()
+        val first = when {
+            before == null -> last
+            between == "." && before.suffix.isEmpty() -> {
+                if (last.end - last.start != 1 || last.value == 0L || last.suffix.isNotEmpty()) return null
+                before
+            }
+            between.none { it.isWhitespace() } && Spreads.joined(title, before, last) -> {
+                if (before.value >= last.value) return null
+                before
+            }
+            else -> last
+        }
+        if (first.value < 0 || last.value < 0) return null
+        val mark = MARKER.find(title.substring(0, first.start))
+        val padded = title[first.start] == '0' && first.end - first.start > 1
+        val clear = mark != null || padded
+        if (!clear && (clearOnly || last.suffix.isNotEmpty())) return null
+        if (mark == null && maxOf(first.value, last.value) >= FIRST_YEAR) return null
+        val head = title.substring(0, mark?.range?.first ?: first.start)
+        if (mark == null && !(head.endsWith(' ') || padded && head.endsWith('-'))) return null
+        if (BINDS.containsMatchIn(head)) return null
+        return tidy(head).takeIf { left -> left.any { it.isLetter() } }
     }
 
     private fun tidy(text: String): String = text.replace('_', ' ').replace(SPACES, " ").trim { it in EDGES }

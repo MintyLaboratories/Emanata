@@ -258,12 +258,16 @@ object Spreads {
 
     /** The token right after [i] in [n] when the two read as one range (`23-24`, `p190-p191`, `22+23`). */
     private fun adjacentNext(n: Name, i: Int): Token? {
-        val a = n.tokens[i]
         val b = n.tokens.getOrNull(i + 1) ?: return null
-        if (a.suffix.isNotEmpty() && a.suffix != "_") return null
-        val m = SEP.matchEntire(n.stem.substring(a.endAll, b.start)) ?: return null
+        return b.takeIf { joined(n.stem, n.tokens[i], it) }
+    }
+
+    /** True when [a] and [b], the number after it in [stem], read as one range. */
+    internal fun joined(stem: String, a: Token, b: Token): Boolean {
+        if (a.suffix.isNotEmpty() && a.suffix != "_") return false
+        val m = SEP.matchEntire(stem.substring(a.endAll, b.start)) ?: return false
         val letter = m.groups[1]?.value?.single()?.lowercaseChar()
-        return if (letter == null || letter == a.prefix) b else null
+        return letter == null || letter == a.prefix
     }
 
     // ------------------------------------------------------------------ classify

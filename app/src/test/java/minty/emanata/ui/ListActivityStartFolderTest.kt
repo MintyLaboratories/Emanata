@@ -311,7 +311,7 @@ class ListActivityStartFolderTest {
         shadowOf(menu.listView).performItemClick(0)
         // The folders of the device's top; into Comics, then OK.
         val picker = dialogAfter("the device's folders", menu)
-        // Picking a library's location: New warns at the device's top, not below it.
+        // Picking a root's Location: New warns at the device's top, not below it.
         val new = picker.getButton(AlertDialog.BUTTON_NEUTRAL)
         val warn = MaterialColors.getColor(new, com.google.android.material.R.attr.colorTertiary)
         assertEquals(warn, new.currentTextColor)

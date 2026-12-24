@@ -272,7 +272,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
+- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed.
 - Favorites, history and bookmarks follow a moved book to its copy, also when a new version of it was left at its source. Where a move could not delete some originals, those of the books it did delete follow.
 - A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed, but none on a share removed from the app.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.

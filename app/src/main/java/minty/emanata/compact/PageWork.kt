@@ -45,8 +45,8 @@ interface PlatformImages {
 
 /**
  * Each page made anew, or left alone (null). [compact]: a small page that decodes fast,
- * without a pixel changed, kept only when smaller. [compatible]: a page in a format few readers
- * open (JPEG XL, AVIF, HEIF, TIFF, JPEG 2000) as one every reader opens. Every page made losslessly is
+ * without a pixel changed, kept only when smaller. [compatible]: a page in a format few reader apps
+ * open (JPEG XL, AVIF, HEIF, TIFF, JPEG 2000) as one every reader app opens. Every page made losslessly is
  * checked before it is kept: a JPEG rebuilt byte for byte, or the pixels decoded back the same.
  */
 class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
@@ -134,7 +134,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
     }
 
     /**
-     * [page] as one every reader opens: a JPEG XL holding a JPEG as that JPEG, a lossless
+     * [page] as one every reader app opens: a JPEG XL holding a JPEG as that JPEG, a lossless
      * one, and an AVIF stored lossless ([PageProbe.avifLossless]), as lossless WebP (PNG
      * before Android 11, for 16 bits, for a side too long, and where the WebP does not
      * decode back the same); a lossy JPEG XL, any other AVIF or a HEIF as very-high-quality
@@ -405,7 +405,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         /** The color space an ICC profile's header names, as `RGB `, `GRAY`, `CMYK`. */
         fun iccSpace(icc: ByteArray): String = if (icc.size < 20) "" else String(icc, 16, 4, Charsets.ISO_8859_1)
 
-        /** True for a page, by its first bytes, in a format few readers open: one [compatible] makes anew. */
+        /** True for a page, by its first bytes, in a format few reader apps open: one [compatible] makes anew. */
         fun needsCompatible(head: ByteArray): Boolean = ImageKind.sniff(head) in FEW_OPEN
 
         private val FEW_OPEN = setOf(ImageKind.JXL, ImageKind.TIFF, ImageKind.AVIF, ImageKind.HEIF, ImageKind.JP2)

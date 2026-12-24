@@ -456,7 +456,7 @@ The **reader settings** sheet holds the reading options in four groups:
 
 | Group | Options |
 | --- | --- |
-| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
+| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, don't join spreads in this book, auto-crop, page gap |
 | Color | filter, screen brightness, adjustments (brightness, contrast, saturation), night filter |
 | Image processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |

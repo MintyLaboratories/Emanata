@@ -24,7 +24,7 @@ import java.io.File
  * Picks a folder: the favorite folders first (labeled as in the Favorites tab),
  * then the storage roots, then "Other folder…" to browse for one in one dialog
  * ([FolderBrowser]) from the phone storage root. Drives plugged in or pulled out come and
- * go in the open list. Folders are read in [scope] off the main thread. [forLocation] marks picking a library's location ([FolderBrowser]);
+ * go in the open list. Folders are read in [scope] off the main thread. [forLocation] marks picking a root's Location ([FolderBrowser]);
  * [title] heads the first list; [deviceOnly] leaves out shares and favorites on them. Online
  * catalogs are never offered.
  */
@@ -92,7 +92,7 @@ class FolderPicker(
         return style.getResourceId(0, android.R.layout.simple_list_item_1).also { style.recycle() }
     }
 
-    /** Lists each library's Location (the device's first, then the shares'), handed to [onLibrary], then "Other folder…" to browse for one. */
+    /** Lists each root's Location (the device's first, then the shares'), handed to [onLibrary], then "Other folder…" to browse for one. */
     fun showLibraries(onLibrary: (StorageRoot) -> Unit) {
         val prefs = Prefs(context)
         val libraries = roots.filter { it.kind == StorageRoot.Kind.DEVICE || it.kind == StorageRoot.Kind.SHARE }

@@ -454,7 +454,7 @@ class FolderPickerTest {
         val first = dialogAfter("the picker", null)
         assertEquals(listOf("Device", "Other folder…"), first.items())
         picker.showLibraries {}
-        assertEquals(listOf("Device", "Other folder…"), dialogAfter("the libraries", first).items())
+        assertEquals(listOf("Device", "Other folder…"), dialogAfter("the Locations", first).items())
         // Still named where a path in it is told.
         assertEquals("Catalog / item", FolderPicker.describe(context, "/net/${ArchiveAddress.ID}/item/").toString().trim())
     }
@@ -727,7 +727,7 @@ class FolderPickerTest {
         val dialog = dialogAfter("the device's folders", first)
         waitFor(dialog, "Storage")
         assertEquals("New", dialog.new().text.toString())
-        assertEquals("no warning outside a library's location", color(dialog.new(), androidx.appcompat.R.attr.colorPrimary), dialog.new().currentTextColor)
+        assertEquals("no warning outside a root's Location", color(dialog.new(), androidx.appcompat.R.attr.colorPrimary), dialog.new().currentTextColor)
 
         assertEquals("Emanata", dialog.makeFolder(picker, null))
         waitFor(dialog, "Storage", "Emanata")

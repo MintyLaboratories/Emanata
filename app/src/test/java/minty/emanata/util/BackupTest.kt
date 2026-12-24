@@ -16,6 +16,7 @@ import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.Share
+import minty.emanata.net.ShareBackup
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
 import org.json.JSONObject
@@ -227,6 +228,21 @@ class BackupTest {
         } finally {
             ShareStore.defaultBox = before
         }
+    }
+
+    @Test
+    fun theSharesAreOpenedBeforeAnythingIsStored() {
+        val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+        val shares = ShareBackup.export(listOf(share), null, withPasswords = true, password = "zebra".toCharArray())
+        val content = Backup.read(JSONObject(backup("Emanata")).put("prefs", JSONObject().put("pref_volume_keys", true)).put("shares", shares).toString())!!
+        val stored = ArrayList<Boolean>()
+        val opening = AesGcmBox {
+            stored += Prefs(context).volumeKeys || Library(context).favorites().isNotEmpty()
+            SecretKeySpec(ByteArray(32), "AES")
+        }
+        Backup.restore(context, content, unlocked = opening)
+        assertEquals("stored when the password was opened", listOf(false), stored)
+        assertTrue(Prefs(context).volumeKeys)
     }
 
     @Test

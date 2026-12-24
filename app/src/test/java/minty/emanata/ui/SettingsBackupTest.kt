@@ -11,10 +11,12 @@ import android.os.Looper
 import android.os.Parcel
 import android.provider.Settings
 import android.view.View
+import android.view.autofill.AutofillManager
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -52,6 +54,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowAutofillManager
 import org.robolectric.shadows.ShadowDialog
 import javax.crypto.spec.SecretKeySpec
 import org.robolectric.shadows.ShadowToast
@@ -265,6 +270,59 @@ class SettingsBackupTest {
         pick(request)
         awaitSaved()
         assertNotNull(Backup.read(out.toString("UTF-8"))!!.unlock("zebra".toCharArray()))
+    }
+
+    @Test
+    fun aTypedPasswordIsWipedOnceUsedOrOnceNoFileIsPickedOrTheScreenCloses() {
+        val ends = mapOf<String, () -> Unit>("used" to { written() }, "no file" to { pick(found = false) }, "closed" to { close() })
+        for ((how, end) in ends) {
+            val dialog = tapBackup()
+            dialog.field().setText("zebra")
+            dialog.press(DialogInterface.BUTTON_POSITIVE)
+            val kept = ViewModelProvider(fragment())[BackupPassword::class.java]
+            val typed = kept.take()!!.also(kept::hold)
+            assertEquals("zebra", String(typed))
+            end()
+            assertTrue(how, typed.all { it == '\u0000' })
+        }
+        val replaced = "zebra".toCharArray()
+        BackupPassword().apply { hold(replaced) }.hold(null)
+        assertTrue("another typed", replaced.all { it == '\u0000' })
+    }
+
+    /** Counts the autofill sessions ended. */
+    @Implements(AutofillManager::class)
+    class CountedAutofill : ShadowAutofillManager() {
+        @Implementation
+        fun cancel() {
+            ended++
+        }
+
+        companion object {
+            var ended = 0
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], shadows = [CountedAutofill::class])
+    fun noPasswordManagerIsLeftToOfferToSaveThePassword() {
+        fun endedBy(what: String, close: () -> Unit) {
+            val before = CountedAutofill.ended
+            close()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(what, before + 1, CountedAutofill.ended)
+        }
+        for (which in listOf(DialogInterface.BUTTON_POSITIVE, DialogInterface.BUTTON_NEGATIVE)) tapBackup().let { endedBy("export, button $which") { it.press(which) } }
+        tapBackup().let { endedBy("export, back", it::cancel) }
+        for (which in listOf(DialogInterface.BUTTON_NEGATIVE, DialogInterface.BUTTON_NEUTRAL)) restoreLocked().let { endedBy("restore, button $which") { it.press(which) } }
+        awaitRestored()
+        restoreLocked().let { endedBy("restore, back", it::cancel) }
+        val dialog = restoreLocked()
+        endedBy("restored") {
+            dialog.field().setText("zebra")
+            dialog.press(DialogInterface.BUTTON_POSITIVE)
+            awaitRestored()
+        }
     }
 
     /** A backup made elsewhere with [password] and volume keys on; here they are off and no share is. */

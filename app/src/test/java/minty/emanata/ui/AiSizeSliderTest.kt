@@ -138,6 +138,20 @@ class AiSizeSliderTest {
     }
 
     @Test
+    fun aVerticalSwipeLetGoOnThePageMovesNoHandle() {
+        val far = xOf(200, AiSizeSlider.Handle.UPSCALE)
+        slider.thresholds = AiThresholds()
+        for (from in listOf(top, bottom)) {
+            changes.clear()
+            slider.onTouchEvent(event(MotionEvent.ACTION_DOWN, far, from))
+            for (i in 1..10) slider.onTouchEvent(event(MotionEvent.ACTION_MOVE, far, from - 40f * i))
+            slider.onTouchEvent(event(MotionEvent.ACTION_UP, far, from - 400f))
+            assertEquals(AiThresholds(), slider.thresholds)
+            assertTrue("$changes", changes.isEmpty())
+        }
+    }
+
+    @Test
     fun turnedOffItIgnoresTouches() {
         slider.isEnabled = false
         tap(999f, top)

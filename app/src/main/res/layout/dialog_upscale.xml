@@ -84,7 +84,7 @@
                 android:id="@+id/upscale_quality_label"
                 style="@style/Widget.Emanata.SheetLabel" />
 
-            <com.google.android.material.slider.Slider
+            <minty.emanata.ui.SidewaysSlider
                 android:id="@+id/upscale_quality"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -98,7 +98,7 @@
                 android:id="@+id/upscale_effort_label"
                 style="@style/Widget.Emanata.SheetLabel" />
 
-            <com.google.android.material.slider.Slider
+            <minty.emanata.ui.SidewaysSlider
                 android:id="@+id/upscale_effort"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

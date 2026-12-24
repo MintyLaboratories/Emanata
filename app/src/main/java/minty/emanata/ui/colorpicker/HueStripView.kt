@@ -1,5 +1,6 @@
 package minty.emanata.ui.colorpicker
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -18,12 +19,13 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.Accessibilit
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.RangeInfoCompat
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
+import minty.emanata.ui.SidewaysTouch
 import kotlin.math.roundToInt
 
 /**
  * The fine pane's hue strip: OKLCh hue 0° (left) to 360° (right), each hue at its most vivid
- * color. Dragging or tapping sets [hue]; left and right keys and the accessibility service's
- * scroll actions step it by [STEP] degrees.
+ * color. Dragging sideways or tapping sets [hue] ([SidewaysTouch]); left and right keys and the
+ * accessibility service's scroll actions step it by [STEP] degrees.
  */
 class HueStripView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -102,20 +104,19 @@ class HueStripView @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.drawRoundRect(x - half, area.top - dp(RING_DP), x + half, area.bottom + dp(RING_DP), half, half, ring)
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isEnabled) return false
+    private val touch = SidewaysTouch(this, ::slide)
+
+    @SuppressLint("ClickableViewAccessibility") // slide clicks.
+    override fun onTouchEvent(event: MotionEvent): Boolean = isEnabled && touch.onTouchEvent(event)
+
+    private fun slide(event: MotionEvent) {
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                set(hueAt(event.x))
-            }
             MotionEvent.ACTION_MOVE -> set(hueAt(event.x))
             MotionEvent.ACTION_UP -> {
                 set(hueAt(event.x))
                 performClick()
             }
         }
-        return true
     }
 
     override fun performClick(): Boolean = super.performClick()

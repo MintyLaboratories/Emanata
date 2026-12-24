@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -14,7 +15,6 @@ import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -25,7 +25,6 @@ import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.AiThresholds
 import minty.emanata.theme.UiFont
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -33,7 +32,8 @@ import kotlin.math.roundToInt
  * cross. The upscale handle hangs above the track and stops at [AiThresholds.UPSCALE_FLOOR],
  * which a wall and a dashed lane left of it show; the cleanup handle stands below the track and
  * goes down to "Always". Each lane is filled from its handle rightward, where its models run.
- * A touch above the track's middle moves the upscale handle, below it the cleanup handle.
+ * A tap or sideways drag ([SidewaysTouch]) begun above the track's middle moves the upscale
+ * handle, below it the cleanup handle.
  */
 class AiSizeSlider @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
@@ -238,11 +238,8 @@ class AiSizeSlider @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     // ---------------------------------------------------------------- input
 
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val touch = SidewaysTouch(this, ::slide)
     private var dragged: Handle? = null
-    private var downX = 0f
-    private var downY = 0f
-    private var dragging = false
     private var atDown = thresholds
 
     /** The handle a touch at height [y] moves. */
@@ -260,41 +257,27 @@ class AiSizeSlider @JvmOverloads constructor(context: Context, attrs: AttributeS
         onChange?.invoke(thresholds, false)
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!isEnabled) return false
+    @SuppressLint("ClickableViewAccessibility") // slide clicks.
+    override fun onTouchEvent(event: MotionEvent): Boolean = isEnabled && touch.onTouchEvent(event)
+
+    private fun slide(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 dragged = handleAt(event.y)
-                downX = event.x
-                downY = event.y
-                dragging = false
                 atDown = thresholds
-                return true
             }
-            MotionEvent.ACTION_MOVE -> {
-                val h = dragged ?: return false
-                // In the scrolling settings list a drag starts once it is more sideways than not.
-                if (!dragging && abs(event.x - downX) > touchSlop && abs(event.x - downX) > abs(event.y - downY)) {
-                    dragging = true
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                if (dragging) moveTo(h, event.x)
-            }
+            MotionEvent.ACTION_MOVE -> dragged?.let { moveTo(it, event.x) }
             MotionEvent.ACTION_UP -> {
-                val h = dragged ?: return false
-                moveTo(h, event.x)
+                dragged?.let { moveTo(it, event.x) }
                 end()
                 performClick()
             }
             MotionEvent.ACTION_CANCEL -> end()
         }
-        return true
     }
 
     private fun end() {
         dragged = null
-        dragging = false
-        parent?.requestDisallowInterceptTouchEvent(false)
         if (thresholds != atDown) onChange?.invoke(thresholds, true)
         access.invalidateRoot()
     }

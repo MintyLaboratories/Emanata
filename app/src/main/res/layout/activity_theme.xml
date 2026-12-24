@@ -155,7 +155,7 @@
                 android:id="@+id/theme_background_opacity_label"
                 style="@style/Widget.Emanata.SheetLabel" />
 
-            <com.google.android.material.slider.Slider
+            <minty.emanata.ui.SidewaysSlider
                 android:id="@+id/theme_background_opacity"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

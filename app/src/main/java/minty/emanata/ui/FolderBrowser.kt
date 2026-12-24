@@ -118,6 +118,9 @@ class FolderBrowser(
     /** Paths of the folders shown that are suggested. */
     private val suggested = HashSet<String>()
 
+    /** True from [toTop] until the list is laid out at its first row. */
+    private var topDue = false
+
     private var dialog: AlertDialog? = null
 
     private val back = object : OnBackPressedCallback(false) {
@@ -131,6 +134,7 @@ class FolderBrowser(
         crumbBar.onCrumbClick = { open(Remotes.file(it.path)) }
         home.setOnClickListener { open(Remotes.file(storage)) }
         list.adapter = rows
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> topDue = false }
         list.setOnItemClickListener { _, _, position, _ ->
             when (val row = rows.items[position]) {
                 is Row.Up -> up?.invoke()
@@ -138,6 +142,12 @@ class FolderBrowser(
                 is Row.Volume -> open(Remotes.file(row.root.path))
             }
         }
+    }
+
+    /** Scrolls the list to its first row. */
+    private fun toTop() {
+        topDue = true
+        list.setSelection(0)
     }
 
     /** Drops the read and the search under way. */
@@ -191,7 +201,7 @@ class FolderBrowser(
         shown = dir
         atVolumes = false
         bindRows(dir, folders.map { Row.Folder(it) })
-        list.setSelection(0)
+        toTop()
         empty.text = failure ?: context.getString(R.string.picker_empty)
         empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
         crumbBar.show(Crumbs.of(path, crumbRoots))
@@ -266,7 +276,7 @@ class FolderBrowser(
         back.isEnabled = false
         suggested.clear()
         rows.items = volumes.map { Row.Volume(it) }
-        list.setSelection(0)
+        toTop()
         empty.visibility = View.GONE
         crumbBar.show(listOf(Crumb(context.getString(R.string.picker_volumes), "", isRoot = true)))
         home.visibility = View.VISIBLE
@@ -431,6 +441,12 @@ class FolderBrowser(
                 field = value
                 notifyDataSetChanged()
             }
+
+        /** A changed list keeps its scroll as last laid out, dropping one still due: [toTop] is asked again. */
+        override fun notifyDataSetChanged() {
+            super.notifyDataSetChanged()
+            if (topDue) list.setSelection(0)
+        }
 
         override fun getCount() = items.size
         override fun getItem(position: Int): Row = items[position]

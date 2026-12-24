@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.Rect
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -47,11 +48,11 @@ class SettingsTallThresholdTest {
     }
 
     /** The threshold's row, laid out (again, after any rebind) in a list 1080 px wide. */
-    private fun SettingsFragment.row(): View {
+    private fun SettingsFragment.row(height: Int = 1600): View {
         val list = listView
         fun lay() {
-            list.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY))
-            list.layout(0, 0, 1080, 1600)
+            list.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            list.layout(0, 0, 1080, height)
         }
         lay()
         idle()
@@ -71,6 +72,33 @@ class SettingsTallThresholdTest {
         bar.dispatchTouchEvent(MotionEvent.obtain(t, t + 100, MotionEvent.ACTION_MOVE, x(to), y, 0))
         bar.dispatchTouchEvent(MotionEvent.obtain(t, t + 150, MotionEvent.ACTION_UP, x(to), y, 0))
         idle()
+    }
+
+    /** Swipes up from the middle of [bar]'s right half, as the list gets it. */
+    private fun SettingsFragment.swipeUpFrom(bar: SeekBar) {
+        val at = Rect(0, 0, bar.width, bar.height).also { listView.offsetDescendantRectToMyCoords(bar, it) }
+        val x = at.left + at.width() * 0.75f
+        val y = at.exactCenterY()
+        val t = SystemClock.uptimeMillis()
+        listView.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0))
+        for (i in 1..10) listView.dispatchTouchEvent(MotionEvent.obtain(t, t + 16 * i, MotionEvent.ACTION_MOVE, x + i, y - 30f * i, 0))
+        listView.dispatchTouchEvent(MotionEvent.obtain(t, t + 176, MotionEvent.ACTION_UP, x + 10, y - 300f, 0))
+        idle()
+    }
+
+    @Test
+    fun aVerticalSwipeOverTheSliderLeavesItWhetherOrNotTheListScrolls() {
+        val fragment = open()
+        fragment.reveal(Prefs.KEY_TALL_THRESHOLD)
+        val pref = fragment.findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)!!
+        val before = pref.value
+        for ((height, scrolls) in listOf(1600 to true, 100_000 to false)) {
+            val bar = fragment.row(height).findViewById<SeekBar>(androidx.preference.R.id.seekbar)
+            assertEquals(scrolls, fragment.listView.canScrollVertically(1) || fragment.listView.canScrollVertically(-1))
+            fragment.swipeUpFrom(bar)
+            assertEquals(before, pref.value)
+            assertEquals(before - pref.min, bar.progress)
+        }
     }
 
     @Test

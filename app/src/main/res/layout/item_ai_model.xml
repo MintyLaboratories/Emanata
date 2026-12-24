@@ -99,7 +99,7 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="?attr/colorOnSurfaceVariant" />
 
-        <com.google.android.material.slider.Slider
+        <minty.emanata.ui.SidewaysSlider
             android:id="@+id/ai_model_level_slider"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

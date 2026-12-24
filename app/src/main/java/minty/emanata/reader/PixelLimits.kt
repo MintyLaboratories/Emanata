@@ -2,14 +2,14 @@ package minty.emanata.reader
 
 /**
  * The most pixels an image may have to be decoded, by its header, so that a small file saying it is
- * huge takes no memory. Both are above any page or scan. AVIF and JPEG XL have lower limits of their own
+ * huge is refused first. Both are above any page or scan. AVIF and JPEG XL have lower limits of their own
  * ([Avif.MAX_PIXELS], [Decoders.MAX_JXL_PIXELS]).
  */
 object PixelLimits {
     /** An image decoded a few rows at a time and sampled down on the way: an A0 sheet at 600 dpi is 558 megapixels. */
     const val BY_ROWS = 1_000_000_000L
 
-    /** An image its decoder holds whole, however small it comes out: a 200-megapixel photo. */
+    /** An image its decoder holds whole, however small it comes out: a 200-megapixel photo. At 4 bytes a pixel that is 840 MB. */
     const val WHOLE = 210_000_000L
 
     /**

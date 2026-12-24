@@ -40,8 +40,11 @@ object Backup {
     /** The most pictures a backup carries, in bytes: eight of the largest. */
     private const val MAX_PICTURE_BYTES = 8 * BackgroundImages.MAX_BYTES
 
-    /** Largest backup file that will be read: its pictures in Base64, and the rest, a few hundred KB for real. */
-    const val MAX_BYTES = 8L * 1024 * 1024 + MAX_PICTURE_BYTES / 3 * 4
+    /** The most a backup's likenesses take, in bytes: thousands of long books. */
+    private const val MAX_LIKENESS_BYTES = 8 * 1024 * 1024
+
+    /** Largest backup file that will be read: its pictures in Base64, its likenesses, and the rest, a few hundred KB for real. */
+    const val MAX_BYTES = 8L * 1024 * 1024 + MAX_LIKENESS_BYTES + MAX_PICTURE_BYTES / 3 * 4
 
     /**
      * The backup of [context]'s app; share passwords sealed with [password] when one is given,
@@ -167,9 +170,16 @@ object Backup {
     private fun readPictures(rows: JSONArray): List<ByteArray> =
         (0 until rows.length()).mapNotNull { i -> (rows.opt(i) as? String)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } }
 
+    /** [rows], those taken last first in line, as many as fit [MAX_LIKENESS_BYTES]. */
     private fun exportLikeness(rows: List<LikenessStore.Row>): JSONArray {
         val out = JSONArray()
-        for (r in rows.sortedBy { it.id.hex }) {
+        var total = 0
+        val fit = rows.sortedByDescending { it.time }.takeWhile { r ->
+            // Each page on a line of its own ([export]), indented and quoted, its quotes and backslashes escaped.
+            total += ROW_BYTES + r.fileName.toByteArray().size * 2 + r.likeness.stems.sumOf { s -> s.toByteArray().size + s.count { it == '"' || it == '\\' || it == '/' } + LINE_BYTES }
+            total <= MAX_LIKENESS_BYTES
+        }
+        for (r in fit.sortedBy { it.id.hex }) {
             out.put(
                 JSONObject()
                     .put("id", r.id.hex)
@@ -182,6 +192,10 @@ object Backup {
         }
         return out
     }
+
+    /** What a likeness takes in a backup beside its texts, and a page stem beside itself, at most. */
+    private const val ROW_BYTES = 300
+    private const val LINE_BYTES = 16
 
     /** Stores each well-formed likeness in [rows]; others are skipped. */
     private fun importLikeness(store: LikenessStore, rows: JSONArray) {

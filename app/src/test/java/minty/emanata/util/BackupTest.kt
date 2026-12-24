@@ -72,6 +72,22 @@ class BackupTest {
     }
 
     @Test
+    fun aBackupOfManyLongBooksIsNeverTooLargeToRestore() {
+        val store = LikenessStore(context)
+        store.clear()
+        val books = (1L..2300).map { BookRef(BookId(it), "/books/$it.cbz") }
+        Library(context).setReadMany(books, true)
+        val stems = List(200) { "a long name of a page as scanners give them, volume 01 - p%03d".format(it) }
+        for (b in books) store.put(b.id, Likeness(false, "print", stems), "a.cbz", time = b.id.value)
+        val json = Backup.export(context)
+        store.clear()
+        assertTrue("${json.length} bytes", json.toByteArray().size <= Backup.MAX_BYTES)
+        assertTrue(Backup.import(context, json))
+        assertEquals("the latest opened are kept", stems, store.get(BookId(2300))!!.likeness.stems)
+        store.clear()
+    }
+
+    @Test
     fun malformedLikenessRowsAreSkipped() {
         val store = LikenessStore(context)
         store.clear()

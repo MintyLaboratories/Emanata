@@ -19,6 +19,7 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -129,6 +130,25 @@ class SavePictureTest {
         val saved = resolver.insertStatements.size
         controller.closeRightAfter { crop.findViewById<View>(R.id.crop_save).performClick() }
         idleUntil("the crop saved") { resolver.insertStatements.size > saved }
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun aCropIsSavedOnceThoughSaveIsTappedTwice() {
+        val page = File(tmp.newFolder(), "page.png").apply { writeBytes(TestImages.png(26, 40)) }
+        val intent = Intent(context, CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)
+        val crop = Robolectric.buildActivity(CropActivity::class.java, intent).setup().get()
+        val progress = crop.findViewById<View>(R.id.crop_progress)
+        idleUntil("the page loaded") { progress.visibility != View.VISIBLE }
+        val resolver = shadowOf(context.contentResolver)
+        val saved = resolver.insertStatements.size
+        val save = crop.findViewById<View>(R.id.crop_save)
+        withIoBusy { repeat(2) { save.performClick() } }
+        idleUntil("the crop saved") { crop.isFinishing }
+        // Nor while the screen goes.
+        save.performClick()
+        withIoBusy { }
+        assertEquals(1, resolver.insertStatements.size - saved)
     }
 
     @Test

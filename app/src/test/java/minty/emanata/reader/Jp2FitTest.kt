@@ -39,6 +39,7 @@ class Jp2FitTest {
 
     private val realOpenJpeg = Jp2.openJpeg
     private val realRegions = Decoders.openJp2Regions
+    private val realHeap = Jp2.heapPixels
 
     /** One call to the library: the file, the levels skipped and the area. */
     private class Call(val bytes: ByteArray, val reduce: Int, val area: List<Int>?)
@@ -65,6 +66,7 @@ class Jp2FitTest {
     fun restore() {
         Jp2.openJpeg = realOpenJpeg
         Decoders.openJp2Regions = realRegions
+        Jp2.heapPixels = realHeap
     }
 
     private fun at(x: Int, y: Int): Int = (0xFF shl 24) or ((x and 0xFF) shl 16) or (y and 0xFF)
@@ -224,6 +226,9 @@ class Jp2FitTest {
             "palette, small alpha" to Jp2Streams.boxed(stream(listOf(each, half)), listOf(Jp2Streams.space(16)), more = listOf(Jp2Streams.palette(8, 8, 8))),
             "a sample every 0 pixels" to stream(rgb + (0 to 1)),
             "a sample every 0 rows" to stream(List(3) { 1 to 0 }),
+            "4:2:0, its header ending within a box" to named(18, listOf(each, half, half), ByteArray(4)),
+            "small alpha, its header ending within a box" to named(16, rgb + half, ByteArray(4)),
+            "4:2:0, a box past the header's end" to named(18, listOf(each, half, half), byteArrayOf(0, 0, 0, 99) + "xml ".toByteArray()),
             "definitions cut short" to named(18, listOf(each, half, half), Jp2Streams.box("cdef", byteArrayOf(0, 3, 0, 0))),
             "definitions not of all" to named(18, listOf(each, half, half), Jp2Streams.channels(Triple(0, 0, 1))),
             "definitions of no component" to named(18, listOf(each, half, half), Jp2Streams.channels(Triple(0, 0, 1), Triple(1, 0, 2), Triple(2, 0, 3), Triple(3, 1, 0)))
@@ -310,6 +315,25 @@ class Jp2FitTest {
         // Already at one: nothing more.
         Jp2.regions(stream(listOf(each, half, half)), 2001, 3001)!!.read(8, 16, 100, 100, 4)
         assertEquals(listOf(8, 16, 100, 100), calls.last().area)
+    }
+
+    @Test
+    fun theHeapHoldsTheRectangleDecoded() {
+        val regions = Jp2.regions(stream(listOf(each, half, half)), 2001, 3001)!!
+        // 240 x 300 asked for, 241 x 301 decoded.
+        for ((heap, reduce) in listOf(241L * 301 to 0, 240L * 300 to 1)) {
+            Jp2.heapPixels = { heap }
+            regions.read(101, 203, 341, 503, 1)
+            assertEquals(reduce, calls.last().reduce)
+        }
+        // A single pixel has no level to skip, and takes four.
+        calls.clear()
+        Jp2.heapPixels = { 3 }
+        assertThrows(DecodeException::class.java) { regions.read(101, 203, 102, 204, 1) }
+        assertEquals(0, calls.size)
+        Jp2.heapPixels = { 4 }
+        regions.read(101, 203, 102, 204, 1)
+        assertEquals(listOf(100, 202, 102, 204), calls.single().area)
     }
 
     @Test

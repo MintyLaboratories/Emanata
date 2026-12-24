@@ -371,7 +371,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** A folder handed in by another app, browsed by the first [startUp] instead of the startup location. */
     private var incomingDir: File? = null
 
-    /** True while the file or folder another app handed in by path waits to be seen, until there is access to storage. */
+    /** True while the file or folder another app handed in, by path or as this app shared it, waits to be seen, until there is access to storage. */
     private var handedInWaits = false
     /** The options menu shown, so searching can hide the other toolbar buttons without rebuilding it. */
     private var menu: Menu? = null
@@ -3477,9 +3477,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Opens a book at [file] where its history says, as from the library; returns a folder
-     * there for the caller to browse. Both by canonical path.
+     * there for the caller to browse. Both by canonical path. Without access to storage it
+     * waits ([handedInWaits]) for the screen to start up.
      */
     private fun handleIncomingFile(file: File): File? {
+        handedInWaits = !hasStorageAccess()
+        if (handedInWaits) return null
         val real = runCatching { file.canonicalFile }.getOrNull() ?: return null
         if (!isUnderStorage(real.path)) return null
         if (real.isFile && Formats.isOpenable(real.name)) openViewer(real, -1)
@@ -3496,11 +3499,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         handedInWaits = false
         val uri = intent.data ?: return null
         when (uri.scheme) {
-            "file" -> {
-                // Not to be seen before: looked at as the screen starts up.
-                handedInWaits = !hasStorageAccess()
-                return if (handedInWaits) null else uri.path?.let { handleIncomingFile(File(it)) }
-            }
+            "file" -> return uri.path?.let { handleIncomingFile(File(it)) }
             "content" -> {
                 // A book this app shared, handed back: opened where it is, as a path would be;
                 // a URI of ours it never issued opens nothing.

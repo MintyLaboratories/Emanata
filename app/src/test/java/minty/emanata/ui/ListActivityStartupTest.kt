@@ -22,6 +22,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.StartupLocation
+import minty.emanata.files.BookUris
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -276,7 +277,7 @@ class ListActivityStartupTest {
     fun aBookThisAppSharedOpensWhereItIsAndOnlyFromStorage() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val book = File(root, "b.cbz").apply { writeBytes(ByteArray(10)) }
-        val own = Intent(Intent.ACTION_VIEW, minty.emanata.files.BookUris.of(context, book.absolutePath))
+        val own = Intent(Intent.ACTION_VIEW, BookUris.of(context, book.absolutePath))
         val activity = Robolectric.buildActivity(ListActivity::class.java, own).setup().get()
         activity.settle()
         assertEquals(ViewerActivity::class.java.name, shadowOf(activity).nextStartedActivity?.component?.className)
@@ -284,13 +285,13 @@ class ListActivityStartupTest {
         assertFalse(File(context.cacheDir, "incoming").exists())
 
         val private = File(context.filesDir, "c.cbz").apply { writeBytes(ByteArray(10)) }
-        val issued = Intent(Intent.ACTION_VIEW, minty.emanata.files.BookUris.of(context, private.absolutePath))
+        val issued = Intent(Intent.ACTION_VIEW, BookUris.of(context, private.absolutePath))
         val other = Robolectric.buildActivity(ListActivity::class.java, issued).setup().get()
         other.settle()
         assertNull(shadowOf(other).nextStartedActivity)
 
         // A URI of ours this app never issued opens nothing, even for a book in storage.
-        val made = android.net.Uri.parse("content://${minty.emanata.files.BookUris.authority(context.packageName)}/AAAAAAAAAAAAAAAAAAAAAA/b.cbz")
+        val made = android.net.Uri.parse("content://${BookUris.authority(context.packageName)}/AAAAAAAAAAAAAAAAAAAAAA/b.cbz")
         val third = Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, made)).setup().get()
         third.settle()
         assertNull(shadowOf(third).nextStartedActivity)
@@ -396,6 +397,20 @@ class ListActivityStartupTest {
         library.pause().resume()
         library.get().settle()
         assertEquals("once", emptyList<Intent>(), library.get().opened())
+    }
+
+    @Test
+    fun aBookThisAppSharedOpensOnceAccessIsGiven() {
+        val book = File(root, "b.cbz")
+        val own = BookUris.of(ApplicationProvider.getApplicationContext(), book.absolutePath)
+        access(false)
+        val library = again(null, Intent(Intent.ACTION_VIEW, own))
+        assertEquals(emptyList<Intent>(), library.get().opened())
+        book.createNewFile()
+        access(true)
+        library.pause().resume()
+        library.get().settle()
+        assertEquals(book.canonicalPath, library.get().opened().single().getStringExtra(ViewerActivity.EXTRA_PATH))
     }
 
     /** The copy being made of a book handed in as content; null once it is opened. */

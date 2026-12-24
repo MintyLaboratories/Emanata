@@ -545,13 +545,13 @@ class ListActivitySearchTest {
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
 
         controller.pause().stop()
+        // Windows deletes no file a cover is being read from.
+        idleUntil("the covers read") { !(recycler.adapter as BookAdapter).coversBusy }
         // Gone meanwhile, a result leaves at once; one new is found once the folder is searched again.
-        inner[0].delete()
+        assertTrue(inner[0].delete())
         File(folder, "Zorp Tales 19.cbz").writeBytes(ByteArray(0))
         activity.holdSearch()
         controller.start().resume()
-        // The screen may start listing again a moment later.
-        idleUntil("the deleted result gone") { activity.listed().size == 3 }
         activity.settle()
         assertEquals(3, activity.listed().size)
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })

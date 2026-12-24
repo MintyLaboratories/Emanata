@@ -1139,7 +1139,10 @@ class PageAdapter(
     // ------------------------------------------------------------------ detail
 
     /** Full-detail pages for the item being zoomed, and processed ones for the pages near the one read ([detailRank]). */
-    private val details = DetailStore<PageKey>(scope, AppDispatchers.io).also { it.rank = ::detailRank }
+    private val details = DetailStore<PageKey>(scope, AppDispatchers.io).also {
+        it.rank = ::detailRank
+        it.coming = ::detailComing
+    }
 
     /** Memory the full-detail pages may take; set from the device's RAM once attached. */
     private var detailBudget = DetailStore.MAX_BUDGET
@@ -1898,8 +1901,8 @@ class PageAdapter(
     private fun queueOf(e: PageEnhancer): AiQueue<PageKey> = ai ?: AiQueue<PageKey>(scope, e.worker, { key, canceled, models ->
         val p = aiPages[key] ?: return@AiQueue AiOutcome.Skipped(Fallback.UNNEEDED)
         e.enhance(
-            p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = models, detailBytes = p.detailBytes,
-            remake = key in remakes, canceled = canceled
+            p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = models,
+            making = { bytes -> scope.launch { makeRoom(key, bytes) } }, detailBytes = p.detailBytes, remake = key in remakes, canceled = canceled
         )
     }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why ->
         skips[key] = why
@@ -1911,6 +1914,24 @@ class PageAdapter(
     }).also {
         ai = it
         if (aiPaused) it.pause()
+    }
+
+    /** A page whose output is being made: its processed detail will take about [bytes]. */
+    private class Making(val key: PageKey, val bytes: Long)
+
+    /** The page whose output was last said to be made; under way still only as [detailComing] says. Main thread only. */
+    private var making: Making? = null
+
+    /** The processed detail being made ([DetailStore.coming]): that of the page models work on, while it is wanted. */
+    private fun detailComing(): DetailStore.Coming<PageKey>? =
+        making?.takeIf { it.key == ai?.modeled && aiPages.containsKey(it.key) }?.let { DetailStore.Coming(detailKey(it.key), it.bytes) }
+
+    /** As [key]'s output is being made: lets go of the processed details its own, of about [bytes], will take the place of, here and at each turn until it is done. */
+    private fun makeRoom(key: PageKey, bytes: Long) {
+        if (released) return
+        making = Making(key, bytes)
+        details.trim()
+        madeFrom.keys.retainAll { details.made(it) }
     }
 
     /** The reader's touches and scrolling, which AI work waits out between tiles, a whole book's too ([AiTurns]). */

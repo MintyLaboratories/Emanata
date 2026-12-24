@@ -229,6 +229,12 @@ class DetailStoreTest {
         s.rank = { ranks[it] }
     }
 
+    /** Says [key]'s detail, of [bytes], is being made from now. */
+    private fun DetailStore<String>.make(key: String, bytes: Long) {
+        coming = { DetailStore.Coming(key, bytes) }
+        trim()
+    }
+
     @Test
     fun aMadeDetailServesRendersWithoutALoad() {
         ranks["a"] = 0
@@ -296,6 +302,85 @@ class DetailStoreTest {
         assertEquals(setOf("q", "p0"), s.keys)
         assertTrue(made[1].released)
         assertFalse(q.released)
+    }
+
+    @Test
+    fun roomForADetailToComeIsMadeOfTheOnesOfferingItWouldLetGoOf() {
+        val s = madeStore(100)
+        ranks["before"] = 2
+        ranks["read"] = 0
+        ranks["next"] = 1
+        val before = FakeDetail("before", 45)
+        val read = FakeDetail("read", 45)
+        s.offer("before", before)
+        s.offer("read", read)
+        // Small enough beside them, or for a page too far to keep its own: nothing goes.
+        s.make("next", 10)
+        s.make("far", 45)
+        assertEquals(setOf("before", "read"), s.keys)
+        s.make("next", 45)
+        assertTrue(before.released)
+        assertFalse(read.released)
+        s.offer("next", FakeDetail("next", 45))
+        assertEquals(setOf("read", "next"), s.keys)
+        // One farther than those held would go itself: they stay.
+        ranks["later"] = 3
+        s.make("later", 45)
+        assertEquals(setOf("read", "next"), s.keys)
+    }
+
+    @Test
+    fun aDetailToComeTakesItsRoomAtTheTurnThatBringsItNearer() {
+        val s = madeStore(100)
+        ranks += mapOf("read" to 0, "next" to 1, "later" to 3)
+        val read = FakeDetail("read", 45)
+        s.offer("read", read)
+        s.offer("next", FakeDetail("next", 45))
+        s.make("later", 45)
+        assertEquals("the farthest itself", setOf("read", "next"), s.keys)
+        ranks += mapOf("read" to 2, "next" to 0, "later" to 1)
+        s.trim()
+        assertTrue(read.released)
+        assertEquals(setOf("next"), s.keys)
+        // Stopped: it counts no more.
+        s.coming = { null }
+        s.offer("read", FakeDetail("read", 45))
+        assertEquals(setOf("read", "next"), s.keys)
+    }
+
+    @Test
+    fun aDetailToComeCountsInPlaceOfTheOneHeldForItsPage() {
+        val s = madeStore(100)
+        ranks += mapOf("read" to 0, "next" to 1)
+        s.offer("read", FakeDetail("read", 45))
+        val old = FakeDetail("next", 45)
+        s.offer("next", old)
+        s.make("next", 50)
+        assertFalse(old.released)
+    }
+
+    @Test
+    fun aPlainDetailShownStaysWhileItsPagesMadeOneIsToCome() {
+        val s = madeStore(100)
+        ranks += mapOf("zoomed" to 0, "mate" to 0)
+        val both = listOf("zoomed", "mate")
+        s.prepare("mate", both) { FakeDetail("mate", 45) }
+        s.prepare("zoomed", both) { FakeDetail("zoomed", 45) }
+        idleUntil("both loaded") { both.all(s::loaded) }
+        s.make("mate", 60)
+        assertEquals(both.toSet(), s.keys)
+    }
+
+    @Test
+    fun roomForADetailToComeIsNeverMadeOfThePageZoomed() {
+        val s = madeStore(100)
+        ranks["zoomed"] = 2
+        ranks["next"] = 1
+        val zoomed = FakeDetail("zoomed", 60)
+        s.offer("zoomed", zoomed)
+        s.prepare("zoomed", listOf("zoomed"), loader("zoomed"))
+        s.make("next", 60)
+        assertFalse(zoomed.released)
     }
 
     @Test

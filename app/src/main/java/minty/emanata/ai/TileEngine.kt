@@ -260,7 +260,8 @@ internal object TileEngine {
      * With [shrinkTo] (`[width, height]`, at most the full output) the output is that size
      * instead, each tile's output resampled into it by [scaling] as it is made ([Shrink]): no
      * full-size output is ever held. [onCut] hears the tiles of a run [canceled] after its first
-     * one, their time alone.
+     * one, their time alone. [onOutput] hears when the output is about to be made: not for a page
+     * refused before.
      */
     fun run(
         session: Session,
@@ -274,7 +275,8 @@ internal object TileEngine {
         onTile: (done: Int, of: Int, ms: Long) -> Unit = { _, _, _ -> },
         shrinkTo: IntArray? = null,
         scaling: Scaling = Scaling.DEFAULT.unsharpened,
-        onCut: (RunStats) -> Unit = {}
+        onCut: (RunStats) -> Unit = {},
+        onOutput: () -> Unit = {}
     ): PageRun = exclusive(canceled) {
         var run: PageRun? = null
         while (run == null) {
@@ -282,7 +284,7 @@ internal object TileEngine {
             val pieces = if (shrinkTo == null) session.pieces(src.width, src.height) else null
             session.lastSize = size
             try {
-                run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling, onCut)
+                run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling, onCut, onOutput)
             } catch (e: BufferTooLarge) {
                 if (pieces != null) {
                     // Pieces are near one size: the largest stands for the one that failed.
@@ -314,7 +316,7 @@ internal object TileEngine {
     private fun runAlone(
         session: Session, size: Int, pieces: List<Tile>?, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
         clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling,
-        onCut: (RunStats) -> Unit
+        onCut: (RunStats) -> Unit, onOutput: () -> Unit
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
         val shrink = shrinkTo?.let { Shrink.of(src.width, src.height, session.geometryFor(size), it, scaling, size) }
@@ -338,6 +340,7 @@ internal object TileEngine {
         val read = scan(src, findGray = gray == null, canceled = canceled)
         if (!read.opaque) return fallback(Fallback.TRANSLUCENT, 0)
         val collapse = gray ?: read.gray
+        onOutput()
         val out = try {
             Bitmap.createBitmap(outW.toInt(), outH.toInt(), Bitmap.Config.ARGB_8888)
         } catch (e: OutOfMemoryError) {

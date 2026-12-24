@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import minty.emanata.ai.AiOutcome
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.BitmapDetail
@@ -33,6 +34,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
@@ -86,14 +91,22 @@ class PageAdapterAiDetailTest {
 
     /**
      * A model stand-in: every page [color], its output at twice the size kept as its detail when
-     * asked for; pages [kept] read back from disk with none, unless remade; [later] puts pages off.
+     * asked for ([times] the size); pages [kept] read back from disk with none, unless remade; [later] puts pages off.
+     * Pages with a gate in [slow] run until it opens or they are stopped, off the main thread ([worker]).
      */
-    private inner class Enhancer(private val color: Int) : PageEnhancer {
+    private inner class Enhancer(
+        private val color: Int, private val times: Int = 2, private val pageMs: Long = 0,
         // On the main looper: the work runs as the tests idle it.
         override val worker: CoroutineDispatcher = Dispatchers.Main
+    ) : PageEnhancer {
         val asked: MutableList<Ask> = Collections.synchronizedList(ArrayList())
         val outputs: MutableList<Output> = Collections.synchronizedList(ArrayList())
         val kept: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
+        /** The pages whose outputs were held as each page's was made, by its index. */
+        val heldAsMade: MutableMap<Int, Set<Int>> = Collections.synchronizedMap(HashMap())
+
+        val slow = ConcurrentHashMap<Int, CountDownLatch>()
 
         @Volatile
         var later = false
@@ -104,14 +117,25 @@ class PageAdapterAiDetailTest {
 
         override fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = index in kept
 
+        override fun pageMs(source: PageSource): Long = pageMs
+
+        /** The pages whose processed details are held. */
+        fun pagesHeld(): Set<Int> = synchronized(outputs) { outputs.filter { !it.released }.map { it.page }.toSet() }
+
         override fun enhance(
             source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
-            detailBytes: Long, remake: Boolean, canceled: () -> Boolean
+            making: (Long) -> Unit, detailBytes: Long, remake: Boolean, canceled: () -> Boolean
         ): AiOutcome {
             asked += Ask(index, remake, detailBytes)
             if (later) return AiOutcome.Later
             val readBack = index in kept && !remake
-            val output = if (detailBytes > 0 && !readBack) Output(index, filled(width * 2, height * 2, color)).also { outputs += it } else null
+            if (!readBack) {
+                models()
+                making(minOf(width.toLong() * times * height * times * 4, detailBytes))
+                heldAsMade[index] = pagesHeld()
+                slow[index]?.let { gate -> while (!gate.await(5, TimeUnit.MILLISECONDS)) if (canceled()) return AiOutcome.Later }
+            }
+            val output = if (detailBytes > 0 && !readBack) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
             return AiOutcome.Done(filled(width, height, color), stored = readBack, detail = output?.let(::ProcessedDetail))
         }
     }
@@ -147,9 +171,9 @@ class PageAdapterAiDetailTest {
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    private fun reader(source: Source, enhancer: Enhancer, twoPage: Boolean = false, w: Int = 600, h: Int = 900): Pair<PageAdapter, RecyclerView> {
+    private fun reader(source: Source, enhancer: Enhancer, twoPage: Boolean = false, w: Int = 600, h: Int = 900, preload: Int = 1): Pair<PageAdapter, RecyclerView> {
         val adapter = PageAdapter(
-            source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = true, twoPage = twoPage, preload = 1,
+            source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = true, twoPage = twoPage, preload = preload,
             enhancer = enhancer
         )
         val rv = RecyclerView(context).apply {
@@ -232,6 +256,65 @@ class PageAdapterAiDetailTest {
         }
         assertTrue((0..3).all { p -> enhancer.outputs.filter { it.page == p }.all { it.released } })
         adapter.release()
+    }
+
+    @Test
+    fun theDetailAPageBeingMadeWillReplaceIsLetGoOfBeforeItsModelsRun() {
+        // The least budget, 32 MB: one output of 1800 x 2700, not two.
+        shadowOf(context.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 256L shl 20 })
+        val size = 1800L * 2700 * 4
+        assertTrue(budget in size until 2 * size)
+        val source = Source(4)
+        val enhancer = Enhancer(processed, times = 3)
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("item 1 processed") { enhancer.outputs.any { it.page == 1 } }
+        // Farther than the page read, item 1's own output is the one that goes.
+        assertEquals("page 0 keeps its own while item 1 is made", setOf(0), enhancer.heldAsMade[1])
+        turnTo(adapter, rv, 1)
+        idleUntil("item 2 processed") { enhancer.outputs.any { it.page == 2 } }
+        assertEquals("the page before gave way as item 2 was made", emptySet<Int>(), enhancer.heldAsMade[2])
+        adapter.release()
+    }
+
+    @Test
+    fun aPageStartedTwoItemsAheadTakesTheRoomOfThePageBeforeAtTheNextTurn() {
+        // RAM for 45 MB of details: two outputs of 1800 x 2700, not three.
+        shadowOf(context.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 720L shl 20 })
+        val size = 1800L * 2700 * 4
+        assertTrue(budget in 2 * size until 3 * size)
+        val thread = Executors.newSingleThreadExecutor()
+        val enhancer = Enhancer(processed, times = 3, pageMs = 31_000, worker = thread.asCoroutineDispatcher())
+        try {
+            val (adapter, rv) = reader(Source(8), enhancer, preload = 2)
+            idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+            adapter.reading(0)
+            for (item in 1..2) {
+                idleUntil("item $item processed") { item in enhancer.pagesHeld() }
+                pass(40_000)
+                if (item == 2) enhancer.slow += mapOf(3 to CountDownLatch(1), 4 to CountDownLatch(1))
+                turnTo(adapter, rv, item)
+            }
+            // A page takes 31 s, a turn comes every 40 s: done 9 s before the turn, item 3 is followed by item 4.
+            idleUntil("item 3 under way") { 3 in enhancer.heldAsMade }
+            pass(31_000)
+            enhancer.slow.getValue(3).countDown()
+            idleUntil("item 4 under way") { 4 in enhancer.heldAsMade }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("the page read and the next, both nearer than item 4", setOf(2, 3), enhancer.pagesHeld())
+            pass(9_000)
+            turnTo(adapter, rv, 3)
+            assertEquals("the page before gave way at the turn", setOf(3), enhancer.pagesHeld())
+            assertTrue("item 4 still under way", enhancer.outputs.none { it.page == 4 })
+            enhancer.slow.getValue(4).countDown()
+            idleUntil("item 4 processed") { 4 in enhancer.pagesHeld() }
+            assertEquals(setOf(3, 4), enhancer.pagesHeld())
+            adapter.release()
+        } finally {
+            enhancer.slow.values.forEach { it.countDown() }
+            thread.shutdown()
+        }
     }
 
     @Test

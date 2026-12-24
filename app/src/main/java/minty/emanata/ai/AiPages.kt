@@ -290,7 +290,8 @@ internal object AiPages {
      * a [ChainStep.fallback] step's fallback model), null for a filter. With [consume], [src] is
      * recycled as soon as the first model's output replaces it, to hold one page less.
      * [onStep] hears each model's run on its input, once it ran a tile, and [onCut] one [canceled]
-     * after its first tile ([TileEngine.run]). With [keepBytes] above 0
+     * after its first tile ([TileEngine.run]). [onOutput] hears each output as a model starts on
+     * it, or once a filter has made it. With [keepBytes] above 0
      * the last model's output is kept as the run's [ChainRun.detail], reduced evenly to at most
      * [keepBytes] ([reduced]). Throws [java.util.concurrent.CancellationException] once
      * [canceled]. [src] is only read, unless [consume]. A filter that leaves the page as it is counts as not run;
@@ -310,6 +311,7 @@ internal object AiPages {
         expect: (index: Int, pixels: Long) -> Long = { _, _ -> 0L },
         onStep: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
         onCut: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
+        onOutput: () -> Unit = {},
         steps: List<ChainStep> = sessions.map { ChainModel(AiStep.ARTIFACTS, it?.geometry?.scale ?: 1) }.let { models ->
             if (plan == null) stepsOf(models.indices.toList(), models, src.width, src.height, limits.maxOutputPixels)
             else steps(models, src.width, src.height, plan, AiThresholds(cleanupPct = AiThresholds.ALWAYS), maxOutput = limits.maxOutputPixels)
@@ -354,6 +356,7 @@ internal object AiPages {
                     val ms = clock() - t0
                     spent += ms
                     if (out == null) continue
+                    onOutput()
                     onStep(step.index, step.pixels, RunStats(1, 1, longArrayOf(ms), ms))
                     replace(out)
                     ran++
@@ -363,7 +366,7 @@ internal object AiPages {
                 val shrinkTo = if (step.shrunk) outputSize(page.width, page.height, session.geometry.scale, limits.maxOutputPixels) else null
                 val run = TileEngine.run(
                     session, page, limits.copy(timeoutMs = left), canceled, gate, clock, hold, gray, shrinkTo = shrinkTo, scaling = scaling.unsharpened,
-                    onCut = { onCut(step.index, step.pixels, it) }
+                    onCut = { onCut(step.index, step.pixels, it) }, onOutput = onOutput
                 )
                 spent += run.stats.totalMs
                 if (run.stats.tiles > 0) onStep(step.index, step.pixels, run.stats)
@@ -501,6 +504,13 @@ internal object AiPages {
         var oh = (fh * f).toInt().coerceIn(1, fh.toInt())
         while (ow.toLong() * oh > maxOutput && (ow > 1 || oh > 1)) if (ow >= oh) ow-- else oh--
         return intArrayOf(ow, oh)
+    }
+
+    /** The pixels of [step]'s output, [models] its chain's: its input's times its scale (2 for a 2x choice or fallback), at most [maxOutput] where it is reduced as it is made. */
+    fun outputPixels(step: ChainStep, models: List<ChainModel>, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): Long {
+        val scale = if (step.half || step.fallback) 2 else models[step.index].scale
+        val full = step.pixels * scale * scale
+        return if (step.shrunk) minOf(full, maxOutput) else full
     }
 
     /**

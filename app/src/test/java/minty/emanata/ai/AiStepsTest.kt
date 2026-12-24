@@ -164,6 +164,17 @@ class AiStepsTest {
     }
 
     @Test
+    fun aStepsOutputCountsTheScaleThatRunsUpToTheCap() {
+        val models = listOf(ChainModel(AiStep.ARTIFACTS, 1), ChainModel(AiStep.UPSCALE, 4))
+        assertEquals(23_000_000L, AiPages.outputPixels(ChainStep(0, 23_000_000), models))
+        assertEquals(16_000L, AiPages.outputPixels(ChainStep(1, 1_000), models))
+        assertEquals(4_000L, AiPages.outputPixels(ChainStep(1, 1_000, half = true), models))
+        assertEquals(4_000L, AiPages.outputPixels(ChainStep(1, 1_000, fallback = true), models))
+        assertEquals(10_000L, AiPages.outputPixels(ChainStep(1, 1_000, shrunk = true), models, 10_000))
+        assertEquals(4_000L, AiPages.outputPixels(ChainStep(1, 1_000, fallback = true, shrunk = true), models, 10_000))
+    }
+
+    @Test
     fun aRunKeyNamesWhatRanInPlaceOfAModelPastTheCap() {
         val two = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
         val models = listOf(ChainModel(AiStep.UPSCALE, 4, over = Oversize.TwoX(two)), clean)

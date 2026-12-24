@@ -94,9 +94,29 @@ The fallback upscaler, one for the manga chain and one for everything else (Sett
 
 Pages over 8 MP get the same page time as any other; when their models take longer than readers turn pages, "AI can't keep up" says so.
 
-Memory of a 23 MP page (4000 x 5750, 92 MB as ARGB): the decode and one model's output at a time, about 185 MB, plus the zoom detail kept (within its budget) and the models' tile buffers. A 4x model run anyway on it holds the 92 MB page and its 128 MB output reduced to 32 MP, about 220 MB.
+### Memory of a large page
 
-The model's buffers are freed after every page.
+A 23 MP page (4000 x 5750) takes 88 MB as ARGB (MB here is 2^20 bytes). What a 1x model in 384 px tiles (waifu2x vgg_7, fp16) holds while it makes one, on the reference tablet:
+
+| Held | MB | Where |
+| --- | --- | --- |
+| The decoded page, let go of once the model's output replaces it | 88 | Native heap |
+| The model's output, filled tile by tile | 88 | Native heap |
+| The zoom detail of the page read | 88 | Native heap |
+| The rest: ncnn, the driver, free space in the heap (not told apart) | about 30 | Native heap |
+| Tile buffers (feature maps and scratch) | 222 | Graphics |
+| The rest: staging buffers, textures of pages replaced (not told apart) | about 40 | Graphics |
+
+- Measured before the two savings below, in one run of five pages, each read for 130 s: the most seen was 1,073 MB, 510 MB of native heap and 563 MB of graphics memory. The same pages read without AI took up to 129 and 219 MB. That difference, 725 MB, is the table's rows, the detail of the page before (88 MB) and 82 MB more of tile buffers.
+- That is no ceiling: graphics memory still rose by about 19 MB with each page read, with AI and without, so a longer run may take more.
+- Computed with them, for the same run: about 422 and 481 MB, 170 MB less. Not measured on a device yet. On a PC's GPU the tile buffers fell from 305 to 223 MB, the output the same to the bit.
+- While a page's output is being made, its zoom detail counts in the budget as if held (`DetailStore.coming`), so the details it will push out go then and not only once it is done. A page stopped or failed halfway leaves them gone; one no model changes takes none.
+- A page made two or more items ahead (a reader turning pages about as fast as they are made) ranks farthest at first. The details of the page read and the next both stay until the turn, so up to then the native heap holds up to 88 MB more: about 510 MB, 991 MB in all, computed. The turn lets go of the detail of the page before.
+- Tile buffers share memory (`BufferPlan`, below). They are freed after every page.
+- Smaller tiles take less: 95 MB at 256 px, computed. Their margins cost about 10% more pixels to work through.
+- A 4x model run anyway on such a page holds the 88 MB page and its output reduced to 32 MP, 128 MB.
+
+ncnn's own pool gives each buffer the first free range that is large enough. A model whose layers widen outgrows its first blocks, and they stay behind: 304 MB held where a tile uses 220 MB at once. So the first tile of each input shape a model runs, usually in the check at its opening, takes its buffers from that pool and is recorded. The tiles after it, and later pages, take their buffers from shared ones, laid out largest first by when each is in use ("greedy by size", Pisarchyk and Lee 2020). A run that asks for other buffers than recorded gets them from the pool, and so does its shape from then on. The check at a model's opening compares its first tile, usually the recorded one, with the CPU's; the planned tiles after it are compared only with other tiles from the GPU, where they overlap.
 
 ### Gray pages
 
@@ -201,7 +221,7 @@ Held details:
 
 - A detail is reduced evenly to the page's share of the detail budget: a sixteenth of RAM, 32-200 MB, halved for each page of a spread.
 - Details are kept for the item read, the one before it and up to five items after it, and none further.
-- While the details held exceed the budget, the farthest is let go of first. The zoomed page's is never let go of while it is zoomed; the other page of its spread goes before it.
+- While the details held exceed the budget, the farthest is let go of first. The detail of a page being made counts from when its output is begun, at every turn until it is done. The zoomed page's is never let go of while it is zoomed; the other page of its spread goes before it.
 - At a new fit or rotation a page whose detail is held is drawn from it, with no model run.
 
 On disk:

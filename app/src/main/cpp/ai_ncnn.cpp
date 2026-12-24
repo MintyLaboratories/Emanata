@@ -23,6 +23,7 @@
 #include "allocator.h"
 #include "cpu.h"
 #include "gpu.h"
+#include "gpu_buffers.h"
 #include "net.h"
 
 #define TAG "AiNcnn"
@@ -49,24 +50,6 @@ void gpu_release() {
     std::lock_guard<std::mutex> hold(gpu_lock);
     if (--gpu_users == 0) ncnn::destroy_gpu_instance();
 }
-
-/** Bytes a model's allocators hold, and the most they held at once since [take]. */
-struct Usage {
-    std::atomic<int64_t> held{0};
-    std::atomic<int64_t> peak{0};
-
-    void add(int64_t n) {
-        const int64_t now = held += n;
-        int64_t most = peak.load();
-        while (now > most && !peak.compare_exchange_weak(most, now)) {
-        }
-    }
-
-    void sub(int64_t n) { held -= n; }
-
-    /** The most held since the last call; counting starts again from what is held now. */
-    int64_t take() { return peak.exchange(held.load()); }
-};
 
 /**
  * Host memory for feature maps and scratch, pooled: a freed chunk is kept and handed out again
@@ -129,45 +112,6 @@ private:
     std::mutex lock;
     std::list<std::pair<size_t, void*>> kept;
     std::unordered_map<void*, size_t> out;
-};
-
-/**
- * ncnn's GPU blob allocator, counting the buffers and images it hands out in [usage], and the
- * largest buffer asked for since [largest] was last reset.
- */
-class CountingVkAllocator : public ncnn::VkBlobAllocator {
-public:
-    CountingVkAllocator(const ncnn::VulkanDevice* vkdev, Usage* usage) : ncnn::VkBlobAllocator(vkdev), usage(usage) {}
-
-    std::atomic<uint64_t> largest{0};
-
-    ncnn::VkBufferMemory* fastMalloc(size_t size) override {
-        uint64_t most = largest.load();
-        while (size > most && !largest.compare_exchange_weak(most, size)) {
-        }
-        ncnn::VkBufferMemory* m = ncnn::VkBlobAllocator::fastMalloc(size);
-        if (m) usage->add((int64_t) m->capacity);
-        return m;
-    }
-
-    void fastFree(ncnn::VkBufferMemory* m) override {
-        if (m) usage->sub((int64_t) m->capacity);
-        ncnn::VkBlobAllocator::fastFree(m);
-    }
-
-    ncnn::VkImageMemory* fastMalloc(int w, int h, int c, size_t elemsize, int elempack) override {
-        ncnn::VkImageMemory* m = ncnn::VkBlobAllocator::fastMalloc(w, h, c, elemsize, elempack);
-        if (m) usage->add((int64_t) m->bind_capacity);
-        return m;
-    }
-
-    void fastFree(ncnn::VkImageMemory* m) override {
-        if (m) usage->sub((int64_t) m->bind_capacity);
-        ncnn::VkBlobAllocator::fastFree(m);
-    }
-
-private:
-    Usage* usage;
 };
 
 /** Bytes this process holds on the native heap. */
@@ -425,16 +369,18 @@ Java_minty_emanata_ai_LibNcnn_nRun(JNIEnv* env, jclass, jlong handle, jobject sr
     ncnn::Mat out;
     {
         place(m);
+        // Before the extractor: its buffers are freed first.
+        GpuRun run(m->blob_vk, iw, ih);
         ncnn::Extractor ex = m->net.create_extractor();
         ex.set_blob_allocator(&m->blob);
         ex.set_workspace_allocator(&m->workspace);
         if (m->gpu) {
-            m->blob_vk->largest = 0;
             ex.set_blob_vkallocator(m->blob_vk);
             ex.set_workspace_vkallocator(m->blob_vk);
             ex.set_staging_vkallocator(m->staging_vk);
         }
         if (ex.input(m->input.c_str(), in) != 0 || ex.extract(m->output.c_str(), out) != 0) return FAILED_RUN;
+        run.done = true;
     }
     if (overLimit(m)) return FAILED_BUFFER;
     if (out.empty() || out.dims != 3 || out.c < 3 || out.elempack != 1) return FAILED_RUN;
@@ -496,16 +442,17 @@ Java_minty_emanata_ai_LibNcnn_nMap(JNIEnv* env, jclass, jlong handle, jobject sr
     ncnn::Mat out;
     {
         place(m);
+        GpuRun run(m->blob_vk, in.w, in.h);
         ncnn::Extractor ex = m->net.create_extractor();
         ex.set_blob_allocator(&m->blob);
         ex.set_workspace_allocator(&m->workspace);
         if (m->gpu) {
-            m->blob_vk->largest = 0;
             ex.set_blob_vkallocator(m->blob_vk);
             ex.set_workspace_vkallocator(m->blob_vk);
             ex.set_staging_vkallocator(m->staging_vk);
         }
         if (ex.input(m->input.c_str(), in) != 0 || ex.extract(m->output.c_str(), out) != 0) return nullptr;
+        run.done = true;
     }
     if (overLimit(m)) return nullptr;
     if (out.empty() || out.elempack != 1 || out.w <= 0 || out.h <= 0) return nullptr;

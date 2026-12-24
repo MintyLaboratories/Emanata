@@ -94,7 +94,9 @@ interface PageEnhancer {
      * read back from disk, or made from the page at full detail and stored. Blocking; stops
      * once [canceled]; waits between tiles while [held] (the reader moving). Calls [models] as
      * models start on the page (opening or running), at most once; never for a page read back,
-     * put off before its models open, or needing none. With [detailBytes] above 0, a page made
+     * put off before its models open, or needing none. Calls [making], once or more, with about the
+     * bytes the page's [AiOutcome.Done.detail] will take, as an output that leads to one is being
+     * made; never for a page that no model of its chain changes. With [detailBytes] above 0, a page made
      * keeps the models' output at full size, within [detailBytes], as its
      * [AiOutcome.Done.detail], also on disk; a page read back brings the detail kept with it, if
      * any. [remake] makes the page even when it is kept on disk, for its detail, unless that
@@ -102,7 +104,7 @@ interface PageEnhancer {
      */
     fun enhance(
         source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean = { false }, models: () -> Unit = {},
-        detailBytes: Long = 0, remake: Boolean = false, canceled: () -> Boolean
+        making: (bytes: Long) -> Unit = {}, detailBytes: Long = 0, remake: Boolean = false, canceled: () -> Boolean
     ): AiOutcome
 }
 
@@ -506,14 +508,14 @@ class ReaderAi internal constructor(
 
     override fun enhance(
         source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
-        detailBytes: Long, remake: Boolean, canceled: () -> Boolean
+        making: (Long) -> Unit, detailBytes: Long, remake: Boolean, canceled: () -> Boolean
     ): AiOutcome {
         val t0 = SystemClock.elapsedRealtime()
         var started = false
         var first = false
         val judged = Judgment()
         val outcome = try {
-            enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake) {
+            enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake, making) {
                 if (!started) {
                     started = true
                     models()
@@ -568,10 +570,10 @@ class ReaderAi internal constructor(
         )
     }
 
-    /** [enhance], calling [onModels] once models are sure to run, as each opens, and before the chain runs; what it judged goes to [judged]. */
+    /** [enhance], calling [onModels] once models are sure to run, as each opens, and before the chain runs; [making] as [enhance]'s; what it judged goes to [judged]. */
     private fun enhanceNow(
         source: PageSource, index: Int, pageTarget: Target, width: Int, height: Int, held: () -> Boolean, canceled: () -> Boolean,
-        judged: Judgment, detailBytes: Long, remake: Boolean, onModels: () -> Unit
+        judged: Judgment, detailBytes: Long, remake: Boolean, making: (Long) -> Unit, onModels: () -> Unit
     ): AiOutcome {
         // Models see and make pages unsharpened: sharpening is for plain pages, so its strength keys no processed page.
         val target = pageTarget.copy(scaling = pageTarget.scaling.unsharpened)
@@ -664,7 +666,7 @@ class ReaderAi internal constructor(
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, ::limitsFor)
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, ::limitsFor)
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
                     else -> AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
@@ -743,11 +745,11 @@ class ReaderAi internal constructor(
      * resampled as [plan] and [target] say, or the last model's whole output with a null [plan].
      * [limits] gives its time from the models that run, the steps and each step's work in pixels.
      * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
-     * its decode having taken [decodeMs].
+     * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made.
      */
     private fun runSteps(
         ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
-        limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
+        making: (Long) -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
     ): ChainRun {
         val runs = ready.runs
         val sessions = ready.sessions
@@ -782,6 +784,7 @@ class ReaderAi internal constructor(
                     },
                     // Never heard as a page by the session: a turn cut it, not its tile size.
                     onCut = { i, px, stats -> learned = learn(runs[i], work(i, px), stats) || learned },
+                    onOutput = { if (detailBytes > 0) making(minOf(AiPages.outputPixels(steps.last(), ready.models, cap) * 4, detailBytes)) },
                     steps = steps, keepBytes = detailBytes, filters = filters, consume = true
                 )
             }
@@ -836,7 +839,7 @@ class ReaderAi internal constructor(
             if (page.config != Bitmap.Config.ARGB_8888) return Upscaled.Kept(Fallback.UNREADABLE)
             val sides = runCatching { Decoders.sidesOf(page) }.getOrNull()
             val (runs, runSessions) = openStandIns("page to keep", chain.models, seen, running, opened, steps, canceled, held, {}, {}) { return unopened(it) }
-            val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
+            val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0, {}) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
             val out = run.bitmap
             return when {
                 out != null -> Upscaled.Made(out, run.gray, decodeMs + run.ms, sides)

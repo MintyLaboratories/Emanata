@@ -175,16 +175,21 @@ internal class Session(
 
     /**
      * Whether a [width] x [height] page in tiles of [size], or in [pieces] where given, shares its
-     * GPU buffers ([TileModel.shareBuffers]): a page large itself ([LARGE_PIXELS]), or one whose
+     * GPU buffers ([TileModel.shareBuffers]): a page large with its output, which is [shrinkTo]
+     * where given (`[width, height]`), else at the model's scale ([LARGE_PIXELS]); or one whose
      * tiles ([tight]) or pieces ([crowded]) fit the memory budget but may pass it with what
      * ncnn's pool holds for them ([TileSizing.tight]). The GPU's largest single buffer does not
      * count: the pool makes none larger. Others take the pool: whether sharing slows a page is
      * open.
      */
-    fun shares(width: Int, height: Int, size: Int, pieces: List<Tile>? = null): Boolean = when {
-        width.toLong() * height >= LARGE_PIXELS -> true
-        pieces == null -> size in tight
-        else -> pieces.any { crowded?.invoke(it.input.width.toLong() * it.input.height) == true }
+    fun shares(width: Int, height: Int, size: Int, pieces: List<Tile>? = null, shrinkTo: IntArray? = null): Boolean {
+        val page = width.toLong() * height
+        val output = shrinkTo?.let { (w, h) -> w.toLong() * h } ?: (page * geometry.scale * geometry.scale)
+        return when {
+            page + output >= LARGE_PIXELS -> true
+            pieces == null -> size in tight
+            else -> pieces.any { crowded?.invoke(it.input.width.toLong() * it.input.height) == true }
+        }
     }
 
     /** True when a [width] x [height] page runs in one go ([pieces]). */
@@ -219,8 +224,8 @@ internal class Session(
     override fun close() = model.close()
 
     companion object {
-        /** Half the largest page models run on, 16 MP: the page, its output and its zoom detail take 192 MB beside the tiles' buffers. */
-        const val LARGE_PIXELS = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS / 2
+        /** A page and its output of this many pixels together, 128 MB beside the tiles' buffers, count as large ([shares]): 16.8 MP at 1x, 6.7 MP at 2x. */
+        const val LARGE_PIXELS = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS
     }
 }
 
@@ -310,7 +315,7 @@ internal object TileEngine {
             val size = session.sizeFor(src.width, src.height)
             val pieces = if (shrinkTo == null) session.pieces(src.width, src.height) else null
             session.lastSize = size
-            val shares = sharing ?: session.shares(src.width, src.height, size, pieces)
+            val shares = sharing ?: session.shares(src.width, src.height, size, pieces, shrinkTo)
             if (shares) Log.d(TAG, "${src.width} x ${src.height} page: tiles share GPU buffers")
             session.model.shareBuffers(shares)
             try {

@@ -292,6 +292,14 @@ class TileEngineTest {
         assertFalse(roomy.shares(4096, 4095, 48))
         assertTrue("16 MP", roomy.shares(4096, 4096, 48))
         assertTrue(roomy.shares(4000, 5750, 48))
+        // An output larger than its page counts too, and a shrunk one as it is made.
+        val twice = Session(FakeModel(scale = 2, reach = 3), Geometry(2, 0, 3), 48)
+        assertFalse(twice.shares(2000, 3000, 48))
+        assertTrue("8 MP to 32 MP", twice.shares(2048, 4096, 48))
+        val four = Session(FakeModel(scale = 4, reach = 3), Geometry(4, 0, 3), 48)
+        assertFalse(four.shares(1000, 1500, 48))
+        assertTrue(four.shares(1448, 2048, 48, shrinkTo = intArrayOf(4096, 8192)))
+        assertFalse(four.shares(1448, 2048, 48, shrinkTo = intArrayOf(1448, 2048)))
         // Pieces: near the memory one run may take, or well within it.
         val untiled = Session(FakeModel(scale = 1, reach = 3), g, 48, untiled = { w, h -> w * h <= 100 * 100 }, crowded = { it * 1.6 > 100 * 100 })
         fun pieces(w: Int, h: Int) = untiled.pieces(w, h).also { assertNotNull(it) }

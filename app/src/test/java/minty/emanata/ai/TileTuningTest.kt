@@ -1063,27 +1063,27 @@ class TileTuningTest {
         assertEquals(listOf(base + TilePlan.ALIGN, base + TilePlan.ALIGN), keptTimes(dir).pages[384]?.map { it.margin })
     }
 
-    /** Opens a 1x model whose fp16 rounding on the GPU shows within [noise] px of the edge of tiles past 128 px. */
-    private fun seamsPast128(noise: Int, gpuMs: (Int) -> Long = ::lightMs) = FakeRuntime(make = { onGpu, _ ->
-        if (onGpu) Clocked(FakeModel(scale = 1, reach = 6, borderNoise = noise, borderNoiseAbove = 128), now, gpuMs) else FakeModel(scale = 1, reach = 6, onGpu = false)
+    /** Opens a 1x model whose fp16 rounding on the GPU shows within [noise] px of the edge of tiles past [above] px. */
+    private fun seamed(noise: Int, above: Int = 128, gpuMs: (Int) -> Long = ::lightMs) = FakeRuntime(make = { onGpu, fp16 ->
+        if (onGpu) Clocked(FakeModel(scale = 1, reach = 6, borderNoise = if (fp16) noise else 0, borderNoiseAbove = above), now, gpuMs) else FakeModel(scale = 1, reach = 6, onGpu = false)
     })
 
-    /** The margin [seamsPast128]'s models measure. */
-    private fun measuredMargin() = open(seamsPast128(0), null).geometry.margin
+    /** The margin [seamed]'s models measure. */
+    private fun measuredMargin() = open(seamed(0), null).geometry.margin
 
     /** Tile times recorded for a compact 1x model on the reference tablet: 192 px 140 ms, 256 px 255 ms. */
     private fun recordedMs(width: Int): Long = if (width <= 192) 140 else 255L * width * width / (256 * 256)
 
-    /** The tile sizes [runtime]'s GPU model was checked in, each with the margin it was checked at (what its tiles read past the page's edge). */
-    private fun checks(runtime: FakeRuntime): Set<Pair<Int, Int>> =
-        (runtime.opened.last() as Clocked).inner.inputs.filter { it.x < 0 }.map { it.width to -it.x }.toSet()
+    /** The tile sizes [model], by default [runtime]'s last, was checked in, each with the margin it was checked at (what its tiles read past the page's edge). */
+    private fun checks(runtime: FakeRuntime, model: TileModel = runtime.opened.last()): Set<Pair<Int, Int>> =
+        (model as Clocked).inner.inputs.filter { it.x < 0 }.map { it.width to -it.x }.toSet()
 
     @Test
     fun sizesWithSeamsGetAWiderMarginBeforeASmallerSizeIsTaken() {
         val base = measuredMargin()
         val dir = tmp.newFolder()
         // 128 px passes at the measured margin; the screened sizes at one 8 px wider, where 384 px still takes a page through sooner.
-        val runtime = seamsPast128(base + 4)
+        val runtime = seamed(base + 4)
         val s = open(runtime, tuning(dir))
         assertTrue(s.fp16)
         assertEquals(TileChoice(timings = 1, order = listOf(192, 256, 384, 512)), kept(dir))
@@ -1099,7 +1099,7 @@ class TileTuningTest {
         // The recorded case: at the wider margin 256 px takes a page through no sooner than 128 px may at the measured one.
         fun chosen(ms128: Long): Int {
             val dir = tmp.newFolder()
-            val first = seamsPast128(base + 4, ::recordedMs)
+            val first = seamed(base + 4, gpuMs = ::recordedMs)
             val s = open(first, tuning(dir))
             assertEquals(TileChoice(timings = 1, order = listOf(192, 256, 128)), kept(dir))
             assertEquals(listOf(wide, wide, base), listOf(192, 256, 128).map { s.geometryFor(it).margin })
@@ -1108,7 +1108,7 @@ class TileTuningTest {
             assertEquals(listOf(192, 192, 192, 256, 256, 256, 128, 128, 128), ran)
             // Later opens check the chosen size alone, at the margin its pages ran at.
             val size = kept(dir).size
-            val again = seamsPast128(base + 4, ::recordedMs)
+            val again = seamed(base + 4, gpuMs = ::recordedMs)
             assertEquals(size, open(again, tuning(dir)).size)
             assertEquals(setOf(size to if (size == 128) base else wide), checks(again))
             return size
@@ -1118,9 +1118,46 @@ class TileTuningTest {
     }
 
     @Test
+    fun aSmallerSizeWithSeamsTooIsNotWidenedBesideLargerOnesThatPass() {
+        val base = measuredMargin()
+        val wide = base + TilePlan.ALIGN
+        val dir = tmp.newFolder()
+        repeat(2) {
+            val runtime = seamed(base + 4, above = 0, gpuMs = ::recordedMs)
+            open(runtime, tuning(dir))
+            assertEquals("open ${it + 1}", setOf(192 to base, 256 to base, 192 to wide, 256 to wide, 128 to base), checks(runtime))
+            assertEquals(TileChoice(timings = 1, order = listOf(192, 256)), kept(dir))
+        }
+    }
+
+    @Test
+    fun aSizeExploredAtAWiderMarginIsCheckedFromThereOn() {
+        val base = measuredMargin()
+        val wide = base + TilePlan.ALIGN
+        val dir = tmp.newFolder()
+        val s = open(seamed(base + 4, gpuMs = ::recordedMs), tuning(dir))
+        assertEquals(List(3) { 192 }, List(3) { page(s, ::recordedMs) })
+        assertTrue("still exploring", kept(dir).exploring)
+        val again = seamed(base + 4, gpuMs = ::recordedMs)
+        assertEquals(wide, open(again, tuning(dir)).geometryFor(192).margin)
+        assertEquals(setOf(192 to wide, 256 to base, 256 to wide, 128 to base), checks(again))
+    }
+
+    @Test
+    fun everySizeWithSeamsAtEveryMarginTakesElevenChecksThenFp32() {
+        val base = measuredMargin()
+        val runtime = seamed(base + 40, above = 0, gpuMs = ::recordedMs)
+        assertFalse(open(runtime, tuning(tmp.newFolder())).fp16)
+        val margins = List(Sessions.MAX_WIDENINGS + 1) { base + it * TilePlan.ALIGN }
+        val screened = listOf(192, 256).flatMap { size -> margins.map { size to it } }
+        // At the last margin 128 px in fp16 would cost more than in fp32.
+        assertEquals((screened + margins.dropLast(1).map { 128 to it }).toSet(), checks(runtime, runtime.opened[runtime.askedFp16.indexOf(true)]))
+    }
+
+    @Test
     fun sizesWhoseSeamsNoMarginHidesLeaveAndOnlyMemoryWaits() {
         val base = measuredMargin()
-        val seams = { seamsPast128(base + 40) }
+        val seams = { seamed(base + 40) }
         val dir = tmp.newFolder()
         val first = seams()
         val s = open(first, tuning(dir))

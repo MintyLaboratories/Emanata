@@ -535,7 +535,8 @@ class SmbFs(private val share: Share) : RemoteFs {
      * next connection back to SMB 3. A user whose password was not what was turned down is
      * tried once more encrypting everything, as a host or share requiring it answers the
      * same way as one denying access; not offered at first, as reading is slower so. With
-     * [Share.encrypt] there is one way only, encrypted, which a guest has no key for.
+     * [Share.encrypt] there is one way only, encrypted, which a guest has no key for: a user the
+     * host takes as one counts as refused.
      */
     private fun open(wait: Long, span: String): Parts {
         if (share.encrypt) {
@@ -614,7 +615,8 @@ class SmbFs(private val share: Share) : RemoteFs {
                 val context = s.sessionContext
                 if (auth.isAnonymous && context.isSigningRequired && context.signingKey == null) context.isSigningRequired = false
                 if (share.encrypt) {
-                    // None for a user the host took as a guest.
+                    // A name the host does not know, it may take as a guest, who has no key.
+                    if (context.isGuest) throw RemoteException(RemoteException.Reason.DENIED, "Taken as a guest")
                     if (context.encryptionKey == null) throw RemoteException(RemoteException.Reason.NO_ENCRYPTION, "No key to encrypt with")
                     // From here on SMBJ sends encrypted or fails.
                     context.isEncryptData = true

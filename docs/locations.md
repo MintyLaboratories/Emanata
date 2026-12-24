@@ -96,7 +96,7 @@ SMB with a blank user tries, in order: anonymous, then the user "Guest", then an
 **Always encrypt** (SMB, off by default) encrypts everything after the sign-in, which makes reading slower:
 
 - A server that can't encrypt (SMB 2, or encryption turned off) is refused before the sign-in: "Can't encrypt". Nothing is sent unencrypted instead.
-- It needs a user name: a guest has no key to encrypt with. A user the server only takes as a guest is refused too.
+- It needs a user name: a guest has no key to encrypt with. A user name the server doesn't know and takes as a guest is refused too: "Sign-in failed".
 - Turned off, a share still encrypts where its server or the share requires it: access denied over SMB 3 is tried once more encrypted.
 
 WebDAV notes:

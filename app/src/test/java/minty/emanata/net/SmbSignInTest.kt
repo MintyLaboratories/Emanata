@@ -138,10 +138,11 @@ class SmbSignInTest {
                 fs.close()
             }
         }
-        // A user the server takes as a guest has no key.
+        // A user name the server does not know and takes as a guest has no key: the name is said to be wrong, not the server.
         FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer(flags = FLAG_GUEST) }, canEncrypt = true).use { server ->
             val fs = SmbFs(share(server.port, "reader7", "secret").copy(encrypt = true))
-            assertEquals(RemoteException.Reason.NO_ENCRYPTION, failure { fs.stat("probe") }.reason)
+            val e = failure { fs.stat("probe") }
+            assertEquals(RemoteException.Reason.DENIED to true, e.reason to e.lasting)
             assertFalse(steps(server).any { it.startsWith("tree") })
             fs.close()
         }

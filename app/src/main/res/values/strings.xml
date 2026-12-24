@@ -929,6 +929,8 @@
     <string name="file_incomplete">The copy of %1$s came out incomplete; the original was kept</string>
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
+    <!-- An original not deleted, as the copy, move or conversion asked for before that failed or was canceled. %1$s: a file or folder. -->
+    <string name="file_kept">%1$s was kept: the operation before it didn\'t finish</string>
     <!-- Metadata was being written into the book when the app stopped. %1$s: the book. -->
     <string name="file_unrestored">%1$s hasn\'t been restored yet after embedding was cut short; try again later</string>
     <!-- %1$s: a book. -->

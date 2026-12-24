@@ -756,6 +756,7 @@
     <string name="file_incomplete">Копія «%1$s» вийшла неповною; оригінал залишено</string>
     <string name="file_gone">«%1$s» там більше немає</string>
     <string name="file_altered">Вміст «%1$s» змінився після вибору, тому нічого не зроблено</string>
+    <string name="file_kept">«%1$s» залишено: попередню операцію не завершено</string>
     <string name="file_unrestored">«%1$s» ще не відновлено після перерваного вбудовування; спробуйте пізніше</string>
     <string name="file_damaged">Файл «%1$s» пошкоджено, і в ньому може бути більше сторінок, ніж вдається знайти, тому його не змінено</string>
     <string name="file_in_read_only">«%1$s» лежить у розташуванні лише для читання</string>

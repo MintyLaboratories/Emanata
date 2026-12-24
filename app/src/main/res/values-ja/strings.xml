@@ -638,6 +638,7 @@
     <string name="file_incomplete">「%1$s」のコピーが不完全なため、元のファイルを残しました</string>
     <string name="file_gone">「%1$s」はもうありません</string>
     <string name="file_altered">「%1$s」は選択後に変更されたため、処理しませんでした</string>
+    <string name="file_kept">前の操作が完了しなかったため、「%1$s」を残しました</string>
     <string name="file_unrestored">「%1$s」は、中断された埋め込みからまだ復元されていません。しばらくしてからもう一度お試しください</string>
     <string name="file_damaged">「%1$s」は破損しており、検出できないページが含まれている可能性があるため、処理しませんでした</string>
     <string name="file_in_read_only">「%1$s」は読み取り専用の場所にあります</string>

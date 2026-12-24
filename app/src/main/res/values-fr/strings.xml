@@ -718,6 +718,7 @@
     <string name="file_incomplete">La copie de « %1$s » est incomplète ; l\'original a été conservé</string>
     <string name="file_gone">%1$s n\'est plus là</string>
     <string name="file_altered">%1$s a changé après avoir été choisi et n\'a donc pas été touché</string>
+    <string name="file_kept">%1$s a été conservé : l\'opération précédente n\'a pas abouti</string>
     <string name="file_unrestored">%1$s n\'a pas encore été restauré après une intégration interrompue ; réessayez plus tard</string>
     <string name="file_damaged">%1$s est endommagé et contient peut-être des pages impossibles à retrouver ; il n\'a donc pas été touché</string>
     <string name="file_in_read_only">%1$s se trouve dans un emplacement en lecture seule</string>

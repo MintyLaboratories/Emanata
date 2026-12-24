@@ -302,7 +302,7 @@ class UpscaleRunsTest {
         File(dirs[1], "notes.txt").writeText("x")
         go.release()
         assertEquals(2, (outcome() as FileWork.Outcome.Failed).done)
-        assertEquals(listOf(false, true, false, true), kept())
+        assertEquals(listOf(null, FileProblem.Kind.KEPT, null, FileProblem.Kind.KEPT), kept())
         FileJobs.WaitingDeletes.done(asked)
     }
 
@@ -321,7 +321,7 @@ class UpscaleRunsTest {
         val asked = FileJobs.WaitingDeletes.ask()
         go.release()
         assertEquals(UpscaleStopped.Why.APP_STOPPED, ((outcome() as FileWork.Outcome.Failed).error as UpscaleStopped).why)
-        assertTrue(FileJobs.WaitingDeletes.keeps(asked, book.absolutePath))
+        assertEquals(FileProblem.Kind.KEPT, FileJobs.WaitingDeletes.keeps(asked, book.absolutePath))
         FileJobs.WaitingDeletes.done(asked)
     }
 

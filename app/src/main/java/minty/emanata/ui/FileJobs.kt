@@ -244,12 +244,12 @@ internal class FileJobs(
      * copy, move or convert: whoever deletes an original behind its copy counts on the copy.
      */
     internal object WaitingDeletes {
-        /** By when each was asked for, what it is to leave alone. */
-        private val waiting = HashMap<Long, HashSet<String>>()
+        /** By when each was asked for, what it is to leave alone, and why ([keeps]). */
+        private val waiting = HashMap<Long, HashMap<String, FileProblem.Kind>>()
 
         /** A delete is asked for; returns when ([FileWork.nextOrder]). */
         @Synchronized
-        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = HashSet() }
+        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = HashMap() }
 
         /** The delete [asked] for then ended, or was given up. */
         @Synchronized
@@ -259,26 +259,49 @@ internal class FileJobs(
 
         /**
          * The operation under way, or one canceled as it waited, asked for at [since], ends and left
-         * [paths] as they were: the deletes asked for between are to leave them alone. One asked for
-         * later is asked for with that told.
+         * [paths] as they were, not [finished] with them or finding nothing to do: the deletes asked
+         * for between are to leave them alone. One asked for later is asked for with that told.
          */
         @Synchronized
-        fun left(paths: Collection<String>, since: Long = 0) {
-            for ((asked, kept) in waiting) if (asked > since) kept += paths
+        fun left(paths: Collection<String>, since: Long = 0, finished: Boolean = false) {
+            for ((asked, kept) in waiting) if (asked > since) for (path in paths) if (finished) kept.putIfAbsent(path, FileProblem.Kind.ALTERED) else kept[path] = FileProblem.Kind.KEPT
         }
 
-        /** True when the delete [asked] for then is to leave [path] alone: an operation before it left that, or something it holds or is in. */
+        /**
+         * Why the delete [asked] for then is to leave [path] alone, as an operation before it left that, or something
+         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.ALTERED] when all did. Null when it may go.
+         */
         @Synchronized
-        fun keeps(asked: Long, path: String): Boolean = waiting[asked].orEmpty().any { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }
+        fun keeps(asked: Long, path: String): FileProblem.Kind? {
+            val why = waiting[asked].orEmpty().filterKeys { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }.values
+            return if (FileProblem.Kind.KEPT in why) FileProblem.Kind.KEPT else why.firstOrNull()
+        }
     }
 
-    /** Runs [work], which takes those that got a new file out of [originals]; the deletes waiting then leave the rest alone ([WaitingDeletes]). */
-    private inline fun tellingLeft(originals: Collection<String>, work: (without: MutableSet<String>) -> FileWork.Outcome): FileWork.Outcome {
-        val without = originals.toHashSet()
+    /** The originals an operation has made no new file of: those it is not done with, or failed at ([unfinished]), and those it found [nothing] to do at. */
+    private class Without(originals: Collection<String>) {
+        val unfinished = originals.toHashSet()
+        val nothing = HashSet<String>()
+
+        /** [path] got a new file. */
+        fun made(path: String) {
+            unfinished -= path
+        }
+
+        /** There was nothing to do at [path]. */
+        fun needless(path: String) {
+            if (unfinished.remove(path)) nothing += path
+        }
+    }
+
+    /** Runs [work], which tells what became of [originals]; the deletes waiting then leave those without a new file alone ([WaitingDeletes]). */
+    private inline fun tellingLeft(originals: Collection<String>, work: (without: Without) -> FileWork.Outcome): FileWork.Outcome {
+        val without = Without(originals)
         try {
             return work(without)
         } finally {
-            WaitingDeletes.left(without)
+            WaitingDeletes.left(without.unfinished)
+            WaitingDeletes.left(without.nothing, finished = true)
         }
     }
 
@@ -319,8 +342,13 @@ internal class FileJobs(
                 if (!p.alive) return FileWork.Outcome.Canceled(done, items.size, gone)
                 p.item(item.name, i, items.size)
             }
-            val problem = if (asked != null && WaitingDeletes.keeps(asked, path)) FileProblem(FileProblem.Kind.ALTERED, item.name)
-            else changed(path, seen?.getOrNull(i))?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) }
+            val now = changed(path, seen?.getOrNull(i))
+            val kept = asked?.let { WaitingDeletes.keeps(it, path) }
+            val problem = when {
+                now?.kind == FileProblem.Kind.GONE -> now
+                kept != null -> FileProblem(kept, item.name)
+                else -> now?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) }
+            }
             if (problem != null) {
                 if (failure == null) failure = problem
                 continue
@@ -760,7 +788,7 @@ internal class FileJobs(
         rebuildAll(paths, how, inPlace, skipHidden, chosen, p, without, forecast, embed, writeBack, null, largeOk)
     }
 
-    /** [rebuild], taking the books that got a new file out of [without]; Upscale runs with [upscaling], which told its plan. */
+    /** [rebuild], telling [without] what became of the books; Upscale runs with [upscaling], which told its plan. */
     private fun rebuildAll(
         paths: List<String>,
         how: Rebuild,
@@ -768,7 +796,7 @@ internal class FileJobs(
         skipHidden: Boolean,
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
-        without: MutableSet<String>,
+        without: Without,
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
@@ -836,10 +864,12 @@ internal class FileJobs(
                         null -> {
                             unchanged++
                             already++
+                            without.needless(path)
                         }
                         is Compactor.Result.Unchanged -> {
                             unchanged++
                             if (result.why == Compactor.Why.NESTED) nested++
+                            if (result.failed.isEmpty()) without.needless(path)
                             if (result.failed.isNotEmpty()) failedPages[name] = result.failed
                             if (result.broken.isNotEmpty()) broken[name] = result.broken
                         }
@@ -847,7 +877,7 @@ internal class FileJobs(
                             val new = made.path ?: result.file.absolutePath
                             val newName = File(new).name
                             done++
-                            without -= path
+                            without.made(path)
                             saved += result.before - result.after
                             last = new
                             made.gone?.let { gone += it }
@@ -1335,12 +1365,12 @@ internal class FileJobs(
     ): FileWork.Outcome = tellingLeft(plans.map { it.folder }) { without -> packAll(plans, compacted, chosen, p, without, embed, writeBack, null, largeOk) }
 
     /**
-     * [pack], taking the folders that got a `.cbz` out of [without]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
+     * [pack], telling [without] what became of the folders; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
      * kept always says it is upscaled, a folder none of whose images is enlarged is left as it
      * is, and one open in the reader is waited for.
      */
     private fun packAll(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, without: MutableSet<String>, embed: Embed?, writeBack: Set<String>,
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, without: Without, embed: Embed?, writeBack: Set<String>,
         upscaling: Upscaling?, largeOk: Boolean = false
     ): FileWork.Outcome {
         val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(NoJpegXl(), 0, plans.size) else null
@@ -1416,7 +1446,7 @@ internal class FileJobs(
                         val name = File(packed.path).name
                         if (name != plan.name) keptBoth += name
                         done++
-                        without -= plan.folder
+                        without.made(plan.folder)
                         saved += packed.result.before - packed.result.after
                         last = packed.path
                         if (packed.result.failed.isNotEmpty()) failedPages[name] = packed.result.failed
@@ -1503,6 +1533,7 @@ internal class FileJobs(
                         is Compactor.Result.Unchanged -> {
                             if (upscaling == null) throw IOException("Not packed: ${dir.name}")
                             unchanged++
+                            if (made.failed.isEmpty()) without.needless(plan.folder)
                             if (made.failed.isNotEmpty()) failedPages[dir.name] = made.failed
                             if (made.broken.isNotEmpty()) broken[dir.name] = made.broken
                             continue
@@ -1512,7 +1543,7 @@ internal class FileJobs(
                     meter?.book(stats.sumOf { it.first }, (System.nanoTime() - began) / 1e9)
                     if (upscaling == null && result.file.name != plan.name) keptBoth += result.file.name
                     done++
-                    without -= plan.folder
+                    without.made(plan.folder)
                     saved += result.before - result.after
                     last = result.file.absolutePath
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed

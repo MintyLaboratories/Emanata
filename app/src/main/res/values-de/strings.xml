@@ -678,6 +678,7 @@
     <string name="file_incomplete">Die Kopie von %1$s ist unvollständig; das Original wurde behalten</string>
     <string name="file_gone">%1$s ist nicht mehr vorhanden</string>
     <string name="file_altered">%1$s wurde nach der Auswahl geändert und daher nicht angerührt</string>
+    <string name="file_kept">%1$s wurde behalten: Der Vorgang davor wurde nicht abgeschlossen</string>
     <string name="file_unrestored">%1$s wurde nach dem unterbrochenen Einbetten noch nicht wiederhergestellt; versuche es später noch einmal</string>
     <string name="file_damaged">%1$s ist beschädigt und enthält vielleicht mehr Seiten, als auffindbar sind; daher blieb alles unverändert</string>
     <string name="file_in_read_only">%1$s liegt an einem schreibgeschützten Speicherort</string>

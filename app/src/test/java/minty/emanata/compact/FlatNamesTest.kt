@@ -43,6 +43,15 @@ class FlatNamesTest {
     }
 
     @Test
+    fun aHiddenFileOfAFolderNamedWithAnUnderscoreIsNoLitter() {
+        val flat = FlatNames.of(
+            listOf("_extras/.cover.jpg", "_/.cover.jpg", "_._x/.cover.jpg", "a/1.jpg", "b/1.jpg"), listOf(".cover.jpg", ".cover.jpg", ".cover.jpg", "1.jpg", "1.jpg")
+        )
+        assertEquals(listOf(".extras_cover.jpg", ".cover.jpg", ".x_cover.jpg", "a_1.jpg", "b_1.jpg"), flat)
+        assertTrue(flat.none(FlatNames::isJunk))
+    }
+
+    @Test
     fun theShallowestComicBookKeepsItsBareNameToo() {
         assertEquals(
             listOf("Book_ch1_1.jpg", "Book_ch2_1.jpg", "Book_ch2_ComicBook.xml", "ComicBook.xml", "ComicInfo.xml"),

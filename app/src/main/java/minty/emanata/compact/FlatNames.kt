@@ -40,7 +40,8 @@ object FlatNames {
      * (`07_sub_001.jxl`), other files keeping their names (`ComicInfo.xml`) unless a page
      * took one. The ComicInfo.xml ([comicInfoOf]) and the ComicBook.xml nearest the top always keep
      * their bare names, so the reader still finds them; any other is prefixed like any file. A hidden
-     * file's folder goes in after its dot, so it stays hidden and never becomes a page.
+     * file's folder goes in after its dot, less the dots and underscores it starts with, so it stays
+     * hidden, never becomes a page and is no `._*` litter.
      */
     fun of(paths: List<String>, names: List<String>, pages: List<Int> = Compactor.pagesOf(paths.map { it to 1L })): List<String> {
         require(paths.size == names.size)
@@ -51,7 +52,7 @@ object FlatNames {
             val before = folders.joinToString("_") + "_"
             when {
                 folders.isEmpty() || i in bare -> names[i]
-                ArchiveJunk.isHidden(names[i]) -> "." + before.trimStart('.') + names[i].drop(1)
+                ArchiveJunk.isHidden(names[i]) -> "." + before.trimStart('.', '_') + names[i].drop(1)
                 else -> before + names[i]
             }
         }

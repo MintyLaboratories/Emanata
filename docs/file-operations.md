@@ -67,7 +67,7 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 
 - For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
-- A share's marks are read for at most 2 seconds, and only where hashing on shares is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
+- A share's marks are read for at most 2 seconds, and only where reading books on shares to find duplicates is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - None of them waits for a charger.
 
 ### Floating button
@@ -110,7 +110,7 @@ A long press on the grid/list button fans round buttons on a quarter arc, from t
 | Folders first | | By default, Browse only |
 | Sections | | By default, Favorites only |
 | Layout | Grid or list | On request |
-| Title lines | Each title display in turn | On request |
+| Title display | Each choice in turn | On request |
 
 Settings → **View ring options** picks them and their order, 3 to 6 in each tab. Folders first and Sections count only in their own tab.
 
@@ -420,8 +420,8 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 
 | Answer | Result |
 | --- | --- |
-| Yes | Packs them as files (dot-folders under their own paths), never as pages |
-| No | Leaves them out, and they are deleted with the folder |
+| Pack them | Packs them as files (dot-folders under their own paths), never as pages |
+| Leave them out | Leaves them out, and they are deleted with the folder |
 | Cancel | Packs nothing |
 
 ### A book of that name already there
@@ -472,7 +472,7 @@ The same images packed again make the same book, which may have data of its own 
 **Upscale** (selection ⋮ → **Convert ›**) runs every page of a book on the device through AI models and writes the result as a new book.
 
 - The new book is always `Book (upscaled).cbz`, or replaces the book with [In place](#in-place). A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`.
-- Pages come out at the models' own scale (2x, 3x or 4x) as lossy JPEG XL, quality 90 and effort 7. They can't be turned back.
+- Pages come out at the models' own scale (2x, 3x or 4x) as lossy JPEG XL, quality 90 and effort 7. This can't be reversed.
 - Pages are decoded to 8-bit sRGB first, so wide color and 16-bit samples are lost.
 - The new book starts with AI off: its pages have been through it. All else kept for the book follows, as for the other actions.
 - Books on shares and books already upscaled are left alone.
@@ -485,7 +485,7 @@ The same images packed again make the same book, which may have data of its own 
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
 - It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
 - **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.
-- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets. In place is off each time, whatever it was left at for the others: enlarged pages can't be turned back.
+- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets. In place is off each time, whatever it was left at for the others: upscaling can't be reversed.
 - Models not downloaded, with the 2x or fallback model the pages need, are asked for as it is confirmed. The job is queued once each is here or downloading, and waits for them.
 
 ### Folders of images
@@ -745,7 +745,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 ## Time estimates
 
-Every Convert action's dialog, and the reader's repack offer, says how long it takes with the app open and, when that reads otherwise, with it away: "Takes about 12 min, about 42 min with the app away".
+Every Convert action's dialog, and the reader's repack offer, says how long it takes with the app open and, when that reads otherwise, with it away: "Takes about 12 min, about 42 min in the background".
 
 While it runs, its bubble's card, its description and its notification show the time left ("About 5 min left") at the pace of the moment.
 
@@ -786,7 +786,7 @@ Each figure is learned from real jobs, only the most recent counting, and blends
 
 Nothing is decoded to estimate.
 
-- Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read, as do a share's books that are not ZIP, or all of them where hashing on shares is skipped.
+- Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read, as do a share's books that are not ZIP, or all of them where reading books on shares to find duplicates is skipped.
 - Books are listed (sizes, page names) for up to 1.5 s. Books past that count as holding pages like those listed.
 - Upscale's sheet reads the header of every page, for as long as it is open. What it had not read, the job reads as it starts, for up to 10 s.
 

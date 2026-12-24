@@ -112,7 +112,7 @@ class ListActivityNarrowTest {
     /** True when all of [view]'s text shows, on the lines it has. */
     private fun whole(view: TextView): Boolean = view.layout.let { l -> (0 until l.lineCount).all { l.getEllipsisCount(it) == 0 } && l.getLineEnd(l.lineCount - 1) == view.text.length }
 
-    // ------------------------------------------------------------------ Sort & Filter
+    // ------------------------------------------------------------------ Sort & filter
 
     @Test
     fun aPhonesToolbarSharesSortAndFilter() {
@@ -121,7 +121,7 @@ class ListActivityNarrowTest {
         val menu = library(phones[0]).toolbar().menu
         assertFalse(menu.findItem(R.id.menu_sort).isVisible)
         assertFalse(menu.findItem(R.id.menu_filter).isVisible)
-        assertEquals("Sort & Filter", menu.findItem(R.id.menu_bar_sort_filter).title.toString())
+        assertEquals("Sort & filter", menu.findItem(R.id.menu_bar_sort_filter).title.toString())
     }
 
     @Test

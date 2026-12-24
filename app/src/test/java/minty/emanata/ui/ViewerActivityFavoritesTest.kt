@@ -30,7 +30,7 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** The reader's Favorites ▸ this comic and this folder, each checked while it is a favorite. */
+/** The reader's Favorites ▸ This book and This folder, each checked while it is a favorite. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ViewerActivityFavoritesTest {

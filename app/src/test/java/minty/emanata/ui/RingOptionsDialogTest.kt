@@ -114,6 +114,6 @@ class RingOptionsDialogTest {
         assertEquals("Layout", names.first())
         assertTrue(names.contains("Folders first (Browse)"))
         assertTrue(names.contains("Sections (Favorites)"))
-        assertTrue(names.contains("Title lines"))
+        assertTrue(names.contains("Title display"))
     }
 }

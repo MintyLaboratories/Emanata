@@ -35,7 +35,7 @@ class CountedStringsTest {
         assertEquals("Deleted 1 item", count(R.plurals.deleted_format, 1))
         assertEquals("Permanently delete 1 file?", count(R.plurals.delete_selected_msg, 1))
         assertEquals("Permanently delete 2 files?", count(R.plurals.delete_selected_msg, 2))
-        assertEquals("2 identical copies · 5 MB each", count(R.plurals.dupe_group, 2, "5 MB"))
+        assertEquals("2 exact copies · 5 MB each", count(R.plurals.dupe_group, 2, "5 MB"))
     }
 
     @Test

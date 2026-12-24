@@ -77,7 +77,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **[Resume where I left off](reader.md#resume-where-i-left-off):** Ask (default), Yes or No.
 - **Auto next chapter** (on): the next chapter opens when one ends.
 - **Previous chapter on repeated back:** 2 (default) or 3 backs on a first page open the previous chapter, or none do.
-- **Default reading direction** (left to right), **layout** (paged), **fit mode** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
+- **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
 - **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
 - **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
 - **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
@@ -391,7 +391,7 @@ Good to know:
 - Tap zone layout (or off), width (5 to 33% of the screen, 15% by default; grayed while off) and right-to-left mirroring.
 - **Use volume keys to turn pages** (off).
 - **Swipe vertically to change brightness** (on).
-- **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
+- **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in the tap zones wait for a possible second tap, which zooms.
 - **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
 ## Library
@@ -399,9 +399,9 @@ Good to know:
 - [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
 - **Show hidden files** (off).
-- **Show page thumbnails** (on): covers in lists and grids. Off, icons show.
+- **Show covers** (on) in lists and grids. Off, icons show.
 - [Suggest repacking solid archives](file-operations.md#solid-archives).
-- [Cover shape, Thumbnail fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
+- [Cover shape, Cover fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
 - [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 
@@ -425,7 +425,7 @@ Good to know:
 
 ## Network
 
-[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Include network shares in similar search** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
+[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Find duplicate files on network shares** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
 
 ## Battery
 
@@ -434,7 +434,7 @@ Each acts only while Android's battery saver is on. All are on by default.
 | Setting | While battery saver is on |
 |---|---|
 | **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
-| **Read fewer pages ahead** | At most one screen is prepared ahead, and nothing is fetched ahead from the network |
+| **Preload fewer pages** | At most one screen is preloaded, and nothing from the network |
 | **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
 | **Pause AI processing** | No new pages are processed. Pages processed before still show |
 
@@ -494,7 +494,7 @@ Every Clear or Reset asks first, Clear reading statistics included.
 | **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
-| **Clear reading history** | History, with the page each book was left on | |
+| **Clear all history** | History, with the page each book was left on | |
 | **Clear all bookmarks** | Every bookmark in every book | |
 | **Reset all settings** | Settings | Books' own adjustments, reading progress and your own themes stay. |
 

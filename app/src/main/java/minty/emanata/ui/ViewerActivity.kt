@@ -4118,7 +4118,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * Favorites ▸ this comic and this folder, each checked while it is a favorite; hidden
+     * Favorites ▸ This book and This folder, each checked while it is a favorite; hidden
      * for a document another app handed over, which only has a copy in the cache.
      */
     private fun prepareFavorites(menu: Menu) {

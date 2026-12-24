@@ -38,7 +38,7 @@ class PageFailureTextTest {
     @Test
     fun aDecodesFailureNamesTheFormatAndWhy() {
         assertEquals("JXL image is too large (100000 × 100000)", text(failure(hex("ff0afc342c0100"))))
-        assertEquals("No JXL decoder on this device", text(failure(hex("ff0ab00048e0271300130801"))))
+        assertEquals("This device can't read JXL images", text(failure(hex("ff0ab00048e0271300130801"))))
         assertEquals("Not a valid JP2 image", text(failure(hex("ff4fff51") + ByteArray(20))))
         assertEquals("Couldn't decode this image", text(failure(ByteArray(100) { 7 })))
         // Compression 4 (CCITT Group 4 fax) alone in a TIFF of 1 x 1.
@@ -50,7 +50,7 @@ class PageFailureTextTest {
     fun aFailureWithoutAFormatStillSaysWhy() {
         assertEquals("Not enough memory for this image", text(DecodeException("x", why = Why.NO_MEMORY)))
         assertEquals("Couldn't read this image", text(DecodeException("x", why = Why.NOT_READ)))
-        assertEquals("Image entry is too large", text(DecodeException("x", why = Why.FILE_TOO_LARGE)))
+        assertEquals("This page's file is too large", text(DecodeException("x", why = Why.FILE_TOO_LARGE)))
     }
 
     @Test

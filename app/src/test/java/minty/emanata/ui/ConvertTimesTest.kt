@@ -158,7 +158,7 @@ class ConvertTimesTest {
         assertEquals("Under a minute left", TimeText.left(context, 59.0))
         assertEquals("About 4 min left", TimeText.left(context, 250.0))
         assertEquals("About 1 h 40 min left", TimeText.left(context, 100 * 60.0))
-        assertEquals("Takes about 12 min, about 40 min with the app away", TimeText.takes(context, 12 * 60.0, 40 * 60.0))
+        assertEquals("Takes about 12 min, about 40 min in the background", TimeText.takes(context, 12 * 60.0, 40 * 60.0))
         // Both read alike: said once.
         assertEquals("Takes under a minute", TimeText.takes(context, 10.0, 40.0))
     }

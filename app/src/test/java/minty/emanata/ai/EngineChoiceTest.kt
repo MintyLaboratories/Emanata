@@ -75,7 +75,7 @@ class EngineChoiceTest {
     }
 
     /**
-     * The reference tablet's figures (batch 26 AICPU), ms a page: the GPU's figure against the
+     * The reference tablet's figures, ms a page: the GPU's figure against the
      * CPU's timing (s1, s2 on the earlier rule; s4, and s5 for the compact model) and, for the
      * one CPU pick, its trial pages. At 1.2x the light upscaler went to the CPU on its pages
      * (712 against 438: 1.63x), and the compact model at s1/s2 on its timing (1.49-1.51x).
@@ -152,8 +152,8 @@ class EngineChoiceTest {
 
     /**
      * The sessions [EngineTiming.TRIAL_GAP_MS] rests on: OpenComic AI Upscale 2x compact on the
-     * reference tablet (batch 26 AICPU), its explore opens at 21:23:15 and 21:53:22 with GPU
-     * pages at 285-350 MHz (13.0-13.8 s a page, the CPU's 11.0-11.6 s), and at 23:21:06 at
+     * reference tablet, its explore opens 30 minutes apart with GPU
+     * pages at 285-350 MHz (13.0-13.8 s a page, the CPU's 11.0-11.6 s), and 88 minutes later at
      * 421 MHz (8.1-10.3 s), copied in as times of day.
      */
     @Test

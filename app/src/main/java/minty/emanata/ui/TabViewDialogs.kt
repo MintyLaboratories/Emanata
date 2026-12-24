@@ -51,7 +51,7 @@ object TabViewDialogs {
         }
     )
 
-    /** The "Detail display" choice for [tab]; a pick is written, [onChange] hears it, and it closes. */
+    /** The "Details" choice for [tab]; a pick is written, [onChange] hears it, and it closes. */
     fun showDetail(context: Context, prefs: Prefs, tab: String, onChange: () -> Unit = {}): AlertDialog {
         val values = DETAIL_BUTTONS.map { it.first }
         val labels = values.map { detailLabel(context, it) }.toTypedArray()

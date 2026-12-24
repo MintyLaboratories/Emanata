@@ -155,7 +155,7 @@ class ToneSquareViewTest {
         assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
         assertFalse(square.adjusting)
-        assertTrue(square.stateText(), square.stateText().endsWith("chroma 0.00"))
+        assertTrue(square.stateText(), square.stateText().endsWith("vividness 0.00"))
         assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
     }
 

@@ -311,13 +311,13 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 
 - Bookmarks are per page (toolbar ribbon button, filled on a bookmarked page).
 - A bookmark list jumps between them.
-- **Favorites ▸** adds the open comic, or the folder it is in, to the favorites, or removes it.
+- **Favorites ▸** adds the open book, or the folder it is in, to the favorites, or removes it.
 
 ### Resume where I left off
 
 **Resume where I left off** is Ask (default), Yes or No.
 
-- Ask offers *Resume page* or *First page*, with the page number and percentage.
+- Ask offers *Resume* or *First page*, with the page number and percentage.
 - Ticking *Don't ask again* turns the answer into Yes or No.
 - Only a book with a saved position asks. A finished book opens at the first page, as does one left on its last page and marked unread to read again.
 - A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.

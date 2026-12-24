@@ -3259,7 +3259,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun toggleFavoriteFolder(path: String?) {
         if (path == null) return
         val added = library.toggleFavoriteFolder(path)
-        toast(if (added) R.string.menu_add_favorite else R.string.menu_remove_favorite)
+        toast(if (added) R.string.folder_favorite_added else R.string.folder_favorite_removed)
         refreshCurrent()
     }
 
@@ -3269,7 +3269,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val add = !entry.favorite
         withBook(entry) { book ->
             library.setFavorite(book, add)
-            toast(if (add) R.string.menu_add_favorite else R.string.menu_remove_favorite)
+            toast(if (add) R.string.favorite_added else R.string.favorite_removed)
             refreshCurrent()
         }
     }
@@ -3295,7 +3295,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         val found = dir.isDirectory
         loadDirectory(dir, highlight = file.absolutePath)
-        if (found) toast(R.string.menu_open_location)
+        if (found) toast(R.string.location_opened)
     }
 
     private fun newFolder() {
@@ -4143,7 +4143,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         refreshRoots()
         // It may name what was renamed.
         if (started && mode == TAB_BROWSE) updateRecentHeader()
-        // Covers follow a share's "Load thumbnails".
+        // Covers follow a share's "Load covers".
         adapter.notifyDataSetChanged()
     }
 

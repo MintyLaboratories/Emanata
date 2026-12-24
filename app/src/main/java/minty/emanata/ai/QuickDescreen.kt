@@ -9,7 +9,7 @@ import java.nio.ByteOrder
 
 /**
  * Emanata Quick Descreen: print halftone screens taken out of a page classically, without a
- * model (prototype "o", F883). Its screens are found per tile on the CPU ([ScreenFinder]); the
+ * model (prototype "o"). Its screens are found per tile on the CPU ([ScreenFinder]); the
  * rest runs as GPU passes ([DescreenPlan] on [DescreenGpu]). Luma is descreened, chroma kept: a
  * gray page stays gray. A page with no screen, or where the GPU cannot run, is left as it is.
  */

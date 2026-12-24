@@ -29,6 +29,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 /** Sort, Filter, Favorite and Search sit on the library toolbar in the order the setting gives; Search without its button is the ⋮ menu's first item. */
@@ -89,14 +90,19 @@ class ListActivityToolbarTest {
     }
 
     @Test
-    fun favoriteButtonStarsTheFolder() {
+    fun favoriteButtonStarsTheFolderAndSaysSo() {
         val activity = launch()
         val star = activity.menu().findItem(R.id.menu_bar_favorite)
         assertEquals(context.getString(R.string.menu_add_favorite), star.title)
         activity.onOptionsItemSelected(star)
         activity.settle()
         assertTrue(Library(context).isFavoriteFolder(dir.absolutePath))
-        assertEquals(context.getString(R.string.menu_remove_favorite), activity.menu().findItem(R.id.menu_bar_favorite).title)
+        assertEquals("Folder added to favorites", ShadowToast.getTextOfLatestToast())
+        val starred = activity.menu().findItem(R.id.menu_bar_favorite)
+        assertEquals(context.getString(R.string.menu_remove_favorite), starred.title)
+        activity.onOptionsItemSelected(starred)
+        activity.settle()
+        assertEquals("Folder removed from favorites", ShadowToast.getTextOfLatestToast())
     }
 
     @Test

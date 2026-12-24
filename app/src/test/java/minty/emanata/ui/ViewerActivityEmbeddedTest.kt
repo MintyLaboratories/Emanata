@@ -45,7 +45,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** Emanata data embedded in a book: read into the library once, and where its direction ranks (F966-F970). */
+/** Emanata data embedded in a book: read into the library once, and where its direction ranks. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ViewerActivityEmbeddedTest {

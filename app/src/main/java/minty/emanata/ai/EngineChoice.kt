@@ -212,7 +212,7 @@ internal class EngineTiming(
     companion object {
         /**
          * How many times as fast as the GPU's the CPU's page must be for the model to run on
-         * the CPU ([pick]); short of it, the GPU runs it. A user decision, not fitted to
+         * the CPU ([pick]); short of it, the GPU runs it. Chosen, not fitted to
          * measurements. The same bar as calibration's for plain pages
          * ([minty.emanata.reader.Calibration.CPU_FASTER]; a test holds them equal), but for its
          * edge: here a CPU exactly at the bar wins, there it must be past it and both spreads.

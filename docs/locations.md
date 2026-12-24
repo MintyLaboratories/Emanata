@@ -105,7 +105,7 @@ Shares show their free space in the sheet when the server tells it. The value is
 Long-press a share in the sheet to edit or remove it.
 
 - **Password:** a blank password keeps the saved one only on the same server. "Clear password" removes it.
-- **"Load thumbnails"** (on by default) can be turned off per share for slow drives. Covers already made still show.
+- **"Load covers"** (on by default) can be turned off per share for slow drives. Covers already made still show.
 - **Removing** a share can also forget its favorites, history and bookmarks (not ticked by default).
 
 ### Browsing a share
@@ -161,7 +161,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 ### Unreachable shares and refused sign-ins
 
 - A share that cannot be reached says so ("Not reachable") with a Retry. This also shows over a folder shown as last listed.
-- A server that answers but refuses the sign-in says "Sign-in failed" ("… turned the user name or password down"). With a blank user it says "Guests not allowed" ("… lets no guests in: add a user name").
+- A server that answers but refuses the sign-in says "Sign-in failed" ("… didn't accept the user name or password"). With a blank user it says "Guests not allowed" ("… doesn't allow guests: add a user name").
 - A refused sign-in is not tried again until you retry or edit the share, so a wrong password cannot lock the account.
 - A share that refuses a change (read-only, a sign-in needed to write, no space, a file too large) says why. Reading from it goes on.
 
@@ -244,7 +244,7 @@ OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex,
 Browsing goes by the catalog's own lists.
 
 - Search asks the catalog, where it has a search. A list of books that fits on one page is filtered by title instead.
-- **Sort and filter** in the toolbar shows a list's other orders and parts, where the catalog offers any.
+- **Sort & filter** in the toolbar shows a list's other orders and parts, where the catalog offers any.
 - Books only sold or lent, and books of kinds the app does not open (EPUB), are left out. Pages of a list with nothing else new are passed over, five at a time; then **Keep looking** goes on.
 
 | Book | How it is read |
@@ -309,12 +309,12 @@ Changing **Skip on metered connections** or **Actions I start on metered connect
 **Skip on metered connections** picks which optional network work waits on a metered connection. The choices, all on by default:
 
 - covers from shares
-- similar-books hashing on shares
-- read-ahead on shares: pages beyond those shown, and the next chapter in a strip
+- reading books on shares to find duplicates
+- preloading pages from shares: pages beyond those shown, and the next chapter in a strip
 - automatic model or detector downloads
 - any network use you didn't start
 
-Find duplicate files counts reading share files as hashing.
+Reading to find duplicates covers exact copies and similar books.
 
 ### Actions I start on metered connections
 
@@ -341,6 +341,6 @@ Auto measures the share's real reads:
 
 Auto counts the share slow below 2 MB/s or over 1 s to the first byte. The share's form shows what it measured.
 
-**On slow shares, skip** works like the metered choices. By default it skips background hashing, read-ahead beyond the page shown, and covers of books not on screen.
+**Skip on slow shares** works like the metered choices. By default it skips reading books to find duplicates, preloading pages, and covers of books not on screen.
 
 A change to either reaches an open book's read-ahead and scans at once.

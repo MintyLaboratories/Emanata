@@ -72,10 +72,9 @@ internal class OutcomeText(private val context: Context) {
     /** What a canceled operation did; for a move, how many items it did not reach are back as a Paste. */
     private fun canceled(kind: FileWork.Kind, outcome: FileWork.Outcome.Canceled): String {
         val back = outcome.givenBack
-        val returned = context.resources.getQuantityString(R.plurals.move_back, back, back)
         return when {
-            back > 0 && outcome.done > 0 -> context.getString(R.string.file_canceled_back_part, part(kind, outcome.done, outcome.count), returned)
-            back > 0 -> context.getString(R.string.file_canceled_back, returned)
+            back > 0 && outcome.done > 0 -> context.resources.getQuantityString(R.plurals.file_canceled_back_part, back, part(kind, outcome.done, outcome.count), back)
+            back > 0 -> context.resources.getQuantityString(R.plurals.file_canceled_back, back, back)
             outcome.done > 0 -> context.getString(R.string.file_canceled_part, part(kind, outcome.done, outcome.count, outcome.summary))
             else -> context.getString(R.string.file_canceled)
         }

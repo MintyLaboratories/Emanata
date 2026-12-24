@@ -200,7 +200,7 @@ object Calibration {
      * for 40-60 % more CPU time.
      *
      * Also the share by which the GPU must beat every CPU setup to take software bitmaps and
-     * sharpened pages ([gpuWins]). That use is a user decision, not fitted to measurements. In
+     * sharpened pages ([gpuWins]). That use is chosen, not fitted to measurements. In
      * five recorded calibrations of the reference tablet the GPU copying its output back took
      * 1.17-1.37x the time of the CPU's fastest setup, so the CPU keeps those pages in each.
      */
@@ -209,8 +209,8 @@ object Calibration {
     /**
      * How many times as fast as the GPU keeping its output the CPU's pick (the setup the GPU
      * falls back to) must be, and beyond both spreads, to take plain pages shown from it
-     * ([cpuWins]). Software bitmaps and sharpened pages go by [gpuWins] instead. A user
-     * decision, not fitted to measurements: a fixed lead for the GPU, as energy is not measured
+     * ([cpuWins]). Software bitmaps and sharpened pages go by [gpuWins] instead. Chosen,
+     * not fitted to measurements: a fixed lead for the GPU, as energy is not measured
      * per device. On the reference tablet on battery (3 runs) the CPU used 2.3-3.4x the energy
      * per page of the GPU keeping its output, which took 0.77-1.01x the time of the CPU's pick
      * in five recorded calibrations, so plain pages stay on the GPU in each.
@@ -220,7 +220,7 @@ object Calibration {
     /**
      * How many times as fast as a GPU setup the CPU's pick must be, and beyond both spreads, to
      * take any page from it while battery saver is on ([Tuning.saver]): plain pages, software
-     * bitmaps and sharpened pages alike. A user decision, not fitted to measurements. In five
+     * bitmaps and sharpened pages alike. Chosen, not fitted to measurements. In five
      * recorded calibrations of the reference tablet the GPU copying its output back took
      * 1.17-1.37x the time of the CPU's pick, so saver moves software bitmaps and sharpened
      * pages to the GPU in each.
@@ -230,7 +230,7 @@ object Calibration {
     /**
      * The share by which the GPU copying its output back, where it takes software bitmaps, must
      * beat it keeping its output, and beyond both spreads, to take plain pages from it
-     * ([keptHolds]). That kept output wins ties is a user decision; the width is [TOLERANCE]'s,
+     * ([keptHolds]). That kept output wins ties is a choice; the width is [TOLERANCE]'s,
      * not fitted. Kept output makes no copy back and no freeze copy: on the reference tablet it
      * took 0.65-0.73x the copy's time in five recorded calibrations, so any band keeps it, and
      * 8-22 % less energy per page on battery (3 runs).

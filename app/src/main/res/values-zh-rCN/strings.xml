@@ -1378,7 +1378,7 @@
     <string name="info_name_charset">文件名编码</string>
     <string name="info_charset_auto">自动（%1$s）</string>
     <string name="info_charset_book">%1$s，仅限此书</string>
-    <string name="pref_fullscreen">启动时全屏</string>
+    <string name="pref_fullscreen">打开书籍时全屏</string>
     <string name="pref_keep_on">保持屏幕常亮</string>
     <string name="pref_brightness_gesture">垂直滑动以更改亮度</string>
     <string name="pref_brightness_gesture_desc">会更改“屏幕亮度”，并关闭其“自动”选项</string>

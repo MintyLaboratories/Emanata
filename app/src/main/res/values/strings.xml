@@ -126,7 +126,9 @@
     <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
     <string name="share_speed_hint_slow">Slow shares skip what\'s chosen in Settings › Network › Skip on slow shares</string>
-    <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
+    <!-- "Plain http": an address that starts with http://, not https://. -->
+    <string name="share_http_warning">Plain http: comics cross the network unencrypted</string>
+    <string name="share_http_password_warning">Plain http: anyone on the same network can read the password</string>
     <string name="share_save_failed">The password couldn\'t be saved securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
     <string name="share_problem_empty">Enter the share\'s path, such as nas.local/share/folder</string>

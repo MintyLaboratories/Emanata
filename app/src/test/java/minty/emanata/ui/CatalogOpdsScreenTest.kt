@@ -578,7 +578,12 @@ class CatalogOpdsScreenTest {
             save()
             assertEquals("Use https://; plain http:// reaches only your own network", layout(R.id.catalog_address_layout).error)
             type(R.id.catalog_address, "http://nas.lan/opds")
+            // A password is saved for the catalog.
+            assertEquals(context.getString(R.string.share_http_password_warning), layout(R.id.catalog_address_layout).helperText)
+            findViewById<View>(R.id.catalog_password_clear)!!.performClick()
             assertEquals(context.getString(R.string.share_http_warning), layout(R.id.catalog_address_layout).helperText)
+            type(R.id.catalog_password, "other")
+            assertEquals(context.getString(R.string.share_http_password_warning), layout(R.id.catalog_address_layout).helperText)
             type(R.id.catalog_address, "https://ann@books.example/opds")
             save()
             assertEquals("Not a web address. The user and password have fields of their own.", layout(R.id.catalog_address_layout).error)

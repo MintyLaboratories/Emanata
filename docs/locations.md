@@ -102,7 +102,7 @@ SMB with a blank user tries, in order: anonymous, then the user "Guest", then an
 WebDAV notes:
 
 - Tested with rclone; other servers are untested.
-- Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. A warning says that the password then crosses the local network readable.
+- Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. The form then warns that comics cross the network unencrypted or, with a password, that anyone on the same network can read it.
 
 Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old.
 
@@ -243,7 +243,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
 - The part of the address after the server may hold a personal key (Kavita's), so it is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. The server is not sealed. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
-- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
+- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with the same warning as for shares.
 - Long-press the catalog in the Locations sheet to edit or remove it.
 - A refused sign-in opens the form once, and is not tried again until you retry or change it.
 

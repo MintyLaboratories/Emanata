@@ -54,6 +54,9 @@ class ShareDialog : DialogFragment() {
     /** True once "Clear password" was tapped: a blank password then stores none. */
     private var clearing = false
 
+    /** True when editing a share with a password saved, readable or not. */
+    private var saved = false
+
     /** True when editing a folder another app serves. */
     private var docs = false
 
@@ -62,6 +65,7 @@ class ShareDialog : DialogFragment() {
         val store = ShareStore(context)
         val previous = arguments?.getString(ARG_ID)?.let { store.get(it) }
         clearing = savedInstanceState?.getBoolean(STATE_CLEARING) == true
+        saved = previous != null && (previous.password.isNotEmpty() || previous.passwordLost)
         docs = previous?.kind == ShareKind.DOCUMENTS
         form = LayoutInflater.from(context).inflate(R.layout.dialog_share, null)
         if (docs) {
@@ -91,6 +95,7 @@ class ShareDialog : DialogFragment() {
         speeds.addOnButtonCheckedListener { _, _, _ -> showSpeedHint() }
         showSpeedHint()
         field(R.id.share_path).doAfterTextChanged { showPathHint() }
+        field(R.id.share_password).doAfterTextChanged { showPathHint() }
         if (previous != null && !docs) showPassword(previous)
         val dialog = AlertDialog.Builder(context)
             .setTitle(
@@ -120,19 +125,19 @@ class ShareDialog : DialogFragment() {
 
     /** What is stored of [previous]'s password, and "Clear password" while there is one to clear. */
     private fun showPassword(previous: Share) {
-        val stored = previous.password.isNotEmpty() || previous.passwordLost
         val clear = form.findViewById<View>(R.id.share_password_clear)
-        clear.visibility = if (stored && !clearing) View.VISIBLE else View.GONE
+        clear.visibility = if (saved && !clearing) View.VISIBLE else View.GONE
         clear.setOnClickListener {
             clearing = true
             field(R.id.share_password).text = null
             showPassword(previous)
+            showPathHint()
         }
         form.findViewById<TextInputLayout>(R.id.share_password_layout).helperText = getString(
             when {
-                clearing && stored -> R.string.share_password_cleared
+                clearing && saved -> R.string.share_password_cleared
                 previous.passwordLost -> R.string.share_password_lost
-                stored -> R.string.share_password_keep
+                saved -> R.string.share_password_keep
                 else -> R.string.share_password_none
             }
         )
@@ -178,13 +183,13 @@ class ShareDialog : DialogFragment() {
         }
     }
 
-    /** The path's example, or a warning for a WebDAV address over plain http. */
+    /** The path's example, or one warning for a WebDAV address over plain http: of the password, when there is one. */
     private fun showPathHint() {
         val webDav = kind() == ShareKind.WEBDAV
         val plain = webDav && (DavUrl.parse(text(R.id.share_path)) as? DavUrl.Parsed.Valid)?.url?.secure == false
         form.findViewById<TextInputLayout>(R.id.share_path_layout).helperText = getString(
             when {
-                plain -> R.string.share_http_warning
+                plain -> httpWarning(password = saved && !clearing || text(R.id.share_password).isNotEmpty())
                 webDav -> R.string.share_address_hint
                 else -> R.string.share_path_hint
             }
@@ -271,6 +276,9 @@ class ShareDialog : DialogFragment() {
             R.id.share_speed_slow -> ShareSpeed.SLOW
             else -> ShareSpeed.AUTO
         }
+
+        /** What an address over plain http is warned of: that the [password] can be read, when there is one, else that comics can. */
+        fun httpWarning(password: Boolean): Int = if (password) R.string.share_http_password_warning else R.string.share_http_warning
 
         /** The text saying what [speed] does. */
         fun speedHint(speed: ShareSpeed): Int = when (speed) {

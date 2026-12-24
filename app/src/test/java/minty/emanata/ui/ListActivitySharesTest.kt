@@ -364,6 +364,11 @@ class ListActivitySharesTest {
         dialog.findViewById<TextView>(R.id.share_path)!!.text = "http://192.168.200.7/dav"
         idle()
         assertEquals(activity.getString(R.string.share_http_warning), pathLayout.helperText.toString())
+        // With a password, that is what it warns of, asking nothing.
+        dialog.findViewById<TextView>(R.id.share_password)!!.text = "pw"
+        assertEquals(activity.getString(R.string.share_http_password_warning), pathLayout.helperText.toString())
+        dialog.findViewById<TextView>(R.id.share_password)!!.text = ""
+        assertEquals(activity.getString(R.string.share_http_warning), pathLayout.helperText.toString())
         dialog.findViewById<TextView>(R.id.share_path)!!.text = "https://nas.local/dav/comics"
         dialog.findViewById<TextView>(R.id.share_user)!!.text = "user"
         dialog.findViewById<TextView>(R.id.share_password)!!.text = "pw"
@@ -534,6 +539,54 @@ class ListActivitySharesTest {
         assertFalse(saved.passwordLost)
         assertFalse(saved.thumbnails)
         assertFalse(Remotes.thumbnails("/net/s1/Loose.cbz"))
+    }
+
+    /** The form editing "Share A". */
+    private fun editForm(activity: ListActivity): AlertDialog {
+        openSheet(activity)
+        row("Share A").performLongClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).listView.performItemClick(null, 0, 0)
+        idle()
+        return ShadowDialog.getLatestDialog() as AlertDialog
+    }
+
+    @Test
+    fun aPasswordSavedForPlainHttpIsWarnedOfUntilCleared() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(path = DavUrl(false, "nas.local", 80, "dav")))
+        val activity = launch()
+        val dialog = editForm(activity)
+        val pathLayout = dialog.findViewById<TextInputLayout>(R.id.share_path_layout)!!
+        assertEquals(activity.getString(R.string.share_http_password_warning), pathLayout.helperText.toString())
+        dialog.findViewById<View>(R.id.share_password_clear)!!.performClick()
+        assertEquals(activity.getString(R.string.share_http_warning), pathLayout.helperText.toString())
+        dialog.dismiss()
+        idle()
+    }
+
+    @Test
+    fun theFormOffersAlwaysEncryptOverSmbWithAUser() {
+        val activity = launch()
+        val dialog = editForm(activity)
+        val encrypt = dialog.findViewById<android.widget.CompoundButton>(R.id.share_encrypt)!!
+        val hint = dialog.findViewById<View>(R.id.share_encrypt_hint)!!
+        assertEquals(listOf(View.VISIBLE, View.VISIBLE), listOf(encrypt.visibility, hint.visibility))
+        assertFalse("off at first", encrypt.isChecked)
+        dialog.findViewById<View>(R.id.share_kind_webdav)!!.performClick()
+        assertEquals(listOf(View.GONE, View.GONE), listOf(encrypt.visibility, hint.visibility))
+        dialog.findViewById<View>(R.id.share_kind_smb)!!.performClick()
+        assertEquals(View.VISIBLE, encrypt.visibility)
+        encrypt.isChecked = true
+        dialog.findViewById<TextView>(R.id.share_user)!!.text = ""
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(activity.getString(R.string.share_problem_encrypt_user), dialog.findViewById<TextInputLayout>(R.id.share_user_layout)!!.error.toString())
+        dialog.findViewById<TextView>(R.id.share_user)!!.text = "user"
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the share stored") { !dialog.isShowing }
+        idle()
+        assertTrue(ShareStore(context, box).all().single().encrypt)
+        assertTrue(editForm(activity).findViewById<android.widget.CompoundButton>(R.id.share_encrypt)!!.isChecked)
     }
 
     @Test

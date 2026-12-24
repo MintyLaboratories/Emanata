@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.Bundle
 import android.os.Looper
@@ -120,6 +121,28 @@ class CropViewTest {
         // Along that edge it goes on up.
         touch(MotionEvent.ACTION_MOVE, 190f, 640f)
         assertEquals(Rect(0, 90, 800, 1290), view.bitmapCropRect())
+    }
+
+    @Test
+    fun theBackGestureLeavesTheCornersAlone() {
+        val view = view(1000, 1500, 1000, 1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        fun draw() = view.draw(Canvas(Bitmap.createBitmap(1000, 1500, Bitmap.Config.ARGB_8888)))
+        fun touch(action: Int, x: Float, y: Float) = view.onTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0))
+        fun kept(x: Int, y: Int) = view.systemGestureExclusionRects.any { it.contains(x, y) }
+        draw()
+        // Dragged out to the screen's left edge, half way down.
+        touch(MotionEvent.ACTION_DOWN, 100f, 150f)
+        touch(MotionEvent.ACTION_MOVE, 0f, 700f)
+        touch(MotionEvent.ACTION_UP, 0f, 700f)
+        draw()
+        val crop = view.bitmapCropRect()
+        assertEquals(Rect(0, 700, 900, 1350), crop)
+        for (x in listOf(crop.left, crop.right)) for (y in listOf(crop.top, crop.bottom)) assertTrue("$x, $y", kept(x, y))
+        assertTrue(kept(20, 670))
+        // The rest of the edge goes back as ever.
+        assertFalse(kept(0, 150))
+        assertFalse(kept(0, 1000))
     }
 
     @Test

@@ -55,6 +55,9 @@ class CropView @JvmOverloads constructor(
 
     private val access = Access()
 
+    /** Where a finger takes hold of each corner, kept from the system's back gesture at the screen's edges. */
+    private val corners = List(4) { Rect() }
+
     private var activeHandle = HANDLE_NONE
     private var lastX = 0f
     private var lastY = 0f
@@ -149,6 +152,7 @@ class CropView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val p = preview ?: return
+        keepCorners()
         canvas.drawBitmap(p, displayRect.left, displayRect.top, null)
 
         // Dim the area outside the crop rectangle.
@@ -170,6 +174,17 @@ class CropView @JvmOverloads constructor(
             if (edge.across) canvas.drawLine(at, cropRect.top, at, cropRect.bottom, focusPaint)
             else canvas.drawLine(cropRect.left, at, cropRect.right, at, focusPaint)
         }
+    }
+
+    /** Tells the system where the corners now are ([corners]). */
+    private fun keepCorners() {
+        val r = HANDLE_REACH.toInt()
+        corners.forEachIndexed { i, corner ->
+            val x = (if (i % 2 == 0) cropRect.left else cropRect.right).toInt()
+            val y = (if (i < 2) cropRect.top else cropRect.bottom).toInt()
+            corner.set(x - r, y - r, x + r, y + r)
+        }
+        ViewCompat.setSystemGestureExclusionRects(this, corners)
     }
 
     private fun focusedEdge(): Edge? = Edge.entries.getOrNull(access.keyboardFocusedVirtualViewId)
@@ -320,7 +335,7 @@ class CropView @JvmOverloads constructor(
     }
 
     private fun hitTest(x: Float, y: Float): Int {
-        val r = 44f
+        val r = HANDLE_REACH
         if (near(x, y, cropRect.left, cropRect.top, r)) return HANDLE_TL
         if (near(x, y, cropRect.right, cropRect.top, r)) return HANDLE_TR
         if (near(x, y, cropRect.left, cropRect.bottom, r)) return HANDLE_BL
@@ -375,6 +390,9 @@ class CropView @JvmOverloads constructor(
 
         /** The least width and height a crop has on screen, in pixels. */
         private const val MIN_SIZE = 48f
+
+        /** How far from a corner a finger takes hold of it, in pixels. */
+        private const val HANDLE_REACH = 44f
 
         /** What a key or an accessibility service's step moves an edge by, in percent of the page's side, and what it does with Shift. */
         private const val STEP_PERCENT = 1f

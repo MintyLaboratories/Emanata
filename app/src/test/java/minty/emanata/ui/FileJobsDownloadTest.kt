@@ -18,7 +18,6 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
-import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.net.ChangeRefused
@@ -202,13 +201,14 @@ class FileJobsDownloadTest {
     }
 
     @Test
-    fun aSizeOtherThanTheArchivesFails() {
+    fun aSizeOtherThanTheArchivesGoesByTheFiles() {
         val archive = FakeArchive(web)
         archive.item("item-a", "Item A", archive.cbz("Two.cbz"))
-        archive.serve("item-a", "Two.cbz", archive.cbz("Two.cbz", count = 4).bytes)
+        val now = archive.cbz("Two.cbz", count = 4).bytes
+        archive.serve("item-a", "Two.cbz", now)
         serve(archive.catalog)
-        assertEquals(FileProblem.Kind.CHANGED, (failure(download(CatalogShare.path("item-a", "Two.cbz"))) as FileProblem).kind)
-        assertFalse(dir.exists())
+        assertTrue(download(CatalogShare.path("item-a", "Two.cbz")) is FileWork.Outcome.Done)
+        assertArrayEquals(now, File(dir, "Two.cbz").readBytes())
     }
 
     @Test
@@ -220,6 +220,28 @@ class FileJobsDownloadTest {
         serve(catalog)
         assertTrue(download(CatalogShare.path("f", "a.cbz")) is FileWork.Outcome.Done)
         assertArrayEquals(zip, File(dir, "a.cbz").readBytes())
+    }
+
+    @Test
+    fun aFileReplacedSinceItWasListedIsDownloadedAtOnce() {
+        val zip = Fixtures.zipBytes(entry("1.jpg", image(1)), entry("2.jpg", image(2)))
+        val sent = mapOf<String, (String) -> Unit>(
+            "ranges" to { web.file("books.example", it, zip) },
+            "whole" to { web.file("books.example", it, zip, ranges = false) },
+            "chunks" to { path -> web.on("books.example", path) { MockResponse().setChunkedBody(Buffer().write(zip), 9000) } }
+        )
+        val names = sent.keys.flatMap { listOf("$it-longer.cbz", "$it-shorter.cbz") }
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", names.map { CatalogBook(it, it, it, url("/$it"), size = if ("longer" in it) 1_000L else 9_000_000L) }, Follows.BY_NAME)
+        serve(catalog)
+        for (name in names) {
+            sent.getValue(name.substringBefore('-'))("/$name")
+            val heard = Heard()
+            val outcome = download(CatalogShare.path("f", name), heard = heard)
+            assertTrue("$name: $outcome", outcome is FileWork.Outcome.Done)
+            assertArrayEquals(name, zip, File(dir, name).readBytes())
+            if ("chunks" !in name) assertEquals(name, zip.size.toLong().let { it to it }, heard.reports.last())
+        }
     }
 
     @Test

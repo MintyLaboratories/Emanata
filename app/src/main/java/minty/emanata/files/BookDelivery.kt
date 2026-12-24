@@ -106,11 +106,11 @@ class BookDelivery(
      * The whole of [book] copied into folder [dir], which it makes, with the book's time: with
      * [reuse] from the network cache where that has it, else, as the book may be replaced by
      * what is made of the copy, read back and compared with what the share sent. A size its
-     * listing left out is told by the file itself, or by its end. The book's own name may be too
+     * listing left out, or a catalog's list is behind on, is told by the file itself, or by its end. The book's own name may be too
      * long for the device's storage, so the copy's is short, with its extension.
      */
     fun fetch(book: RemoteFile, dir: File, reuse: Boolean): Fetched {
-        val stat = book.fresh() ?: throw FileProblem(FileProblem.Kind.GONE, book.name)
+        var stat = book.fresh() ?: throw FileProblem(FileProblem.Kind.GONE, book.name)
         dir.mkdirs()
         if (!claim(dir, maxOf(stat.size, stat.about, 0) + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         val copy = File(dir, "book." + Formats.ext(book.name))
@@ -125,6 +125,7 @@ class BookDelivery(
                 Remotes.stream(book.path) to -1L
             }
             whole.use {
+                if (Remotes.isCatalog(book.path)) stat = book.fresh() ?: stat
                 val input = CheckedInput(it, ::checkAlive) { n ->
                     done += n
                     hears.report(false, done, if (size >= 0) size else if (stat.about >= done) stat.about else 0)

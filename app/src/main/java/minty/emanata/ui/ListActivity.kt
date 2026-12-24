@@ -1249,9 +1249,22 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             TAB_BOOKMARKS -> showBookmarks()
             else -> {
                 val dir = currentDir
-                if (dir != null) loadDirectory(dir) else openStartDirectory()
+                if (dir != null) loadDirectory(dir) else openStart()
             }
         }
+    }
+
+    /** Shows Browse, empty, and browses the startup location: finding it may take a share's whole answer. */
+    private fun openStart() {
+        switchingTo(TAB_BROWSE)
+        mode = TAB_BROWSE
+        applyView()
+        adapter.highlightPath = null
+        supportActionBar?.setTitle(R.string.app_name)
+        setPrefix = null
+        displayEntries(emptyList())
+        invalidateOptionsMenu()
+        openStartDirectory()
     }
 
     // ------------------------------------------------------------------ listing

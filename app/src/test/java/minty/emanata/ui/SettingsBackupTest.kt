@@ -539,4 +539,26 @@ class SettingsBackupTest {
         idleUntil("the outcome told") { ShadowToast.getTextOfLatestToast() != null }
         assertEquals("Couldn't save the backup: Not enough free space", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test
+    fun aBackupThatFailsOnceSettingsAreLeftIsStillTold() {
+        deviceId(null)
+        tapBackup().press(DialogInterface.BUTTON_POSITIVE)
+        val writing = CountDownLatch(1)
+        val left = CountDownLatch(1)
+        shadowOf(shown.contentResolver).registerOutputStream(uri, object : OutputStream() {
+            override fun write(b: Int) {
+                writing.countDown()
+                left.await()
+                throw IOException("write failed: ENOSPC (No space left on device)")
+            }
+        })
+        ShadowToast.reset()
+        pick()
+        idleUntil("the file written to") { writing.count == 0L }
+        close()
+        left.countDown()
+        idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals("Couldn't save the backup: Not enough free space", ShadowToast.getTextOfLatestToast())
+    }
 }

@@ -164,7 +164,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }.also { password?.fill('\u0000') }.exceptionOrNull()
             }
             if (failure == null) return@launch toast(R.string.backup_done)
-            Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
+            // Told also once this screen is closed: the file picked holds no backup.
+            val at = context ?: Locales.localized(app)
+            Toast.makeText(at, FileProblemText.failed(at, at.getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
         }
     }
 

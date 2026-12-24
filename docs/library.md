@@ -232,6 +232,7 @@ The model:
 
 - Favorites are marked with a star.
 - **Favorites** are grouped into collapsible **Libraries**, **Sets** and **Comics** by what they hold.
+- A search shows what it finds in collapsed sections too.
 - A folder of comics is a Set; comics two or more levels down make a Library.
 - **Sections in Favorites** (Settings → Library) turns the grouping off.
 - Favorites with the same name get a grayed prefix that tells them apart (`stacks/Comics`, `books…Comics`, `Device…Comics`).

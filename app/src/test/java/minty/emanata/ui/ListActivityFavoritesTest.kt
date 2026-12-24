@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
@@ -128,6 +129,43 @@ class ListActivityFavoritesTest {
         val bottom = (0 until recycler.childCount).maxOf { recycler.getChildAt(it).bottom }
         assertTrue(bottom <= recycler.height - recycler.paddingBottom)
         assertTrue((recycler.adapter as BookAdapter).cellHeight > 0)
+    }
+
+    /** Favorites holding the Set "Solo" and the comic "Tale.cbz", in their sections. */
+    private fun launchWithSections(): ListActivity {
+        val library = Library(context)
+        library.toggleFavorite(folder("Solo", "x.cbz"))
+        library.toggleFavorite(File(root, "Tale.cbz").apply { createNewFile() })
+        Prefs(context).startupTab = Prefs.TAB_FAVORITES
+        return Robolectric.buildActivity(ListActivity::class.java).setup().get().also { it.settle() }
+    }
+
+    /** Taps the row titled [title]. */
+    private fun ListActivity.tap(title: String) {
+        val recycler = findViewById<RecyclerView>(R.id.recycler)
+        recycler.getChildAt(rows(recycler).indexOf(title)).performClick()
+        settle()
+    }
+
+    @Test
+    fun aSearchShowsWhatItFindsInACollapsedSection() {
+        val activity = launchWithSections()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        assertEquals(listOf("Sets", "Solo", "Comics", "Tale.cbz"), rows(recycler))
+        activity.tap("Comics")
+        assertEquals(listOf("Sets", "Solo", "Comics"), rows(recycler))
+        val search = activity.findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_search)
+        search.expandActionView()
+        activity.settle()
+        activity.searchView!!.setQuery("tale", false)
+        activity.settle()
+        assertEquals(listOf("Comics", "Tale.cbz"), rows(recycler))
+        // Its header does not close it meanwhile, nor changes it for later.
+        activity.tap("Comics")
+        assertEquals(listOf("Comics", "Tale.cbz"), rows(recycler))
+        search.collapseActionView()
+        activity.settle()
+        assertEquals(listOf("Sets", "Solo", "Comics"), rows(recycler))
     }
 
     @Test

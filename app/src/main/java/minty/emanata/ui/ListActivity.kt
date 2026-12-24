@@ -1708,10 +1708,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     private fun toggleSection(kind: FavoriteKind) {
+        if (query.isNotBlank()) return
         val collapsed = prefs.collapsedSections
         prefs.collapsedSections = if (kind in collapsed) collapsed - kind else collapsed + kind
         applyFilterAndSort()
     }
+
+    /** The Favorites sections shown closed: none while a search shows what it finds in every one. */
+    private fun closedSections(): Set<FavoriteKind> = if (query.isBlank()) prefs.collapsedSections else emptySet()
 
     private fun sectionTitle(kind: FavoriteKind): String = getString(
         when (kind) {
@@ -1965,7 +1969,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
         if (sorting.grouped) {
             val groups = FavoriteSections.arrange(shown) { favoriteKinds[it.path] }
-            val collapsed = prefs.collapsedSections
+            val collapsed = closedSections()
             sectionItems = groups.map { if (it.kind in collapsed) 0 else it.entries.size }
             adapter.submit(FavoriteSections.rows(groups, collapsed) { sectionTitle(it) })
         } else {

@@ -89,8 +89,8 @@
     <string name="share_speed_measured_slow">測定結果: %1$s（低速）</string>
     <string name="share_speed_unmeasured">未測定です。この共有フォルダの本を開くと測定されます</string>
     <string name="share_speed_hint_auto">「自動」では、2 MB/秒未満、または応答まで1秒を超える共有フォルダを低速とみなします</string>
-    <string name="share_speed_hint_fast">「高速」の共有フォルダでは、測定結果にかかわらず、速度のために処理を省くことはありません</string>
-    <string name="share_speed_hint_slow">「低速」の共有フォルダでは、バックグラウンドでの読み取りを一部省きます</string>
+    <string name="share_speed_hint_fast">「高速」の共有フォルダでは、測定結果にかかわらず、速度のために処理をスキップすることはありません</string>
+    <string name="share_speed_hint_slow">「低速」の共有フォルダでは、バックグラウンドでの読み取りを一部スキップします</string>
     <string name="share_http_warning">暗号化なしのhttp: コミックは暗号化されずにネットワークを流れます</string>
     <string name="share_http_password_warning">暗号化なしのhttp: 同じネットワークにいる誰でもパスワードを読み取れます</string>
     <string name="share_save_failed">パスワードを安全に保存できませんでした。もう一度お試しください</string>
@@ -168,7 +168,7 @@
         <item quantity="other">%1$s件</item>
     </plurals>
     <string name="catalog_nothing">ここに読めるものはありません</string>
-    <string name="catalog_gone">このアイテムはなくなりました</string>
+    <string name="catalog_gone">このアイテムはもうありません</string>
     <string name="catalog_unlisted">先に、この本が載っているカタログのリストを開いてください</string>
     <string name="catalog_unlisted_named">この本をもう一度読むには、先に「%1$s」でこの本が載っているリストを開いてください</string>
     <string name="catalog_unreadable">「%1$s」からの応答を読み取れませんでした</string>
@@ -215,12 +215,12 @@
     <string name="docs_denied">アクセス不可: もう一度追加してください</string>
     <string name="docs_missing">フォルダが見つかりません</string>
     <string name="docs_denied_named">「%1$s」を読み取れなくなりました。もう一度追加してください</string>
-    <string name="docs_missing_named">「%1$s」はなくなりました</string>
+    <string name="docs_missing_named">「%1$s」はもうありません</string>
     <string name="retry">再試行</string>
     <string name="pref_network_cache">ネットワークキャッシュ</string>
     <string name="pref_network_timeout">ネットワークのタイムアウト</string>
     <string name="pref_similar_shares">ネットワーク共有フォルダの重複ファイルも探す</string>
-    <string name="pref_similar_shares_desc">共有フォルダの本を1冊ずつ読み取ります（従量制ネットワークや低速な共有フォルダで省く設定の場合を除く）。共有フォルダのファイルは削除できません。</string>
+    <string name="pref_similar_shares_desc">共有フォルダの本を1冊ずつ読み取ります（従量制ネットワークや低速な共有フォルダでスキップする設定の場合を除く）。共有フォルダのファイルは削除できません。</string>
     <string name="pref_network_cache_desc">ネットワーク共有フォルダから取得したPDFや画像と、そこにあるソリッドアーカイブから展開したページの保存容量です。最後に読んだのが古いものから削除されます</string>
     <string name="share_fetching">共有フォルダから取得中… %1$d%%</string>
     <string name="network_waiting">ネットワーク上の場所の応答を待っています…</string>
@@ -413,10 +413,10 @@
     </plurals>
     <string name="dupes_stopped">完全に同じファイル: すべてのファイルを確認する前に停止しました</string>
     <plurals name="dupes_metered">
-        <item quantity="other">完全に同じファイル: 共有フォルダの%1$d個のファイルは未確認です。従量制ネットワークのため省きました。</item>
+        <item quantity="other">完全に同じファイル: 共有フォルダの%1$d個のファイルは未確認です。従量制ネットワークのためスキップしました。</item>
     </plurals>
     <plurals name="dupes_slow">
-        <item quantity="other">完全に同じファイル: 共有フォルダの%1$d個のファイルは未確認です。低速な共有フォルダのため省きました。</item>
+        <item quantity="other">完全に同じファイル: 共有フォルダの%1$d個のファイルは未確認です。低速な共有フォルダのためスキップしました。</item>
     </plurals>
     <string name="dupes_similar">類似の本（推定）</string>
     <plurals name="dupes_similar_partial">
@@ -430,10 +430,10 @@
         <item quantity="other">類似の本: %2$d冊中%1$d冊が未比較です</item>
     </plurals>
     <plurals name="similar_metered">
-        <item quantity="other">類似の本: 共有フォルダの%1$d冊は未比較です。従量制ネットワークのため省きました。「比較」を押すと読み取ります。</item>
+        <item quantity="other">類似の本: 共有フォルダの%1$d冊は未比較です。従量制ネットワークのためスキップしました。「比較」をタップすると読み取ります。</item>
     </plurals>
     <plurals name="similar_slow">
-        <item quantity="other">類似の本: 共有フォルダの%1$d冊は未比較です。低速な共有フォルダのため省きました。「比較」を押すと読み取ります。</item>
+        <item quantity="other">類似の本: 共有フォルダの%1$d冊は未比較です。低速な共有フォルダのためスキップしました。「比較」をタップすると読み取ります。</item>
     </plurals>
     <plurals name="similar_pages">
         <item quantity="other">%1$dページ · %2$s</item>
@@ -487,7 +487,7 @@
         <item quantity="other">最後に確認した場所にない%1$d冊の本を履歴から外します。</item>
     </plurals>
     <plurals name="confirm_clear_missing_bookmarks_msg">
-        <item quantity="other">最後に確認した場所にない本のしおり%1$d件を削除します。</item>
+        <item quantity="other">最後に確認した場所にない本のしおり%1$d件を消去します。</item>
     </plurals>
     <plurals name="confirm_clear_missing_favorites_msg">
         <item quantity="other">最後に確認した場所にない%1$d件をお気に入りから外します。</item>
@@ -590,7 +590,7 @@
     <string name="paste_canceled">貼り付けをキャンセルしました</string>
     <string name="paste_into_itself">フォルダをそのフォルダ自身の中に入れることはできません</string>
     <string name="paste_already_here">すでにこのフォルダにあります</string>
-    <string name="paste_gone">「%1$s」はなくなりました</string>
+    <string name="paste_gone">「%1$s」はもうありません</string>
     <string name="clash_title">「%1$s」はすでにここにあります</string>
     <string name="clash_replace">置き換える</string>
     <string name="clash_keep_both">両方残す</string>
@@ -637,7 +637,7 @@
     <string name="file_changed">「%1$s」はコピー中に変更されたため、元のファイルを残しました</string>
     <string name="file_differs">「%1$s」のコピーが元と一致しないため、元のファイルを残しました</string>
     <string name="file_incomplete">「%1$s」のコピーが不完全なため、元のファイルを残しました</string>
-    <string name="file_gone">「%1$s」はなくなりました</string>
+    <string name="file_gone">「%1$s」はもうありません</string>
     <string name="file_altered">「%1$s」は選択後に変更されたため、処理しませんでした</string>
     <string name="file_unrestored">「%1$s」は、中断された埋め込みからまだ復元されていません。しばらくしてからもう一度お試しください</string>
     <string name="file_damaged">「%1$s」は破損しており、検出できないページが含まれている可能性があるため、処理しませんでした</string>
@@ -914,7 +914,7 @@
     </plurals>
     <string name="rebuild_fell_back">%1$s（現在「出力先」に書き込めないため）</string>
     <string name="saved_show">表示</string>
-    <string name="unconverted_title">変換しなかったページ</string>
+    <string name="unconverted_title">変換できなかったページ</string>
     <string name="unconverted_compact">次のページは変換できなかったため、そのまま残しました:</string>
     <plurals name="rebuild_reencoded">
         <item quantity="other">%1$s。%2$dページを非常に高い画質で再エンコードしました</item>
@@ -990,7 +990,7 @@
     <string name="new_folder_failed">フォルダを作成できませんでした</string>
     <string name="folder_created">フォルダを作成しました</string>
     <string name="startup_folder_set">起動時のフォルダを設定しました</string>
-    <string name="open_location_failed">ファイルはなくなりました</string>
+    <string name="open_location_failed">ファイルはもうありません</string>
     <string name="recent">最近</string>
     <string name="menu_fit">ページの合わせ方</string>
     <string name="menu_fit_screen">画面に合わせる</string>
@@ -1267,7 +1267,7 @@
     <string name="calibration_kept_previous">以前の設定を引き続き使います。次回もう一度確認します。</string>
     <string name="calibration_kept_defaults">標準の設定を引き続き使います。次回もう一度確認します。</string>
     <string name="calibration_done_title">このデバイスに最適化しました</string>
-    <string name="calibration_done_text">「完了」を押すとライブラリが開きます</string>
+    <string name="calibration_done_text">「完了」をタップするとライブラリが開きます</string>
     <string name="onboarding_location">コミックはどこにありますか？</string>
     <string name="onboarding_choose">フォルダを選択…</string>
     <string name="onboarding_location_hint">ライブラリはここから開きます。後で変更するには、「場所」で「%1$s」を長押ししてください。</string>
@@ -1325,13 +1325,13 @@
     <string name="pref_cat_gestures">ジェスチャーと操作</string>
     <string name="pref_cat_list">ライブラリ</string>
     <string name="pref_cat_network">ネットワーク</string>
-    <string name="pref_metered_skip">従量制ネットワークで省く処理</string>
-    <string name="pref_slow_skip">低速な共有フォルダで省く処理</string>
+    <string name="pref_metered_skip">従量制ネットワークでスキップする処理</string>
+    <string name="pref_slow_skip">低速な共有フォルダでスキップする処理</string>
     <string name="pref_metered_use">従量制ネットワークでのバックグラウンド通信</string>
     <string name="metered_use_none">なし: 従量制ネットワークでは、自分で始めた操作も含め、一切通信しません</string>
     <string name="metered_use_limited">制限あり: 自分で始めた操作だけが通信します</string>
-    <string name="metered_use_full">無制限: 何も省きません</string>
-    <string name="metered_use_custom">カスタム: バックグラウンド通信の一部を省きます</string>
+    <string name="metered_use_full">無制限: 何もスキップしません</string>
+    <string name="metered_use_custom">カスタム: バックグラウンド通信の一部をスキップします</string>
     <string name="pref_metered_start">自分で始めた操作（従量制ネットワーク）</string>
     <string name="metered_start_block">ブロック: 共有フォルダの本を開く操作、ダウンロード、「貼り付け」、「変換」、「比較」を実行しません</string>
     <string name="metered_start_ask">確認する: %1$sを超える場合、共有フォルダの本を開く操作、ダウンロード、「貼り付け」、「変換」の前に確認します</string>
@@ -1446,7 +1446,7 @@
     <string name="ai_model_downloading">%1$s · ダウンロード中 %2$d%%</string>
     <string name="ai_model_failed">%1$s · ダウンロード失敗。再試行するにはもう一度選択してください</string>
     <string name="ai_model_missing">%1$s · 未ダウンロード</string>
-    <string name="ai_model_metered">%1$s · 従量制ネットワークのためダウンロードを省きました。ダウンロードするにはもう一度選択してください</string>
+    <string name="ai_model_metered">%1$s · 従量制ネットワークのためダウンロードをスキップしました。ダウンロードするにはもう一度選択してください</string>
     <string name="ai_model_blocked">%1$s · 従量制ネットワークのためダウンロードをブロックしました</string>
     <string name="ai_model_large">%1$s · 従量制ネットワークでの大きなダウンロードです。ダウンロードするにはもう一度選択してください</string>
     <string name="ai_model_unconfirmed">%1$s · 許可待ちです。ダウンロードするにはもう一度選択してください</string>
@@ -1469,7 +1469,7 @@
     </plurals>
     <string name="ai_models_title">モデル</string>
     <string name="cover_text_section">表紙の文字</string>
-    <string name="cover_text_ppocr">PP-OCRv5モバイル版テキスト検出器</string>
+    <string name="cover_text_ppocr">PP-OCRv5モバイル版文字検出器</string>
     <string name="cover_text_details_ppocr">表紙の文字の位置を検出し、表裏続きの表紙の表側と読む方向を判断します · このデバイス上で動作</string>
     <string name="cover_text_conversion_ppocr">第三者がncnn形式に変換したもの（fp16の重み）です。重みファイルはPaddleOCR-ncnn-CPP v0.3.0のリリースアーカイブに含まれるものです（MIT License）。</string>
     <string name="cover_text_in_use">使用中</string>
@@ -1544,7 +1544,7 @@
     <string name="ai_download_failed_server">サーバーにダウンロードを拒否されました</string>
     <string name="ai_download_failed_mismatch">ダウンロードしたファイルがチェックサムと一致しないため、破棄しました</string>
     <string name="ai_download_failed_space">空き容量が足りません</string>
-    <string name="ai_download_failed_metered">従量制ネットワークのため省きました。このままダウンロードするには「ダウンロード」をタップしてください。</string>
+    <string name="ai_download_failed_metered">従量制ネットワークのためスキップしました。このままダウンロードするには「ダウンロード」をタップしてください。</string>
     <string name="ai_download_failed_blocked">従量制ネットワークのためブロックしました。「設定 › ネットワーク」をご確認ください。</string>
     <string name="ai_download_failed_large">従量制ネットワークでの大きなダウンロードです。このままダウンロードするには「ダウンロード」をもう一度タップしてください。</string>
     <string name="ai_download_failed_unconfirmed">許可待ちです。ダウンロードするには「ダウンロード」をタップしてください。</string>
@@ -1554,8 +1554,8 @@
     <string name="ai_download_ask_msg">%1$s: インターネットから%2$sをダウンロードします。今後確認しないようにするには、「設定 › 画像処理 › モデルのダウンロード」をご確認ください。</string>
     <string name="not_now">今はしない</string>
     <string name="pref_model_ask">モデルのダウンロード</string>
-    <string name="model_ask_ask">モデルや表紙のテキスト検出器をダウンロードする前に毎回確認します</string>
-    <string name="model_ask_never">確認しません: モデルは選択したとき、表紙のテキスト検出器は表紙で必要になったときにダウンロードされます</string>
+    <string name="model_ask_ask">モデルや表紙の文字検出器をダウンロードする前に毎回確認します</string>
+    <string name="model_ask_never">確認しません: モデルは選択したとき、表紙の文字検出器は表紙で必要になったときにダウンロードされます</string>
     <string name="ai_model_info">%1$s\n\n作者: %2$s、ライセンス: %3$s\n提供元: %4$s\n次の場所から変更なしでダウンロード: %5$s</string>
     <string name="ai_author_converted">%1$s（ncnn形式への変換: %2$s）</string>
     <string name="ai_conversion_cunny">mpvシェーダーCuNNy-&lt;size&gt;-DSを、このアプリ用にncnn形式に変換したものです。重みは同じで、入出力をRGBにし、各層の前で端のピクセルを繰り返します。ソースである無改変のシェーダーと変換スクリプトは、同じリポジトリの同じリビジョンにあります。</string>
@@ -1799,9 +1799,9 @@
     <string name="pref_cleared_library">ライブラリのデータを消去しました</string>
     <string name="reset">リセット</string>
     <string name="confirm_clear_history_title">履歴をすべて消去しますか？</string>
-    <string name="confirm_clear_history_msg">すべての本が履歴から外れ、どのページまで読んだかの記録も削除されます。お気に入り、しおり、既読マークは残ります。</string>
+    <string name="confirm_clear_history_msg">すべての本が履歴から外れ、どのページまで読んだかの記録も消去されます。お気に入り、しおり、既読マークは残ります。</string>
     <string name="confirm_clear_bookmarks_title">しおりをすべて消去しますか？</string>
-    <string name="confirm_clear_bookmarks_msg">すべての本のしおりがすべて削除されます</string>
+    <string name="confirm_clear_bookmarks_msg">どの本のしおりもすべて消去されます</string>
     <string name="confirm_clear_favorites_title">お気に入りをすべて消去しますか？</string>
     <string name="confirm_clear_favorites_msg">すべての本とフォルダがお気に入りから外れます。ファイル、履歴、しおり、既読マークは残ります。</string>
     <string name="confirm_clear_cache_title">キャッシュを消去しますか？</string>
@@ -1815,7 +1815,7 @@
     <string name="confirm_clear_stats_msg">読んだ本、読んだページ、読書時間、読書した日数、連続記録が0に戻ります。既読マークは残ります。</string>
     <string name="confirm_clear_stats_title">読書統計を消去しますか？</string>
     <string name="confirm_clear_book_bookmarks_title">この本のしおりを消去しますか？</string>
-    <string name="confirm_clear_book_bookmarks_msg">「%1$s」のしおりがすべて削除されます</string>
+    <string name="confirm_clear_book_bookmarks_msg">「%1$s」のしおりがすべて消去されます</string>
     <string name="confirm_reset_adjust_title">色調補正をリセットしますか？</string>
     <string name="confirm_reset_adjust_msg">この本の明るさ、コントラスト、彩度を、「設定」で指定したデフォルトに戻します</string>
     <string name="confirm_mark_read_title">すべて既読にしますか？</string>

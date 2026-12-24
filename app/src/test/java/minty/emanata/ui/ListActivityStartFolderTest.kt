@@ -4,6 +4,7 @@ import minty.emanata.testing.bookId
 import android.Manifest
 import android.app.Application
 import android.app.Dialog
+import android.content.Intent
 import android.os.Environment
 import android.os.Looper
 import android.os.SystemClock
@@ -18,7 +19,10 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
+import minty.emanata.data.BookIds
+import minty.emanata.data.BookIndex
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -200,6 +204,31 @@ class ListActivityStartFolderTest {
         location(activity, "Device").performClick()
         activity.awaitListed()
         assertEquals(listOf("Device", "Comics"), activity.crumbs())
+    }
+
+    /** A folder to start in handed over leaves nothing to wait for: its listing starts while the start's own does. */
+    @Test
+    fun aTabOpenedWhileTheStartFolderIsListedStopsThatListing() {
+        val go = CountDownLatch(1)
+        BookIds.close()
+        // No listing gets past the Book IDs until let go.
+        BookIndex.reading = { go.await() }
+        try {
+            BookIds.init(context)
+            val intent = Intent(context, ListActivity::class.java).putExtra(ListActivity.EXTRA_START_PATH, comics.absolutePath)
+            val activity = Robolectric.buildActivity(ListActivity::class.java, intent).setup().get()
+            val listing = activity.listJob!!
+            assertEquals(comics.absolutePath, prefs.lastPath)
+            assertFalse("still listed", listing.isCompleted)
+            activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+            assertTrue("stopped by the tab", listing.isCancelled)
+            go.countDown()
+            activity.awaitListed()
+            assertEquals(emptyList<String>(), activity.titles())
+        } finally {
+            go.countDown()
+            BookIndex.reading = {}
+        }
     }
 
     @Test

@@ -149,6 +149,7 @@ import minty.emanata.util.NaturalOrder
 import minty.emanata.util.Timing
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -1491,7 +1492,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         factsJob?.cancel()
         presenceJob?.cancel()
         listedWith = listingNow()
-        listJob = lifecycleScope.launch(block = load)
+        // Kept before it runs: [load] may start the next listing at once, which is then the newest.
+        val job = lifecycleScope.launch(start = CoroutineStart.LAZY, block = load)
+        listJob = job
+        job.start()
     }
 
     private fun snapshot() = LibrarySnapshot.load(library, prefs)

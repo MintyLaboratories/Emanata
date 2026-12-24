@@ -44,7 +44,7 @@ Metered connections have their own limits: Settings → Network. They do not cov
 | Shares and catalogs, with the titles and addresses of books listed in a catalog | Locations: long-press one and remove it |
 | Models, downloaded or imported | Settings → Image processing → Models |
 | Pages and covers shared | The app deletes them when it starts, once 10 minutes old |
-| Unfinished file operations and results not shown yet, with names of books | The app deletes them once finished or shown |
+| Unfinished file operations and results not shown yet, with names of books | The app deletes them once finished or shown; for one cut off on a share, once its folder is opened again |
 | The last folder browsed, free space of locations, search sites' icons, speeds measured on the device, what you last picked or folded in the app's screens, the last book opened from another app | Android's Clear storage for the app |
 
 Android's Clear storage, or uninstalling the app, deletes all of it. Some of the clearing is hidden while **Keep it simple** is on.

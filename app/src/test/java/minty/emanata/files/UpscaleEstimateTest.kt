@@ -86,6 +86,13 @@ class UpscaleEstimateTest {
         assertTrue("more effort takes longer", estimate(UpscaleChain(listOf(two)), effort = 9).of(page(1000, 1500)).seconds > one)
     }
 
+    /** The encoder's seconds per megapixel at effort 7, and a whole page's seconds with the app away and in front. */
+    @Test
+    fun theSeedsMatchWhatTheReferenceTabletMeasured() {
+        for (measured in listOf(0.50, 0.57, 0.58, 0.60)) assertEquals(measured, UpscaleEstimate.encodeSeconds(7), 0.2 * measured)
+        assertEquals(30.2 / 8.6, WorkRates().slowdown(upscaling = true), 0.05)
+    }
+
     @Test
     fun whatWasMadeHereReplacesTheSeedForThatChainAlone() {
         val chain = UpscaleChain(listOf(two))

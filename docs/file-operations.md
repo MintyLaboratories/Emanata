@@ -763,11 +763,19 @@ Each figure is learned from real jobs, only the most recent counting, and blends
 ### Upscaled pages
 
 - They count by pixels, not by format and size: seconds per megapixel, for each set of models that runs on them and each effort (`UpscaleEstimate`). A 4x model's pages near the output cap, which run its 2x, are kept apart.
-- Until such pages were made here, the time is each model's own page time on this device plus 0.4 s of encoding per megapixel made at effort 7. The encoder's figure is a guess, not a measurement.
+- Until such pages were made here, the time is each model's own page time on this device plus 0.58 s of encoding per megapixel made at effort 7. The encoder measured 0.50 to 0.6 s on the reference tablet with the app open. The other efforts' times are guessed from it, not measured.
 - Only the page's decode, models and encoder count. Pauses, waits for a model or a reader, and pages stopped midway teach nothing.
 - Pages finished by an earlier run count as nearly free, as do those kept as they are.
 - The new size is learned as bytes made per byte read, for each set of models and quality. Until then a page is taken to grow by its scale (2x: twice the bytes), which is an assumption.
-- How much slower they run with the app away is learned apart from other work, also starting at 3.5. That it holds for models on the GPU is not measured.
+- How much slower they run with the app away is learned apart from other work, also starting at 3.5. One run on the reference tablet with one model (waifu2x 2x on the GPU) measured that:
+
+  | Seconds per page | App open | App away | Times |
+  |---|---|---|---|
+  | Model | 5.0 | 5.8 | 1.2 |
+  | Encoder | 3.5 | 24.3 | 6.9 |
+  | Whole page | 8.6 | 30.2 | 3.5 |
+
+  Mostly the encoder slows down, so a slower model should lose less and a faster one more. Other models, sizes and efforts are not measured.
 
 ### Before a job
 

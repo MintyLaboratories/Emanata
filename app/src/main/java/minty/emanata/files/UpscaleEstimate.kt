@@ -62,8 +62,15 @@ class UpscaleEstimate(
         /** A page kept as it is, or finished before: read and copied. */
         const val GLANCE = 0.02
 
-        /** Seconds the encoder takes per megapixel made at [effort] on the reference tablet, before any was made here: a guess, not measured. */
-        fun encodeSeconds(effort: Int): Double = 0.4 * when {
+        /**
+         * Seconds the encoder takes per megapixel made at effort 7 on the reference tablet with the
+         * app in front: 0.50 to 0.57 over a tool's five runs, about 0.58 on calibration's pages and
+         * about 0.6 on 24 MP ones.
+         */
+        private const val ENCODE_SECONDS = 0.58
+
+        /** Seconds the encoder takes per megapixel made at [effort], before any was made here: [ENCODE_SECONDS] at effort 7; how the others compare with it is a guess, not measured. */
+        fun encodeSeconds(effort: Int): Double = ENCODE_SECONDS * when {
             effort <= 4 -> 0.3
             effort == 5 -> 0.6
             effort == 6 -> 0.8

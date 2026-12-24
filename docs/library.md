@@ -110,7 +110,7 @@ Values found in the background:
 | Bounce | Glides to the end, rests, glides back |
 | Marquee | Loops leftward, a right-to-left title rightward |
 
-- A title stands at the row's start: the left, or the right in a right-to-left layout, whichever way its own letters run.
+- A title and the details line below it stand at the row's start: the left, or the right in a right-to-left layout, whichever way their own letters run.
 - Only overflowing titles move, at about 30 dp/s, all in sync, paused while scrolling, with soft edges.
 - With system animations removed they hold still, cut in the middle.
 - On a phone, a word too long for its line breaks after `_` or `-`, before a capital or number, or before the extension, else with a hyphen.

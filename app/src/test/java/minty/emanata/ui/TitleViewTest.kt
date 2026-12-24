@@ -145,7 +145,7 @@ class TitleViewTest {
 
     private val still = listOf(TitleDisplay.SINGLE, TitleDisplay.MIDDLE, TitleDisplay.DOUBLE)
 
-    private fun TitleView.towards(rtl: Boolean) = apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
+    private fun <V : View> V.towards(rtl: Boolean) = apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
 
     private fun View.drawn(): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
 
@@ -253,12 +253,24 @@ class TitleViewTest {
     @Test
     fun listAndGridRowsHandTheirDirectionToTheTitle() {
         for (row in listOf(R.layout.item_book_list, R.layout.item_book_grid)) for (rtl in listOf(false, true)) {
-            val parent = FrameLayout(context).apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
+            val parent = FrameLayout(context).towards(rtl)
             LayoutInflater.from(context).inflate(row, parent, true)
             val title = parent.findViewById<TitleView>(R.id.title).apply { text = "Ab" }
             parent.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
             assertAtStart("${context.resources.getResourceEntryName(row)}, rtl $rtl", title.drawn().ink(0, title.height), title.width, rtl)
+        }
+    }
+
+    @Test
+    fun theDetailsLineStandsUnderTheTitleInBothDirections() {
+        for (row in listOf(R.layout.item_book_list, R.layout.item_book_grid)) for (rtl in listOf(true, false)) for (details in listOf("12 books", "42.1 MB", "Missing", hebrew)) {
+            val parent = FrameLayout(context).towards(rtl)
+            LayoutInflater.from(context).inflate(row, parent, true)
+            val line = parent.findViewById<TextView>(R.id.subtitle).apply { text = details }
+            parent.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertAtStart("$details, ${context.resources.getResourceEntryName(row)}, rtl $rtl", line.drawn().ink(0, line.height), line.width, rtl)
         }
     }
 

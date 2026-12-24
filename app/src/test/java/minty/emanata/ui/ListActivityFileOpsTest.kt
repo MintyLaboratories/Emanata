@@ -694,7 +694,9 @@ class ListActivityFileOpsTest {
         val cbz = File(shelf, "Other.cbz")
         settle { cbz.exists() && !other.exists() }
         java.util.zip.ZipFile(cbz).use { z -> assertEquals(listOf("1.png"), z.entries().toList().map { it.name }) }
-        cbz.delete()
+        // Windows deletes no file the screen still reads.
+        awaitLeftoverWork()
+        assertTrue(cbz.delete())
         other.mkdirs()
         unusualFiles()
         val asked = packAnswering(DialogInterface.BUTTON_NEUTRAL)

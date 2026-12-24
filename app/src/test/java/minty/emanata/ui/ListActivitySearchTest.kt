@@ -345,7 +345,9 @@ class ListActivitySearchTest {
             invalidateOptionsMenu()
             assertNotSearching(listOf(folder.name, book.name, added.name, tagged.name))
         }
-        added.delete()
+        // Windows deletes no file a cover is being read from.
+        idleUntil("the covers read") { !(screen.get().findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).coversBusy }
+        assertTrue(added.delete())
         screen.pause().stop().destroy()
     }
 

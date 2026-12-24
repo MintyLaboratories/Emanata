@@ -347,7 +347,7 @@ class FileActionsShareConvertTest {
         assertEquals("The folder's images become a CBZ", plain.message())
         plain.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         val sheet = packSheet(folder(), compacted = true)
-        val warning = "\n\nPixel-perfect and reversible, but older readers may not open JPEG XL pages."
+        val warning = "\n\nPixel-perfect and reversible, but older reader apps may not open JPEG XL pages."
         assertEquals("The folder's images become a CBZ.$warning", sheet.message())
         assertEquals("CBZs of folders on shares go to Device / Comics / Converted; the folders there stay as they are", sheet.savedIn().text.toString())
         assertEquals(View.VISIBLE, sheet.savedIn().visibility)

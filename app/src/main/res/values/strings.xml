@@ -359,7 +359,7 @@
     <string name="fab_open">Open</string>
     <!-- A verb: makes a book's file smaller without changing its pages. -->
     <string name="more_compact">Compact</string>
-    <!-- Rewrites a book so that every other reader app opens it. -->
+    <!-- Rewrites a book so that every reader app opens it. -->
     <string name="more_make_compatible">Make compatible</string>
     <string name="more_compact_lossless">Losslessly compact</string>
     <!-- CBZ: the file format; stays as it is. -->
@@ -1091,9 +1091,9 @@
     <string name="repack_never">Never suggest again</string>
     <string name="repack_started">Repacking as CBZ; it shows in the library</string>
     <string name="repack_message">Copies every page and file as it is into a CBZ, which opens quickly at any page. Nothing is converted.</string>
-    <!-- Readers, here and in the texts of Make compatible: other apps that open comics, not people. -->
-    <string name="compact_warning">Pixel-perfect and reversible, but older readers may not open JPEG XL pages</string>
-    <string name="compatible_message">Converts the comic into legacy formats every reader opens. This may be lossy if no better way is found, but aims for minimal visible loss. Comics compacted by Emanata convert losslessly.</string>
+    <!-- Reader app, in every text: another app that opens comics. "Reader" alone is Emanata's own reading screen. -->
+    <string name="compact_warning">Pixel-perfect and reversible, but older reader apps may not open JPEG XL pages</string>
+    <string name="compatible_message">Converts pages to older formats every reader app opens. Where that can\'t be lossless, quality stays very high. Books compacted by Emanata convert losslessly.</string>
     <!-- A check box: the new file takes the old one's place. -->
     <string name="compact_in_place">In place</string>
     <string name="compact_in_place_hint">Replaces each book once its new file is written and checked; .cbr, .cb7 and .cbt books become .cbz. Off, the new file goes beside it.</string>
@@ -1199,7 +1199,7 @@
     <!-- %1$s: how many books, as "Compacted 2 of 5 books"; %2$s: how much smaller, as "120 MB". -->
     <string name="rebuild_saved">%1$s, saved %2$s</string>
     <string name="compact_nothing">Nothing to compact: no page got smaller</string>
-    <string name="compatible_nothing">Nothing to change: every page already opens in every reader</string>
+    <string name="compatible_nothing">Nothing to change: every page already opens in every reader app</string>
     <string name="repack_nothing">Nothing to repack</string>
     <plurals name="compact_already">
         <item quantity="one">Already compacted: %1$d book left as it was</item>

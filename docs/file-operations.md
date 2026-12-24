@@ -322,13 +322,13 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### The dialog
 
-- It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages".
+- It asks first, warning: "Pixel-perfect and reversible, but older reader apps may not open JPEG XL pages".
 - **Skip hidden pages** (off each time) leaves out the pages hidden with Hide this page. That part can't be reversed.
 - **Embed metadata** and **Review…**: see [Embed metadata](#embed-metadata).
 
 ## Make compatible
 
-**Make compatible** converts a comic into formats every reader opens, and reverses Compact losslessly.
+**Make compatible** converts a book's pages to formats every reader app opens, and reverses Compact losslessly.
 
 ### Lossless conversions
 
@@ -384,7 +384,7 @@ A page of any of these formats over 210 megapixels stays, and is counted and lis
 
 Lossy re-encoding is the one step that changes pixels. The dialog says so, and the message counts those pages:
 
-> Converts the comic into legacy formats every reader opens. This may be lossy if no better way is found, but aims for minimal visible loss. Comics compacted by Emanata convert losslessly.
+> Converts pages to older formats every reader app opens. Where that can't be lossless, quality stays very high. Books compacted by Emanata convert losslessly.
 
 ### Pages left alone
 

@@ -11,12 +11,14 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ScrollView
+import androidx.core.view.descendants
 import androidx.core.widget.NestedScrollView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.slider.Slider
 import minty.emanata.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -153,6 +155,38 @@ class SidewaysSliderTest {
         assertEquals(3f, slider.value)
         assertTrue(provider.performAction(0, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
         assertEquals(4f, slider.value)
+    }
+
+    /** Each layout with room to show whole, so nothing scrolls, and its hidden parts shown. */
+    @Test
+    fun inEveryLayoutATapMovesItAndAVerticalSwipeDoesNot() {
+        val names = File("src/main/res/layout").walk().filter { it.extension == "xml" && "<${SidewaysSlider::class.java.name}" in it.readText() }.map { it.nameWithoutExtension }.toSet()
+        assertTrue("$names", names.containsAll(listOf("sheet_reader", "view_adjustments", "dialog_upscale", "activity_theme", "view_density", "item_ai_model")))
+        for (name in names) {
+            val page = FrameLayout(context)
+            View.inflate(context, R.layout::class.java.getField(name).getInt(null), page)
+            val sliders = page.descendants.filterIsInstance<Slider>().toList()
+            for (s in sliders) generateSequence<View>(s) { it.parent as? View }.forEach { it.visibility = View.VISIBLE }
+            page.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(20_000, View.MeasureSpec.EXACTLY))
+            page.layout(0, 0, 1000, 20_000)
+            for (s in sliders) {
+                val what = "$name ${context.resources.getResourceEntryName(s.id)}"
+                val at = Rect(0, 0, s.width, s.height).also { page.offsetDescendantRectToMyCoords(s, it) }
+                val before = s.value
+                val x = at.left + at.width() * if (before - s.valueFrom < (s.valueTo - s.valueFrom) / 2) 0.9f else 0.1f
+                fun send(action: Int, t: Long, y: Float) = MotionEvent.obtain(0L, t, action, x, y, 0).let {
+                    page.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+                send(MotionEvent.ACTION_DOWN, 0, at.exactCenterY())
+                for (i in 1..12) send(MotionEvent.ACTION_MOVE, 16L * i, at.exactCenterY() - 30f * i)
+                send(MotionEvent.ACTION_UP, 200, at.exactCenterY() - 360f)
+                assertEquals(what, before, s.value)
+                send(MotionEvent.ACTION_DOWN, 1000, at.exactCenterY())
+                send(MotionEvent.ACTION_UP, 1016, at.exactCenterY())
+                assertNotEquals(what, before, s.value)
+            }
+        }
     }
 
     @Test

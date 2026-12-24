@@ -4,12 +4,20 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import androidx.core.view.descendants
+import androidx.core.widget.NestedScrollView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.slider.Slider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
 import minty.emanata.data.FolderLayout
@@ -176,6 +184,59 @@ class ViewerActivitySheetTest {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, viewer.requestedOrientation)
         sheet.tap(R.id.sheet_keep_on)
         assertTrue(prefs.keepScreenOn)
+    }
+
+    /** On a screen so tall that the sheet, once at full height, has nothing to scroll. */
+    @Test
+    @Config(qualifiers = "w800dp-h4000dp")
+    fun aVerticalSwipeOverASliderMovesTheSheetNotTheSlider() {
+        val sheet = ReaderSheet(launch())
+        val behavior = sheet.dialog.behavior
+        val decor = sheet.dialog.window!!.decorView as ViewGroup
+        val page = sheet.view<View>(R.id.sheet_spacing).parent.parent as NestedScrollView
+        val panel = page.parent as View
+        fun rest(state: Int) {
+            behavior.state = state
+            idleUntil("the sheet at rest") { behavior.state == state && !decor.isLayoutRequested && panel.height > 0 }
+        }
+        /** Swipes [dy] px from [slider], at the end its value is farthest from. */
+        fun swipe(slider: Slider, dy: Float) {
+            val at = Rect(0, 0, slider.width, slider.height).also { decor.offsetDescendantRectToMyCoords(slider, it) }
+            assertTrue("$at", at.top >= 0 && at.bottom <= decor.height)
+            val x = at.left + at.width() * if (slider.value - slider.valueFrom < (slider.valueTo - slider.valueFrom) / 2) 0.9f else 0.1f
+            val t = SystemClock.uptimeMillis()
+            fun send(action: Int, step: Int) = MotionEvent.obtain(t, t + 16 * step, action, x, at.exactCenterY() + dy * minOf(step, 10) / 10, 0).let {
+                decor.dispatchTouchEvent(it)
+                it.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0)
+            for (i in 1..10) send(MotionEvent.ACTION_MOVE, i)
+            send(MotionEvent.ACTION_UP, 11)
+        }
+        rest(BottomSheetBehavior.STATE_EXPANDED)
+        val sliders = page.descendants.filterIsInstance<Slider>().toList()
+        assertEquals(5, sliders.size)
+        val values = sliders.map { it.value }
+        val stored = PreferenceManager.getDefaultSharedPreferences(context).all.toMap()
+        for (slider in sliders) {
+            rest(BottomSheetBehavior.STATE_EXPANDED)
+            assertFalse(page.canScrollVertically(1) || page.canScrollVertically(-1))
+            val top = panel.top
+            swipe(slider, -200f)
+            assertEquals(values, sliders.map { it.value })
+            assertEquals(top, panel.top)
+            rest(BottomSheetBehavior.STATE_EXPANDED)
+            swipe(slider, 200f)
+            assertEquals(values, sliders.map { it.value })
+            assertTrue("$top ${panel.top}", panel.top > top)
+        }
+        // From half the screen, a swipe up opens the sheet.
+        rest(BottomSheetBehavior.STATE_COLLAPSED)
+        val top = panel.top
+        swipe(sheet.view(R.id.sheet_spacing), -200f)
+        assertTrue("$top ${panel.top}", panel.top < top)
+        assertEquals(values, sliders.map { it.value })
+        assertEquals(stored, PreferenceManager.getDefaultSharedPreferences(context).all.toMap())
     }
 
     @Test

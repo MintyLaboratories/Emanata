@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
@@ -43,7 +42,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SearchView
 import androidx.coordinatorlayout.widget.CoordinatorLayout
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.core.view.WindowCompat
@@ -119,6 +117,7 @@ import minty.emanata.data.SettingsRepository
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortValues
 import minty.emanata.data.StartupLocation
+import minty.emanata.data.StorageAccess
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.data.TabSort
@@ -242,7 +241,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private val present = HashMap<String, Boolean>()
 
     /** Finds whether items in Favorites, History and Bookmarks are where they were last seen; tests stand in their own. */
-    internal var presenceCheck = PresenceCheck.live()
+    internal var presenceCheck = PresenceCheck.live { hasStorageAccess() }
 
     /** What was found for each item Favorites, History or Bookmarks lists, by path. */
     private val presences = HashMap<String, PresenceCheck.Found>()
@@ -849,14 +848,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ storage
 
-    private fun hasStorageAccess(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.READ_EXTERNAL_STORAGE
-            ) == PackageManager.PERMISSION_GRANTED
-        }
+    private fun hasStorageAccess(): Boolean = StorageAccess.granted(this)
 
     private fun requestStorageAccess() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

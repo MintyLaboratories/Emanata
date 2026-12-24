@@ -15,6 +15,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
 import minty.emanata.data.MissingBooks
+import minty.emanata.data.StorageAccess
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Locales
 
@@ -44,10 +45,11 @@ class MissingScan : ViewModel() {
         if (started) return
         started = true
         val library = Library(context.applicationContext)
+        val seesFiles = StorageAccess.granted(context)
         viewModelScope.launch {
             val found = withContext(AppDispatchers.io) {
                 val job = coroutineContext
-                MissingBooks(library, locations, alive = { job.isActive }, progress = { _progress.value = it }).run()
+                MissingBooks(library, locations, alive = { job.isActive }, progress = { _progress.value = it }, seesFiles = seesFiles).run()
             } ?: return@launch
             found.missing.filter { found.ticked(it) }.mapTo(selected) { it.id }
             _result.value = found

@@ -11,7 +11,7 @@ enum class Presence {
     /** Not there: gone from the device, from a share, or on a share removed from the app. */
     MISSING,
 
-    /** Where it was cannot be reached now: a share offline or failing, a volume not mounted. */
+    /** Where it was cannot be reached now: a share offline or failing, a volume not mounted, the device without access to its files. */
     UNREACHABLE,
 
     /** Not known yet: on a share, before it is asked. */
@@ -20,7 +20,7 @@ enum class Presence {
 
 /**
  * Finds the [Presence] of items by path. [quick] never uses the network: a device item
- * by whether it exists, one on a volume not mounted as unreachable, one on a share removed
+ * by whether it exists, one not seen on a volume not mounted or without access to files as unreachable, one on a share removed
  * from the app as missing at once, one on a share failing now as unreachable, else from
  * what was last found there (a check made since nothing changed, its folder listed from
  * the share within [MEMO_MS], the stat kept, the listing of its folder kept). What
@@ -54,6 +54,9 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         /** True when something is at device [path]. */
         fun exists(path: String): Boolean
+
+        /** True when the app may see the files on the device ([StorageAccess]). */
+        fun seesFiles(): Boolean = true
 
         /** True when the volume whose top folder is [root] is mounted. */
         fun mounted(root: String): Boolean
@@ -144,7 +147,12 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
             val mounted = if (seen != null) seen.mounted.getOrPut(volume) { world.mounted(volume) } else world.mounted(volume)
             if (!mounted) return Found(Presence.UNREACHABLE, settled = true)
         }
-        return Found(if (world.exists(path)) Presence.PRESENT else Presence.MISSING, settled = true)
+        val found = when {
+            world.exists(path) -> Presence.PRESENT
+            world.seesFiles() -> Presence.MISSING
+            else -> Presence.UNREACHABLE
+        }
+        return Found(found, settled = true)
     }
 
     companion object {
@@ -157,8 +165,10 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         /** Items asked of shares at once by one listing. */
         const val LANES = 4
 
-        /** The device and the shares as they are. */
-        fun live(): PresenceCheck = PresenceCheck(LiveWorld)
+        /** The device and the shares as they are; [seesFiles] tells whether the app may see the device's files. */
+        fun live(seesFiles: () -> Boolean): PresenceCheck = PresenceCheck(object : World by LiveWorld {
+            override fun seesFiles(): Boolean = seesFiles()
+        })
     }
 
     internal object LiveWorld : World {

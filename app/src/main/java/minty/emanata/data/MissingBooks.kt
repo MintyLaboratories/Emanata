@@ -23,7 +23,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * files hashed): loose images, books in hidden folders or outside every location, and books
  * whose size is not known. A book found anywhere reachable notes where ([Library.seenAll]);
  * one last seen in a location that cannot be reached now (a share offline, storage not
- * mounted, a listing that failed) is left be, the location named in [Result.skipped].
+ * mounted, a listing that failed, the device and its drives while the app may not see their
+ * files, [seesFiles]) is left be, the location named in [Result.skipped].
  * Blocking; stops, returning null, once [alive] turns false.
  */
 class MissingBooks(
@@ -31,7 +32,8 @@ class MissingBooks(
     private val locations: List<Location>,
     private val alive: () -> Boolean = { true },
     private val progress: (Progress) -> Unit = {},
-    private val lanes: Int = LANES
+    private val lanes: Int = LANES,
+    private val seesFiles: Boolean = true
 ) {
     /** A place books are kept: [key] as [BookLocation] names it, [name] as shown, [root] its top folder. */
     data class Location(val key: String, val name: String, val root: String)
@@ -87,7 +89,7 @@ class MissingBooks(
 
         for (location in locations) {
             if (!alive()) return null
-            val files = walk(location) ?: run {
+            val files = (if (seesFiles || Remotes.isRemote(location.root)) walk(location) else null) ?: run {
                 if (!alive()) return null
                 failed += location
                 null

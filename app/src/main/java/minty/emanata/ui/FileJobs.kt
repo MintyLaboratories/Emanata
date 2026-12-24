@@ -159,7 +159,11 @@ internal class FileJobs(
     fun look(paths: List<String>): Future<List<Result<Node?>>> =
         CompletableFuture.supplyAsync({ paths.map { runCatching { FileSpaces.of(it).stat(it) } } }, Looks.executor)
 
-    /** Where [look] runs: the I/O threads; tests may stand in another. */
+    /** What each folder among [items] holds as they are chosen to be deleted, listed as [look] looks; null for a file, or where the listing failed. */
+    fun lookInside(items: List<FileClipboard.Item>): Future<List<List<Node>?>> =
+        CompletableFuture.supplyAsync({ items.map { item -> if (item.isDir) runCatching { FileSpaces.of(item.path).list(item.path) }.getOrNull() else null } }, Looks.executor)
+
+    /** Where [look] and [lookInside] run: the I/O threads; tests may stand in another. */
     internal object Looks {
         @Volatile
         var executor: Executor = AppDispatchers.io.asExecutor()
@@ -184,10 +188,12 @@ internal class FileJobs(
     private fun same(was: Node?, now: Node?): Boolean =
         was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
 
-    /** True when folder [path] holds nothing by now, as once its books were moved away. */
-    private fun emptied(path: String): Boolean = runCatching {
+    /** True when folder [path] holds nothing but what it [held] as it was chosen, each file unchanged, as once some of its books were moved away. */
+    private fun lessened(path: String, held: List<Node>?): Boolean = runCatching {
         val space = FileSpaces.of(path)
-        space.stat(path)?.let { it.isDirectory && !space.isLink(path, it) } == true && space.list(path).isEmpty()
+        val was = held.orEmpty().associateBy { it.name }
+        space.stat(path)?.let { it.isDirectory && !space.isLink(path, it) } == true &&
+            space.list(path).all { now -> was[now.name].let { if (now.isDirectory) it?.isDirectory == true else same(it, now) } }
     }.getOrDefault(false)
 
     /** Throws where the item at [path] on the device is no longer as it [was]. */
@@ -294,11 +300,13 @@ internal class FileJobs(
 
     /**
      * Deletes [items] one at a time, going on past one that fails; one no longer what was
-     * [chosen] ([look]; a folder empty by now may go), open in the reader or holding a book that is, or that an operation
-     * asked for before this delete [asked] failed to copy, move or convert ([WaitingDeletes]),
-     * is left alone, and said.
+     * [chosen] ([look]; a folder that only lost some of what it [held] ([lookInside]) still is), open in the reader
+     * or holding a book that is, or that an operation asked for before this delete [asked] failed to
+     * copy, move or convert ([WaitingDeletes]), is left alone, and said.
      */
-    fun delete(items: List<FileClipboard.Item>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, asked: Long? = null): FileWork.Outcome {
+    fun delete(
+        items: List<FileClipboard.Item>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, asked: Long? = null, held: Future<List<List<Node>?>>? = null
+    ): FileWork.Outcome {
         val seen = settled(chosen)
         val gone = ArrayList<String>()
         val down = Down()
@@ -312,7 +320,7 @@ internal class FileJobs(
                 p.item(item.name, i, items.size)
             }
             val problem = if (asked != null && WaitingDeletes.keeps(asked, path)) FileProblem(FileProblem.Kind.ALTERED, item.name)
-            else changed(path, seen?.getOrNull(i))?.takeUnless { it.kind == FileProblem.Kind.ALTERED && emptied(path) }
+            else changed(path, seen?.getOrNull(i))?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) }
             if (problem != null) {
                 if (failure == null) failure = problem
                 continue

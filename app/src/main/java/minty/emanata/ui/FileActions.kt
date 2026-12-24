@@ -177,6 +177,7 @@ internal class FileActions(
             onConfirmed()
             val jobs = this.jobs
             val chosen = jobs.look(items.map { it.path })
+            val held = jobs.lookInside(items)
             val asked = FileJobs.WaitingDeletes.ask()
             val unrun = {
                 FileJobs.WaitingDeletes.done(asked)
@@ -184,7 +185,7 @@ internal class FileActions(
             }
             start(FileWork.Kind.DELETE, first.name, items.map { it.path }, unrun = unrun) { p ->
                 try {
-                    jobs.delete(items, chosen, p, asked)
+                    jobs.delete(items, chosen, p, asked, held)
                 } finally {
                     FileJobs.WaitingDeletes.done(asked)
                 }

@@ -498,6 +498,32 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aFolderThatOnlyLostSomeOfWhatItHeldIsDeletedWithTheRest() {
+        for (moved in listOf(true, false)) for (since in listOf(null, "y.cbz", "z.cbz")) {
+            val case = "moved $moved, since $since"
+            val series = tmp.newFolder("Series $moved $since")
+            val (x, y) = listOf("x.cbz", "y.cbz").map { File(series, it).apply { writeBytes(ByteArray(10)) } }
+            File(series, "Inside").mkdirs()
+            assertTrue(series.setLastModified(1_600_000_000_000L))
+            val dest = tmp.newFolder()
+            deleteBehind(series, {
+                if (moved) {
+                    actions.pickUp(listOf(item(x)), move = true)
+                    actions.paste(dest)
+                } else {
+                    actions.delete(listOf(item(x)))
+                    answer(DialogInterface.BUTTON_POSITIVE)
+                }
+            }) { if (since != null) File(series, since).writeBytes(ByteArray(20)) }
+            assertEquals(case, moved, File(dest, "x.cbz").exists())
+            assertFalse(case, x.exists())
+            // What changed or came is not what was chosen to go.
+            assertEquals(case, since != null, y.exists())
+            assertEquals(case, since != null, series.exists())
+        }
+    }
+
+    @Test
     fun whatWentSinceItWasPickedUpIsSaidAsTheRestIsPasted() {
         val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
         val b = File(tmp.root, "b.cbz").apply { writeBytes(ByteArray(10)) }

@@ -240,7 +240,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - An item that fails leaves the others going, and the message says how many were done. One too long for a passing note stays in a dialog, also when the device is turned.
 - A share found unreachable stops the items left on it, with one message.
 - Android 8 to 10 let apps only read SD cards: a change there fails, and the message says the location is read-only. Copying from a card works.
-- A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it is empty by then.
+- A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it only lost some of its files and folders by then: moved out or deleted by an operation before, say.
 - A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. Asked again after that, it deletes.
 - A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste.
 - An item picked up and gone by the time it is pasted fails alone; the rest are pasted.

@@ -1010,6 +1010,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
         for ((kind, step, pref) in pickers) {
+                refreshAi()
             // Unchosen, a step shows its default without storing it, so a later default reaches it.
             if (pref.value == null) {
                 pref.isPersistent = false
@@ -1053,6 +1054,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         manager?.setOnPreferenceClickListener {
             startActivity(android.content.Intent(context, ModelsActivity::class.java))
             true
+        findPreference<AiSizePreference>("pref_ai_sizes")?.onStored = { refreshAi() }
         }
         var shownImported = UserModels.all
         suspend fun show(d: Downloads) {

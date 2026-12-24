@@ -15,6 +15,8 @@ import minty.emanata.data.Prefs
  * accessibility step.
  */
 class AiSizePreference @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : Preference(context, attrs) {
+    /** Runs once a value is stored. */
+    var onStored: () -> Unit = {}
 
     init {
         layoutResource = R.layout.preference_ai_sizes
@@ -34,7 +36,10 @@ class AiSizePreference @JvmOverloads constructor(context: Context, attrs: Attrib
         show(slider.thresholds)
         slider.onChange = { t, done ->
             show(t)
-            if (done) prefs.aiThresholds = t
+            if (done) {
+                prefs.aiThresholds = t
+                onStored()
+            }
         }
     }
 }

@@ -101,7 +101,7 @@ internal data class BenchPlan(
     val behind: Boolean? = null,
     /** Sharpening of pages after scaling, the setting in percent (0-100, 0 off); null keeps it. */
     val sharpen: Int? = null,
-    /** AI processing: the catalog ids run as the global chain, in step order; empty for off; null keeps it. */
+    /** Image processing: the catalog ids run as the global chain, in step order; empty for off; null keeps it. */
     val ai: List<String>? = null,
     /** Whether AI pages' tiles share their GPU buffers or take ncnn's pool ([minty.emanata.ai.TileEngine.sharing]); null: as the reader decides. */
     val aiShared: Boolean? = null

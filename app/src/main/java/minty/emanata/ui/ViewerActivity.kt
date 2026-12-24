@@ -210,7 +210,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var library: Library
     private lateinit var settings: SettingsRepository
 
-    /** AI processing of the pages shown ([PageAdapter.reading]); its models stay open until the reader closes. */
+    /** Image processing of the pages shown ([PageAdapter.reading]); its models stay open until the reader closes. */
     private lateinit var readerAi: ReaderAi
 
     /** The global settings last applied; changes are diffed against it. */
@@ -232,7 +232,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var nightOverlay: View
     private lateinit var autoProgress: View
 
-    /** The AI indicator ([AiDot]). */
+    /** The processing indicator ([AiDot]). */
     private lateinit var aiDot: AiDot
     private lateinit var progress: android.widget.ProgressBar
 
@@ -1113,7 +1113,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * Puts the AI indicator in the window's corner at the bottom right of the page as it is read
+     * Puts the processing indicator in the window's corner at the bottom right of the page as it is read
      * ([AiDot.Corner.of] the turn of the page on screen), clear of the preview strip or the bottom
      * bar while one shows at the bottom, of the toolbar while it shows at the top. The window fits
      * the system bars and the display cutout, so the root's distance from its edges keeps the dot
@@ -4637,7 +4637,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    // ------------------------------------------------------- AI processing
+    // ------------------------------------------------------- image processing
 
     /** The sheet's model picker of each AI step. */
     private val aiPickers = listOf(
@@ -4787,7 +4787,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * none picked, which changes nothing it runs. Default: its own are dropped, which leaves it
      * its folder's; the folder's go, for every book in it, once the book has none of its own or
      * the folder picked none. A folder's picks removed so also turn suggested models down for it.
-     * Picks dropped that ran the only models turn AI processing off ([aiOffIfIdle]).
+     * Picks dropped that ran the only models turn image processing off ([aiOffIfIdle]).
      */
     private fun setAiScope(scope: AiScope) {
         if (scope == aiScope()) return
@@ -4899,7 +4899,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its
      * folder's, else its default chain; the other steps' picks are kept. Picking a model for a
-     * chain that waits while AI processing is off turns that on, for both default chains and
+     * chain that waits while image processing is off turns that on, for both default chains and
      * every folder's picks; None there turns it off once nothing is left to run ([aiOffIfIdle]).
      * With [download], a model not downloaded starts downloading.
      */
@@ -4921,17 +4921,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         followDownloads.run()
     }
 
-    /** Turns AI processing on for model [id] just picked, or off for None ([aiOffIfIdle]). */
+    /** Turns image processing on for model [id] just picked, or off for None ([aiOffIfIdle]). */
     private fun switchAi(id: String?) {
         if (id != null) prefs.aiEnabled = true else aiOffIfIdle()
     }
 
-    /** Turns AI processing off when no default chain, folder or book it runs for picks a model ([AiChain.noneChosen]). */
+    /** Turns image processing off when no default chain, folder or book it runs for picks a model ([AiChain.noneChosen]). */
     private fun aiOffIfIdle() {
         if (prefs.aiEnabled && AiChain.noneChosen(prefs, library.pausingAiPicks())) prefs.aiEnabled = false
     }
 
-    /** Downloads picked model [m] unless in place, asking first while "AI model downloads" asks ([DownloadAsk]). */
+    /** Downloads picked model [m] unless in place, asking first while "Model downloads" asks ([DownloadAsk]). */
     private fun downloadPicked(m: FileSet) {
         if (DownloadAsk.start(this, prefs, aiModels, listOf(m), answered = followDownloads::run) { it.showKeepingFullscreen() }) askedModels += m.id
     }
@@ -4949,7 +4949,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun unconfirmed(d: Downloads, id: String) = (d.states[id] as? DownloadState.Failed)?.failure == DownloadFailure.UNCONFIRMED
 
     /**
-     * While "AI model downloads" asks, asks the user's OK in one dialog for the models this reader
+     * While "Model downloads" asks, asks the user's OK in one dialog for the models this reader
      * started for its pages and holds for it, each once ([askedModels]).
      */
     private fun askStarted() {
@@ -5008,7 +5008,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Takes an item read as a sample of whether AI keeps up with [chain] ([AiKeepUp]); with an
      * alert due, says so in [note]'s bar, whose buttons turn AI off where the chain is picked
-     * ([aiOffAction]) and open the sheet at AI processing. Nothing while the
+     * ([aiOffAction]) and open the sheet at image processing. Nothing while the
      * switch is off ([Prefs.aiPaceWarn]). An alert due while a sheet, dialog or menu is open is
      * dropped: the window starts over, the hour is not spent. The bar goes once Settings turned the
      * switch off or changed the models.
@@ -5033,7 +5033,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * The button leaving pages without AI: every book's of the folder without models of its own, or
      * this book's alone when it has its own or no folder. The picks are kept as None at every step,
-     * AI processing left as it is. Null where neither can be kept.
+     * image processing left as it is. Null where neither can be kept.
      */
     private fun aiOffAction(): ReaderNote.Action? {
         val book = book()
@@ -5103,7 +5103,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * True while the settings and picks leave a cleanup to suggest for [folder], the open book's:
-     * suggestions and AI processing on, suggestions not turned down for it, no models of the
+     * suggestions and image processing on, suggestions not turned down for it, no models of the
      * folder's or the book's own, and no artifact removal in the default chain it runs ([aiKindNext]).
      */
     private fun suggestible(folder: String): Boolean =

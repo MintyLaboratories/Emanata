@@ -307,7 +307,7 @@
             android:text="@string/menu_night" />
 
         <!--
-          AI processing: this book's own models, its folder's, or one of the two default chains,
+          Image processing: this book's own models, its folder's, or one of the two default chains,
           picked for the book or its whole folder
         -->
         <TextView

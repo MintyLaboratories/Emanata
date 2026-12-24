@@ -10,7 +10,7 @@
 - **Internet Archive:** once you add it as a library, archive.org is asked for what you browse, search for and read there, and for covers of its books in your lists. It is told the app's name and version, which it requires of apps; nothing about your device or library. Books come from archive.org's own servers only.
 - **OPDS catalogs you add:** the server is asked for what you browse, search for and read there, with the user and password you entered, and for covers of its books in your lists. What its links name on other servers is fetched there, without your sign-in. No reading progress is sent.
 - **Folders from other apps:** the app that serves one, such as a cloud drive, may go online when Emanata lists or reads it.
-- **AI models:** GitHub and Hugging Face are asked for the models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default nothing downloads without your OK (Settings → AI processing → AI model downloads).
+- **Models:** GitHub and Hugging Face are asked for the models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default nothing downloads without your OK (Settings → Image processing → Model downloads).
 - **Search sites' icons:** when a list of search sites opens, the sites turned on are asked for their icons. Six are on at first: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads. Turn them off in Settings → Library → [Search sites](docs/settings.md#search-sites).
   - Asked for: the home page, `/favicon.ico` and the icon files the page names, which may be on another server. Never what you search for.
   - `.onion` sites are never asked.
@@ -35,7 +35,7 @@ Metered connections have their own limits: Settings → Network. They do not cov
 
 - Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Your data and Storage & cache clear them.
 - Your shares and catalogs. Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
-- AI processing: pages and covers are never uploaded.
+- Image processing: pages and covers are never uploaded.
 
 Android's cloud backup is off for the app. A direct transfer to a new device may copy its data, but not shares and catalogs.
 

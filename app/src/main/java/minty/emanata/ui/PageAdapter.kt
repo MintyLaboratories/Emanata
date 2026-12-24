@@ -1875,7 +1875,7 @@ class PageAdapter(
         request(key, shown = false).prefetch = true
     }
 
-    // ------------------------------------------------------------------ AI processing
+    // ------------------------------------------------------------------ image processing
 
     /**
      * What processing a page needs that only the main thread may read: its chapter's source, its

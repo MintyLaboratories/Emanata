@@ -382,7 +382,7 @@ class UpscaleSheetTest {
         assertTrue(message, ModelNames.short(four) in message && ModelNames.short(half) in message)
         ask.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
         idleUntil("it says it has not started") { ShadowToast.getTextOfLatestToast() != null }
-        assertEquals("Not started. An AI model isn't downloaded.", ShadowToast.getTextOfLatestToast())
+        assertEquals("Not started. A model isn't downloaded.", ShadowToast.getTextOfLatestToast())
         assertNull(choice)
         assertTrue("still there, to pick another", sheet.isShowing)
     }

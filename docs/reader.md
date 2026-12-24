@@ -198,10 +198,10 @@ The fit modes are fit screen, fit width, fit height and stretch.
 - While moving, the page is drawn through a Lanczos3 GPU shader with an anti-ringing clamp (Android 13+; bilinear before).
 - 150 ms after it stops, the visible part is re-rendered with Lanczos3 from the full-resolution page (vector for PDF) at exact screen resolution and swapped in pixel for pixel.
 - Plain pages are kept at full resolution only for the zoomed page or spread.
-- A page processed by AI zooms from the models' own output at full size, not the plain page.
+- A processed page zooms from the models' own output at full size, not the plain page.
 - That output is kept for the item read, the one before it and up to five after it.
 - All of it shares one memory budget and is freed when the reader is hidden.
-- Leaving the reader frees all its pages 2 s after the page AI is working on ends: a garbage collection runs then, as an idle library would not start one.
+- Leaving the reader frees all its pages 2 s after the page being processed ends: a garbage collection runs then, as an idle library would not start one.
 - Once a book has been zoomed in, the output is also kept on disk with the processed page. A page read back from disk (a book opened again) zooms from it with no model run. Books never zoomed in keep none on disk.
 - The zoomed page keeps its output while zoomed; the other page of a spread lets go of its own first. A zoomed page whose output was let go of reads it back from disk at once; with none on disk, it is made again before any page read ahead.
 
@@ -403,12 +403,12 @@ Page info shows:
 - format: lossless or lossy, progressive JPEG, animated, layered AVIF with its layer count
 - file size
 
-For a book AI processes, it also shows what AI last did with the page:
+For a book whose pages are processed, it also shows what was last done with the page:
 
 - its reading size as a share of its pixel size (see *Models by reading size*), and whether as it fits or at print size; a 4000 × 6000 page fit to a 1600 × 2560 screen reads 40%
 - the models not needed at that size
 - the models run at 2x, left out, replaced by the fallback upscaler, or with their results reduced to keep them within 32 MP
-- why it shows without AI: too slow, a model that would not open, and so on
+- why it shows unprocessed: too slow, a model that would not open, and so on
 
 #### Show alone / Pair with next
 
@@ -449,19 +449,19 @@ The **reader settings** sheet holds the reading options in four groups:
 | --- | --- |
 | Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
 | Color | filter, brightness, contrast, saturation, night filter |
-| AI processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
+| Image processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.
 - The sheet opens over half the screen, so changes show behind it.
 
-### When AI can't keep up
+### When processing can't keep up
 
-When pages are turned faster than AI finishes them, a bar at the bottom says so and offers to turn AI off for the folder or book, or to pick lighter models: [Settings](settings.md#warn-when-ai-cant-keep-up).
+When pages are turned faster than they are processed, a bar at the bottom says so and offers to turn it off for the folder or book, or to pick lighter models: [Settings](settings.md#warn-when-processing-cant-keep-up).
 
-### Suggested AI models
+### Suggested models
 
-With AI processing on, a book of low-quality JPEG pages that nothing cleans up yet opens by default with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-ai-models).
+With image processing on, a book of low-quality JPEG pages that nothing cleans up yet opens by default with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-models).
 
 ### Overflow menu
 

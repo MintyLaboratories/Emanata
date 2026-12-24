@@ -64,9 +64,9 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 - Embed metadata: write direction, thumbnail and spread choices into a book's ComicInfo.xml.
 - Find duplicate and similar books.
 
-### [Clean up and enlarge pages with AI](docs/ai-engine.md)
+### [Clean up and enlarge pages](docs/ai-engine.md)
 
-<!-- Screenshot: docs/img/ai-settings.png: Settings → AI processing with its two chains. -->
+<!-- Screenshot: docs/img/ai-settings.png: Settings → Image processing with its two chains. -->
 
 - Off until you turn it on. Runs on your device.
 - Upscale pages, remove print dots, clean up JPEG artifacts.
@@ -108,7 +108,7 @@ Emanata asks for file access on the first launch (**Grant access** in Browse ask
 Emanata goes online only for:
 
 - the network shares and online catalogs you add,
-- AI models, and a small cover text detector,
+- image processing models, and a small cover text detector,
 - the icons of search sites, six of them [on at first](docs/settings.md#search-sites).
 
 Who is asked, and for what: [Privacy](PRIVACY.md).

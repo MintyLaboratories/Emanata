@@ -14,7 +14,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.util.listed
 
 /**
- * Starts downloads of models the user picked, asking first while "AI model downloads" asks
+ * Starts downloads of models the user picked, asking first while "Model downloads" asks
  * ([Prefs.modelAsk]): one dialog for them all, with their names and size. Download starts them
  * confirmed; Not now (or leaving the dialog) holds them for the user's OK
  * ([DownloadFailure.UNCONFIRMED]). Models in place or on their way are left as they are; begun

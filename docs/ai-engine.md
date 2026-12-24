@@ -1,6 +1,6 @@
-# How AI processing runs
+# How image processing runs
 
-How the app runs AI models and shader chains on pages, and where the models come from.
+How the app runs models, shader chains and built-in filters on pages, and where the models come from.
 
 ## Overview
 
@@ -16,17 +16,17 @@ Each model has a step: artifact removal, descreen or upscale.
 
 Which picks a book goes by (`AiChain.forBook`):
 
-- Its own (`Library.aiPicks`), which run even while AI processing is off.
+- Its own (`Library.aiPicks`), which run even while image processing is off.
 - Else its folder's (`Library.folderAiPicks`), which hold only the steps picked for the folder. The other steps follow the default chain, later changes to it included. **None** picked for the folder runs nothing at that step.
 - Else the default chain of its kind (Manga or Everything else).
-- Folder picks and default chains wait while AI processing is off. In the reader sheet, None picked for the last model, or a folder's last models dropped (**Default**), turns it off once neither default chain nor any folder picks one.
-- A folder packed into a book hands it the folder's picks as they are: over the default chain, waiting while AI processing is off (`AiPicks.pauses`).
+- Folder picks and default chains wait while image processing is off. In the reader sheet, None picked for the last model, or a folder's last models dropped (**Default**), turns it off once neither default chain nor any folder picks one.
+- A folder packed into a book hands it the folder's picks as they are: over the default chain, waiting while image processing is off (`AiPicks.pauses`).
 
 ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.
 
 Models are downloaded on demand or imported by the user. None is bundled; the built-in filters are code.
 
-## AI in the reader
+## In the reader
 
 Classes: `ReaderAi`, `AiQueue`.
 
@@ -71,7 +71,7 @@ No model runs on a reduced input. A model whose output of the page would pass 32
 | 3x or 4x with a 2x of its own (OpenComic Upscale Fast v2, Real-ESRGAN AnimeVideo v3, xBRZ), where the 2x output fits | That 2x in its place, downloaded when first needed (`Models.twoX`) |
 | Any other: no 2x of its own (LSDIR 4x, an imported model), its 2x download failed, or even the 2x output passes 32 MP (pages over about 8.4 MP) | As the chain's fallback upscaler says (`Prefs.aiFallback`, `Oversize`) |
 
-The fallback upscaler, one for the manga chain and one for everything else (Settings › AI processing, advanced):
+The fallback upscaler, one for the manga chain and one for everything else (Settings › Image processing, advanced):
 
 | Choice | Runs |
 | --- | --- |
@@ -92,7 +92,7 @@ The fallback upscaler, one for the manga chain and one for everything else (Sett
 3. The result is resampled to exactly the plain page's size and crop, so it swaps in without a jump.
 4. It replaces the plain page in the page cache.
 
-Pages over 8 MP get the same page time as any other; when their models take longer than readers turn pages, "AI can't keep up" says so.
+Pages over 8 MP get the same page time as any other; when their models take longer than readers turn pages, "Processing can't keep up" says so.
 
 ### Memory of a large page
 
@@ -109,8 +109,8 @@ A 23 MP page (4000 x 5750) takes 88 MB as ARGB (MB here is 2^20 bytes). What a 1
 
 - Measured with both savings below, in one run of five pages, each read for 130 s: the most seen was 921 MB, 423 MB of native heap and 498 MB of graphics memory.
 - Without them, two runs: 1,073 MB (510 and 562) and 1,089 MB (529 and 560). Of the 152 MB less than the first, 87 are native heap (the zoom detail let go of earlier) and 64 are graphics memory (tile buffers shared).
-- The same pages read without AI took up to 129 and 219 MB.
-- That is no ceiling: graphics memory still rose by about 19 MB with each page read, with AI and without, so a longer run may take more.
+- The same pages read unprocessed took up to 129 and 219 MB.
+- That is no ceiling: graphics memory still rose by about 19 MB with each page read, processed or not, so a longer run may take more.
 - While a page's output is being made, its zoom detail counts in the budget as if held (`DetailStore.coming`), so the details it will push out go then and not only once it is done. A page stopped or failed halfway leaves them gone; one no model changes takes none.
 - A page made two or more items ahead (a reader turning pages about as fast as they are made) ranks farthest at first. The details of the page read and the next both stay until the turn, so up to then the native heap holds up to 88 MB more: about 511 MB, 1,009 MB in all, computed from the 921 MB above. The turn lets go of the detail of the page before.
 - The tiles of a page this large share their GPU buffers ([below](#shared-tile-buffers)). They are freed after every page.
@@ -203,20 +203,20 @@ While the reader flips through pages, the queue holds (`AiHold`). Flipping means
 - Meanwhile only pages kept on disk of the item read and the next item are read back.
 - The page under way goes on while the reader has not passed it.
 
-### When AI can't keep up
+### When processing can't keep up
 
-Each item read (a page or a spread) can be a sample (`AiSample`, `PageAdapter`) of whether AI keeps up with the reader (`AiKeepUp`). It is a sample when:
+Each item read (a page or a spread) can be a sample (`AiSample`, `PageAdapter`) of whether processing keeps up with the reader (`AiKeepUp`). It is a sample when:
 
 - at least one of its pages needs a model run under the chain read now: not read back from the processed-page cache, and not skipped as needing no model at its size, too large, translucent or failed (a page that ran out of time does count);
 - it stayed up at least 1.5 s;
 - it came by a turn to the next item: not the first after opening the book, a jump or a turn back, and not a sample already since the book was laid out or its chain changed;
-- nothing else held AI back while it was up: battery saver, a model downloading or short of memory, the reader hidden, pages made again after a relayout or a chain change. Heat does not: it counts as slowness, unless a [whole book](#whole-books) is being upscaled, whose doing it may be.
+- nothing else held processing back while it was up: battery saver, a model downloading or short of memory, the reader hidden, pages made again after a relayout or a chain change. Heat does not: it counts as slowness, unless a [whole book](#whole-books) is being upscaled, whose doing it may be.
 
 The item finished when the processed version of each page that needed a run showed for more than 3 s before the reader turned away. An item whose pages were all processed when it came up finished however briefly it stayed.
 
-- Once 10 samples are in, fewer than 7 finished brings the note (Settings → AI processing → **Warn when AI can't keep up**). The window then starts over.
+- Once 10 samples are in, fewer than 7 finished brings the note (Settings → Image processing → **Warn when processing can't keep up**). The window then starts over.
 - The last note's chain and time are kept (`Prefs.aiPaceAlert`, not backed up). No other note comes within the hour while that chain is read, across books and app restarts.
-- An item of another chain read, sample or not (a book opened or reached that runs other models), or a change of the book's chain in settings, starts the window and the hour over: one chain at a time is remembered. A book with AI off changes nothing.
+- An item of another chain read, sample or not (a book opened or reached that runs other models), or a change of the book's chain in settings, starts the window and the hour over: one chain at a time is remembered. A book with image processing off changes nothing.
 - A note due while a sheet, dialog or menu is open is dropped: the window starts over and the hour is not spent.
 - The note is the reader's own bar (`ReaderNote`): one at a time, 8 s (longer where the system's accessibility settings ask for it), above the bottom bar or the preview strip. The end card and the hint move above it. Opening the sheet or another book, or rolling into the next chapter, takes it away. So does coming back from Settings with the warning off or other models running.
 - Its **Turn off for this folder** stores None at every step as the folder's picks, or as the book's own when it has its own picks or no folder.
@@ -233,7 +233,7 @@ The item finished when the processed version of each page that needed a run show
 
 ### Time limits
 
-A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the AI thread. Every step shares this time, descreen included.
+A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the models' thread. Every step shares this time, descreen included.
 
 - Each model keeps back what the models after it are expected to take.
 - A chain expected to run past its time at the rates measured on the device falls back before any model opens, and before the page is decoded, where the page's size is known.
@@ -260,7 +260,7 @@ What is free changes, so a model can be refused for memory as it opens.
 3. If it is refused again, its pages show without it until the reader closes its models (left, or its book's chain changed).
 4. Pages it skipped are tried again once the reader returns.
 
-The AI sheet says which model did not open and why.
+The reader sheet says which model did not open and why.
 
 ### Zoom details
 
@@ -279,13 +279,13 @@ On disk:
 - The first zoom of a book (a zoom held still, past the fit) is remembered for that book, also after a restart. The details of the book still held are written then, the zoomed page's first.
 - At most two writes wait, each holding its bitmap. One past that, or one that fails, is not kept.
 - A page read back from disk brings its detail along. The detail is read from disk at its first zoom (reduced again if its share is smaller now) and counted in the budget from the start.
-- A zoomed processed page whose detail was let go of reads it back from disk at once, off the AI thread, so it never waits on a page being made (`PageEnhancer.readBack`).
-- A zoomed processed page with no detail on disk zooms from the plain page while its detail is made again. It goes before AI work on the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there. When the models skip it, the zoom stays on the plain page and the page read ahead runs again; the detail is tried again like any skipped page.
+- A zoomed processed page whose detail was let go of reads it back from disk at once, off the models' thread, so it never waits on a page being made (`PageEnhancer.readBack`).
+- A zoomed processed page with no detail on disk zooms from the plain page while its detail is made again. It goes before the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there. When the models skip it, the zoom stays on the plain page and the page read ahead runs again; the detail is tried again like any skipped page.
 - A detail on disk that no longer reads is deleted and made again at the next zoom.
 
 ### Processed-page cache
 
-Processed pages are kept in `cache/ai-pages` (`ProcessedStore`) as lossless JPEG XL at effort 1, or PNG where libjxl is missing. They show even while AI is paused.
+Processed pages are kept in `cache/ai-pages` (`ProcessedStore`) as lossless JPEG XL at effort 1, or PNG where libjxl is missing. They show even while image processing is paused.
 
 A page is keyed by:
 
@@ -323,12 +323,12 @@ The reader goes first (`AiTurns`):
 - The job goes on once the reader has needed no model for 15 s. A page begun between two of the reader's would only be thrown away.
 - Each page thrown away all the same doubles that wait, up to 2 min, until one is finished. So a reader turning steadily leaves the device idle, not busy for nothing.
 - A page read that heat put off goes first too: the job waits until it was tried again, 2 min and 5 s at most, and so leaves the reader the first cool moment.
-- While a reader is touched or scrolls, AI on or off, the job waits between tiles.
+- While a reader is touched or scrolls, image processing on or off, the job waits between tiles.
 - Its models also close at each pause for heat or battery saver, and when memory runs low.
 
 ## Where models come from
 
-AI models are downloaded on demand, never bundled, all fetched unchanged at a pinned revision.
+Models are downloaded on demand, never bundled, all fetched unchanged at a pinned revision.
 
 ### Catalogs
 
@@ -349,7 +349,7 @@ In both catalogs:
 
 - `ModelStore` keeps each model in its own folder in `noBackupFilesDir/ai-models`. The folder is not backed up and not cleared with the cache.
 - `ModelDownloads` runs downloads one at a time in the app's process, so they go on when Settings is left. A delete runs beside them; it waits only for that model's own download to stop.
-- While **AI model downloads** asks (`NetRules.askModels`), a download not confirmed is held as `UNCONFIRMED` with nothing fetched, unless its parts are already there. `DownloadAsk` shows the dialog for picks in Settings and the reader and starts the confirmed ones; Download in Models and the detector's Download are confirmations themselves. The app may start a held download by itself again; it stays held while asking.
+- While **Model downloads** asks (`NetRules.askModels`), a download not confirmed is held as `UNCONFIRMED` with nothing fetched, unless its parts are already there. `DownloadAsk` shows the dialog for picks in Settings and the reader and starts the confirmed ones; Download in Models and the detector's Download are confirmations themselves. The app may start a held download by itself again; it stays held while asking.
 - On a metered connection a download the user asks for follows **Actions I start on metered connections** (`NetPolicy.start`): Block holds it as blocked; Ask holds one larger than **Large book size** until asked for again. The app does not start a held download by itself while asking would still hold it. A download that waited its turn is judged again as it comes. Under **None** a running download stops between chunks, its parts kept.
 
 `ModelDownloader` fetches each file in these steps:
@@ -361,7 +361,7 @@ In both catalogs:
 
 ### The covers' text detector
 
-The covers' text detector (`ModelCatalog.TEXT_DETECTOR`) is stored and downloaded the same way, from a pinned Hugging Face revision. Its folder does not count toward the AI models' space.
+The covers' text detector (`ModelCatalog.TEXT_DETECTOR`) is stored and downloaded the same way, from a pinned Hugging Face revision. Its folder does not count toward the models' space.
 
 `DetectorModel` starts its download when a cover first needs it (`CoverArt.focusOf`). A cover needs the text of a wraparound cover for two things:
 
@@ -372,7 +372,7 @@ The download is optional work (`NetPolicy`):
 
 - It never runs twice at once and starts at most every 15 minutes.
 - After 3 failed downloads it does not start until the app starts again or Download in the Models screen asks for it.
-- A request the network settings or **AI model downloads** hold back is no failed download and is asked again a minute later.
+- A request the network settings or **Model downloads** hold back is no failed download and is asked again a minute later.
 
 Covers made while the detector is missing are kept on disk under their own name (`-waiting`). They are served only while it is still missing and deleted once it is there.
 
@@ -422,7 +422,7 @@ Imported models keep the 192 px tile cap (see [Larger GPU tiles for catalog mode
 
 ## How a model runs
 
-AI processing (`ai/`) uses ncnn with Vulkan. ncnn is built from source (`src/main/cpp/Ncnn.cmake`, `ai_ncnn.cpp`) into a library of its own (`libaincnn.so`), loaded on first use.
+Image processing (`ai/`) uses ncnn with Vulkan. ncnn is built from source (`src/main/cpp/Ncnn.cmake`, `ai_ncnn.cpp`) into a library of its own (`libaincnn.so`), loaded on first use.
 
 ### Tiles
 
@@ -567,7 +567,7 @@ In the reader, the first GPU setup that passes its checks is then timed against 
   - In the size pages chose, GPU timings came within -7 to +12 % of the pages that followed for 3 of 4 models; for the fourth, 27 % short in one session and 5 % over in the other. The pages' figure (from 2-3 explored pages) ran 2 % under to 48 % over them. Which of the two estimates the GPU better is not established (2 sessions); waiting for the size's pace narrows the pages' spread.
 - The CPU runs in its own size (below).
 - Rule: the CPU wins when its page is at least 1.7x as fast as the GPU's (`EngineTiming.CPU_FASTER`); short of that the GPU runs, whatever either's CPU time.
-  - Why a fixed bar: energy is not measured on each device, and the GPU uses far less of it. Resampling on the reference tablet on battery used 2.2-2.8x the energy per page on the CPU, and AI pages there took 3-23x less CPU time on the GPU, which also leaves the large cores to the reader's decodes. Calibration holds the CPU to the same bar for plain pages ([formats.md](formats.md#how-the-winner-is-picked)). The bar is a decision, not fitted to measurements.
+  - Why a fixed bar: energy is not measured on each device, and the GPU uses far less of it. Resampling on the reference tablet on battery used 2.2-2.8x the energy per page on the CPU, and processed pages there took 3-23x less CPU time on the GPU, which also leaves the large cores to the reader's decodes. Calibration holds the CPU to the same bar for plain pages ([formats.md](formats.md#how-the-winner-is-picked)). The bar is a decision, not fitted to measurements.
   - At the earlier bar (1.2x) the light upscaler CuNNy faster ran on the CPU of the reference tablet, its pages 1.63x as fast as the GPU's (438 against 712 ms). It now stays on the GPU.
 - Cut-off: the CPU's timing stops once it falls behind: after its first run when that run alone (not held) takes past the GPU's page over 1.7, else once 3 tiles are timed, after each at their mean so far. No CPU pages run on trial unless the timing already finds the CPU 1.7x as fast. Its settling tiles do not judge it: on the reference tablet its first tiles at a cold clock took about twice as long as settled ones (CuNNy faster: 12 ms against 5-10 ms).
   - A CPU cut off after its first run costs that run.
@@ -607,7 +607,7 @@ Heat is read as calibration reads it:
 ### Threads
 
 - Every ncnn call on a model runs on the thread it opened on. That thread lives as long as the process: its OpenMP runtime aborts when started again.
-- The reader's AI pages share one thread, and a whole book's have another. Their ncnn calls still run on one thread, a page at a time.
+- The reader's processed pages share one thread, and a whole book's have another. Their ncnn calls still run on one thread, a page at a time.
 - The covers' text detector has its own, CPU only, so neither waits for the other.
 - Each thread's ncnn threads are placed on the large cores before each CPU run and let go before each GPU run.
 

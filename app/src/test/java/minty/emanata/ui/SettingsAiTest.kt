@@ -57,7 +57,7 @@ import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.RandomAccessFile
 
-/** Settings › AI processing: off by default, a model per step from the catalog, the chain run, battery saver pauses it. */
+/** Settings › Image processing: off by default, a model per step from the catalog, the chain run, battery saver pauses it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsAiTest {
@@ -425,7 +425,7 @@ class SettingsAiTest {
         // Each change reaches the downloads.
         assertFalse(minty.emanata.net.NetPolicy.rules.askModels)
         val index = SettingsSearch.index(fragment.preferenceScreen)
-        assertEquals(Prefs.KEY_MODEL_ASK, SettingsSearch.find(index, "AI model downloads").first().key)
+        assertEquals(Prefs.KEY_MODEL_ASK, SettingsSearch.find(index, "model downloads").first().key)
         assertTrue(SettingsSearch.find(index, "never ask").any { it.key == Prefs.KEY_MODEL_ASK })
         val saved = Prefs(context).exportAll()
         assertEquals(Prefs.MODEL_NEVER, saved[Prefs.KEY_MODEL_ASK])
@@ -448,7 +448,7 @@ class SettingsAiTest {
             assertEquals(choice, Prefs(context).aiSuggest)
             assertEquals(context.getString(summary), pref.summary.toString())
         }
-        assertEquals(Prefs.KEY_AI_SUGGEST, SettingsSearch.find(SettingsSearch.index(fragment.preferenceScreen), "suggest AI").first().key)
+        assertEquals(Prefs.KEY_AI_SUGGEST, SettingsSearch.find(SettingsSearch.index(fragment.preferenceScreen), "suggest models").first().key)
         val saved = Prefs(context).exportAll()
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         assertEquals(AiSuggest.ASK, Prefs(context).aiSuggest)
@@ -608,7 +608,7 @@ class SettingsAiTest {
             assertEquals(context.getString(R.string.ai_none), pref.entries[0].toString())
             // Each by its short name.
             for ((i, m) in offered.withIndex()) assertEquals(ModelNames.short(context, m), pref.entries[i + 1].toString())
-            assertFalse("needs AI processing on", pref.isEnabled)
+            assertFalse("needs image processing on", pref.isEnabled)
         }
         fragment.findPreference<Preference>(Prefs.KEY_AI)!!.performClick()
         assertTrue(Prefs(context).aiEnabled)

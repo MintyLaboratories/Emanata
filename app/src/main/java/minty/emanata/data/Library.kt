@@ -993,7 +993,7 @@ class Library(context: Context) {
         }
     }
 
-    // ---------------- per-book AI processing ----------------
+    // ---------------- per-book image processing ----------------
     /** The AI models book [id]'s pages go through, its own choice; null when it follows its folder's or the global one. */
     fun aiPicks(id: BookId): AiPicks? {
         val o = readObject(KEY_AI).optJSONObject(id.hex) ?: return null
@@ -1042,7 +1042,7 @@ class Library(context: Context) {
         }
     }
 
-    /** Every folder's AI picks, and those of the books that took over a folder's: what runs only while AI processing is on. */
+    /** Every folder's AI picks, and those of the books that took over a folder's: what runs only while image processing is on. */
     fun pausingAiPicks(): List<AiPicks> {
         fun rows(key: String) = readObject(key).let { all -> all.keys().asSequence().mapNotNull { all.optJSONObject(it)?.let(::picksIn) }.toList() }
         return rows(KEY_AI_FOLDERS) + rows(KEY_AI).filter { it.pauses }

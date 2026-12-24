@@ -108,7 +108,7 @@ All advanced:
 
 **Brightness**, **Contrast** and **Saturation** (all 0) for every book.
 
-## AI processing
+## Screen
 
 **AI processing** is off by default.
 
@@ -148,7 +148,7 @@ Under each chain's pickers a load estimate bar sums its models' page times on a 
 
 - Green below 10 s, yellow to 20 s, red past it.
 - It shows no unit or numbers. TalkBack reads it as light, moderate or heavy.
-- When a chain's load estimate is red, the switch's summary notes that heat or battery saver may pause AI processing. It names heat alone while **Pause AI processing** is off.
+- When a chain's load estimate is red, the switch's summary notes that heat or battery saver may pause image processing. It names heat alone while **Pause image processing** is off.
 
 Where a model's page time comes from:
 
@@ -212,21 +212,21 @@ Models that take 16 s or more on the reference tablet are offered only with Keep
 
 ### Downloads and the Models list
 
-A chosen model downloads at once, after asking first while **AI model downloads** says so (below).
+A chosen model downloads at once, after asking first while **Model downloads** says so (below).
 
 - A slider's level downloads as the picker closes.
 - A level passed over on the way stops what the pages shown fetched for it. That is deleted as the picker closes unless it was there or on its way before.
 - A download cut short with the app resumes as Settings open.
 
-#### AI model downloads
+#### Model downloads
 
-**AI model downloads** (Settings → AI processing) covers AI models and the cover text detector:
+**Model downloads** (Settings → Image processing) is for models and the cover text detector:
 
 - **Ask before each download** (default): a download you did not just confirm asks first.
-  - Choosing a model in Settings or the reader, or turning AI processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
+  - Choosing a model in Settings or the reader, or turning image processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
   - **Not now** keeps the choice. The model shows as waiting for your OK until you choose it again or tap Download in Models.
   - Downloads the app would start by itself wait the same way: chosen models as Settings open, the cover text detector when a cover needs it.
-  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: one dialog naming all that a page misses, once per model each time you open the reader. After **Not now**, those pages show without AI until the next time.
+  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: one dialog naming all that a page misses, once per model each time you open the reader. After **Not now**, those pages show unprocessed until the next time.
   - **Page info** of such a page names the models waiting for your OK; **Allow** downloads them.
   - After your OK, metered connection settings still apply.
   - Download in Models is your OK: it never asks.
@@ -265,7 +265,7 @@ Imported models are marked as such (no license is claimed), are offered at their
 
 ### Battery
 
-Battery saver pauses AI processing unless **Pause AI processing** is off. Pages processed before still show.
+Battery saver pauses image processing unless **Pause image processing** is off. Pages processed before still show.
 
 ### In the reader
 
@@ -280,11 +280,11 @@ A page shows at once, then its processed version takes its place at the same siz
 
 A book read right to left runs the Manga chain, others Everything else.
 
-- Reader settings → AI processing → **Default chain** can pick one for the book's whole folder (**Same for the whole folder**, on by default) or for the book alone. Both are kept with the library's data.
-- **This book** gives the book its own models, kept with its other data. They run even while AI processing is off.
+- Reader settings → Image processing → **Default chain** can pick one for the book's whole folder (**Same for the whole folder**, on by default) or for the book alone. Both are kept with the library's data.
+- **This book** gives the book its own models, kept with its other data. They run even while image processing is off.
 - **This folder** gives models to every book in the folder without its own, kept with the library's data.
   - Only the steps picked there are the folder's (**None** included). The others follow the default chain, later changes to it too.
-  - They wait while AI processing is off. Picking one turns it on. Removing the last one turns it off when no default chain or other folder has a model.
+  - They wait while image processing is off. Picking one turns it on. Removing the last one turns it off when no default chain or other folder has a model.
 - **Default** follows Settings, and a change there changes that default chain.
   - From **This book** it goes back to the folder's models, when it has some.
   - From **This folder** it removes the folder's models, for every book in it.
@@ -301,7 +301,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 ### Models by reading size
 
-**Models by reading size** (Settings → AI processing, advanced) skips AI on pages read too small to gain from it. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left without AI.
+**Models by reading size** (Settings → Image processing, advanced) skips models on pages read too small to gain from them. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left unprocessed.
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|
@@ -310,8 +310,8 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 - The handles may cross. A sentence under the slider says what they do.
 - Descreen follows the cleanup handle, like artifact removal.
-- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when that fits, else as *Fallback upscaler for large pages* says (see [How AI processing runs](ai-engine.md#output-over-32-mp)).
-- With Keep it simple on, sizes set away from the defaults show in the AI processing switch's summary.
+- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when that fits, else as *Fallback upscaler for large pages* says (see [How image processing runs](ai-engine.md#output-over-32-mp)).
+- With Keep it simple on, sizes set away from the defaults show in the image processing switch's summary.
 
 #### Reading size
 
@@ -332,7 +332,7 @@ A spread prints at the height of the book's pages.
 
 ### Fallback upscaler for large pages
 
-**Fallback upscaler for large pages** (Settings → AI processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before a model runs.
+**Fallback upscaler for large pages** (Settings → Image processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before a model runs.
 
 | Choice | What happens |
 |---|---|
@@ -344,11 +344,11 @@ A spread prints at the height of the book's pages.
 - A 4× upscaler reaches 32 MP from pages of about 2.1 MP; any upscaler, its 2× version included, from about 8.4 MP.
 - A 2× version whose download failed counts as none.
 - Changing it makes the pages it applies to again.
-- With Keep it simple on, a choice other than None shows in the AI processing switch's summary.
+- With Keep it simple on, a choice other than None shows in the image processing switch's summary.
 
-### AI indicator
+### Processing indicator
 
-**AI indicator** (Settings → AI processing, advanced; off by default) is a small teal dot outlined in magenta in the reader's bottom right corner. It shows while models work on a page of the open book, read-ahead included.
+**Processing indicator** (Settings → Image processing, advanced; off by default) is a small teal dot outlined in magenta in the reader's bottom right corner. It shows while models work on a page of the open book, read-ahead included.
 
 - It shows after 0.3 s of work.
 - It hides once the queue is done, put off (heat, battery saver) or gave up.
@@ -356,19 +356,19 @@ A spread prints at the height of the book's pages.
 - It stays inside the screen's insets and rounded corner, clear of the bars.
 - On a page drawn turned (*Rotate image*) it moves to the corner that is the page's bottom right as it is read: the screen's bottom left, or its top right when left-handed.
 
-### Warn when AI can't keep up
+### Warn when processing can't keep up
 
-**Warn when AI can't keep up** (Settings → AI processing; on by default) lets the reader say when pages are turned before AI has finished them. Off, it never does.
+**Warn when processing can't keep up** (Settings → Image processing; on by default) lets the reader say when pages are turned before they are processed. Off, it never does.
 
-- The note is a bar at the bottom of the reader for 8 s: "AI can't keep up with your reading pace (4 of the last 10 pages)". It has two buttons:
-  - **Turn off for this folder** leaves every book in the folder without AI, except books with their own models. It picks **None** at every step for the folder, so **This folder** in the reader sheet shows it and changes it back. For a book with its own models, or one opened from another app, it reads **Turn off for this book** and does the same for that book alone. AI processing itself stays on.
-  - **AI settings** opens the reader settings sheet at full height, scrolled to AI processing.
-- It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
+- The note is a bar at the bottom of the reader for 8 s: "Processing can't keep up with your reading pace (4 of the last 10 pages)". It has two buttons:
+  - **Turn off for this folder** leaves every book in the folder unprocessed, except books with their own models. It picks **None** at every step for the folder, so **This folder** in the reader sheet shows it and changes it back. For a book with its own models, or one opened from another app, it reads **Turn off for this book** and does the same for that book alone. Image processing itself stays on.
+  - **Change models** opens the reader settings sheet at full height, scrolled to image processing.
+- It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How image processing runs](ai-engine.md#when-processing-cant-keep-up).
 - At most once an hour, across books and app restarts. A change of the models that run (other models picked, or a book opened whose models differ: its own or its folder's, Manga or Everything else) starts the count and the hour over.
 
-### Suggest AI models
+### Suggest models
 
-**Suggest AI models** (Settings → AI processing; needs AI processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
+**Suggest models** (Settings → Image processing; needs image processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
 
 - **Ask** (default): a bar at the bottom of the reader offers the model with three buttons.
   - **Use** picks it for the book's folder at Artifact removal. The other steps still follow the default chain.
@@ -436,7 +436,7 @@ Each acts only while Android's battery saver is on. All are on by default.
 | **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
 | **Preload fewer pages** | At most one screen is preloaded, and nothing from the network |
 | **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
-| **Pause AI processing** | No new pages are processed. Pages processed before still show |
+| **Pause image processing** | No new pages are processed. Pages processed before still show |
 
 ## Performance
 
@@ -453,7 +453,7 @@ The first calibration's screen also asks:
 | Question | Choices | Later |
 |---|---|---|
 | **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#libraries) | Long-press the device in the Locations sheet |
-| **AI model downloads** | Ask before each download (default) / Never ask | Settings → AI processing |
+| **Model downloads** | Ask before each download (default) / Never ask | Settings → Image processing |
 | **Background network use on metered connections** | None / Limited (default) / Full, and whether to ask before large books and models (on by default; off allows them) | Settings → Network |
 
 - Each answer counts at once.

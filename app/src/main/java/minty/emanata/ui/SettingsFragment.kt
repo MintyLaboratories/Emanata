@@ -882,10 +882,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun loadKey(kind: ChainKind) = "ai_load_${kind.key}"
 
     /**
-     * Fills each default chain's AI step choices (none, the imported models, again as they come
+     * Fills each default chain's step choices (none, the imported models, again as they come
      * and go, then the catalog's with their sizes and what they do, slow ones only while Keep it
      * simple is off or when chosen; each group fastest first, [ModelText.choices]), starts downloading a catalog model as it
-     * is chosen, as AI processing is turned on, or (when a download was cut short with the app)
+     * is chosen, as image processing is turned on, or (when a download was cut short with the app)
      * as Settings open, and shows the chains run (hidden advanced choices too), each chain's
      * load estimate ([AiLoad]), each choice's download state and the space models take, as
      * they change.
@@ -948,7 +948,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             refreshAi()
             true
         }
-        // A heavy chain's note names battery saver only while it pauses AI.
+        // A heavy chain's note names battery saver only while it pauses image processing.
         findPreference<Preference>("pref_saver_ai")?.setOnPreferenceChangeListener { _, _ ->
             refreshAi()
             true
@@ -979,7 +979,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             val installed = withContext(AppDispatchers.io) { Models.all().filter { store.installed(it) } }
             val used = withContext(AppDispatchers.io) { store.bytesUsed() }
-            // Each chain's load estimate, of the models it runs whether AI processing is on or not.
+            // Each chain's load estimate, of the models it runs whether image processing is on or not.
             val loads = withContext(AppDispatchers.io) {
                 ChainKind.entries.associateWith { AiLoad.pageMs(AiPicks.of(prefs, it).models, times::estimate) }
             }

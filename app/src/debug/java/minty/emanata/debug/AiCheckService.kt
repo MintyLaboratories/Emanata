@@ -1542,7 +1542,7 @@ class AiCheckService : Service() {
         }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_share)
-            .setContentTitle("Checking AI processing")
+            .setContentTitle("Checking image processing")
             .setOngoing(true)
             .build()
     }

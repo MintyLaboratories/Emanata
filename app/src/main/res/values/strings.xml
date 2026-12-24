@@ -970,7 +970,7 @@
         <item quantity="one">Upscaling %1$d book</item>
         <item quantity="other">Upscaling %1$d books</item>
     </plurals>
-    <!-- Books enlarged by AI. -->
+    <!-- Books enlarged by a model. -->
     <string name="more_upscale">Upscale</string>
     <!-- %1$s: a book. -->
     <string name="upscale_title_one">Upscale %1$s?</string>
@@ -987,7 +987,7 @@
         <item quantity="one">%1$d of %2$d pages won\'t be enlarged and stays as it is: too large, animated or unreadable</item>
         <item quantity="other">%1$d of %2$d pages won\'t be enlarged and stay as they are: too large, animated or unreadable</item>
     </plurals>
-    <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Settings › AI processing</string>
+    <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Settings › Image processing</string>
     <!-- On a step's button, when the books selected use different models there. -->
     <string name="upscale_each_own">Each book\'s own</string>
     <string name="upscale_models_hint_one">Models picked here count for this run only</string>
@@ -1026,9 +1026,9 @@
     <string name="unenlarged_broken">These pages failed and were kept as they were. The original is still there: upscale it again, or with another model, to try them once more:</string>
     <string name="upscale_stopped_title">Upscaling didn\'t finish</string>
     <!-- %1$s: the book. -->
-    <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model.</string>
-    <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
-    <string name="upscale_no_model">No AI model that enlarges is chosen</string>
+    <string name="upscale_model_failed">The model failed on %1$s, which stays as it was. Try again, or pick another model.</string>
+    <string name="upscale_model_missing">A model isn\'t downloaded</string>
+    <string name="upscale_no_model">No model that enlarges is chosen</string>
     <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try.</string>
     <!-- %1$s: the book. -->
     <string name="upscale_not_encoded">Upscaled pages of %1$s couldn\'t be made into JPEG XL, so it stays as it was. Try again later.</string>
@@ -1322,10 +1322,10 @@
     <!-- Why the operation under way waits by itself, in place of its time left. -->
     <string name="op_paused_heat">Paused until the device cools down</string>
     <string name="op_paused_saver">Paused while battery saver is on</string>
-    <string name="op_paused_reader">Paused while the reader\'s AI works</string>
+    <string name="op_paused_reader">Paused while the reader processes pages</string>
     <string name="op_paused_calibration">Paused while this device is measured</string>
     <string name="op_paused_book">Waiting for the book to close</string>
-    <string name="op_paused_model">Waiting for an AI model to download</string>
+    <string name="op_paused_model">Waiting for a model to download</string>
     <string name="op_paused_memory">Paused until more memory is free</string>
     <!-- On a bubble: older bubbles folded away. -->
     <plurals name="op_folded">
@@ -1403,7 +1403,7 @@
     <string name="sheet_layout">Layout</string>
     <string name="sheet_color">Color</string>
     <string name="sheet_behavior">Behavior</string>
-    <string name="sheet_ai">AI processing</string>
+    <string name="sheet_ai">Image processing</string>
     <string name="ai_scope_book">This book</string>
     <string name="ai_scope_folder">This folder</string>
     <string name="ai_scope_default">Default</string>
@@ -1420,7 +1420,7 @@
     <string name="ai_kind_label">Default chain</string>
     <string name="ai_kind_folder">Same for the whole folder</string>
     <string name="ai_kind_auto_hint">Picked by reading direction: books read right to left use Manga</string>
-    <string name="ai_scope_default_off_hint">AI processing is off in Settings; picking a model here turns it on for both default chains, for every book without its own</string>
+    <string name="ai_scope_default_off_hint">Image processing is off in Settings; picking a model here turns it on for both default chains, for every book without its own</string>
     <!-- Three buttons side by side for Fit screen, Fit width and Fit height: one word each. -->
     <string name="fit_screen_short">Screen</string>
     <string name="fit_width_short">Width</string>
@@ -1505,7 +1505,7 @@
     <string name="page_info_pixels_value" translatable="false">%1$d × %2$d</string>
     <string name="page_info_format">Format</string>
     <string name="page_info_bytes">File size</string>
-    <string name="page_info_ai">AI processing</string>
+    <string name="page_info_ai">Image processing</string>
     <!-- %1$d: percent; %2$s: page_info_ai_fit, or a page_info_ai_printed_… text. -->
     <string name="page_info_ai_read">Reading size: %1$d%% of its pixel size (%2$s)</string>
     <!-- In parentheses, after page_info_ai_read. -->
@@ -1514,7 +1514,7 @@
     <string name="page_info_ai_printed_web">printed size of a web comic</string>
     <string name="page_info_ai_printed_album">printed size of a Franco-Belgian album</string>
     <string name="page_info_ai_printed_us">printed size of a US comic</string>
-    <!-- Here and below, the lists are AI models by name. -->
+    <!-- Here and below, the lists are models by name. -->
     <string name="page_info_ai_small">Not needed at this size: %1$s</string>
     <!-- MP: megapixels. -->
     <string name="page_info_ai_half">Run at 2×, as results stop at %1$d MP: %2$s</string>
@@ -1523,11 +1523,11 @@
     <string name="page_info_ai_fallback">%1$s run in its place, as results stop at %2$d MP: %3$s</string>
     <string name="page_info_ai_shrunk">Results reduced to %1$d MP as they were made: %2$s</string>
     <!-- %1$s: an ai_plain_… text. -->
-    <string name="page_info_ai_plain">Shown without AI: %1$s</string>
+    <string name="page_info_ai_plain">Shown unprocessed: %1$s</string>
     <string name="page_info_ai_held">Waiting for your OK to download: %1$s</string>
     <string name="page_info_ai_allow">Allow</string>
     <string name="page_info_ai_done">Processed</string>
-    <!-- Why a page shows without AI, after "Shown without AI: ". -->
+    <!-- Why a page shows as it is, after "Shown unprocessed: ". -->
     <string name="ai_plain_timeout">it would take too long</string>
     <string name="ai_plain_too_large">too large (results stop at %1$d MP)</string>
     <string name="ai_plain_translucent">it has transparency</string>
@@ -1735,7 +1735,7 @@
     <string name="pref_saver_read_ahead_desc">While battery saver is on, at most one screen is preloaded, and nothing from network locations</string>
     <string name="pref_saver_scans">Pause background scans</string>
     <string name="pref_saver_scans_desc">While battery saver is on, the app doesn\'t read page sizes, seams or book facts ahead of need</string>
-    <string name="pref_saver_ai">Pause AI processing</string>
+    <string name="pref_saver_ai">Pause image processing</string>
     <string name="pref_saver_ai_desc">While battery saver is on, no new pages are processed; pages processed before still show</string>
     <string name="pref_keep_simple_desc">Hides advanced options</string>
     <!-- Said by accessibility services of a section of the settings. -->
@@ -1845,10 +1845,10 @@
     <string name="pref_fit">Default fit</string>
     <string name="pref_filter">Default page filter</string>
     <string name="pref_cat_adjustments">Default adjustments</string>
-    <string name="pref_cat_ai">AI processing</string>
-    <string name="pref_ai">AI processing</string>
+    <string name="pref_cat_ai">Image processing</string>
+    <string name="pref_ai">Image processing</string>
     <string name="pref_ai_desc">Pages pass through the models below, in order. Uses more battery.</string>
-    <!-- What an AI model does, as a heading. Artifacts: the blocks and halos JPEG compression leaves. -->
+    <!-- What a model does, as a heading. Artifacts: the blocks and halos JPEG compression leaves. -->
     <string name="pref_ai_artifacts">Artifact removal</string>
     <!-- To descreen: to turn printed dot patterns into even tones. -->
     <string name="pref_ai_descreen">Descreen</string>
@@ -1859,30 +1859,31 @@
     <string name="pref_ai_fallback_desc">For pages already too large to upscale: the upscaled result would pass %1$d MP, and the upscaler has no smaller 2× version that fits. Pages are never reduced first.</string>
     <string name="ai_fallback_none">None, skip</string>
     <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
-    <!-- %1$s: a default chain, as "Manga"; %2$s: its fallback upscaler for large pages: an AI model, or the text above. -->
+    <!-- %1$s: a default chain, as "Manga"; %2$s: its fallback upscaler for large pages: a model, or the text above. -->
     <string name="ai_fallback_of">%1$s, large pages: %2$s</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
-    <string name="pref_ai_sizes_desc" formatted="false">Skips AI on pages read too small to gain from it. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
-    <string name="pref_ai_dot">AI indicator</string>
-    <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while AI works on pages of the open book</string>
-    <string name="pref_ai_pace_warn">Warn when AI can\'t keep up</string>
-    <string name="pref_ai_pace_warn_desc">A note in the reader when pages are turned before AI has finished them; at most once an hour, unless the models change</string>
+    <string name="pref_ai_sizes_desc" formatted="false">Skips models on pages read too small to gain from them. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
+    <string name="pref_ai_dot">Processing indicator</string>
+    <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while pages of the open book are processed</string>
+    <string name="pref_ai_pace_warn">Warn when processing can\'t keep up</string>
+    <string name="pref_ai_pace_warn_desc">A note in the reader when pages are turned before they\'re processed; at most once an hour, unless the models change</string>
     <!-- %1$d of the last %2$d pages; %2$d picks the form. -->
     <plurals name="ai_pace_note">
-        <item quantity="one">AI can\'t keep up with your reading pace (%1$d of the last %2$d page)</item>
-        <item quantity="other">AI can\'t keep up with your reading pace (%1$d of the last %2$d pages)</item>
+        <item quantity="one">Processing can\'t keep up with your reading pace (%1$d of the last %2$d page)</item>
+        <item quantity="other">Processing can\'t keep up with your reading pace (%1$d of the last %2$d pages)</item>
     </plurals>
-    <string name="ai_pace_action">AI settings</string>
+    <!-- A button: opens the choice of models. -->
+    <string name="ai_pace_action">Change models</string>
     <string name="ai_off_folder">Turn off for this folder</string>
     <string name="ai_off_book">Turn off for this book</string>
-    <string name="pref_ai_suggest">Suggest AI models</string>
+    <string name="pref_ai_suggest">Suggest models</string>
     <string name="pref_ai_suggest_ask">Offers a quick cleanup for a folder when its JPEG pages are below quality 90 and nothing cleans them up yet</string>
     <string name="pref_ai_suggest_auto">Uses a quick cleanup for a folder when its JPEG pages are below quality 90 and nothing cleans them up yet; the reader says so, with Undo</string>
     <string name="pref_ai_suggest_off">No suggestions</string>
-    <!-- %1$s: an AI model. -->
+    <!-- %1$s: a model. -->
     <string name="ai_suggest_ask">These JPEG pages may show artifacts. Clean up this folder\'s books with %1$s?</string>
-    <!-- %1$s: an AI model. -->
+    <!-- %1$s: a model. -->
     <string name="ai_suggest_used">Cleaning up this folder\'s JPEG pages with %1$s</string>
     <!-- Buttons beside the question above. -->
     <string name="ai_suggest_use">Use</string>
@@ -1901,10 +1902,10 @@
     <string name="ai_sizes_cleanup_name">Clean up</string>
     <!-- %1$s: a percentage. -->
     <string name="ai_sizes_above">Above %1$s</string>
-    <!-- No AI model. -->
+    <!-- No model. -->
     <string name="ai_none">None</string>
     <string name="ai_model_entry" translatable="false">%1$s · %2$s</string>
-    <!-- %1$s: an AI model; here and below, the texts after " · " tell its state. -->
+    <!-- %1$s: a model; here and below, the texts after " · " tell its state. -->
     <string name="ai_model_downloading">%1$s · downloading %2$d%%</string>
     <string name="ai_model_failed">%1$s · download failed; choose it again to retry</string>
     <string name="ai_model_missing">%1$s · not downloaded</string>
@@ -1921,23 +1922,23 @@
     <string name="ai_load_title">Load estimate</string>
     <!-- %1$s: light, moderate or heavy. -->
     <string name="ai_load_reading">Load estimate: %1$s</string>
-    <!-- How much work the chosen AI models are for the device; after "Load estimate: ". -->
+    <!-- How much work the chosen models are for the device; after "Load estimate: ". -->
     <string name="ai_load_light">light</string>
     <string name="ai_load_moderate">moderate</string>
     <string name="ai_load_heavy">heavy</string>
-    <string name="ai_chain_slow">Heat or battery saver may pause AI processing</string>
-    <string name="ai_chain_slow_heat">Heat may pause AI processing</string>
-    <!-- %1$s: an AI model. -->
+    <string name="ai_chain_slow">Heat or battery saver may pause image processing</string>
+    <string name="ai_chain_slow_heat">Heat may pause image processing</string>
+    <!-- %1$s: a model. -->
     <string name="ai_model_short_of_memory">%1$s couldn\'t open: not enough memory is free, so its pages show without it. Close other apps, then leave and reopen the reader to try it again.</string>
-    <!-- %1$s: an AI model. -->
+    <!-- %1$s: a model. -->
     <string name="ai_model_does_not_open">%1$s doesn\'t run on this device, so pages show without it</string>
     <!-- %1$d: models downloaded; %2$s: the space they take. -->
     <plurals name="ai_models_summary">
         <item quantity="one">%1$d downloaded, %2$s</item>
         <item quantity="other">%1$d downloaded, %2$s</item>
     </plurals>
-    <string name="ai_models_title">AI models</string>
-    <!-- The AI model that finds text on covers. -->
+    <string name="ai_models_title">Models</string>
+    <!-- The model that finds text on covers. -->
     <string name="cover_text_section">Cover text</string>
     <string name="cover_text_ppocr">PP-OCRv5 mobile text detector</string>
     <!-- A wraparound cover: front and back in one picture. -->
@@ -1957,7 +1958,7 @@
     <string name="ai_step_upscale">Upscale</string>
     <string name="ai_model_details" translatable="false">%1$d× · %2$s · %3$s</string>
     <string name="ai_model_scale" translatable="false">%1$d×</string>
-    <!-- What an AI model is good for, in the texts named ai_blurb_…. Model names stay as they are. -->
+    <!-- What a model is good for, in the texts named ai_blurb_…. Model names stay as they are. -->
     <string name="ai_blurb_waifu2x">Faithful, fast and reliable clarity improvement; does little for blurry art or jagged lines</string>
     <string name="ai_blurb_waifu2x_denoise">A balance between faithful and enhanced, sharpening detail; may mildly blur textures</string>
     <string name="ai_blurb_opencomic_upscale">Sharper; may remove noise, ringing and similar flaws in the original; slower than waifu2x</string>
@@ -2025,7 +2026,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_rating_explained">%1$s. %2$s</string>
     <!-- Above the ratings. %1$s: the largest size's name, as "UL". -->
     <string name="ai_ratings_up_to">Ratings of the largest size, %1$s:</string>
-    <!-- Here and below, %1$s: an AI model. -->
+    <!-- Here and below, %1$s: a model. -->
     <string name="ai_model_more_info">More information about %1$s</string>
     <string name="ai_model_less_info">Hide information about %1$s</string>
     <string name="ai_model_level">Level</string>
@@ -2044,13 +2045,13 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_download_failed_unconfirmed">Waiting for your OK. Tap Download to download.</string>
     <!-- Where "one" also stands for 21, 31 and so on, show the number: %1$d. -->
     <plurals name="ai_download_ask_title">
-        <item quantity="one">Download AI model?</item>
-        <item quantity="other">Download %1$d AI models?</item>
+        <item quantity="one">Download model?</item>
+        <item quantity="other">Download %1$d models?</item>
     </plurals>
     <!-- %1$s: models, as a list; %2$s: their size together. -->
-    <string name="ai_download_ask_msg">%1$s: %2$s from the internet. To stop asking, see Settings › AI processing › AI model downloads.</string>
+    <string name="ai_download_ask_msg">%1$s: %2$s from the internet. To stop asking, see Settings › Image processing › Model downloads.</string>
     <string name="not_now">Not now</string>
-    <string name="pref_model_ask">AI model downloads</string>
+    <string name="pref_model_ask">Model downloads</string>
     <string name="model_ask_ask">Ask before each download of a model or the cover text detector</string>
     <string name="model_ask_never">Never ask: models download when chosen, the cover text detector when a cover needs it</string>
     <!-- %1$s: details; %2$s: who made it; %3$s: its license; %4$s and %5$s: web addresses. -->
@@ -2077,7 +2078,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_import_found_enlarges">Enlarges %1$d×; about %2$d s per page on this device</string>
     <string name="ai_import_found_keeps">Keeps the size; about %1$d s per page on this device</string>
     <string name="ai_import_steps_keep">Models that keep the size remove artifacts or descreen; only enlarging ones upscale</string>
-    <string name="ai_import_heavy">Heavy models may be too slow to run live: a page not done in time shows without AI processing, and slow models cost more battery and heat</string>
+    <string name="ai_import_heavy">Heavy models may be too slow to run live: a page not done in time shows unprocessed, and slow models cost more battery and heat</string>
     <string name="ai_import_save">Import</string>
     <string name="ai_import_warn_title">Import %1$s anyway?</string>
     <string name="ai_import_warn_slow">A page would take about %1$d s on this device, more than %2$d s: pages wait long for it, and it costs more battery and heat</string>
@@ -2098,7 +2099,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_import_failed">Not imported</string>
     <string name="ai_import_crashed">Checking %1$s stopped the app, so it wasn\'t imported</string>
     <!-- Why a model can't be imported, after its name in the title. -->
-    <string name="ai_refused_runtime">AI processing can\'t run on this device</string>
+    <string name="ai_refused_runtime">Imported models can\'t run on this device</string>
     <string name="ai_refused_not_loaded">The files don\'t load as an ncnn model (a text .param and its .bin), or the .param and .bin don\'t belong together</string>
     <string name="ai_refused_whole_tile">Its layers look at the whole picture at once, so it can\'t run in tiles without visible seams</string>
     <string name="ai_refused_does_not_run">It fails to run on an RGB picture</string>
@@ -2179,7 +2180,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_ring_desc">Holds back the halos sharp filters leave beside hard edges</string>
     <string name="pref_sharpen">Sharpen after scaling (%)</string>
     <!-- RCAS: the filter's name. -->
-    <string name="pref_sharpen_desc">A light RCAS sharpening of pages and zooms; 0 is off. Not on thumbnails or AI-processed pages.</string>
+    <string name="pref_sharpen_desc">A light RCAS sharpening of pages and zooms; 0 is off. Not on thumbnails or processed pages.</string>
     <string name="pref_tall_threshold">Tall page threshold</string>
     <!-- %1$s: a factor, as "1.50"; %2$s: height to width, as "2.40". -->
     <string name="pref_tall_threshold_summary">%1$s × the screen\'s shape: pages from %2$s:1 are tall</string>

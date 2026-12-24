@@ -16,7 +16,7 @@ import minty.emanata.net.MeteredUse
 
 /**
  * The first launch's questions, in [view] beside the first calibration
- * ([CalibrationScreenActivity]): the device's Location, whether AI model downloads ask, and
+ * ([CalibrationScreenActivity]): the device's Location, whether model downloads ask, and
  * what may use a metered connection. Each answer is stored as it is given, and the library
  * opens at a Location picked ([Prefs.locationPicked]). The folder picker open over it comes
  * back, at its folder, on a screen made again with what [save] kept in [saved]. Nothing here

@@ -37,7 +37,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/** AI processing of the reader's pages, as [minty.emanata.ui.PageAdapter] asks for it through an [AiQueue]. */
+/** Image processing of the reader's pages, as [minty.emanata.ui.PageAdapter] asks for it through an [AiQueue]. */
 interface PageEnhancer {
     /** The thread [enhance] runs on. */
     val worker: CoroutineDispatcher
@@ -109,7 +109,7 @@ interface PageEnhancer {
 }
 
 /**
- * The reader's AI processing: each book's chain ([AiChain.forBook]: its own picks, else its
+ * The reader's image processing: each book's chain ([AiChain.forBook]: its own picks, else its
  * folder's over the default chain of its [ChainKind]), models opened once as [Session]s and kept until closed ([closeModels]), pages kept on disk
  * ([ProcessedStore]). A page is processed from its full-size decode (pages past the output cap,
  * [MAX_INPUT_PIXELS], are skipped) and resampled to exactly the plain page's size, so it swaps in without
@@ -1315,7 +1315,7 @@ class ReaderAi internal constructor(
         /** Where shader chains keep their compiled passes in [context]: a cache, made again when cleared. */
         fun programsIn(context: Context): File = File(context.cacheDir, "shader-programs")
 
-        /** The reader's AI processing in [context], with the library's picks per book and folder. */
+        /** The reader's image processing in [context], with the library's picks per book and folder. */
         fun of(context: Context): ReaderAi {
             val app = context.applicationContext
             val library = Library(app)

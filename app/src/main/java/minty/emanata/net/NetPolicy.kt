@@ -106,7 +106,7 @@ enum class MeteredUse(val key: String) {
  * What is skipped on a metered connection ([metered]) and on a slow share ([slow]); [meteredNone]:
  * every transfer on a metered connection is blocked, background or user-started; [started]: what
  * an action the user starts does on a metered connection otherwise, asking above [largeMb];
- * [askModels]: "AI model downloads" asks before each model or detector download the user did not
+ * [askModels]: "Model downloads" asks before each model or detector download the user did not
  * just confirm (minty.emanata.ai.ModelDownloads).
  */
 data class NetRules(

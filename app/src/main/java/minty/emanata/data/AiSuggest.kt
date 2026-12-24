@@ -1,6 +1,6 @@
 package minty.emanata.data
 
-/** "Suggest AI models": what the reader does with a model that would help a folder's books ([minty.emanata.ai.AiSuggestion]). */
+/** "Suggest models": what the reader does with a model that would help a folder's books ([minty.emanata.ai.AiSuggestion]). */
 enum class AiSuggest(val key: String) {
     /** Offers it in a bar. */
     ASK("ask"),

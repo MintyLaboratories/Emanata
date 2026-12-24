@@ -202,11 +202,11 @@ class ViewerActivityAiPaceTest {
         assertTrue(sheet.isShowing)
         val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
         val scroll = heading.parent.parent as NestedScrollView
-        idleUntil("the sheet scrolled to AI processing") { heading.top > 0 && scroll.scrollY > 0 && sheet.behavior.state != BottomSheetBehavior.STATE_SETTLING }
+        idleUntil("the sheet scrolled to image processing") { heading.top > 0 && scroll.scrollY > 0 && sheet.behavior.state != BottomSheetBehavior.STATE_SETTLING }
         return sheet
     }
 
-    /** The AI processing heading lies within the part of [sheet] on screen. */
+    /** The image processing heading lies within the part of [sheet] on screen. */
     private fun assertHeadingShown(sheet: BottomSheetDialog) {
         val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
         val scroll = heading.parent.parent as NestedScrollView
@@ -455,7 +455,7 @@ class ViewerActivityAiPaceTest {
         assertNull(shownNote(viewer))
         assertEquals(AiPicks.NONE, Library(context).folderAiPicks(folder.path))
         assertFalse(runs(viewer))
-        assertTrue("AI processing stays on", Prefs(context).aiEnabled)
+        assertTrue("image processing stays on", Prefs(context).aiEnabled)
         assertFalse("another book of the folder", runs(open(bookIn(folder, "Sample v02.cbz", pages = 12)).get()))
         assertTrue("a book elsewhere", runs(open(book("Other v01.cbz")).get()))
     }

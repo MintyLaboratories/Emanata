@@ -627,7 +627,7 @@ class Prefs(context: Context) {
         get() = bool(KEY_SAVER_SCANS, true)
         set(v) = put(KEY_SAVER_SCANS, v)
 
-    /** While battery saver is on, AI processing pauses ([Thrift]). */
+    /** While battery saver is on, image processing pauses ([Thrift]). */
     var saverAi: Boolean
         get() = bool(KEY_SAVER_AI, true)
         set(v) = put(KEY_SAVER_AI, v)
@@ -676,9 +676,9 @@ class Prefs(context: Context) {
         get() = str(KEY_METERED_WARN_MB, DEFAULT_METERED_WARN_MB.toString()).toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_METERED_WARN_MB
         set(v) = put(KEY_METERED_WARN_MB, v.toString())
 
-    // ---------------------------------------------------------------- AI processing
+    // ---------------------------------------------------------------- image processing
 
-    /** "AI model downloads": true (default, "Ask before each download") asks before each download the user did not just confirm; false: never asks. */
+    /** "Model downloads": true (default, "Ask before each download") asks before each download the user did not just confirm; false: never asks. */
     var modelAsk: Boolean
         get() = str(KEY_MODEL_ASK, MODEL_ASK) != MODEL_NEVER
         set(v) = put(KEY_MODEL_ASK, if (v) MODEL_ASK else MODEL_NEVER)
@@ -698,7 +698,7 @@ class Prefs(context: Context) {
         get() = bool(KEY_AI_PACE_WARN, true)
         set(v) = put(KEY_AI_PACE_WARN, v)
 
-    /** "Suggest AI models": whether the reader offers a model for books that would gain from one, uses it, or does neither. */
+    /** "Suggest models": whether the reader offers a model for books that would gain from one, uses it, or does neither. */
     var aiSuggest: AiSuggest
         get() = AiSuggest.of(sp.getString(KEY_AI_SUGGEST, null))
         set(v) = put(KEY_AI_SUGGEST, v.key)

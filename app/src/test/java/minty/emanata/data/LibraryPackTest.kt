@@ -196,7 +196,7 @@ class LibraryPackTest {
         prefs.setAiModel(AiStep.UPSCALE, ModelCatalog.forStep(AiStep.UPSCALE).last().id)
         assertEquals(ofFolder(), ofBook())
         assertEquals(ModelCatalog.forStep(AiStep.UPSCALE).last(), ofBook().last())
-        // It pauses with AI processing, as the folder's did, even with every step picked.
+        // It pauses with image processing, as the folder's did, even with every step picked.
         library.setFolderAiPicks(folder, AiPicks.NONE.with(AiStep.ARTIFACTS, picks.id(AiStep.ARTIFACTS)))
         carry()
         assertEquals(1, ofBook().size)

@@ -197,7 +197,7 @@ enum class DownloadFailure {
     /** Not started: asked for, larger than the large-book size on this metered connection; asked for again, it downloads. */
     LARGE,
 
-    /** Not started: the user did not confirm it while "AI model downloads" asks ([minty.emanata.net.NetRules.askModels]). */
+    /** Not started: the user did not confirm it while "Model downloads" asks ([minty.emanata.net.NetRules.askModels]). */
     UNCONFIRMED
 }
 

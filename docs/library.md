@@ -162,11 +162,11 @@ Where the size and the pages do not both fit a phone's grid cell, the pages shor
 
 - A cover comes from the book's first page not hidden ("Hide this page"), or from the page chosen with "Set as thumbnail".
 - Covers are made at the exact size of their cell (Lanczos3-scaled, drawn 1:1) and cached losslessly.
-- Covers already made show at once, ahead of those being made.
+- Those already made show at once, ahead of those being made.
 - Switching tab or folder drops covers still loading, so the view shown goes first.
 - Facts found later (page counts, read marks) change only a row's text, never its cover.
 - Books whose cover page is a layered AVIF show every visible cover from its first layer first, then each full cover replaces it in place.
-- A JPEG 2000 cover page decodes only its coarsest resolution level that still covers the cell, unless it is wide enough to be a wraparound.
+- A JPEG 2000 page decodes only its coarsest resolution level that still covers the cell, unless it is wide enough to be a wraparound cover.
 
 ### Bookmark covers
 
@@ -195,9 +195,9 @@ The **Cover text detector** is PaddleOCR's PP-OCRv5 mobile detector on ncnn, run
 The model:
 
 - The detector is not in the app. Its 2.4 MB model downloads the first time a cover needs it.
-- This is an automatic download that the **Skip on metered connections** setting can hold back. While **AI model downloads** asks before each download (the default), it waits for Download in Models instead.
+- This is an automatic download that the **Skip on metered connections** setting can hold back. While **Model downloads** asks before each download (the default), it waits for Download in Models instead.
 - Until it is there, a wraparound cover without a barcode shows whole; it is made again once the model arrives.
-- Settings → AI processing → **Models** shows its state, with a Download button while it is missing. Tapping its row shows its size, license and source.
+- Settings → Image processing → **Models** shows its state, with a Download button while it is missing. Tapping its row shows its size, license and source.
 
 ## Peek
 
@@ -304,7 +304,7 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 **Export backup** and **Restore backup** (Settings → Your data) use a JSON file you choose.
 
 - It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs and background pictures.
-- Folders from other apps, downloaded AI models and imported ones are left out.
+- Folders from other apps, downloaded models and imported ones are left out.
 - Passwords: [Passwords and backups](locations.md#passwords-and-backups).
 - A restore replaces your library data and settings: settings the backup does not hold go back to their defaults. Your own themes stay if it has none. Its shares and catalogs are added to yours.
 - Backups made by ComicReader restore too.

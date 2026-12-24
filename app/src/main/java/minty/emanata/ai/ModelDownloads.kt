@@ -82,7 +82,7 @@ object ModelDownloads {
      * ([DownloadFailure.METERED]) instead. One asked for follows [NetPolicy.start] there: blocked
      * ([DownloadFailure.BLOCKED]), or held when larger than the large-book size
      * ([DownloadFailure.LARGE]) until asked for again; the app does not start one held so while
-     * it would still be held. One that waited its turn is judged again as it comes. While "AI model downloads" asks ([NetRules.askModels]), one not
+     * it would still be held. One that waited its turn is judged again as it comes. While "Model downloads" asks ([NetRules.askModels]), one not
      * [confirmed] by the user (or by that choice) is held for the user's OK
      * ([DownloadFailure.UNCONFIRMED]), unless its parts are already here: begun, it goes on.
      * Returns the download's job, the one on its way included; null when none runs.

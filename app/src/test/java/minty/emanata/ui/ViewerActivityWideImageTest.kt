@@ -193,7 +193,7 @@ class ViewerActivityWideImageTest {
         repeat(100) { if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE) idleFor(20) }
     }
 
-    /** Where [viewer]'s AI indicator is, in its parent: left and top. */
+    /** Where [viewer]'s processing indicator is, in its parent: left and top. */
     private fun dotAt(viewer: ViewerActivity): Pair<Float, Float> {
         val dot = viewer.findViewById<View>(R.id.ai_dot)
         return dot.left + dot.translationX to dot.top + dot.translationY

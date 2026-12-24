@@ -177,6 +177,36 @@ class BackupTest {
     }
 
     @Test
+    fun aTypedPasswordBringsSharesToAnotherDeviceAndReadingStoresNothing() {
+        val before = ShareStore.defaultBox
+        ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        try {
+            val shares = context.getSharedPreferences("shares", Context.MODE_PRIVATE)
+            shares.edit().clear().commit()
+            val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+            ShareStore(context).put(share)
+            Prefs(context).volumeKeys = true
+            val json = Backup.export(context, deviceId = "device-1", password = "zebra".toCharArray())
+            assertFalse(json.contains("zebra"))
+
+            shares.edit().clear().commit()
+            Prefs(context).volumeKeys = false
+            val content = Backup.read(json)!!
+            assertTrue(content.needsPassword)
+            assertNull(content.unlock("wrong".toCharArray()))
+            val unlocked = content.unlock("zebra".toCharArray())
+            assertFalse("nothing stored yet", Prefs(context).volumeKeys)
+            assertTrue(ShareStore(context).all().isEmpty())
+
+            Backup.restore(context, content, deviceId = "device-2", unlocked = unlocked)
+            assertTrue(Prefs(context).volumeKeys)
+            assertEquals(listOf(share), ShareStore(context).all())
+        } finally {
+            ShareStore.defaultBox = before
+        }
+    }
+
+    @Test
     fun sharesRoundTripWithPasswordsSealedForThisDevice() {
         val before = ShareStore.defaultBox
         ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }

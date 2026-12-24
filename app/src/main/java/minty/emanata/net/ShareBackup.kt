@@ -5,7 +5,9 @@ import android.content.Context
 import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
+import java.nio.CharBuffer
 import java.security.SecureRandom
+import java.text.Normalizer
 import java.util.Base64
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -13,20 +15,35 @@ import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Network shares in a backup. Their passwords, and OPDS addresses beyond their server, are sealed (AES-GCM) with a key derived
- * (PBKDF2) from the app's device ID, which stays the same after a reinstall on this
- * device and differs on any other: restored here they work again; restored elsewhere,
- * or exported without passwords, a share that had one comes back with it lost, so it is
- * asked for when the share is opened; so does a catalog's address.
+ * Network shares in a backup. Their passwords, and OPDS addresses beyond their server, are sealed (AES-GCM) with a key
+ * derived (PBKDF2-HMAC-SHA256) from one of two secrets:
+ * - a password typed for the backup: whoever knows it opens them, on any device ([unlock]);
+ * - else the app's device ID, which stays the same after a reinstall on this device and
+ *   differs on any other: restored here they work again.
+ *
+ * One that is not opened, or was left out of the backup, comes back lost: the share asks for
+ * its password, or the catalog for its address, when it is opened.
  */
 object ShareBackup {
+    /** For the device ID's key: 64 random bits, not a password someone chose. */
     private const val ITERATIONS = 120_000
+
+    /** For a typed password's key: what OWASP recommends for PBKDF2-HMAC-SHA256. The file states it, so it can be raised. */
+    internal const val PASSWORD_ITERATIONS = 600_000
 
     /** Most iterations a backup may ask for, so a crafted one cannot stall a restore. */
     private const val MAX_ITERATIONS = 1_000_000
     private const val SALT_BYTES = 16
     private const val KEY_BITS = 256
     private const val CONTEXT = "emanata-share-passwords:"
+
+    /** What sealed the secrets: [BY_PASSWORD], or absent for the device ID. */
+    private const val SEALED_BY = "sealedBy"
+    private const val BY_PASSWORD = "password"
+
+    /** A known text sealed with a typed password's key: it opens only for the right password. */
+    private const val CHECK = "check"
+    private val CHECK_BOUND = "\u0000check".toByteArray(Charsets.UTF_8)
 
     /** Added to what a sealed address is bound to, so it never opens as a password. */
     private val FEED = "\u0000feed".toByteArray(Charsets.UTF_8)
@@ -38,12 +55,20 @@ object ShareBackup {
     fun deviceId(context: Context): String? =
         runCatching { Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) }.getOrNull()?.takeIf { it.isNotBlank() }
 
-    /** [shares] as a backup holds them; passwords sealed for [deviceId], or left out [withPasswords] false or without an ID. */
-    fun export(shares: List<Share>, deviceId: String?, withPasswords: Boolean, random: SecureRandom = SecureRandom()): JSONObject {
+    /**
+     * [shares] as a backup holds them; passwords sealed with [password] when one is given, else for
+     * [deviceId], or left out [withPasswords] false or with neither.
+     */
+    fun export(shares: List<Share>, deviceId: String?, withPasswords: Boolean, password: CharArray? = null, random: SecureRandom = SecureRandom()): JSONObject {
         val salt = ByteArray(SALT_BYTES).also { random.nextBytes(it) }
-        val sealing = withPasswords && deviceId != null && shares.any { it.hasSecret }
-        val key = if (sealing) keyOf(deviceId!!, salt, ITERATIONS) else null
-        val box = key?.let { k -> AesGcmBox { k } }
+        val typed = password?.takeIf { it.isNotEmpty() }
+        val iterations = if (typed != null) PASSWORD_ITERATIONS else ITERATIONS
+        val box = when {
+            !withPasswords || shares.none { it.hasSecret } -> null
+            typed != null -> boxOf(typed, salt, iterations)
+            deviceId != null -> boxOf(secretOf(deviceId), salt, iterations)
+            else -> null
+        }
         val list = JSONArray()
         for (s in shares) {
             val o = JSONObject().put("id", s.id).put("name", s.name).put("user", s.user)
@@ -67,23 +92,52 @@ object ShareBackup {
             }
             list.put(o)
         }
-        return JSONObject().put("salt", Base64.getEncoder().encodeToString(salt)).put("iterations", ITERATIONS).put("list", list)
+        return JSONObject().put("salt", Base64.getEncoder().encodeToString(salt)).put("iterations", iterations).put("list", list)
+            .apply { if (box != null && typed != null) put(SEALED_BY, BY_PASSWORD).put(CHECK, sealed(box, CHECK, CHECK_BOUND)) }
     }
 
     private fun sealed(box: AesGcmBox, text: String, boundTo: ByteArray): String =
         Base64.getEncoder().encodeToString(box.seal(text.toByteArray(Charsets.UTF_8), boundTo))
 
+    private fun byPassword(data: JSONObject) = data.optString(SEALED_BY) == BY_PASSWORD
+
+    private fun saltOf(data: JSONObject): ByteArray? =
+        runCatching { Base64.getDecoder().decode(data.optString("salt")) }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    private fun iterationsOf(data: JSONObject): Int? = data.optInt("iterations").takeIf { it in 1..MAX_ITERATIONS }
+
+    /** True when a typed password opens secrets in [data] ([unlock]); not when it holds none, or none could open them. */
+    fun needsPassword(data: JSONObject): Boolean {
+        if (!byPassword(data) || saltOf(data) == null || iterationsOf(data) == null || data.optString(CHECK).isEmpty()) return false
+        val list = data.optJSONArray("list") ?: return false
+        return (0 until list.length()).mapNotNull(list::optJSONObject).any { it.optString("password").isNotEmpty() || it.optString("feed").isNotEmpty() }
+    }
+
+    /** What opens the secrets in [data] with [password]; null when it is not the one they were sealed with. Blocking: takes a moment. */
+    fun unlock(data: JSONObject, password: CharArray): AesGcmBox? {
+        val salt = saltOf(data) ?: return null
+        val iterations = iterationsOf(data) ?: return null
+        if (password.isEmpty()) return null
+        val box = boxOf(password, salt, iterations)
+        return box.takeIf { runCatching { it.open(Base64.getDecoder().decode(data.optString(CHECK)), CHECK_BOUND) }.isSuccess }
+    }
+
     /**
-     * The shares [data] holds, passwords opened for [deviceId]; one that cannot be opened
-     * (another device, or left out) comes back lost. Malformed entries are skipped.
+     * The shares [data] holds, passwords opened by [unlocked] when a typed password sealed them
+     * ([unlock]), else for [deviceId]; one that cannot be opened (skipped, another device, or
+     * left out) comes back lost. Malformed entries are skipped.
      */
-    fun import(data: JSONObject, deviceId: String?): List<Share> {
+    fun import(data: JSONObject, deviceId: String?, unlocked: AesGcmBox? = null): List<Share> {
         val list = data.optJSONArray("list") ?: return emptyList()
-        val salt = runCatching { Base64.getDecoder().decode(data.optString("salt")) }.getOrNull()
-        val iterations = data.optInt("iterations", ITERATIONS).coerceIn(1, MAX_ITERATIONS)
         // Derived only when a password is there to open: it takes a moment.
         val box: AesGcmBox? by lazy {
-            if (deviceId == null || salt == null || salt.isEmpty()) null else keyOf(deviceId, salt, iterations).let { k -> AesGcmBox { k } }
+            val salt = saltOf(data)
+            val iterations = iterationsOf(data)
+            when {
+                byPassword(data) -> unlocked
+                deviceId == null || salt == null || iterations == null -> null
+                else -> boxOf(secretOf(deviceId), salt, iterations)
+            }
         }
         val out = ArrayList<Share>()
         for (i in 0 until list.length()) {
@@ -157,8 +211,18 @@ object ShareBackup {
         return fields.joinToString("\u0000").toByteArray(Charsets.UTF_8)
     }
 
-    private fun keyOf(deviceId: String, salt: ByteArray, iterations: Int): SecretKey {
-        val spec = PBEKeySpec((CONTEXT + deviceId).toCharArray(), salt, iterations, KEY_BITS)
+    private fun secretOf(deviceId: String) = (CONTEXT + deviceId).toCharArray()
+
+    private fun boxOf(secret: CharArray, salt: ByteArray, iterations: Int): AesGcmBox = keyOf(composed(secret), salt, iterations).let { k -> AesGcmBox { k } }
+
+    /** [secret] with its accents composed: keyboards write "é" as one character or as two. */
+    private fun composed(secret: CharArray): CharArray {
+        val text = CharBuffer.wrap(secret)
+        return if (Normalizer.isNormalized(text, Normalizer.Form.NFC)) secret else Normalizer.normalize(text, Normalizer.Form.NFC).toCharArray()
+    }
+
+    private fun keyOf(secret: CharArray, salt: ByteArray, iterations: Int): SecretKey {
+        val spec = PBEKeySpec(secret, salt, iterations, KEY_BITS)
         val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         spec.clearPassword()
         return SecretKeySpec(bytes, "AES")

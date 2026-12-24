@@ -8,6 +8,7 @@ import minty.emanata.data.LikenessStore
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReaderLayout
 import minty.emanata.data.UpstreamBackup
+import minty.emanata.net.AesGcmBox
 import minty.emanata.net.ShareBackup
 import minty.emanata.net.ShareStore
 import minty.emanata.theme.BackgroundImages
@@ -40,10 +41,10 @@ object Backup {
     const val MAX_BYTES = 8L * 1024 * 1024 + MAX_PICTURE_BYTES / 3 * 4
 
     /**
-     * The backup of [context]'s app; share passwords sealed for [deviceId] unless not
-     * [withPasswords]. Blocking: sealing takes a moment.
+     * The backup of [context]'s app; share passwords sealed with [password] when one is given,
+     * else for [deviceId], unless not [withPasswords]. Blocking: sealing takes a moment.
      */
-    fun export(context: Context, withPasswords: Boolean = true, deviceId: String? = ShareBackup.deviceId(context)): String {
+    fun export(context: Context, withPasswords: Boolean = true, deviceId: String? = ShareBackup.deviceId(context), password: CharArray? = null): String {
         val root = JSONObject()
         root.put("app", APP)
         root.put("version", VERSION)
@@ -58,21 +59,46 @@ object Backup {
         val pictures = exportPictures(BackgroundImages(context), ThemeStore(context).pictures())
         if (pictures.length() > 0) root.put("backgrounds", pictures)
         val shares = ShareStore(context).all()
-        if (shares.isNotEmpty()) root.put("shares", ShareBackup.export(shares, deviceId, withPasswords))
+        if (shares.isNotEmpty()) root.put("shares", ShareBackup.export(shares, deviceId, withPasswords, password))
         return root.toString(2)
     }
 
-    /**
-     * Restores a backup, share passwords opened for [deviceId]; shares are added to those
-     * there, replacing any with the same id but keeping its working password for the same
-     * server ([ShareBackup.merged]). Returns false when [json] is not a backup of
-     * this app or its upstream. Blocking: opening passwords takes a moment.
-     */
+    /** A backup [read] and found restorable; nothing of it is stored before [restore]. */
+    class Content internal constructor(internal val root: JSONObject, internal val library: JSONObject) {
+        internal val shares: JSONObject? get() = root.optJSONObject("shares")
+
+        /** True when share passwords in it are sealed with a typed password: [unlock] opens them, or it restores without them. */
+        val needsPassword: Boolean get() = shares?.let(ShareBackup::needsPassword) == true
+
+        /** What opens its share passwords with [password]; null when that is wrong. Blocking: takes a moment. */
+        fun unlock(password: CharArray): AesGcmBox? = shares?.let { ShareBackup.unlock(it, password) }
+    }
+
+    /** The backup [json] holds; null when it is not one of this app or its upstream. */
+    fun read(json: String): Content? {
+        val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
+        if (root.optString("app") !in APPS || root.optInt("version", 0) !in 1..VERSION) return null
+        return Content(root, root.optJSONObject("library") ?: return null)
+    }
+
+    /** [read]s and [restore]s [json], without share passwords sealed with a typed password; false when it is not a backup. */
     fun import(context: Context, json: String, deviceId: String? = ShareBackup.deviceId(context)): Boolean {
-        val root = runCatching { JSONObject(json) }.getOrNull() ?: return false
-        if (root.optString("app") !in APPS || root.optInt("version", 0) !in 1..VERSION) return false
-        val lib = root.optJSONObject("library") ?: return false
+        restore(context, read(json) ?: return false, deviceId)
+        return true
+    }
+
+    /**
+     * Restores [content], share passwords opened by [unlocked] ([Content.unlock]) or for [deviceId];
+     * shares are added to those there, replacing any with the same id but keeping its working
+     * password for the same server ([ShareBackup.merged]). What takes long or may fail comes
+     * before anything is stored. Blocking: opening passwords takes a moment.
+     */
+    fun restore(context: Context, content: Content, deviceId: String? = ShareBackup.deviceId(context), unlocked: AesGcmBox? = null) {
+        val root = content.root
+        val lib = content.library
         val upstream = root.optString("app") == UpstreamBackup.APP
+        val shares = content.shares?.let { ShareBackup.import(it, deviceId, unlocked) }.orEmpty()
+        val pictures = root.optJSONArray("backgrounds")?.let(::readPictures).orEmpty()
 
         val prefs = Prefs(context)
         root.optJSONObject("prefs")?.let { p ->
@@ -87,15 +113,13 @@ object Backup {
         }
         // Upstream's folder layouts are judged against the defaults just restored.
         Library(context).importAll(if (upstream) UpstreamBackup.library(lib, ReaderLayout.of(prefs)) else lib)
-        root.optJSONArray("backgrounds")?.let { importPictures(BackgroundImages(context), it) }
+        // A picture that cannot be kept is skipped, as is a share whose password cannot be sealed here; the rest still restore.
+        val images = BackgroundImages(context)
+        for (picture in pictures) runCatching { images.keepCopy(picture) }
         root.optJSONArray("likeness")?.let { importLikeness(LikenessStore(context), it) }
-        root.optJSONObject("shares")?.let { s ->
-            val store = ShareStore(context)
-            val here = store.all().associateBy { it.id }
-            // A share whose password cannot be sealed here is skipped; the rest still restore.
-            for (share in ShareBackup.import(s, deviceId)) runCatching { store.put(ShareBackup.merged(share, here[share.id])) }
-        }
-        return true
+        val store = ShareStore(context)
+        val here = store.all().associateBy { it.id }
+        for (share in shares) runCatching { store.put(ShareBackup.merged(share, here[share.id])) }
     }
 
     /** The pictures called [names], in Base64, as many as fit [MAX_PICTURE_BYTES]. */
@@ -111,13 +135,9 @@ object Backup {
         return out
     }
 
-    /** Keeps each readable picture in [rows]; its name follows from its content, so the themes find it. */
-    private fun importPictures(images: BackgroundImages, rows: JSONArray) {
-        for (i in 0 until rows.length()) {
-            val bytes = (rows.opt(i) as? String)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } ?: continue
-            images.keepCopy(bytes)
-        }
-    }
+    /** The pictures in [rows], unreadable ones left out; a kept picture's name follows from its content, so the themes find it. */
+    private fun readPictures(rows: JSONArray): List<ByteArray> =
+        (0 until rows.length()).mapNotNull { i -> (rows.opt(i) as? String)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } }
 
     private fun exportLikeness(rows: List<LikenessStore.Row>): JSONArray {
         val out = JSONArray()

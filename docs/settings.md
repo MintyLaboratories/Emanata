@@ -192,6 +192,7 @@ A family takes one row with a level slider:
 
 Slider behavior:
 
+- A tap or a sideways drag moves a slider. A vertical swipe that starts on one never does, here and on every other slider in a list or page.
 - Letting go of a slider picks that level and keeps the picker open. Moved by keyboard or screen reader, letting it rest half a second does the same.
 - A family's slider keeps the level picked last for that step while another row is picked. This is shown only: it picks and downloads nothing until moved or tapped.
 

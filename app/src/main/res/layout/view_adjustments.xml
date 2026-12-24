@@ -36,7 +36,7 @@
         android:textAppearance="@style/TextAppearance.Emanata.Label"
         tools:text="Brightness · 0" />
 
-    <com.google.android.material.slider.Slider
+    <minty.emanata.ui.SidewaysSlider
         android:id="@+id/adjust_brightness"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -54,7 +54,7 @@
         android:textAppearance="@style/TextAppearance.Emanata.Label"
         tools:text="Contrast · 0" />
 
-    <com.google.android.material.slider.Slider
+    <minty.emanata.ui.SidewaysSlider
         android:id="@+id/adjust_contrast"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -72,7 +72,7 @@
         android:textAppearance="@style/TextAppearance.Emanata.Label"
         tools:text="Saturation · 0" />
 
-    <com.google.android.material.slider.Slider
+    <minty.emanata.ui.SidewaysSlider
         android:id="@+id/adjust_saturation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

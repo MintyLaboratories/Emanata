@@ -482,6 +482,51 @@ class ModelPickerTest {
     }
 
     @Test
+    fun aVerticalSwipeOverASliderPicksNothingInAListTooShortToScroll() {
+        val p = picker(AiStep.ARTIFACTS)
+        val width = 1200
+        val height = 6000
+        p.view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+        p.view.layout(0, 0, width, height)
+        assertFalse(p.view.canScrollVertically(1) || p.view.canScrollVertically(-1))
+        val row = rowOf(p, "Anime4K Restore")
+        val s = slider(row)
+        val before = s.value
+        val at = android.graphics.Rect(0, 0, s.width, s.height).also { (p.view as ViewGroup).offsetDescendantRectToMyCoords(s, it) }
+        fun x(level: Float) = at.left + s.trackSidePadding + level / s.valueTo * s.trackWidth
+        val y = at.exactCenterY()
+        var t = 0L
+        fun send(action: Int, x: Float, y: Float) {
+            t += 16
+            val e = MotionEvent.obtain(0L, t, action, x, y, 0)
+            p.view.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        val other = if (before > 0f) 0f else s.valueTo
+        send(MotionEvent.ACTION_DOWN, x(other), y)
+        for (i in 1..12) send(MotionEvent.ACTION_MOVE, x(other) + i, y - 40f * i)
+        send(MotionEvent.ACTION_UP, x(other) + 12, y - 480f)
+        rest()
+        assertEquals(before, s.value)
+        assertTrue("$picks", picks.isEmpty())
+        assertNull(p.picked)
+        // A sideways drag held still shows its level and picks it only once let go.
+        send(MotionEvent.ACTION_DOWN, x(other), y)
+        send(MotionEvent.ACTION_MOVE, x(1f), y)
+        rest()
+        assertEquals(1f, s.value)
+        assertTrue("$picks", picks.isEmpty())
+        send(MotionEvent.ACTION_UP, x(1f), y)
+        assertEquals(1, picks.size)
+        // A tap picks the level under it.
+        send(MotionEvent.ACTION_DOWN, x(other), y)
+        send(MotionEvent.ACTION_UP, x(other), y)
+        assertEquals(other, s.value)
+        assertEquals(2, picks.size)
+        assertEquals(p.picked to false, picks.last())
+    }
+
+    @Test
     fun openPanelsAndScrollCarryOverToARebuiltPicker() {
         val p = picker(AiStep.UPSCALE)
         info(rowOf(p, "Anime4K A (sharp) 2×")).performClick()

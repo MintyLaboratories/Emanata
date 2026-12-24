@@ -231,7 +231,7 @@
             android:text="@string/menu_page_spacing"
             tools:text="Page spacing · 0 dp" />
 
-        <com.google.android.material.slider.Slider
+        <minty.emanata.ui.SidewaysSlider
             android:id="@+id/sheet_spacing"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -422,7 +422,7 @@
             android:text="@string/pref_auto_speed"
             tools:text="Auto-scroll speed · 3 screens/min · 20 s a page" />
 
-        <com.google.android.material.slider.Slider
+        <minty.emanata.ui.SidewaysSlider
             android:id="@+id/sheet_auto_speed"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

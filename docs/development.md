@@ -148,6 +148,26 @@ GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository ac
 - The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
 - The job fails when the tag is not `v` + the contents of `VERSION`.
 
+### Library checksums
+
+`gradle/verification-metadata.xml` holds the SHA-256 of every library, plugin and tool Gradle downloads. A build stops at one that is missing or different.
+
+After changing a version:
+
+1. Write the new checksums, with an empty Gradle home so that nothing already downloaded is skipped:
+
+   ```bash
+   GRADLE_USER_HOME=build/gradle-home ./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:lintDebug :app:assembleBench :app:assembleRelease :app:testDebugUnitTest --tests '*DocsTest'
+   ```
+
+2. After a new Android Gradle plugin, give `aapt2Systems` in `app/build.gradle.kts` the aapt2 version just written, and run it again: that adds the aapt2 of the other systems.
+3. Check the diff: only what you changed, and what it needs, may be new. Delete the entries of old versions.
+
+- Dependabot's pull requests for libraries fail until this is done on their branch.
+- POM and module files are not checked: what they add is a library without a checksum, which stops the build.
+- Sources and Javadoc, which only an IDE downloads, are trusted.
+- Robolectric's Android JARs and the native sources are not Gradle's: CMake checks the sources against SHA-256 sums in the repository, Robolectric the JARs against sums from the same server.
+
 ### Version
 
 The root `VERSION` file holds the version name, `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (minor and patch under 100). The version code is derived from it: `MAJOR * 10000 + MINOR * 100 + PATCH` (1.0.0 → 10000, 1.2.3 → 10203). Raise `VERSION` for each release; a commit always builds the same pair. About shows the version name.

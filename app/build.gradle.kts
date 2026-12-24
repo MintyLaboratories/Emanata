@@ -444,7 +444,13 @@ for (variant in listOf("bench", "release")) {
 val testFilters = gradle.startParameter.taskRequests.any { r -> r.args.any { it == "--tests" || it.startsWith("--tests=") } }
 if (!testFilters) tasks.matching { it.name == "testDebugUnitTest" }.configureEach { dependsOn("checkBenchMinified") }
 
+// aapt2 for each system the app is built on: a build downloads only its own, but writing the checksums
+// (gradle/verification-metadata.xml) resolves every configuration. The version is the Android Gradle plugin's.
+val aapt2Systems = configurations.create("aapt2Systems") { isCanBeConsumed = false }
+
 dependencies {
+    for (system in listOf("linux", "osx", "windows")) aapt2Systems("com.android.tools.build:aapt2:9.4.1-15978811:$system")
+
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

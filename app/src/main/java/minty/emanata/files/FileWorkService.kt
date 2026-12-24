@@ -45,6 +45,9 @@ class FileWorkService : Service() {
     private var shownId: Long? = null
     private var shownPause: FileWork.Pause? = null
 
+    /** Shows what changed too soon after the last update, once its time comes. */
+    private var late: Job? = null
+
     /** Keeps the device awake through a wait that reports nothing ([FileWork.Pause.awake]). */
     private var awake: Job? = null
 
@@ -79,8 +82,22 @@ class FileWorkService : Service() {
         val now = FileWork.clock()
         val running = operations.firstOrNull { it.running }
         // Another operation starting shows at once, as does one pausing or going on.
-        if (now - shownAt < UPDATE_MS && running?.id == shownId && running?.paused == shownPause) return
-        shownAt = now
+        if (now - shownAt < UPDATE_MS && running?.id == shownId && running?.paused == shownPause) {
+            if (late == null) late = scope.launch {
+                delay(UPDATE_MS - (now - shownAt))
+                show(FileWork.operations.value)
+            }
+            return
+        }
+        show(operations)
+    }
+
+    private fun show(operations: List<FileWork.Status>) {
+        late?.cancel()
+        late = null
+        if (operations.none { it.outcome == null }) return
+        val running = operations.firstOrNull { it.running }
+        shownAt = FileWork.clock()
         shownId = running?.id
         shownPause = running?.paused
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(operations))
@@ -115,6 +132,8 @@ class FileWorkService : Service() {
     private fun finish() {
         watching?.cancel()
         watching = null
+        late?.cancel()
+        late = null
         awake?.cancel()
         awake = null
         wake?.takeIf { it.isHeld }?.release()

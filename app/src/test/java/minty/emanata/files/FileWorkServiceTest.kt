@@ -220,4 +220,44 @@ class FileWorkServiceTest {
         go.release()
         idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
     }
+
+    @Test
+    fun whatChangesRightAfterAnUpdateShowsOnceItsTimeComes() {
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        fun shown() = notifications.allNotifications.last().extras
+        val next = Semaphore(0)
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.MOVE, "one.cbz", count = 2) { p ->
+            p.item("one.cbz", 0, 2)
+            next.acquire()
+            // Tells nothing more until it is done, as a rename or a server's own copy.
+            p.item("two.cbz", 1, 2)
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val waiting = FileWork.start(FileWork.Kind.DELETE, "three.cbz") { FileWork.Outcome.Done(null) }
+        awaitUntil("the first item") { FileWork.current?.count == 2 }
+        val before = FileWork.clock
+        val now = FileWork.clock()
+        FileWork.clock = { now }
+        try {
+            val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(shown().getCharSequence(android.app.Notification.EXTRA_SUB_TEXT))
+            next.release()
+            awaitUntil("the second item") { FileWork.current?.name == "two.cbz" }
+            FileWork.cancel(waiting)
+            FileWork.acknowledge(waiting)
+            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+            assertEquals("two.cbz (2 of 2)", shown().getString(android.app.Notification.EXTRA_TEXT))
+            assertEquals(null, shown().getCharSequence(android.app.Notification.EXTRA_SUB_TEXT))
+            go.release()
+            idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+        } finally {
+            FileWork.clock = before
+            next.release()
+            go.release()
+        }
+    }
 }

@@ -282,7 +282,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 **Compact** (lossless compaction) rebuilds the selected books as flat `.cbz` files of stored entries in natural order, every page as small as it gets without changing a pixel.
 
-- It works on archives on the device.
+- It works on archives on the device and [on shares](#books-on-shares).
 - Several books are one operation, one book at a time.
 - A book holding other archives is left alone.
 

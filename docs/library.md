@@ -4,7 +4,7 @@ The file browser: tabs, views, thumbnails, sorting, filtering, favorites and the
 
 ## Browsing
 
-Browse local storage by folder, in list and grid layouts. The theme's [background image](settings.md#general) shows behind the list.
+Browse the device, shares and other [locations](locations.md) by folder, in list and grid layouts. The theme's [background image](settings.md#general) shows behind the list.
 
 ### Tabs
 

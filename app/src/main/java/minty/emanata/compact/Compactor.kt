@@ -274,7 +274,7 @@ class Compactor(
         val time = if (book.isDirectory) all.maxOfOrNull { e -> reader.looseFile(e)?.lastModified() ?: 0L } ?: 0L else book.lastModified()
         val comment = sourceComment(book)
         val before = if (book.isDirectory) all.sumOf { it.size.coerceAtLeast(0) } else book.length()
-        if (all.any { Formats.isArchiveName(it.path) && !FlatNames.isJunk(it.path) }) return Result.Unchanged(Why.NESTED)
+        if (holdsArchives(all)) return Result.Unchanged(Why.NESTED)
         val kept = all.filter { !FlatNames.isJunk(it.path) || (request.dotFolders && FlatNames.inDotFolder(it.path)) }
         val pages = pagesOf(kept.map { it.path to it.size }).map { kept[it] }
         val dropped = request.skip.mapNotNullTo(HashSet()) { pages.getOrNull(it) }
@@ -833,5 +833,8 @@ class Compactor(
         fun pagesOf(files: List<Pair<String, Long>>): List<Int> =
             files.indices.filter { !ArchiveJunk.isJunk(files[it].first, files[it].second) && Formats.isImageName(files[it].first) }
                 .sortedWith(compareBy(NaturalOrder) { files[it].first })
+        /** True when [entries], a book's files, hold archives the reader opens as part of the book: not hidden, empty or litter. */
+        fun holdsArchives(entries: List<ArchiveEntry>): Boolean = entries.any { Formats.isArchiveName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }
+
     }
 }

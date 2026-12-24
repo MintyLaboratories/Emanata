@@ -559,7 +559,7 @@ internal class FileJobs(
                 ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset))?.use { reader ->
                     val entries = reader.entries
                     // Left as it is: its pages are in archives inside it.
-                    if (entries.any { Formats.isArchiveName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }) return@use plan.copy(done = true)
+                    if (Compactor.holdsArchives(entries)) return@use plan.copy(done = true)
                     val pages = entries.filter { Formats.isImageName(it.path) && !ArchiveJunk.isJunk(it.path, it.size) }
                     // Only where reading a page unpacks no other.
                     val lossy = if (how.op.step != null && reader.randomAccess) ConvertEstimate.lossyPages(pages.map { it.path }) { i -> reader.read(pages[i]) { head(it) } } else emptySet()

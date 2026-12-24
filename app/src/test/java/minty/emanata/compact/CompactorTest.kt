@@ -736,6 +736,15 @@ class CompactorTest {
         assertEquals(Compactor.Why.NESTED, (run(source) as Compactor.Result.Unchanged).why)
     }
 
+    /** The reader takes no pages from them. */
+    @Test
+    fun hiddenAndEmptyArchivesInABookDoNotHoldItBack() {
+        val source = zip("Odd.cbz", listOf("1.png" to page(PNG), ".extra.zip" to page(9), "empty.zip" to ByteArray(0)))
+        val made = run(source, smallerOnly = false) as Compactor.Result.Rebuilt
+        assertEquals(listOf(".extra.zip", "1.jxl", "empty.zip"), entries(made.file).map { it.first }.sorted())
+        assertEquals(1, made.pageCount)
+    }
+
     @Test
     fun cancelingLeavesTheBookAndNothingElse() {
         val source = zip("Long.cbz", (1..20).map { "$it.png" to page(PNG) })

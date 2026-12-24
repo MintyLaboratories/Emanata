@@ -100,21 +100,7 @@ class BookFactsCache(context: Context) {
             put(COVER, encodeCover(facts.cover))
             put(COVER_VERSION, facts.cover?.version.orEmpty())
         }
-        onDisk { it.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE) }
-    }
-
-    /** Runs [change] on the database, whole or not at all. */
-    private fun onDisk(change: (SQLiteDatabase) -> Unit) = try {
-        val db = store.helper.writableDatabase
-        db.beginTransaction()
-        try {
-            change(db)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-    } catch (e: SQLiteException) {
-        Log.w(TAG, "Not stored", e)
+        store.helper.write { it.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE) }
     }
 
     /**
@@ -128,7 +114,7 @@ class BookFactsCache(context: Context) {
             write(to, known)
             if (move) {
                 store.loaded?.remove(from.value)
-                onDisk { it.delete(TABLE, "$ID = ?", arrayOf(from.value.toString())) }
+                store.helper.write { it.delete(TABLE, "$ID = ?", arrayOf(from.value.toString())) }
             }
         }
     }
@@ -145,14 +131,14 @@ class BookFactsCache(context: Context) {
                 store.loaded?.remove(id.value)
                 store.listed.remove(id.value)
             }
-            onDisk { db -> for (id in ids) db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString())) }
+            store.helper.write { db -> for (id in ids) db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString())) }
         }
     }
 
     /** Forgets the facts of every book; each is read again when next needed. Blocking. */
     fun clear() {
         synchronized(store) {
-            onDisk { it.delete(TABLE, null, null) }
+            store.helper.write { it.delete(TABLE, null, null) }
             store.loaded = ConcurrentHashMap()
             store.listed.clear()
         }

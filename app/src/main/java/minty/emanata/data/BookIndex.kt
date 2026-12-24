@@ -88,21 +88,7 @@ class BookIndex(context: Context) {
     private fun write(rows: Map<String, Row>) {
         if (rows.isEmpty()) return
         val map = loaded()
-        onDisk { db -> for ((path, row) in rows) if (map[path] === row) insert(db, path, row) }
-    }
-
-    /** Runs [change] on the database, whole or not at all. */
-    private fun onDisk(change: (SQLiteDatabase) -> Unit) = try {
-        val db = store.helper.writableDatabase
-        db.beginTransaction()
-        try {
-            change(db)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-    } catch (e: SQLiteException) {
-        Log.w(TAG, "Not stored", e)
+        store.helper.write { db -> for ((path, row) in rows) if (map[path] === row) insert(db, path, row) }
     }
 
     private fun insert(db: SQLiteDatabase, path: String, row: Row) {
@@ -122,7 +108,7 @@ class BookIndex(context: Context) {
         if (known != null && known.size == size && known.modified == modified && known.id == id.value) return
         val row = Row(size, modified, id.value)
         map[path] = row
-        unwritten.get()?.let { it[path] = row } ?: onDisk { insert(it, path, row) }
+        unwritten.get()?.let { it[path] = row } ?: store.helper.write { insert(it, path, row) }
     }
 
     /** Re-points the rows of [old], a file or folder renamed or moved by the app, to [new]. Blocking. */
@@ -133,7 +119,7 @@ class BookIndex(context: Context) {
         val rows = LinkedHashMap<String, Row>()
         for (p in moved) rows[new + p.removePrefix(old)] = map.remove(p) ?: continue
         map.putAll(rows)
-        onDisk { db ->
+        store.helper.write { db ->
             for (p in moved) db.delete(TABLE, "$PATH = ?", arrayOf(p))
             for ((path, row) in rows) insert(db, path, row)
         }
@@ -147,7 +133,7 @@ class BookIndex(context: Context) {
         val gone = map.entries.filter { goes(it.key, it.value) }.map { it.key }
         if (gone.isEmpty()) return
         gone.forEach(map::remove)
-        onDisk { db -> for (p in gone) db.delete(TABLE, "$PATH = ?", arrayOf(p)) }
+        store.helper.write { db -> for (p in gone) db.delete(TABLE, "$PATH = ?", arrayOf(p)) }
     }
 
     /** Reads every stored row into memory. Blocking; does nothing once loaded. */

@@ -19,7 +19,7 @@ jobs:
     name: Build and unit tests
     runs-on: ubuntu-24.04
     # Cold runs build the native libraries for two ABIs in the debug and bench builds.
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +56,8 @@ jobs:
         run: sh ./gradlew --console=plain :app:lintDebug
 
       - name: Upload test and lint reports
-        if: failure()
+        # Past the job's time a run counts as canceled.
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-reports

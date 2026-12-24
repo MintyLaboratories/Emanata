@@ -143,7 +143,7 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 
 GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.
 
-- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug`, `testDebugUnitTest` and `lintDebug` on JDK 25 (the test task may take 90 minutes, `-PtestTimeoutMin`; 30 by default), with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test and lint reports are uploaded when a run fails.
+- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug`, `testDebugUnitTest` and `lintDebug` on JDK 25 (the test task may take 90 minutes, `-PtestTimeoutMin`; 30 by default), with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test and lint reports are uploaded when a run fails or is cut off (the job may take 150 minutes).
 - `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.0.0`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
 - The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
 - The job fails when the tag is not `v` + the contents of `VERSION`.

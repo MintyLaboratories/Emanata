@@ -127,9 +127,7 @@ static file make(const spec * s)
     } else if (s->alphas) {
         // A key the pixels have here and there: 0, or one near it.
         uint8_t key[6] = { 0 };
-        if (s->depth >= 8) {
-            for (int i = 0; i < 3; i++) key[2 * i + 1] = (uint8_t)(next() % 3);
-        }
+        for (int i = 0; i < 3; i++) key[2 * i + 1] = (uint8_t)(next() % (s->depth == 1 ? 2 : 3));
         chunk(&f, "tRNS", key, s->color == 0 ? 2 : 6);
     }
     if (s->late) append(&f, s->late->data, s->late->size);
@@ -332,6 +330,23 @@ static void chunks(void)
     CHECK(with("sRGB", "", 1, "sRGB", "", 1).result == PNG_PAGE_DAMAGED, "two sRGB chunks");
     CHECK(with("gAMA", "\0\0\0\0", 4, NULL, NULL, 0).result == PNG_PAGE_DAMAGED, "gamma 0");
     CHECK(with("tRNS", "\1\0\0\0\0\0", 6, NULL, NULL, 0).result == PNG_PAGE_DAMAGED, "a key past the depth");
+
+    // Those that must come before the pixels, after them.
+    static const uint8_t ZEROS[32] = { 0 };
+    static const struct {
+        const char * type;
+        const void * data;
+        size_t size;
+    } LATE[] = { { "tRNS", ZEROS, 6 }, { "PLTE", ZEROS, 6 }, { "sRGB", ZEROS, 1 }, { "gAMA", GAMMA, 4 }, { "cHRM", ZEROS, 32 } };
+    for (size_t i = 0; i < sizeof(LATE) / sizeof(LATE[0]); i++) {
+        file late = { 0 };
+        chunk(&late, LATE[i].type, LATE[i].data, LATE[i].size);
+        spec sp = { 8, 8, 8, 2, 0, 0, 0, 0, NULL, NULL, &late };
+        file f = make(&sp);
+        CHECK(decode(f.data, f.size, 0).result == PNG_PAGE_DAMAGED, "%s after the pixels", LATE[i].type);
+        free(f.data);
+        free(late.data);
+    }
 
     // Another chunk between two of IDAT.
     spec sp = { 64, 64, 8, 0, 0, 0, 0, 100, NULL, NULL, NULL };

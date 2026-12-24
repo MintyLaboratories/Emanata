@@ -335,10 +335,12 @@ class CropView @JvmOverloads constructor(
         return dx * dx + dy * dy <= r * r
     }
 
+    /** Moves the crop by [dx] and [dy], each as far as the page goes. */
     private fun moveCrop(dx: Float, dy: Float) {
-        if (cropRect.left + dx < displayRect.left || cropRect.right + dx > displayRect.right) return
-        if (cropRect.top + dy < displayRect.top || cropRect.bottom + dy > displayRect.bottom) return
-        cropRect.offset(dx, dy)
+        cropRect.offset(
+            dx.coerceAtMost(displayRect.right - cropRect.right).coerceAtLeast(displayRect.left - cropRect.left),
+            dy.coerceAtMost(displayRect.bottom - cropRect.bottom).coerceAtLeast(displayRect.top - cropRect.top)
+        )
     }
 
     private fun normalize() {
@@ -357,10 +359,11 @@ class CropView @JvmOverloads constructor(
         imageMatrix.invert(inverse)
         val points = floatArrayOf(cropRect.left, cropRect.top, cropRect.right, cropRect.bottom)
         inverse.mapPoints(points)
-        val left = points[0].toInt().coerceIn(0, b.width - 1)
-        val top = points[1].toInt().coerceIn(0, b.height - 1)
-        var right = points[2].toInt().coerceIn(left + 1, b.width)
-        var bottom = points[3].toInt().coerceIn(top + 1, b.height)
+        // Rounded: an edge at the page's own may come out a hair before it.
+        val left = points[0].roundToInt().coerceIn(0, b.width - 1)
+        val top = points[1].roundToInt().coerceIn(0, b.height - 1)
+        var right = points[2].roundToInt().coerceIn(left + 1, b.width)
+        var bottom = points[3].roundToInt().coerceIn(top + 1, b.height)
         if (right <= left) right = (left + 1).coerceAtMost(b.width)
         if (bottom <= top) bottom = (top + 1).coerceAtMost(b.height)
         return Rect(left, top, right, bottom)

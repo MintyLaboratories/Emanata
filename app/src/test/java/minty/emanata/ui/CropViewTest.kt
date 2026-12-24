@@ -109,6 +109,37 @@ class CropViewTest {
     }
 
     @Test
+    fun theCropGoesAsFarAsThePageHoweverFastItIsDragged() {
+        val view = view(1000, 1500, 1000, 1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        fun touch(action: Int, x: Float, y: Float) = view.onTouchEvent(MotionEvent.obtain(0, 0, action, x, y, 0))
+        assertEquals(Rect(100, 150, 900, 1350), view.bitmapCropRect())
+        touch(MotionEvent.ACTION_DOWN, 500f, 700f)
+        touch(MotionEvent.ACTION_MOVE, 200f, 700f)
+        assertEquals(Rect(0, 150, 800, 1350), view.bitmapCropRect())
+        // Along that edge it goes on up.
+        touch(MotionEvent.ACTION_MOVE, 190f, 640f)
+        assertEquals(Rect(0, 90, 800, 1290), view.bitmapCropRect())
+    }
+
+    @Test
+    fun aCropToThePagesEdgesTakesTheWholePage() {
+        val cut = ArrayList<String>()
+        for ((w, h) in listOf(1988 to 3056, 2000 to 3000, 1080 to 1657, 1201 to 1799, 2999 to 1987, 1733 to 2771, 3000 to 1949)) {
+            for ((vw, vh) in listOf(1000 to 1500, 1840 to 2700, 1079 to 2113, 2933 to 1711)) {
+                val view = view(vw, vh, w, h)
+                shadowOf(Looper.getMainLooper()).idle()
+                view.moveTo(CropView.Edge.LEFT, 0f)
+                view.moveTo(CropView.Edge.TOP, 0f)
+                view.moveTo(CropView.Edge.RIGHT, 100f)
+                view.moveTo(CropView.Edge.BOTTOM, 100f)
+                view.bitmapCropRect().let { if (it != Rect(0, 0, w, h)) cut += "$w x $h in $vw x $vh: $it" }
+            }
+        }
+        assertEquals(emptyList<String>(), cut)
+    }
+
+    @Test
     fun aNewSizeKeepsTheCropOnTheSamePartOfTheImage() {
         val view = view(1000, 1500, 1000, 1500)
         shadowOf(Looper.getMainLooper()).idle()

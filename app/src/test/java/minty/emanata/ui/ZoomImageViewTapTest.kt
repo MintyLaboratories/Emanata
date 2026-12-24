@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -150,5 +151,36 @@ class ZoomImageViewTapTest {
         assertEquals(1, taps.size)
         pass(ViewConfiguration.getDoubleTapTimeout() + 100L)
         assertEquals(listOf(0.9f to 0.5f, 0.5f to 0.1f), taps)
+    }
+
+    /** A double tap in the middle of the width, [y] down the view. */
+    private fun doubleTap(v: ZoomImageView, y: Float) {
+        tap(v, 500f, y)
+        pass(150)
+        tap(v, 500f, y)
+        pass(ViewConfiguration.getDoubleTapTimeout() + 1000L)
+    }
+
+    @Test
+    fun aDoubleTapBackToFitStaysWhereATallPageWasRead() {
+        val v = page(doubleTap = true)
+        v.setImageBitmap(Bitmap.createBitmap(1000, 6000, Bitmap.Config.ARGB_8888))
+        v.setFitMode(ZoomImageView.FitMode.WIDTH)
+        shadowOf(Looper.getMainLooper()).idle()
+        fun matrix() = FloatArray(9).also { v.imageMatrix.getValues(it) }
+        // Dragged most of a screen down the page.
+        val t = SystemClock.uptimeMillis()
+        v.onTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 500f, 1900f, 0))
+        v.onTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_MOVE, 500f, 100f, 0))
+        v.onTouchEvent(MotionEvent.obtain(t, t + 500, MotionEvent.ACTION_UP, 500f, 100f, 0))
+        pass(1000)
+        val before = matrix()
+        assertEquals(-1800f, before[Matrix.MTRANS_Y], 0f)
+        doubleTap(v, 1200f)
+        assert(v.isZoomed) { "the first double tap zooms" }
+        doubleTap(v, 1200f)
+        assert(!v.isZoomed) { "the second one shows the page at its fit again" }
+        assertEquals(before[Matrix.MSCALE_X], matrix()[Matrix.MSCALE_X], 0f)
+        assertEquals(before[Matrix.MTRANS_Y], matrix()[Matrix.MTRANS_Y], 1f)
     }
 }

@@ -296,7 +296,7 @@ class ZoomImageView @JvmOverloads constructor(
                 return true
             }
             if (currentScale > minScale * 1.1f) {
-                fit(fitMode)
+                zoomTo(minScale, e.x, e.y)
             } else {
                 detailSource?.prepare()
                 prepareSharpCopy()

@@ -4202,6 +4202,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             return true
         }
+        // Without touch, only a key brings the bars back.
+        if (!barsVisible && keyCode in NAVIGATION_KEYS) {
+            stopAutoScroll()
+            toggleBars()
+            return true
+        }
         return super.onKeyDown(keyCode, event)
     }
 
@@ -6332,6 +6338,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val EXPORT_H = 3200
         private const val MAX_SESSION_SECONDS = 4L * 3600
         private const val FRAME_MS = 16L
+
+        /** The keys that move among buttons, of a keyboard or a remote. */
+        private val NAVIGATION_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_TAB
+        )
 
         /** How much later than posted an auto-scroll tick may count. */
         private const val MAX_LATE_MS = 100L

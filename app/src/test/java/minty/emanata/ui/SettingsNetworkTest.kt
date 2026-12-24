@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.text.format.Formatter
 import android.widget.ListView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.ListPreference
@@ -15,6 +16,7 @@ import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.BookCaches
 import minty.emanata.data.Prefs
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.MeteredUse
@@ -323,5 +325,17 @@ class SettingsNetworkTest {
         assertEquals(Prefs.KEY_METERED_START, SettingsSearch.find(index, "actions I start").first().key)
         assertTrue(SettingsSearch.find(index, "block").any { it.key == Prefs.KEY_METERED_START })
         assertTrue(SettingsSearch.find(index, "large book size").any { it.key == Prefs.KEY_METERED_WARN_MB })
+    }
+
+    @Test
+    fun theClearCacheRowFollowsASmallerNetworkCache() {
+        val copy = File(RemoteCache.dirIn(context.cacheDir).apply { mkdirs() }, "copy").apply { writeBytes(ByteArray(2 shl 20)) }
+        fun used() = context.getString(R.string.pref_cache_used, Formatter.formatShortFileSize(context, BookCaches.bytes(context)))
+        val fragment = settings()
+        val before = used()
+        idleUntil("the space told") { fragment.summary("pref_clear_cache") == before }
+        fragment.pick(Prefs.KEY_NETWORK_CACHE, "1")
+        idleUntil("the space told without the copy") { !copy.exists() && fragment.summary("pref_clear_cache") == used() }
+        assertFalse(fragment.summary("pref_clear_cache") == before)
     }
 }

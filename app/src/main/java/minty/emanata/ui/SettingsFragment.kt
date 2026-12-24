@@ -82,6 +82,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Languages
 import minty.emanata.util.Locales
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
@@ -90,7 +91,6 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.concurrent.thread
 
 class SettingsFragment : PreferenceFragmentCompat() {
 
@@ -452,11 +452,17 @@ class SettingsFragment : PreferenceFragmentCompat() {
         limitCache(context, prefs.networkCacheBytes)
     }
 
-    /** Limits the network cache to [bytes], trimming it in the background. */
+    /** Limits the network cache to [bytes], trimming it in the background ([trimming]). */
     private fun limitCache(context: android.content.Context, bytes: Long) {
         RemoteCache.limitBytes = bytes
         val dir = RemoteCache.dirIn(context.cacheDir)
-        thread(name = "network-cache-trim", isDaemon = true) { RemoteCache.trim(dir, bytes) }
+        synchronized(TRIMS) {
+            val before = trimming
+            trimming = CoroutineScope(AppDispatchers.io).launch {
+                before?.join()
+                RemoteCache.trim(dir, bytes)
+            }
+        }
     }
 
     /** Reads at most [Backup.MAX_BYTES] from [uri]; a larger file is not a backup. Blocking. */
@@ -567,6 +573,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             pref.setOnPreferenceClickListener {
                 DropDialog.showDefault(requireContext(), prefs) {
                     if (isAdded) pref.summary = DropDialog.summary(requireContext(), prefs)
+            findPreference<Preference>("pref_clear_cache")?.let(::showCacheUsed)
                 }
                 true
             }
@@ -800,14 +807,16 @@ class SettingsFragment : PreferenceFragmentCompat() {
         if (asking?.isActive != true) asking = lifecycleScope.launch { question() }
     }
 
-    /** The space the cache takes now, measured off the main thread. */
+    /** The space the cache takes once trimmed to its limit ([trimming]), measured off the main thread. */
     private suspend fun cacheUsed(): String {
         val app = requireContext().applicationContext
         val bytes = withContext(AppDispatchers.io) { BookCaches.bytes(app) }
         return Formatter.formatShortFileSize(context ?: app, bytes)
     }
 
-    /** Shows on [pref] the space the cache takes. */
+    private var measuring: Job? = null
+
+    /** Shows on [pref] the space the cache takes, in place of a measure still under way. */
     private fun showCacheUsed(pref: Preference) {
         lifecycleScope.launch {
             val used = cacheUsed()
@@ -848,6 +857,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     inTurn(app, AskedWrites.EVERYTHING) { LibraryData.clear(app, library) }
                     toast(R.string.pref_cleared_library)
                 }
+        trimming?.join()
             }
             .setNeutralButton(R.string.confirm_clear_library_export) { _, _ -> askBackup() }
             .setNegativeButton(R.string.cancel, null)
@@ -865,7 +875,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             state.setSummary(if (Thrift.saving(requireContext())) R.string.battery_saver_on else R.string.battery_saver_off)
         }
         show()
-        lifecycleScope.launch {
+        measuring?.cancel()
+        measuring = lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { settings.saver.collect { show() } }
         }
     }
@@ -1308,3 +1319,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Says [res], also once this screen is closed. */
     private fun tell(app: Context, res: Int) = Toast.makeText(context ?: Locales.localized(app), res, Toast.LENGTH_LONG).show()
 
+
+        /** Held while [trimming] is replaced. */
+        val TRIMS = Any()
+
+        /** The network cache's last trim, which waits for those before it. */
+        @Volatile
+        var trimming: Job? = null

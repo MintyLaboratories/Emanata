@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.content.Context
 import minty.emanata.R
 import minty.emanata.net.RemoteException
+import minty.emanata.net.Share
 import minty.emanata.reader.DecodeException
 import minty.emanata.reader.DecodeException.Why
 import minty.emanata.reader.NestedArchives
@@ -10,13 +11,14 @@ import java.io.IOException
 
 /** Why a page could not be shown, for its placeholder ([ErrorPageDrawable]): a text of the app, never an exception's message. */
 object PageFailureText {
-    fun of(context: Context, error: Throwable): String = when (error) {
+    /** The text for [error], of a book on [share], if on any. */
+    fun of(context: Context, error: Throwable, share: Share? = null): String = when (error) {
         is DecodeException -> image(context, error)
         is RemoteException -> context.getString(
             when (error.reason) {
                 RemoteException.Reason.MISSING -> R.string.file_missing
                 RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted
-                else -> LocationSheet.failureText(error)
+                else -> LocationSheet.failureText(error, share)
             }
         )
         is NestedArchives.StorageException -> context.getString(R.string.error_open_storage)

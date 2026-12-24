@@ -3030,6 +3030,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             a.turnsImage = imageTurns()
             a.imageTurn = ImageTurn.quarter(prefs.leftHanded)
         }
+        a.share = { file?.let { LocationSheet.shareAt(it.absolutePath) } }
         a.turned = spreadRotation.held >= 0
         a.filter = filter
         a.adjustments = adjustments

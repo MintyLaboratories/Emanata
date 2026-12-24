@@ -43,6 +43,7 @@ import minty.emanata.ai.AiQueue
 import minty.emanata.ai.AiTurns
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.PageEnhancer
+import minty.emanata.net.Share
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Box
@@ -158,6 +159,9 @@ class PageAdapter(
 ) : RecyclerView.Adapter<PageAdapter.PageHolder>() {
 
     enum class Mode { PAGED, CONTINUOUS }
+
+    /** The share the book is on now, for what a page that failed says of it; null for one on none. */
+    var share: () -> Share? = { null }
 
     /** Margin around each paged page, or the gap below each page of a continuous column. */
     var spacingPx: Int = 0
@@ -1654,7 +1658,7 @@ class PageAdapter(
         image.detailSource = null
         val res = image.resources
         val name = failure.name ?: res.getString(R.string.page_number, failure.index + 1)
-        image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, PageFailureText.of(image.context, failure.error)))
+        image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, PageFailureText.of(image.context, failure.error, share())))
         // In a column it shows whole within its page's height: with nothing to pan, swipes stay the list's.
         image.setFitMode(if (mode == Mode.CONTINUOUS) ZoomImageView.FitMode.SCREEN else fitOf(pageOf[image] ?: NO_PAGE))
         holder.shown[slot] = NO_PAGE

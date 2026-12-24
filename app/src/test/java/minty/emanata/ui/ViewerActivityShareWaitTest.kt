@@ -8,6 +8,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.View
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.Job
@@ -18,6 +19,7 @@ import minty.emanata.data.TwoPage
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.NetSkip
 import minty.emanata.net.RemoteChannel
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
 import minty.emanata.reader.Fixtures
@@ -246,6 +248,19 @@ class ViewerActivityShareWaitTest {
         assertEquals(View.GONE, viewer.note().visibility)
         assertFalse(viewer.isFinishing)
         assertEquals(PAGES, viewer.pages().adapter!!.itemCount)
+    }
+
+    @Test
+    fun aPageRefusedOnAShareWithoutAUserNameSaysGuestsAre() {
+        Remotes.serve(listOf(FakeRemoteFs.share().copy(user = "", password = ""))) { fake }
+        saveBattery()
+        val viewer = launch()
+        viewer.settled()
+        fake.refuse = RemoteException.Reason.DENIED
+        viewer.pages().setCurrentItem(PAGES - 2, false)
+        fun shown() = ((viewer.pages().getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(PAGES - 2) as? PageAdapter.PageHolder)?.images?.get(0)?.drawable
+        idleUntil("the page to fail") { shown() is ErrorPageDrawable }
+        assertEquals(viewer.getString(R.string.share_no_guest), (shown() as ErrorPageDrawable).reason)
     }
 
     @Test

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteException
 import minty.emanata.reader.DecodeException
 import minty.emanata.reader.DecodeException.Why
@@ -62,6 +63,13 @@ class PageFailureTextTest {
         assertEquals("Not reachable", text(RemoteException(RemoteException.Reason.UNREACHABLE, "timeout")))
         assertEquals("Not found", text(RemoteException(RemoteException.Reason.MISSING)))
         assertEquals("Blocked on a metered connection", text(RemoteException(RemoteException.Reason.METERED)))
+    }
+
+    @Test
+    fun aShareWithoutAUserNameRefusesGuestsNotASignIn() {
+        val denied = RemoteException(RemoteException.Reason.DENIED)
+        assertEquals("Sign-in failed", PageFailureText.of(context, denied, FakeRemoteFs.share()))
+        assertEquals("Guests not allowed", PageFailureText.of(context, denied, FakeRemoteFs.share().copy(user = "", password = "")))
     }
 
     @Test

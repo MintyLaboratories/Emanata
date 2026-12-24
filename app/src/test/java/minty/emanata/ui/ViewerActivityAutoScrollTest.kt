@@ -14,8 +14,11 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.slider.Slider
 import minty.emanata.R
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.TwoPage
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
@@ -38,10 +41,13 @@ import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.Remotes
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.bookId
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** Paged auto-scroll turns at the speed's pace, a bar along the bottom filling meanwhile. */
 @RunWith(RobolectricTestRunner::class)
@@ -187,6 +193,34 @@ class ViewerActivityAutoScrollTest {
         idleUntil("the book open and all its open started done") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
 
     private fun page(viewer: ViewerActivity) = viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem
+
+    @Test
+    fun aMenuOfTheBooksPagesStopsItSoNoneActsOnTheNextBook() {
+        prefs.autoSpeed = 45f
+        prefs.twoPage = TwoPage.ON
+        val shelf = book.parentFile!!
+        book.copyTo(File(shelf, "Book 02.cbz"))
+        val menus = listOf<Pair<String, (ViewerActivity) -> Unit>>(
+            "page menu" to { it.showPageActions(1) },
+            "bookmarks" to { v -> shadowOf(v).clickMenuItem(R.id.menu_bookmark); shadowOf(v).clickMenuItem(R.id.menu_bookmark_list) },
+            "which page to hide" to { shadowOf(it).clickMenuItem(R.id.menu_hide_page) },
+            // Page 1, hidden below.
+            "hidden pages" to { shadowOf(it).clickMenuItem(R.id.menu_unhide_pages) }
+        )
+        for ((name, open) in menus) {
+            if (name == "hidden pages") Library(context).setHiddenPages(BookRef(bookId(book), book.path), setOf(0), 3)
+            val viewer = launch()
+            if (name != "hidden pages") viewer.findViewById<View>(R.id.btn_next_page).performClick()
+            shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
+            pass(100)
+            val before = ShadowDialog.getLatestDialog()
+            open(viewer)
+            assertNotSame(name, before, ShadowDialog.getLatestDialog())
+            pass(4 * AutoScroll.pageMs(45f))
+            assertNull(name, shadowOf(viewer).nextStartedActivity)
+            viewer.finish()
+        }
+    }
 
     @Test
     fun atTheEndItGoesOnInTheNextBook() {

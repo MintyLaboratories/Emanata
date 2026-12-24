@@ -5759,6 +5759,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     internal fun showPageActions(page: Int) {
         val src = source ?: return
         if (page !in 0 until src.pageCount) return
+        // It could go on into the next book meanwhile, whose page would then be meant.
+        stopAutoScroll()
         val view = layoutInflater.inflate(R.layout.dialog_page_actions, null)
         val top = view.findViewById<LinearLayout>(R.id.page_actions_top)
         val rows = view.findViewById<LinearLayout>(R.id.page_actions_rows)
@@ -5956,6 +5958,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         val pages = layout.slots(layout.itemOf(currentIndex), src.pageCount).filter { it != PageLayout.NONE }.distinct()
         if (pages.size < 2) return hidePage(currentIndex)
+        stopAutoScroll()
         AlertDialog.Builder(this)
             .setTitle(R.string.hide_which_page)
             .setItems(pages.map { getString(R.string.page_number, it + 1) }.toTypedArray()) { _, which -> hidePage(pages[which]) }
@@ -5991,6 +5994,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source as? HidingSource ?: return
         val hidden = library.hiddenPages(bookId).filter { it < src.inner.pageCount }.sorted()
         if (hidden.isEmpty()) return
+        stopAutoScroll()
         val picked = HashSet<Int>()
         val grid = RecyclerView(this)
         grid.id = R.id.hidden_pages_grid
@@ -6094,6 +6098,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             toast(R.string.no_bookmarks_in_book)
             return
         }
+        stopAutoScroll()
         val count = source?.pageCount ?: 0
         val labels = marks.map { getString(R.string.page_indicator, it.page + 1, count) }.toTypedArray()
         AlertDialog.Builder(this)

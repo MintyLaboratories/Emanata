@@ -111,6 +111,21 @@ class ComicInfoTest {
         assertEquals("Zażółć", latin2.series)
     }
 
+    /** As tools write that make the text in memory, where it is UTF-16, and save it as UTF-8. */
+    @Test
+    fun utf16DeclaredInUtf8IsReadAsUtf8() {
+        for (name in listOf("utf-16", "UTF-16LE", "utf-32")) {
+            val bytes = "<?xml version=\"1.0\" encoding=\"$name\"?><ComicInfo><Series>Zażółć</Series></ComicInfo>".toByteArray()
+            assertEquals(name, "Zażółć", ComicInfo.parse(bytes).series)
+        }
+    }
+
+    @Test
+    fun whiteSpaceBeforeTheDeclarationIsPassedOver() {
+        val text = "\r\n  <?xml version=\"1.0\" encoding=\"ISO-8859-2\"?><ComicInfo><Series>Zażółć</Series></ComicInfo>"
+        assertEquals("Zażółć", ComicInfo.parse(text.toByteArray(charset("ISO-8859-2"))).series)
+    }
+
     @Test
     fun undecodableBytesKeepTheRest() {
         // Latin-1 bytes with no declaration: read as UTF-8, the stray byte is replaced, not fatal.

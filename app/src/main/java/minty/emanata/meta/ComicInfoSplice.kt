@@ -44,7 +44,7 @@ object ComicInfoSplice {
             return null
         }
         val bom = decoded.startsWith('\uFEFF')
-        val text = decoded.removePrefix("\uFEFF")
+        val text = ComicInfo.withoutLead(decoded)
         if (!wellFormed(text)) return null
         val root = Scanner(text).scan() ?: return null
         if (!localName(root.qName).equals("ComicInfo", ignoreCase = true)) return null

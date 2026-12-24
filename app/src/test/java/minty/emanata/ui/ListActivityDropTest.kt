@@ -40,6 +40,9 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
 import minty.emanata.testing.withHeldWrite
 import minty.emanata.testing.withIoBusy
+import minty.emanata.util.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -443,6 +446,20 @@ class ListActivityDropTest {
             release()
             activity.awaitDropped(one.absolutePath)
         }
+    }
+
+    @Test
+    fun aTabShownAgainFollowsAMarkMadeMeanwhile() {
+        prefs.startupTab = Prefs.TAB_HISTORY
+        val activity = launch()
+        launched.last().pause()
+        // As the reader over it does.
+        CoroutineScope(AppDispatchers.main).launch {
+            AskedWrites.make(AskedWrites.Kind.DROPPED.at(listOf(one.path))) { library.setDropped(listOf(ref(one)), true) }
+        }
+        awaitLeftoverWork()
+        launched.last().resume()
+        activity.awaitDropped(one.absolutePath)
     }
 
     /** Opens the library at a share holding "far.cbz". */

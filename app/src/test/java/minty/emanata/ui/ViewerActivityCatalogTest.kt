@@ -50,6 +50,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
@@ -131,32 +132,53 @@ class ViewerActivityCatalogTest {
         screen.pause().stop().destroy()
     }
 
-    @Test
-    fun aScanAndItsCopyOpenAtTheSamePage() {
+    /** Serves a scan of 10 leaves, the file leaving out leaves 0 and 4, and downloads it: the paths of the book online and its copy. */
+    private fun scanAndCopy(before: (String) -> Unit = {}): Pair<String, String> {
         val out = setOf(0, 4)
         fun pages(of: List<Int>) = Fixtures.zipBytes(*of.map { "p_%04d.png".format(it) to noise(it) }.toTypedArray())
         archive.scan("item-s", pages((0 until 10).toList()), 10, pages((0 until 10) - out))
         archive.scandata("item-s", "scan", List(10) { it to (it !in out) })
         val online = CatalogShare.path("item-s", "scan.pdf")
+        before(online)
         val dir = File(tmp.root, "books")
-        fun read(path: String, page: Int = -1): Pair<Int, Int> {
-            val since = history()?.time ?: 0
-            // History tells the time in milliseconds.
-            Thread.sleep(5)
-            val screen = launch(path, page)
-            idleUntil("the book open") { history()?.let { it.time > since } == true }
-            screen.pause().stop().destroy()
-            return history()!!.let { it.page to it.total }
-        }
-        assertEquals(6 to 10, read(online, page = 6))
         val jobs = FileJobs(context, Library(context), Prefs(context))
         runBlocking(Dispatchers.IO) { jobs.download(FileJobs.Plan(FileClipboard.Item(online, false), "scan.pdf", false, null), dir.path, Quiet) }
-        val copy = File(dir, "scan.pdf")
-        assertEquals("the same page of eight", 4 to 8, read(copy.path))
-        assertEquals("a page asked for is the copy's own", 5 to 8, read(copy.path, page = 5))
+        return online to File(dir, "scan.pdf").path
+    }
+
+    private fun opened(path: String, page: Int = -1): ActivityController<ViewerActivity> {
+        val since = history()?.time ?: 0
+        // History tells the time in milliseconds.
+        Thread.sleep(5)
+        return launch(path, page).also { idleUntil("the book open") { history()?.let { it.time > since } == true } }
+    }
+
+    /** Opens the book at [path] and closes it: where it was left, of how many pages. */
+    private fun read(path: String, page: Int = -1): Pair<Int, Int> {
+        opened(path, page).pause().stop().destroy()
+        return history()!!.let { it.page to it.total }
+    }
+
+    @Test
+    fun aScanAndItsCopyOpenAtTheSamePage() {
+        val (online, copy) = scanAndCopy { assertEquals(6 to 10, read(it, page = 6)) }
+        assertEquals("the same page of eight", 4 to 8, read(copy))
+        assertEquals("a page asked for is the copy's own", 5 to 8, read(copy, page = 5))
         assertEquals(7 to 10, read(online))
-        assertEquals(BookIds.of(copy), history()!!.id)
+        assertEquals(BookIds.of(File(copy)), history()!!.id)
         assertEquals(1, Library(context).history().size)
+    }
+
+    @Test
+    fun aScanLeftOpenBehindItsCopyKeepsItsOwnPages() {
+        lateinit var behind: ActivityController<ViewerActivity>
+        val (_, copy) = scanAndCopy { behind = opened(it, page = 6) }
+        behind.pause().stop()
+        assertEquals(2 to 8, read(copy, page = 2))
+        // Back in the one behind it, and out.
+        behind.restart().resume().pause().stop().destroy()
+        assertEquals(6 to 10, history()!!.let { it.page to it.total })
+        assertEquals(4 to 8, read(copy))
     }
 
     private object Quiet : FileWork.Progress {

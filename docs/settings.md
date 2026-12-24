@@ -498,7 +498,7 @@ Each asks first. All but Clear cache are advanced. Clear library data, Clear all
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Thumbnails, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
+| **Clear cache** | Thumbnails, page previews, processed pages, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. The books listed in online catalogs stay until the catalog is removed. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
 | **Clear all history** | History, with the page each book was left on | |

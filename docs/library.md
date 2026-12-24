@@ -155,6 +155,7 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 
 - Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.
 - The Auto shape takes all the room there is: with set rows, what the cell leaves above its text; with Auto rows, a fixed height; in a list, 3:4.
+- In a list, a thumbnail takes at most half the window's width; one too wide for that is smaller, in the same shape.
 - Fill crops the thumbnail to its box.
 - Fit shows it whole over a blurred, filled copy of itself.
 - The Auto fit fills when the page's shape is within 10% of the box's, else fits.

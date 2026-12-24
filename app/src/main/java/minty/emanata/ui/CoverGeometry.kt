@@ -27,7 +27,10 @@ object CoverGeometry {
     fun freeHeight(width: Int, ratio: Float, cellHeight: Int): Int =
         if (ratio <= 0f) cellHeight else (width / ratio).roundToInt()
 
-    /** Height of a list row's thumbnail, in dp. */
+    /** The most of the window's width a list row's thumbnail takes, so that its title keeps room. */
+    private const val LIST_SHARE = 0.5f
+
+    /** Height of a list row's thumbnail, in dp, where the window is wide enough ([listBoxDp]). */
     fun listHeightDp(density: ListDensity): Int = when (density) {
         ListDensity.TINY -> 36
         ListDensity.COMPACT -> 48
@@ -37,10 +40,10 @@ object CoverGeometry {
         ListDensity.HUGE -> 240
     }
 
-    /** `[width, height]` of a list row's thumbnail, in dp. */
-    fun listBoxDp(density: ListDensity, shape: CoverShape): IntArray {
-        val h = listHeightDp(density)
+    /** `[width, height]` of a list row's thumbnail in a window [windowDp] wide, in dp; one too wide shrinks in its shape. */
+    fun listBoxDp(density: ListDensity, shape: CoverShape, windowDp: Int): IntArray {
         val ratio = if (shape == CoverShape.AUTO) LIST_SLOT_RATIO else shape.ratio
-        return intArrayOf((h * ratio).roundToInt(), h)
+        val width = minOf(listHeightDp(density) * ratio, windowDp * LIST_SHARE)
+        return intArrayOf(width.roundToInt(), (width / ratio).roundToInt())
     }
 }

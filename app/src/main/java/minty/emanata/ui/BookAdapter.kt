@@ -795,10 +795,13 @@ class BookAdapter(
         return height + probe.measuredHeight + margins to probe.measuredHeight - 2 * padding + margins / 2
     }
 
+    /** `[width, height]` of a list row's thumbnail, in dp, in [res]' window. */
+    private fun listBoxDp(res: Resources): IntArray = CoverGeometry.listBoxDp(options.density, options.shape, res.configuration.screenWidthDp)
+
     /** A list row's thumbnail: the density's height, the thumbnail shape's width. */
     private fun sizeThumb(holder: BookHolder) {
         val box = holder.box
-        val (w, h) = CoverGeometry.listBoxDp(options.density, options.shape)
+        val (w, h) = listBoxDp(box.resources)
         val dp = box.resources.displayMetrics.density
         val params = box.layoutParams
         val width = (w * dp).toInt()
@@ -882,7 +885,7 @@ class BookAdapter(
         badge.text = if (grid) forms[0] else {
             val dp = context.resources.displayMetrics.density
             val margins = (badge.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
-            val available = CoverGeometry.listBoxDp(options.density, options.shape)[0] * dp - margins
+            val available = listBoxDp(context.resources)[0] * dp - margins
             val padding = badge.paddingLeft + badge.paddingRight
             BadgeFit.choose(forms, available) { badge.paint.measureText(it) + padding }
         }

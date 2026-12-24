@@ -39,13 +39,23 @@ class CoverGeometryTest {
     @Test
     fun listThumbnailsKeepTodaysNormalSlot() {
         // Today's 54 x 72 dp slot is Normal with the cell's shape.
-        assertArrayEquals(intArrayOf(54, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.AUTO))
-        assertArrayEquals(intArrayOf(54, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.DIGITAL))
-        assertArrayEquals(intArrayOf(48, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.STANDARD))
-        assertArrayEquals(intArrayOf(32, 48), CoverGeometry.listBoxDp(ListDensity.COMPACT, CoverShape.STANDARD))
-        assertArrayEquals(intArrayOf(80, 120), CoverGeometry.listBoxDp(ListDensity.LARGE, CoverShape.STANDARD))
-        assertArrayEquals(intArrayOf(86, 120), CoverGeometry.listBoxDp(ListDensity.LARGE, CoverShape.MANGA))
-        assertArrayEquals(intArrayOf(120, 120), CoverGeometry.listBoxDp(ListDensity.LARGE, CoverShape.SQUARE))
+        assertArrayEquals(intArrayOf(54, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.AUTO, 800))
+        assertArrayEquals(intArrayOf(54, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.DIGITAL, 800))
+        assertArrayEquals(intArrayOf(48, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.STANDARD, 800))
+        assertArrayEquals(intArrayOf(32, 48), CoverGeometry.listBoxDp(ListDensity.COMPACT, CoverShape.STANDARD, 800))
+        assertArrayEquals(intArrayOf(80, 120), CoverGeometry.listBoxDp(ListDensity.LARGE, CoverShape.STANDARD, 800))
+        assertArrayEquals(intArrayOf(86, 120), CoverGeometry.listBoxDp(ListDensity.LARGE, CoverShape.MANGA, 800))
+        assertArrayEquals(intArrayOf(120, 120), CoverGeometry.listBoxDp(ListDensity.LARGE, CoverShape.SQUARE, 800))
+    }
+
+    @Test
+    fun aListThumbnailTakesHalfAPhonesWidthAtMostAndKeepsItsShape() {
+        fun huge(shape: CoverShape, windowDp: Int) = CoverGeometry.listBoxDp(ListDensity.HUGE, shape, windowDp)
+        assertArrayEquals(intArrayOf(240, 240), huge(CoverShape.SQUARE, 800))
+        assertArrayEquals(intArrayOf(180, 180), huge(CoverShape.SQUARE, 360))
+        assertArrayEquals(intArrayOf(180, 240), huge(CoverShape.DIGITAL, 360))
+        assertArrayEquals(intArrayOf(160, 240), huge(CoverShape.STANDARD, 360))
+        assertArrayEquals(intArrayOf(160, 213), huge(CoverShape.AUTO, 320))
     }
 
     @Test

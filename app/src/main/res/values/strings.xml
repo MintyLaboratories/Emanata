@@ -1636,8 +1636,8 @@
     <string name="pref_cat_battery">Battery</string>
     <string name="battery_saver">Battery saver</string>
     <!-- On and Off: whether the device's battery saver is on. -->
-    <string name="battery_saver_on">On: what is switched on below is held back</string>
-    <string name="battery_saver_off">Off: nothing is held back</string>
+    <string name="battery_saver_on">On: the choices below apply now</string>
+    <string name="battery_saver_off">Off: the choices below don\'t apply now</string>
     <!-- Calibration screen and its offers -->
     <string name="pref_cat_performance">Performance</string>
     <string name="pref_recalibrate">Recalibrate</string>
@@ -1721,7 +1721,7 @@
     <string name="pref_saver_read_ahead">Preload fewer pages</string>
     <string name="pref_saver_read_ahead_desc">While battery saver is on, at most one screen is preloaded, and nothing from network locations</string>
     <string name="pref_saver_scans">Pause background scans</string>
-    <string name="pref_saver_scans_desc">While battery saver is on, page sizes, seams beyond nearby pages and folder facts wait</string>
+    <string name="pref_saver_scans_desc">While battery saver is on, the app doesn\'t read page sizes, seams or book facts ahead of need</string>
     <string name="pref_saver_ai">Pause AI processing</string>
     <string name="pref_saver_ai_desc">While battery saver is on, no new pages are processed; pages processed before still show</string>
     <string name="pref_keep_simple_desc">Hides advanced options</string>
@@ -1747,13 +1747,13 @@
     <string name="metered_use_full">Full: nothing is skipped</string>
     <string name="metered_use_custom">Custom: as chosen under Skip on metered connections</string>
     <string name="pref_metered_start">Actions I start on metered connections</string>
-    <string name="metered_start_block">Block: opening a book on a share, Download and Compare don\'t run</string>
-    <string name="metered_start_ask">Ask before opening a book or downloading a model larger than the large book size</string>
-    <string name="metered_start_allow">Allow: opening a book, Download and Compare always run</string>
+    <string name="metered_start_block">Block: opening books on shares, Download, Paste, Convert and Compare don\'t run</string>
+    <string name="metered_start_ask">Ask: opening books on shares, Download, Paste and Convert ask first above the large book size</string>
+    <string name="metered_start_allow">Allow: opening books on shares, Download, Paste, Convert and Compare always run</string>
     <string name="metered_start_none">Blocked: background network use is None</string>
     <string name="pref_metered_warn_mb">Large book size</string>
-    <!-- %1$s: a size. The second Ask is the choice's name, metered_start_entry_ask. -->
-    <string name="pref_metered_warn_mb_desc">%1$s. Ask asks above this size.</string>
+    <!-- %1$s: a size. Ask is the choice's name, metered_start_entry_ask. -->
+    <string name="pref_metered_warn_mb_desc">%1$s. Ask applies above this size.</string>
     <!-- What to skip; several are joined into a list by list_separator. -->
     <string name="net_skip_covers">Covers from shares</string>
     <string name="net_skip_covers_slow">Covers of books not on screen</string>
@@ -1833,7 +1833,7 @@
     <string name="pref_cat_adjustments">Default adjustments</string>
     <string name="pref_cat_ai">AI processing</string>
     <string name="pref_ai">AI processing</string>
-    <string name="pref_ai_desc">Pages pass through the models below, in order, on the GPU. Uses more battery.</string>
+    <string name="pref_ai_desc">Pages pass through the models below, in order. Uses more battery.</string>
     <string name="pref_ai_artifacts">Artifact removal</string>
     <string name="pref_ai_descreen">Descreen</string>
     <string name="pref_ai_upscale">Upscale</string>
@@ -2279,9 +2279,9 @@ Built into the app; nothing to download. %2$s</string>
     <string name="preload_off">Off</string>
     <string name="pref_auto_speed">Auto-scroll speed</string>
     <string name="pref_backup">Export backup</string>
-    <string name="pref_backup_desc">Favorites, history, bookmarks, read marks, statistics, settings and network shares</string>
+    <string name="pref_backup_desc">Favorites, history, bookmarks, read marks, statistics, settings, network shares and online catalogs</string>
     <string name="pref_restore">Restore backup</string>
-    <string name="pref_restore_desc">Replaces the current library with the contents of a backup file</string>
+    <string name="pref_restore_desc">Replaces your library data and settings with those in a backup file</string>
     <string name="backup_done">Backup saved</string>
     <!-- Alone, or followed by why: "Couldn't save the backup: Not enough free space". -->
     <string name="backup_failed">Couldn\'t save the backup</string>
@@ -2291,7 +2291,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="backup_export">Export</string>
     <string name="restore_done">Backup restored</string>
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
-    <string name="restore_confirm">Replace your favorites, history, bookmarks and settings with this backup? Its network shares are added.</string>
+    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with this backup? Its network shares and online catalogs are added.</string>
     <string name="pref_clear_history">Clear all history</string>
     <string name="pref_clear_bookmarks">Clear all bookmarks</string>
     <string name="pref_clear_favorites">Clear all favorites</string>
@@ -2319,7 +2319,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_clear_favorites_msg">Removes every favorite book and folder. The files stay, as do history, bookmarks and read marks.</string>
     <string name="confirm_clear_cache_title">Clear cache?</string>
     <!-- %1$s: the size freed. -->
-    <string name="confirm_clear_cache_msg">Deletes covers, page previews, page sizes and seams, book facts, the Book ID index, network copies, share listings and copies of nested archives (%1$s). Each is made again when next needed, reading books again for it, on shares too.</string>
+    <string name="confirm_clear_cache_msg">Frees %1$s: covers, page previews, AI-processed pages, copies from the network and facts read from books. All are made again as needed, reading books again, on shares too.</string>
     <string name="confirm_clear_library_title">Clear library data?</string>
     <string name="confirm_clear_library_msg">Deletes everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages, every book\'s and folder\'s own settings, and the links of books you shared. This can\'t be undone: export a backup first to keep them. Reading statistics, settings and network shares stay.</string>
     <string name="confirm_clear_library_check">Delete them for good</string>

@@ -320,13 +320,13 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     /**
-     * Comic files below [root], without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
+     * Comic files below [root], itself whatever its name, without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
      * skipped, so a link loop cannot hang the scan and a link is never offered for deletion.
      */
     private fun walk(root: File, alive: () -> Boolean): Sequence<File> =
         root.walkTopDown()
             .maxDepth(MAX_DEPTH)
-            .onEnter { !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
+            .onEnter { it == root || !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
             .takeWhile { alive() }
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.typeOf(it.name) != EntryType.OTHER && !isLink(it) }
 

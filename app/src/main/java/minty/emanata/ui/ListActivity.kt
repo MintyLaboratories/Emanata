@@ -4031,7 +4031,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val match = NameMatch.Query(text)
         val ranked = root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
-            .onEnter { showHidden || !HiddenNames.isHidden(it) }
+            .onEnter { it == root || showHidden || !HiddenNames.isHidden(it) }
             .takeWhile { alive() }
             .filter { it != root && (showHidden || !HiddenNames.isHidden(it)) }
             .map { it to NameMatch.rank(match, it.name) }

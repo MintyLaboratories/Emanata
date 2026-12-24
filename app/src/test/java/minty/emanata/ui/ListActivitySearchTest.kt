@@ -549,6 +549,16 @@ class ListActivitySearchTest {
         launch().searchTill("zorp tales", long.name)
     }
 
+    @Test
+    fun subfoldersOfAHiddenFolderOpenedItselfAreSearched() {
+        val hidden = File(dir, ".vault").apply { mkdirs() }
+        val own = Fixtures.zip(File(hidden, "Zorp Tales 30.cbz"), "01.png" to TestImages.png(4, 6))
+        val inner = Fixtures.zip(File(File(hidden, "Inner").apply { mkdirs() }, "Zorp Tales 31.cbz"), "01.png" to TestImages.png(5, 6))
+        prefs.deepSearch = true
+        prefs.lastPath = hidden.absolutePath
+        launch().searchTill("zorp tales", own.name, inner.name)
+    }
+
     /** The keyboard's search key only puts the keyboard away: what was found as the text was typed stays. */
     @Test
     fun committingASearchKeepsWhatWasFoundInSubfolders() {

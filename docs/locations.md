@@ -245,7 +245,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
 - The part of the address after the server may hold a personal key (Kavita's), so it is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. The server is not sealed. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
-- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with the same warning as for shares.
+- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with the same warning as for shares, or, without a password, that anyone on the same network can read a key in the address.
 - Long-press the catalog in the Locations sheet to edit or remove it.
 - A refused sign-in opens the form once, and is not tried again until you retry or change it.
 

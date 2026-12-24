@@ -197,6 +197,8 @@
     <!-- %1$s: the server, as "https://books.example:443/…"; no period after it, which would read as part of it. -->
     <string name="opds_address_keep">Blank keeps the saved address at %1$s</string>
     <string name="opds_address_lost">The saved address can no longer be read; enter it again. It was at %1$s</string>
+    <!-- "Plain http": as in share_http_warning. A key: a personal code some servers put into the address, as good as a password. -->
+    <string name="opds_http_address_warning">Plain http: anyone on the same network can read the address and any key in it</string>
     <string name="opds_user_hint">Blank when the server asks for none</string>
     <string name="opds_problem_empty">Enter the catalog\'s address</string>
     <string name="opds_problem_address">Not a web address. The user and password have fields of their own.</string>

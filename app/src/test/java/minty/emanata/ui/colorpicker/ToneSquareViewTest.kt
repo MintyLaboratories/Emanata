@@ -47,6 +47,24 @@ class ToneSquareViewTest {
     }
 
     @Test
+    fun aSidewaysDragSetsTheHueAVerticalSwipeDoesNot() {
+        strip.hue = 264f
+        val x = strip.xOf(60f)
+        touch(strip, MotionEvent.ACTION_DOWN, x, 40f)
+        for (y in 30 downTo -200 step 10) touch(strip, MotionEvent.ACTION_MOVE, x, y.toFloat())
+        touch(strip, MotionEvent.ACTION_UP, x, -200f)
+        assertEquals(264f, strip.hue)
+        assertTrue("$hues", hues.isEmpty())
+        touch(strip, MotionEvent.ACTION_DOWN, x, 20f)
+        touch(strip, MotionEvent.ACTION_MOVE, strip.xOf(180f), 30f)
+        assertEquals(180f, strip.hue, 0.5f)
+        // Once sideways, the drag stays the strip's wherever the finger goes.
+        touch(strip, MotionEvent.ACTION_MOVE, strip.xOf(200f), 300f)
+        touch(strip, MotionEvent.ACTION_UP, strip.xOf(200f), 300f)
+        assertEquals(200f, strip.hue, 0.5f)
+    }
+
+    @Test
     fun aTapInsideTheGamutSetsLightnessAndChroma() {
         val (x, y) = square.pointOf(0.5f, 0.1f)
         touch(square, MotionEvent.ACTION_DOWN, x, y)
@@ -166,9 +184,11 @@ class ToneSquareViewTest {
         assertEquals(hues.first() + HueStripView.STEP, strip.hue, 1e-3f)
         // Past either end it stops.
         touch(strip, MotionEvent.ACTION_DOWN, -100f, 20f)
+        touch(strip, MotionEvent.ACTION_UP, -100f, 20f)
         assertEquals(0f, strip.hue)
         assertFalse(strip.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         touch(strip, MotionEvent.ACTION_DOWN, 10_000f, 20f)
+        touch(strip, MotionEvent.ACTION_UP, 10_000f, 20f)
         assertEquals(HueStripView.MAX_HUE, strip.hue)
     }
 

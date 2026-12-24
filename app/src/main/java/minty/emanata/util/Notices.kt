@@ -2,6 +2,7 @@ package minty.emanata.util
 
 import android.content.Context
 import minty.emanata.R
+import minty.emanata.ai.AiModel
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelSource
@@ -254,12 +255,16 @@ object Notices {
      * for the app is; in [context]'s language.
      */
     fun models(context: Context): List<Notice> = ModelSource.entries.filter { it.models.isNotEmpty() }.map { s ->
-        val note = context.getString(R.string.about_models_note, s.credits(context), modelNames(context, s), s.repositories.listed(context))
+        val note = context.getString(R.string.about_models_note, s.credits(context), modelNames(context, s.models), addresses(context, s))
         Notice(s.title, s.license, s.url, s.texts, note = s.conversion?.let { context.getString(R.string.two_sentences, note, context.getString(it)) } ?: note)
     }
 
-    /** [s]'s models by name, a family with levels once, with their names. */
-    private fun modelNames(context: Context, s: ModelSource): String = s.models.map { m ->
+    /** Where [s]'s models download from; several addresses each with its models: "address (models)". */
+    private fun addresses(context: Context, s: ModelSource): String =
+        s.repositories.singleOrNull() ?: s.repositories.listed(context) { r -> "$r (${modelNames(context, s.models.filter { s.repositoryOf(it) == r })})" }
+
+    /** [models] by name, a family with levels once, with their names. */
+    private fun modelNames(context: Context, models: List<AiModel>): String = models.map { m ->
         m.level?.let { "${it.familyName} (${it.names.joinToString("/")})" } ?: ModelNames.full(context, m)
     }.distinct().listed(context)
 

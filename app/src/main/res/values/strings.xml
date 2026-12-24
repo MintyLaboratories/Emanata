@@ -2667,7 +2667,7 @@
     <string name="about_tip">Leave a tip (Ko-fi)</string>
     <string name="about_third_party">Third-party licenses</string>
     <string name="about_ai_models">AI models (downloaded on demand)</string>
-    <!-- %1$s: who made them; %2$s: the models, as a list; %3$s: a web address. -->
+    <!-- %1$s: who made them; %2$s: the models, as a list; %3$s: a web address, or several, each with its models in parentheses. -->
     <string name="about_models_note">By %1$s. Models: %2$s. Downloaded on demand, unchanged, from %3$s and run on this device only.</string>
     <string name="about_project_page">Project page</string>
     <string name="about_feedback">Feedback on GitHub</string>

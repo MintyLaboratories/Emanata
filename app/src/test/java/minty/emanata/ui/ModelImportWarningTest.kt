@@ -4,8 +4,11 @@ import android.app.Application
 import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.children
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -187,6 +190,37 @@ class ModelImportWarningTest {
         val again = ShadowDialog.getLatestDialog() as AlertDialog
         assertTrue(again !== preview && again.isShowing)
         assertNotNull("the before and after", again.findViewById(R.id.import_preview_list))
+    }
+
+    @Test
+    fun rotatingWhileNamingItKeepsTheNameTypedAndTheStepPicked() {
+        // One that keeps the page's size can run at two steps.
+        val now = AtomicLong()
+        ModelImports.clock = now::get
+        ModelImports.runtime = FakeRuntime(gpu = null, make = { onGpu, _ -> FakeModel(scale = 1, onGpu = onGpu, onRun = { now.addAndGet(2_000) }) })
+        val (_, dialog) = warned()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val naming = ShadowDialog.getLatestDialog() as AlertDialog
+        fun AlertDialog.name() = findViewById<TextView>(R.id.import_name)!!
+        assertEquals("Slow lines", naming.name().text.toString())
+        naming.name().text = "Ink cleaner"
+        fun AlertDialog.steps() = findViewById<RadioGroup>(R.id.import_steps)!!
+        val dots = context.getString(R.string.ai_step_descreen)
+        fun AlertDialog.step() = steps().run { findViewById<RadioButton>(checkedRadioButtonId).text.toString() }
+        naming.steps().children.first { (it as RadioButton).text.toString() == dots }.performClick()
+        assertEquals(dots, naming.step())
+        // Twice: also when the screen goes before it shows the dialog again.
+        repeat(2) {
+            manager!!.recreate()
+            idle()
+        }
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(again !== naming && again.isShowing)
+        assertEquals("Ink cleaner", again.name().text.toString())
+        assertEquals(dots, again.step())
     }
 
     @Test

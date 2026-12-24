@@ -3737,6 +3737,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
+    /** "3 / 20": [page] of the open book, or [item], which shows it, where items show numbers of their own. */
+    private fun pageNumber(page: Int, item: Int): String {
+        val count = source?.pageCount ?: 0
+        return if (itemNumbers()) getString(R.string.page_indicator, item + 1, layout.itemCount(count)) else getString(R.string.page_indicator, page + 1, count)
+    }
+
     private fun onPageChanged() {
         if (pairedPage >= 0 && pageToItem(pairedPage) != shownItem()) pairedPage = -1
         if (secondHalfOf >= 0 && (secondHalfOf != currentIndex || layout.lastItemOf(currentIndex) != shownItem())) secondHalfOf = -1
@@ -3749,8 +3755,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         ReadProbes.current?.moved(shownItem())
         adapter?.reading(listItem())
         val count = source?.pageCount ?: 0
-        pageText.text = if (itemNumbers()) getString(R.string.page_indicator, shownItem() + 1, layout.itemCount(count))
-        else getString(R.string.page_indicator, currentIndex + 1, count)
+        pageText.text = pageNumber(currentIndex, shownItem())
         updateChapterText()
         updateChapterButtons()
         updateEndCard()
@@ -6315,7 +6320,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = source?.pageCount ?: 0
         // One on a scanner tag page hidden now stands for the last page shown.
         val pages = marks.map { it.page.coerceIn(0, (count - 1).coerceAtLeast(0)) }
-        val labels = pages.map { getString(R.string.page_indicator, it + 1, count) }.toTypedArray()
+        val labels = pages.map { pageNumber(it, pageToItem(it)) }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(R.string.menu_bookmark_list)
             .setItems(labels) { _, which -> goTo(pages[which]) }

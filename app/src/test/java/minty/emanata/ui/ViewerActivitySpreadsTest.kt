@@ -13,12 +13,14 @@ import android.os.Looper
 import android.os.PowerManager
 import android.view.View
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
+import minty.emanata.data.Bookmark
 import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -889,5 +891,21 @@ class ViewerActivitySpreadsTest {
             controller.get().next()
         }
         assertEquals("5 / 7", controller.get().indicator())
+    }
+
+    @Test
+    fun theBookmarkListNumbersSplitPagesAsTheReaderDoes() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        val book = book(numbered(1, 8), setOf("Tale 001-003"))
+        for (page in listOf(1, 4)) Library(context).addBookmark(Bookmark(book.absolutePath, book.name, page, "", 1, bookId(book)))
+        val viewer = openAt(book, 0)
+        assertEquals("1 / 9", viewer.indicator())
+        shadowOf(viewer).clickMenuItem(R.id.menu_bookmark_list)
+        idle()
+        val list = (latestDialogOf(viewer) as AlertDialog).listView
+        assertEquals(listOf("2 / 9", "6 / 9"), (0 until 2).map { list.adapter.getItem(it).toString() })
+        list.performItemClick(null, 1, 1)
+        idle()
+        assertEquals("6 / 9", viewer.indicator())
     }
 }

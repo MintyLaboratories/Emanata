@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -24,6 +25,9 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -64,7 +68,8 @@ class ThemeActivity : ThemedActivity() {
         if (uri == null) return@registerForActivityResult
         val theme = exported(current())
         lifecycleScope.launch {
-            val failure = withContext(AppDispatchers.io) {
+            // Written even when the screen closes meanwhile.
+            val failure = withContext(NonCancellable + AppDispatchers.io) {
                 val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
                 val text = ThemeJson.export(theme, picture)
                 runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.exceptionOrNull()
@@ -76,30 +81,34 @@ class ThemeActivity : ThemedActivity() {
 
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
+        val asked = store.askChoice()
         lifecycleScope.launch {
-            val text = withContext(AppDispatchers.io) {
-                runCatching {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buf = ByteArray(8192)
-                        while (out.size() <= MAX_IMPORT_BYTES) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                        }
-                        if (out.size() > MAX_IMPORT_BYTES) null else out.toString(Charsets.UTF_8.name())
-                    }
-                }.getOrNull()
+            val screen = coroutineContext.job
+            // Added even when the screen closes meanwhile; whichever screen shows then takes its colors.
+            val added = withContext(NonCancellable) {
+                val preset = withContext(AppDispatchers.io) { readCapped(uri)?.let(::imported) } ?: return@withContext false
+                store.add(preset.copy(name = freeName(preset.name.ifBlank { getString(R.string.theme_imported_name) })), asked)
+                if (!screen.isActive) LiveTheme.reload(applicationContext)
+                true
             }
-            val preset = text?.let { withContext(AppDispatchers.io) { imported(it) } }
-            if (preset == null) {
-                toast(R.string.theme_import_failed)
-                return@launch
-            }
-            store.add(preset.copy(name = freeName(preset.name.ifBlank { getString(R.string.theme_imported_name) })))
-            applyOrShow()
+            ensureActive()
+            if (added) applyOrShow() else toast(R.string.theme_import_failed)
         }
     }
+
+    /** The text of the file at [uri]; null when it cannot be read or is larger than any theme. Blocking. */
+    private fun readCapped(uri: Uri): String? = runCatching {
+        contentResolver.openInputStream(uri)?.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (out.size() <= MAX_IMPORT_BYTES) {
+                val n = input.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            if (out.size() > MAX_IMPORT_BYTES) null else out.toString(Charsets.UTF_8.name())
+        }
+    }.getOrNull()
 
     /** The theme in a file's [text], its picture kept here; without its background when that picture is not in it or unreadable. Null for no theme. Blocking. */
     private fun imported(text: String): ThemePreset? {

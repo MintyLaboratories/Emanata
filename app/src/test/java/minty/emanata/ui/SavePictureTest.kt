@@ -17,6 +17,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,6 +114,21 @@ class SavePictureTest {
         assertEquals("Saved to Pictures/Emanata", toastShown())
         assertInGalleries("crop_")
         assertTrue(crop.isFinishing)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun aCropIsSavedThoughItsScreenClosesAtOnce() {
+        val page = File(tmp.newFolder(), "page.png").apply { writeBytes(TestImages.png(26, 40)) }
+        val intent = Intent(context, CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)
+        val controller = Robolectric.buildActivity(CropActivity::class.java, intent).setup()
+        val crop = controller.get()
+        val progress = crop.findViewById<View>(R.id.crop_progress)
+        idleUntil("the page loaded") { progress.visibility != View.VISIBLE }
+        val resolver = shadowOf(context.contentResolver)
+        val saved = resolver.insertStatements.size
+        controller.closeRightAfter { crop.findViewById<View>(R.id.crop_save).performClick() }
+        idleUntil("the crop saved") { resolver.insertStatements.size > saved }
     }
 
     @Test

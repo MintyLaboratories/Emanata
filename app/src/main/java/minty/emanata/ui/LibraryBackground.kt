@@ -93,8 +93,9 @@ class LibraryBackground(
     }
 
     private fun done(adjust: BackgroundAdjust) {
-        val id = adjusting
-        if (id != null) store.background(id)?.let { store.setBackground(id, it.copy(adjust = adjust)) }
+        val moved = drawable.background?.image
+        // A picture added meanwhile lies where it was put, not where the one shown here was moved.
+        adjusting?.let { id -> store.placeBackground(id) { if (it.image == moved) it.copy(adjust = adjust) else it } }
         close()
     }
 

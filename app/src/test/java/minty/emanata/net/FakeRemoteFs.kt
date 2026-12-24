@@ -26,6 +26,9 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     @Volatile
     var slowCapMs = Waits.LIVENESS_MS
 
+    /** Files opened and not closed yet. */
+    val openFiles = java.util.concurrent.atomic.AtomicInteger()
+
     /** Calls [slow] holds now. */
     val held = java.util.concurrent.atomic.AtomicInteger()
 
@@ -155,6 +158,8 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         check()
         step("open $path", false)
         val raf = RandomAccessFile(at(path), "r")
+        openFiles.incrementAndGet()
+        val shut = java.util.concurrent.atomic.AtomicBoolean()
         return object : RemoteInput {
             override val length: Long = raf.length()
 
@@ -168,7 +173,10 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
                 }
             }
 
-            override fun close() = raf.close()
+            override fun close() {
+                raf.close()
+                if (shut.compareAndSet(false, true)) openFiles.decrementAndGet()
+            }
         }
     }
 

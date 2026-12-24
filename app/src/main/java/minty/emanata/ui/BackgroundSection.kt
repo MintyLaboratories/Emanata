@@ -81,7 +81,7 @@ class BackgroundSection(private val activity: ThemeActivity) {
             text = ThemeText.fit(activity, now.fit)
             setOnClickListener {
                 choose(R.string.theme_background_fit, BackgroundFit.entries, now.fit, { ThemeText.fit(activity, it) }) { fit ->
-                    change(stored?.copy(fit = fit, adjust = BackgroundAdjust.NONE))
+                    place { it.copy(fit = fit, adjust = BackgroundAdjust.NONE) }
                 }
             }
         }
@@ -89,7 +89,7 @@ class BackgroundSection(private val activity: ThemeActivity) {
             text = ThemeText.anchor(activity, now.anchor)
             setOnClickListener {
                 choose(R.string.theme_background_anchor, BackgroundAnchor.entries, now.anchor, { ThemeText.anchor(activity, it) }) { anchor ->
-                    change(stored?.copy(anchor = anchor, adjust = BackgroundAdjust.NONE))
+                    place { it.copy(anchor = anchor, adjust = BackgroundAdjust.NONE) }
                 }
             }
         }
@@ -134,20 +134,21 @@ class BackgroundSection(private val activity: ThemeActivity) {
                 val next = stored?.copy(opacity = value.toInt()) ?: return@addOnChangeListener
                 panes.forEach { it.show(next) }
                 // A drag stores where it ends; a key or a screen reader's step ends at once.
-                if (!slider.isPressed) store(next)
+                if (!slider.isPressed) storeOpacity(next.opacity)
             }
             addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
                 override fun onStartTrackingTouch(slider: Slider) = Unit
 
                 override fun onStopTrackingTouch(slider: Slider) {
-                    stored?.copy(opacity = slider.value.toInt())?.let(::store)
+                    storeOpacity(slider.value.toInt())
                 }
             })
         }
     }
 
-    private fun store(next: ThemeBackground) {
-        store.setBackground(store.currentId, next)
+    private fun storeOpacity(opacity: Int) {
+        store.placeBackground(store.currentId) { it.copy(opacity = opacity) }
+        val next = stored ?: return
         view<View>(R.id.theme_background_adjust).isEnabled = next.opacity > 0
         view<View>(R.id.theme_background_reset).isVisible = store.currentId in ThemePresets.ORDER && next != ThemePresets.background(store.currentId)
     }
@@ -180,8 +181,15 @@ class BackgroundSection(private val activity: ThemeActivity) {
         return made.copy(opacity = ThemeBackground.shownOpacity(stored) ?: made.opacity)
     }
 
+    /** Shows [next] from now on, also instead of a picture being added. */
     private fun change(next: ThemeBackground?) {
         store.setBackground(store.currentId, next)
+        activity.show()
+    }
+
+    /** Moves the image there is with [change]; a picture being added still takes its place. */
+    private fun place(change: (ThemeBackground) -> ThemeBackground) {
+        store.placeBackground(store.currentId, change)
         activity.show()
     }
 

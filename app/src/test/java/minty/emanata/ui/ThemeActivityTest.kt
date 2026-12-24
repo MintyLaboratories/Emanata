@@ -14,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -27,6 +28,7 @@ import java.io.OutputStream
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.testing.assertTyping
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeDerivation
@@ -40,6 +42,7 @@ import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.colorpicker.ColorPickerDialog
 import minty.emanata.ui.colorpicker.HexSwatchView
 import minty.emanata.ui.colorpicker.PickerColors
+import minty.emanata.util.Backup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -550,6 +553,30 @@ class ThemeActivityTest {
         val written = ThemeJson.import(out.toString(Charsets.UTF_8.name()), "x")!!
         assertEquals("Newsprint", written.name)
         assertEquals(ThemeStore(context).find(ThemePresets.NEWSPRINT)!!.palette(false)[ThemeKey.PRIMARY], written.palette(false)[ThemeKey.PRIMARY])
+    }
+
+    @Test
+    fun aRestoredBackupsThemeAppliesThoughSettingsClosesAtOnce() {
+        val prefs = Prefs(context)
+        prefs.theme = "dark"
+        prefs.themePreset = ThemePresets.NEWSPRINT
+        val backup = Backup.export(context, false)
+        prefs.theme = "light"
+        prefs.themePreset = ThemePresets.INFINITY
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup().also { idle() }
+        val settings = controller.get()
+        val restore = (settings.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat).findPreference<Preference>("pref_restore")!!
+        restore.onPreferenceClickListener!!.onPreferenceClick(restore)
+        idle()
+        latestDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val asked = shadowOf(settings).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/backup.json")
+        shadowOf(context.contentResolver).registerInputStream(uri, backup.byteInputStream())
+        controller.closeRightAfter { settings.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri)) }
+        idleUntil("the theme applied") { LiveTheme.colors != null && AppCompatDelegate.getDefaultNightMode() == AppCompatDelegate.MODE_NIGHT_YES }
+        assertEquals(ThemePresets.NEWSPRINT, prefs.themePreset)
     }
 
     @Test

@@ -36,6 +36,9 @@ import minty.emanata.util.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -77,6 +80,22 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
     private var adapter: ThumbAdapter? = null
     private var covers: CoverPeekAdapter? = null
     private var loadJob: Job? = null
+        set(value) {
+            field = value
+            loads.removeAll { it.isCompleted }
+            value?.let { loads += it }
+        }
+
+    /** Every peek's [loadJob] not ended yet, those of peeks closed since included. */
+    private val loads = ArrayList<Job>()
+
+    /** Holds the cover grids' loads; a closed grid's stay in it until the blocking step each is in returns. */
+    private val coverLoads = SupervisorJob()
+
+    /** True while it opens a book, lists a folder or looks up or makes covers, those told to stop included until they have; tests wait for none. */
+    internal val busy: Boolean
+        get() = loads.any { !it.isCompleted } || covers?.busy == true || coverLoads.children.any { it.isCancelled }
+
     private var animator: ValueAnimator? = null
     private var tile = Box(0f, 0f, 0f, 0f)
     private var full = Box(0f, 0f, 0f, 0f)
@@ -171,23 +190,25 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
         val timing = FillTiming(started)
         loadJob = scope.launch {
             var at = entry.progressPage
-            val opened = withContext(AppDispatchers.io) {
-                runCatching {
-                    val library = Library(context)
-                    val id = entry.id ?: BookIds.find(entry.file)
-                    val online = Remotes.isCatalog(entry.path)
-                    if (id != null && at > 0) {
-                        at = if (entry.bookmarkPage >= 0) library.pageIn(id, at, online)
-                        else library.historyFor(id)?.let { library.placeIn(it, online).page } ?: at
-                    }
-                    HiddenPages.wrap(PageSources.open(entry.file, charset, cacheDir), library.hiddenIn(id, online), Prefs(context).hideScannerTags)
-                }.getOrNull()
+            var book: PageSource? = null
+            try {
+                withContext(AppDispatchers.io) {
+                    book = runCatching {
+                        val library = Library(context)
+                        val id = entry.id ?: BookIds.find(entry.file)
+                        val online = Remotes.isCatalog(entry.path)
+                        if (id != null && at > 0) {
+                            at = if (entry.bookmarkPage >= 0) library.pageIn(id, at, online)
+                            else library.historyFor(id)?.let { library.placeIn(it, online).page } ?: at
+                        }
+                        HiddenPages.wrap(PageSources.open(entry.file, charset, cacheDir, canceled = { !isActive }), library.hiddenIn(id, online), Prefs(context).hideScannerTags)
+                    }.getOrNull()
+                }
+            } finally {
+                // Closed while the book was opening: its file is not left open.
+                if (!isActive) book?.let { withContext(NonCancellable + AppDispatchers.io) { runCatching { it.close() } } }
             }
-            if (opened == null || this@PeekOverlay.entry !== entry) {
-                opened?.let { withContext(AppDispatchers.io) { runCatching { it.close() } } }
-                if (this@PeekOverlay.entry === entry) showMessage(R.string.error_open)
-                return@launch
-            }
+            val opened = book ?: return@launch showMessage(R.string.error_open)
             source = opened
             spinner.visibility = GONE
             if (opened.pageCount == 0) showMessage(R.string.peek_no_pages)
@@ -226,7 +247,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
                 entries == null -> return@launch showMessage(R.string.peek_folder_unreadable)
                 entries.isEmpty() -> return@launch showMessage(R.string.peek_folder_empty)
             }
-            val a = CoverPeekAdapter(context, entries, cells.width, cells.height, folder.style, charset, folder.showCovers, folder.makeCovers) { picked ->
+            val a = CoverPeekAdapter(context, entries, cells.width, cells.height, folder.style, charset, folder.showCovers, folder.makeCovers, coverLoads) { picked ->
                 onOpen?.invoke(picked, -1)
                 hide()
             }
@@ -317,7 +338,6 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
         animator?.cancel()
         animator = null
         loadJob?.cancel()
-        loadJob = null
         grid.adapter = null
         adapter?.release()
         adapter = null

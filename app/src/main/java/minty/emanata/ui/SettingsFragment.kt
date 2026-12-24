@@ -52,6 +52,7 @@ import minty.emanata.ai.PageLimits
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.UserModels
 import minty.emanata.data.AiSuggest
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookCaches
 import minty.emanata.data.CoverShape
 import minty.emanata.data.CropAnchor
@@ -405,7 +406,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
-        val done = withContext(AppDispatchers.io) {
+        val done = AskedWrites.make {
             runCatching {
                 Backup.restore(app, content, unlocked = unlocked)
                 applyNetwork(app, Prefs(app))
@@ -780,7 +781,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             confirm(context, R.string.confirm_clear_cache_title, getString(R.string.confirm_clear_cache_msg, used), R.string.clear) {
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    withContext(AppDispatchers.io) { BookCaches.clear(app) }
+                    withContext(NonCancellable + AppDispatchers.io) { BookCaches.clear(app) }
                     toast(R.string.pref_cleared_cache)
                     if (isAdded) showCacheUsed(pref)
                 }
@@ -803,7 +804,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .setPositiveButton(R.string.clear) { _, _ ->
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    withContext(AppDispatchers.io) { LibraryData.clear(app, library) }
+                    AskedWrites.make { LibraryData.clear(app, library) }
                     toast(R.string.pref_cleared_library)
                 }
             }

@@ -38,6 +38,7 @@ import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
 import minty.emanata.testing.awaitUntil
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.util.Backup
 import org.junit.After
@@ -467,6 +468,19 @@ class SettingsBackupTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(nothingRestored())
         assertNull(ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun aBackupIsWrittenThoughSettingsClosesAtOnce() {
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, null)
+        tapBackup().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val asked = shadowOf(shown).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/closed.json")
+        val out = ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStream(uri, out)
+        controller.closeRightAfter { shown.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri)) }
+        idleUntil("the backup written") { out.size() > 0 }
     }
 
     @Test

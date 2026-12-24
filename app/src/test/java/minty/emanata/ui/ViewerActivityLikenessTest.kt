@@ -2,18 +2,24 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
 import minty.emanata.data.Likeness
 import minty.emanata.data.LikenessStore
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.ComicInfo
 import minty.emanata.testing.bookId
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
 import java.util.zip.ZipEntry
@@ -96,6 +103,21 @@ class ViewerActivityLikenessTest {
         val plain = cbz("plain.cbz", "Scanned by us")
         open(plain)
         assertFalse(kept(plain).likeness.strong)
+    }
+
+    @Test
+    fun whatIsKeptIsCarriedOverThoughTheReaderClosesAtOnce() {
+        val copy = cbz("owls.cbz", """{"appID": "Tagger/1.0", "ComicBookInfo/1.0": {"series": "Night Owls", "issue": "4"}}""")
+        val old = BookRef(BookId(0x51), "/books/owls old.cbr")
+        val library = Library(context)
+        library.setRead(old, true)
+        val info = ComicInfo.parse("<ComicInfo><Series>Night Owls</Series><Number>4</Number></ComicInfo>")
+        LikenessStore(context).put(old.id, Likeness.of(info, listOf("a", "b", "c"), "owls old.cbr"), "owls old.cbr")
+        open(copy)
+        idleUntil("the question") { (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
+        controllers.last().closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        awaitLeftoverWork()
+        assertTrue(library.isRead(bookId(copy)))
     }
 
     /** The likeness kept for [book], once it is. */

@@ -4,6 +4,7 @@ import minty.emanata.testing.assertTyping
 import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import minty.emanata.testing.toggleFavorite
 import android.Manifest
 import android.app.Application
@@ -778,6 +779,20 @@ class FolderPickerTest {
         fake.refuses[Change.MKDIR] = ChangeRefused.Why.READ_ONLY
         dialog.makeFolder(picker, "Other")
         idleUntil("the read-only note") { ShadowToast.getTextOfLatestToast() == "The share is read-only" }
+    }
+
+    @Test
+    fun newMakesItsFolderThoughThePickerClosesAtOnce() {
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(root.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage")
+        withIoBusy {
+            dialog.makeFolder(picker, "Fresh")
+            picker.browser!!.close()
+        }
+        idleUntil("the folder made") { File(root, "Fresh").isDirectory }
     }
 
     @Test

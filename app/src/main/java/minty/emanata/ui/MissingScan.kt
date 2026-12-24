@@ -10,6 +10,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookId
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
@@ -53,11 +54,11 @@ class MissingScan : ViewModel() {
         }
     }
 
-    /** Forgets the books [ids], says so, and lists the rest, ticked as they were. */
+    /** Forgets the books [ids], even when the screen closes meanwhile, says so, and lists the rest, ticked as they were. */
     fun forget(context: Context, ids: Set<BookId>) {
         val app = context.applicationContext
         viewModelScope.launch {
-            withContext(AppDispatchers.io) { LibraryData.forget(app, Library(app), ids) }
+            AskedWrites.make { LibraryData.forget(app, Library(app), ids) }
             Toast.makeText(app, Locales.localized(app).resources.getQuantityString(R.plurals.missing_forgotten, ids.size, ids.size), Toast.LENGTH_SHORT).show()
             selected -= ids
             _result.value = _result.value?.let { r -> r.copy(missing = r.missing.filterNot { it.id in ids }) }

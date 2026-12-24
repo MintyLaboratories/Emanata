@@ -84,6 +84,7 @@ import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ReaderAi
 import minty.emanata.compact.OutputMarks
 import minty.emanata.data.AiSuggest
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -900,7 +901,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         opening = true
         progress.visibility = View.VISIBLE
         openJob = lifecycleScope.launch {
-            withContext(AppDispatchers.io) { NameCharsetDialog.switch(library, factsCache, book, prefs.charset, picked, cacheDir) }
+            AskedWrites.make(AskedWrites.Kind.NAME_CHARSET.at(listOf(book.path))) {
+                NameCharsetDialog.switch(library, factsCache, book, prefs.charset, picked, cacheDir)
+            }
             // The history holds the page that was on screen, moved with the pages.
             if (opened) intent.putExtra(EXTRA_PAGE, bookId?.let { library.pageFor(it) } ?: 0)
             open()
@@ -1892,7 +1895,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 flushStats()
                 saveHistory()
                 lifecycleScope.launch {
-                    withContext(AppDispatchers.io) { CopyMatch.carryOver(store, library, match, to, likeness, pageCount) }
+                    AskedWrites.make { CopyMatch.carryOver(store, library, match, to, likeness, pageCount) }
                     if (book() != to) return@launch
                     // Opened again at the page its history now holds.
                     openJob?.cancel()
@@ -3595,7 +3598,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val dir = image?.parentFile
             if (dir != null) {
                 val images = chapters.filter { looseImage(it) }
-                lifecycleScope.launch(AppDispatchers.io) { FolderReads.update(library, dir, images) }
+                lifecycleScope.launch {
+                    AskedWrites.make(AskedWrites.Kind.READ.at(listOf(dir.path))) { FolderReads.update(library, dir, images) }
+                }
             }
         }
         invalidateOptionsMenu()
@@ -4244,16 +4249,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Reader ⋮ "Drop…" or "Undrop" for the open book. Undrop takes the Dropped mark off at once.
-     * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, searching
-     * it first when asked; or, with Delete the file, closes the book and hands it to the library,
-     * which asks as Delete does.
+     * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, then
+     * searches it when asked; or, with Delete the file, closes the book and hands it to the library,
+     * which asks as Delete does. Either mark is made even when the reader closes meanwhile.
      */
     private fun dropOrUndrop() {
         val ref = keptBook() ?: return
         val f = file ?: return
         if (library.isDropped(ref.id)) {
             lifecycleScope.launch {
-                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), false) }
+                markDropped(ref, false)
                 toast(R.string.marked_undropped)
                 invalidateOptionsMenu()
             }
@@ -4272,6 +4277,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val site = choice.siteIn(prefs.searchSites)
             lifecycleScope.launch {
                 val deleting = choice.does == DropDoes.DELETE
+                if (!deleting) {
+                    markDropped(ref, true)
+                    toast(R.string.marked_dropped)
+                    invalidateOptionsMenu()
+                }
                 val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, name, f, prefs, cacheDir, deleting) }
                 if (deleting) {
                     val intent = Intent(this@ViewerActivity, ListActivity::class.java)
@@ -4281,13 +4291,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     finish()
                     return@launch
                 }
-                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), true) }
-                toast(R.string.marked_dropped)
-                invalidateOptionsMenu()
                 if (site != null && query != null) WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
             }
         }
     }
+
+    /** Marks [book] Dropped, or not, even when the reader closes meanwhile. */
+    private suspend fun markDropped(book: BookRef, dropped: Boolean) =
+        AskedWrites.make(AskedWrites.Kind.DROPPED.at(listOf(book.path))) { library.setDropped(listOf(book), dropped) }
 
     /** True when the open book [f] may be deleted from the library: not handed in, and as the library accepts it ([DropDialog.mayDelete]). */
     private fun deletable(f: File): Boolean =

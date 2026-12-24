@@ -14,6 +14,7 @@ import minty.emanata.reader.Fit
 import minty.emanata.reader.Target
 import minty.emanata.util.AppDispatchers
 import com.google.android.material.appbar.MaterialToolbar
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -84,7 +85,7 @@ class CropActivity : ThemedActivity() {
         val rect: Rect = cropView.bitmapCropRect()
         progress.visibility = android.view.View.VISIBLE
         lifecycleScope.launch {
-            val failure = withContext(AppDispatchers.io) { runCatching { cropAndSave(current, rect) }.exceptionOrNull() }
+            val failure = withContext(NonCancellable + AppDispatchers.io) { runCatching { cropAndSave(current, rect) }.exceptionOrNull() }
             progress.visibility = android.view.View.GONE
             if (failure == null) {
                 toast(R.string.page_saved)

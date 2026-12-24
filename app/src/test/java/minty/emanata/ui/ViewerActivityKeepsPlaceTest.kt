@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
+import kotlinx.coroutines.CoroutineDispatcher
 import minty.emanata.R
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -44,6 +45,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** The page on screen stays where the reader has it while pages load, the reader is rebuilt or resized, and the next book rolls in. */
 @RunWith(RobolectricTestRunner::class)
@@ -287,13 +290,33 @@ class ViewerActivityKeepsPlaceTest {
         assertTrue("no page came in short", grown > 0)
     }
 
-    /** Loads the strip's first page, laid out short and partly above the screen: it grows from its top. */
-    private fun ViewerActivity.assertFirstGrowsDownward() {
+    /** Holds the decodes [adapter] asks for from now on until [release], as pages slow to load. */
+    private class SlowPages(adapter: PageAdapter) : CoroutineDispatcher() {
+        private val queue = adapter.decodeQueue
+        private var held: ArrayList<Runnable>? = ArrayList()
+
+        init {
+            adapter.decodeQueue = this
+        }
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (synchronized(this) { held?.add(block) } == null) queue.dispatch(context, block)
+        }
+
+        fun release() {
+            val waiting = synchronized(this) { held.orEmpty().also { held = null } }
+            for (block in waiting) queue.dispatch(EmptyCoroutineContext, block)
+        }
+    }
+
+    /** Loads the strip's first page, laid out short and partly above the screen: it grows from its top. Pages held are let load by [release]. */
+    private fun ViewerActivity.assertFirstGrowsDownward(release: () -> Unit = {}) {
         val item = strip().getChildAt(0)
         val page = strip().getChildAdapterPosition(item)
         val top = item.top
         assertEquals("page $page laid out short", 320, item.height)
         assertTrue("page $page partly above: $top", top < 0)
+        release()
         settle()
         assertEquals("page $page", top to 1280, placed()[page])
     }
@@ -304,10 +327,13 @@ class ViewerActivityKeepsPlaceTest {
         prefs.preload = 2
         val viewer = launch(book("a.cbz", listOf(100) + List(9) { 400 }))
         viewer.withoutPrefetch()
-        // Outruns the pages read ahead, then goes a little back up.
-        viewer.strip().scrollBy(0, 4260)
-        viewer.strip().scrollBy(0, -20)
-        viewer.assertFirstGrowsDownward()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val list = viewer.strip()
+        // Outruns the pages read ahead, however many the open read, then goes a little back up.
+        fun outrun() = list.getChildAt(0).let { list.getChildAdapterPosition(it) > 0 && it.height == 320 && it.top < -20 }
+        while (!outrun() && list.canScrollVertically(1)) list.scrollBy(0, 100)
+        list.scrollBy(0, -20)
+        viewer.assertFirstGrowsDownward { slow.release() }
     }
 
     @Test

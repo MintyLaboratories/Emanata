@@ -25,6 +25,7 @@ import minty.emanata.data.SearchSites
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.testing.bookId
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
@@ -84,9 +86,11 @@ class ViewerActivityDropTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    private lateinit var controller: ActivityController<ViewerActivity>
+
     private fun launch(path: String = book.absolutePath): ViewerActivity {
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, path)
-        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
+        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).also { controller = it }.setup().get()
         val progress = viewer.findViewById<View>(R.id.viewer_progress)
         idleUntil("the book open") { progress.visibility != View.VISIBLE }
         return viewer
@@ -119,6 +123,26 @@ class ViewerActivityDropTest {
         viewer.click(R.id.menu_drop)
         idleUntil("undropped") { !library.isDropped(bookId(book)) }
         assertEquals(before, library.exportAll().toString())
+    }
+
+    @Test
+    fun dropAndUndropAreMadeThoughTheReaderClosesAtOnce() {
+        launch().click(R.id.menu_drop)
+        controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("dropped") { library.isDropped(bookId(book)) }
+
+        val viewer = launch()
+        controller.closeRightAfter { viewer.click(R.id.menu_drop) }
+        idleUntil("undropped") { !library.isDropped(bookId(book)) }
+    }
+
+    @Test
+    fun aDropThatSearchesTooIsMadeThoughTheReaderClosesAtOnce() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Alpha", "https://a.example/s?q={q}")))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Alpha")
+        launch().click(R.id.menu_drop)
+        controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("dropped") { library.isDropped(bookId(book)) }
     }
 
     @Test

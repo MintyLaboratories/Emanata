@@ -46,6 +46,7 @@ import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
+import minty.emanata.reader.ArchiveJunk
 import minty.emanata.reader.BookPrints
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Duplicates
@@ -319,13 +320,13 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     /**
-     * Comic files below [root], without hidden files and folders or `Android/`. Symbolic links are
+     * Comic files below [root], without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
      * skipped, so a link loop cannot hang the scan and a link is never offered for deletion.
      */
     private fun walk(root: File, alive: () -> Boolean): Sequence<File> =
         root.walkTopDown()
             .maxDepth(MAX_DEPTH)
-            .onEnter { !HiddenNames.isHidden(it) && it.name != "Android" && !isLink(it) }
+            .onEnter { !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
             .takeWhile { alive() }
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.typeOf(it.name) != EntryType.OTHER && !isLink(it) }
 

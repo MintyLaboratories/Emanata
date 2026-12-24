@@ -272,7 +272,7 @@ A book opens as [Resume where I left off](reader.md#resume-where-i-left-off) say
 
 ## Housekeeping
 
-The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore.
+The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore. The finder and the list skip hidden folders, `Android/`, `__MACOSX/` and Synology's `@eaDir/`.
 
 ### Duplicate file finder
 

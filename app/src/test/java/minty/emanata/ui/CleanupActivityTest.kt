@@ -127,6 +127,15 @@ class CleanupActivityTest {
     }
 
     @Test
+    fun synologyThumbnailsAreNoCopies() {
+        val thumbnail = Random(9).nextBytes(2048)
+        for (dir in listOf("first", "second")) File(root, "$dir/@eaDir/Tale.cbz/SYNOFILE_THUMB_M.jpg").apply { parentFile!!.mkdirs(); writeBytes(thumbnail) }
+        val (_, list) = launch()
+        assertEquals("the books' header and group", 2, list.adapter!!.itemCount)
+        assertEquals(3, list.row(1).findViewById<LinearLayout>(R.id.locations).childCount)
+    }
+
+    @Test
     fun keepOneOfEachDeletesTheOtherCopies() {
         val (activity, list) = launch()
         activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()

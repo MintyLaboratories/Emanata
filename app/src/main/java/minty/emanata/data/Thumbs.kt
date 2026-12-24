@@ -9,6 +9,7 @@ import minty.emanata.ai.CoverTextDetector
 import minty.emanata.ai.CoverTextDetectors
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.TextDetector
+import minty.emanata.reader.ArchiveJunk
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Fit
 import minty.emanata.reader.HiddenPages
@@ -711,7 +712,7 @@ object Thumbs {
             .minWithOrNull(compareBy(NaturalOrder) { it.name })
             ?.let { return it }
         if (depth <= 0) return null
-        val subs = files.filter { it.isDirectory }
+        val subs = files.filter { it.isDirectory && !ArchiveJunk.isLitterFolder(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
             .take(8)
         for (sub in subs) findCover(sub, depth - 1)?.let { return it }

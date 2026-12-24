@@ -318,7 +318,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - A ComicInfo.xml in another encoding is converted to UTF-8.
 - One that can't be read (not well-formed, with a document type, or over 256 KB) is copied as it is, and the result says so.
 - ComicBookInfo (JSON some taggers keep in a ZIP's comment) moves into the ComicInfo.xml, made when there is none: it fills only fields the file has no value for, and leaves the comment. Other comment text stays.
-- OS litter (`__MACOSX/`, `@eaDir/` with Synology's thumbnails, `._*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder are left out. A book holding nothing else is left as it is.
+- OS litter (`__MACOSX/`, `@eaDir/` with Synology's thumbnails, `._*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder are left out. A book that would be left without a page stays as it is.
 
 ### The dialog
 

@@ -227,11 +227,14 @@ class Compactor(
     }
 
     enum class Why {
-        /** No page to make anew, and no page left out (or [Request.madeOnly]); or no file to put in the new one. */
+        /** No page to make anew, and no page left out (or [Request.madeOnly]). */
         NOTHING,
 
         /** It holds other archives, whose pages it would not reach. */
         NESTED,
+
+        /** Without the files left out, the new file would hold no page. */
+        PAGELESS,
 
         /** The new file came out no smaller. */
         NOT_SMALLER
@@ -275,8 +278,8 @@ class Compactor(
         val pages = pagesOf(kept.map { it.path to it.size }).map { kept[it] }
         val dropped = request.skip.mapNotNullTo(HashSet()) { pages.getOrNull(it) }
         val files = kept.filter { it !in dropped }.sortedWith(compareBy(NaturalOrder) { it.path })
-        // Litter alone: an empty book would take its place.
-        if (files.isEmpty()) return Result.Unchanged(Why.NOTHING)
+        // Nothing but litter or pages left out, perhaps beside a ComicInfo.xml: a book without pages would take its place.
+        if (files.isEmpty() || dropped.size == pages.size && files.size < all.size) return Result.Unchanged(Why.PAGELESS)
         val total = files.sumOf { it.size.coerceAtLeast(0) }.coerceAtLeast(1)
         val dir = request.folder ?: book.parentFile ?: throw IOException("No folder")
         sweep(dir)

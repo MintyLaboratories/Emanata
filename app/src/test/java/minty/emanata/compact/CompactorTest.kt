@@ -182,18 +182,30 @@ class CompactorTest {
     }
 
     @Test
-    fun aBookOfLitterAloneIsNeverReplacedByAnEmptyOne() {
-        for ((i, path) in listOf("@eaDir/1.png/SYNOFILE_THUMB_M.png", "__MACOSX/1.png").withIndex()) {
-            val source = sevenZip("Litter $i.cb7", listOf(path to page(PNG)))
+    fun aBookWhoseImagesAreAllLeftOutIsNeverReplacedByOneWithoutPages() {
+        val others = listOf("ComicInfo.xml" to "<ComicInfo />".toByteArray(), "notes.txt" to page(3))
+        val images = listOf("@eaDir/1.png/SYNOFILE_THUMB_M.png", "__MACOSX/1.png", ".cache/1.png", "1.png")
+        for ((i, path) in images.withIndex()) for (beside in listOf(emptyList(), others)) {
+            val name = "Litter $i ${beside.size}"
+            val source = sevenZip("$name.cb7", listOf(path to page(PNG)) + beside)
             val before = source.readBytes()
             for (convert in listOf(null, halve)) {
-                val request = Compactor.Request(source, convert, inPlace = true, suffix = "repacked", always = true)
+                // The last image is a page, skipped.
+                val request = Compactor.Request(source, convert, inPlace = true, suffix = "repacked", skip = setOf(0), always = true)
                 val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
-                assertEquals(path, Compactor.Why.NOTHING, (result as Compactor.Result.Unchanged).why)
-                assertArrayEquals(path, before, source.readBytes())
-                assertFalse(path, File(tmp.root, "Litter $i.cbz").exists())
+                assertEquals("$path $name", Compactor.Why.PAGELESS, (result as Compactor.Result.Unchanged).why)
+                assertArrayEquals("$path $name", before, source.readBytes())
+                assertFalse("$path $name", File(tmp.root, "$name.cbz").exists())
             }
         }
+    }
+
+    @Test
+    fun aBookThatNeverHeldAnImageIsRepackedWhole() {
+        val source = sevenZip("Text.cb7", listOf("notes.txt" to page(3)))
+        val request = Compactor.Request(source, null, inPlace = true, suffix = "repacked", always = true)
+        val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertEquals(listOf("notes.txt"), entries(result.file).map { it.first })
     }
 
     @Test

@@ -208,16 +208,20 @@ class FileJobsRepackTest {
 
     @Test
     fun aBookOfSynologyThumbnailsAloneIsLeftAsItIs() {
-        val book = File(tmp.root, "Book.cbr").apply { writeBytes(Fixtures.rar5Bytes(*Fixtures.synology("1.jpg", jpeg(1)).toTypedArray())) }
-        val bytes = book.readBytes()
-        for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE)) {
-            for (inPlace in listOf(true, false)) {
-                val outcome = run(book, how, inPlace) as FileWork.Outcome.Done
-                assertEquals("$how", 0, outcome.count)
-                assertEquals("$how", 1, outcome.summary!!.unchanged)
-                assertTrue("$how", outcome.gone.isEmpty())
-                assertEquals("$how", listOf("Book.cbr"), tmp.root.list()!!.toList())
-                assertArrayEquals("$how", bytes, book.readBytes())
+        val book = File(tmp.root, "Book.cbr")
+        for (beside in listOf(emptyList(), listOf(info))) {
+            val bytes = Fixtures.rar5Bytes(*(Fixtures.synology("1.jpg", jpeg(1)) + beside).toTypedArray())
+            book.writeBytes(bytes)
+            for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE)) {
+                for (inPlace in listOf(true, false)) {
+                    val case = "$how inPlace=$inPlace beside=${beside.size}"
+                    val outcome = run(book, how, inPlace) as FileWork.Outcome.Done
+                    assertEquals(case, 0, outcome.count)
+                    assertEquals(case, 1, outcome.summary!!.unchanged)
+                    assertTrue(case, outcome.gone.isEmpty())
+                    assertEquals(case, listOf("Book.cbr"), tmp.root.list()!!.toList())
+                    assertArrayEquals(case, bytes, book.readBytes())
+                }
             }
         }
     }

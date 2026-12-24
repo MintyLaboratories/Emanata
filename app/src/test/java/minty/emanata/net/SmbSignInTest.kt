@@ -16,6 +16,7 @@ import minty.emanata.net.FakeSmbServer.Companion.SMB_2_1
 import minty.emanata.net.FakeSmbServer.Companion.SMB_3_0_2
 import minty.emanata.net.FakeSmbServer.Companion.SMB_3_1_1
 import minty.emanata.net.FakeSmbServer.Companion.STATUS_ACCESS_DENIED
+import minty.emanata.net.FakeSmbServer.Companion.STATUS_INSUFF_SERVER_RESOURCES
 import minty.emanata.net.FakeSmbServer.Companion.STATUS_LOGON_FAILURE
 import minty.emanata.net.SmbFs.Refusal
 import minty.emanata.net.SmbFs.Then
@@ -100,6 +101,75 @@ class SmbSignInTest {
                 assertTrue(e.lasting)
             }
             assertEquals(offers, server.encrypts)
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aShareAlwaysEncryptedSendsNothingReadableOnceSignedIn() {
+        FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer() }, canEncrypt = true).use { server ->
+            val fs = SmbFs(share(server.port, "reader7", "secret").copy(encrypt = true))
+            // The fake reads nothing encrypted and hangs up.
+            assertEquals(RemoteException.Reason.UNREACHABLE, failure { fs.stat("probe") }.reason)
+            assertEquals(listOf("session reader7 -> flags 0", "encrypted"), steps(server))
+            fs.close()
+        }
+        // Off, the same server is asked in the clear.
+        FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer() }, canEncrypt = true).use { server ->
+            val fs = SmbFs(share(server.port, "reader7", "secret"))
+            assertNull(fs.stat("probe"))
+            assertEquals(listOf("session reader7 -> flags 0", "tree books as reader7 -> connected", "create"), steps(server))
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aShareAlwaysEncryptedRefusesAServerThatCannot() {
+        for (dialect in listOf(SMB_3_1_1, SMB_3_0_2, SMB_2_1)) {
+            FakeSmbServer(listOf(dialect), sessions = { Answer() }).use { server ->
+                val fs = SmbFs(share(server.port, "reader7", "secret").copy(encrypt = true))
+                repeat(2) {
+                    val e = failure { fs.stat("probe") }
+                    assertEquals(RemoteException.Reason.NO_ENCRYPTION, e.reason)
+                    assertTrue(e.lasting)
+                }
+                assertEquals("not even signed in to", emptyList<String>(), steps(server))
+                assertEquals(1, server.connections.get())
+                fs.close()
+            }
+        }
+        // A user name the server does not know and takes as a guest has no key: the name is said to be wrong, not the server.
+        FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer(flags = FLAG_GUEST) }, canEncrypt = true).use { server ->
+            val fs = SmbFs(share(server.port, "reader7", "secret").copy(encrypt = true))
+            val e = failure { fs.stat("probe") }
+            assertEquals(RemoteException.Reason.DENIED to true, e.reason to e.lasting)
+            assertFalse(steps(server).any { it.startsWith("tree") })
+            fs.close()
+        }
+        // Nor has no user.
+        FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer() }, canEncrypt = true).use { server ->
+            val fs = SmbFs(share(server.port).copy(encrypt = true))
+            assertEquals(RemoteException.Reason.NO_ENCRYPTION, failure { fs.stat("probe") }.reason)
+            assertEquals(0, server.connections.get())
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aShareAlwaysEncryptedThatDeniesAccessIsNotTriedAgain() {
+        FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer(STATUS_ACCESS_DENIED) }, canEncrypt = true).use { server ->
+            val fs = SmbFs(share(server.port, "reader7", "secret").copy(encrypt = true))
+            assertEquals(RemoteException.Reason.DENIED, failure { fs.stat("probe") }.reason)
+            assertEquals(listOf(true), server.encrypts)
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aGuestRefusedAfterAnotherFailureIsNoRefusedUser() {
+        FakeSmbServer(listOf(SMB_3_1_1), sessions = samba(Answer(STATUS_INSUFF_SERVER_RESOURCES), refused)).use { server ->
+            val fs = SmbFs(share(server.port))
+            assertEquals(RemoteException.Reason.NO_GUEST, failure { fs.stat("probe") }.reason)
             fs.close()
         }
     }
@@ -280,8 +350,8 @@ class SmbSignInTest {
     @Test
     fun eachFailedWayIsSortedByWhatItSaysOfTheHost() {
         fun api(status: NtStatus) = SMBApiException(status.value, SMB2MessageCommandCode.SMB2_SESSION_SETUP, null)
-        for (anonymous in listOf(false, true)) {
-            fun refusal(e: Exception) = SmbFs.refusalOf(e, anonymous)
+        for (keyless in listOf(false, true)) {
+            fun refusal(e: Exception) = SmbFs.refusalOf(e, keyless)
             assertEquals(Refusal.REFUSED, refusal(api(NtStatus.STATUS_LOGON_FAILURE)))
             assertEquals(Refusal.REFUSED, refusal(api(NtStatus.STATUS_ACCESS_DENIED)))
             assertEquals(Refusal.NO_SHARE, refusal(api(NtStatus.STATUS_BAD_NETWORK_NAME)))
@@ -297,9 +367,9 @@ class SmbSignInTest {
             assertNull(refusal(com.hierynomus.smbj.common.SMBRuntimeException(TimeoutException())))
             assertNull(refusal(IOException("closed")))
         }
-        // An unflagged anonymous SMB 3 session SMBJ cannot derive keys for; with a user, the same fault is no refusal.
-        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException(), anonymous = true))
-        assertEquals(Refusal.OTHER, SmbFs.refusalOf(NullPointerException(), anonymous = false))
+        // An unflagged anonymous SMB 3 session SMBJ cannot derive keys for; with a user, over SMB 2 or later on, the same fault is no refusal.
+        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException(), keyless = true))
+        assertEquals(Refusal.OTHER, SmbFs.refusalOf(NullPointerException(), keyless = false))
         assertEquals("STATUS_LOGON_FAILURE", SmbFs.causeName(api(NtStatus.STATUS_LOGON_FAILURE)))
         assertEquals("NullPointerException", SmbFs.causeName(NullPointerException("host nas.example")))
     }
@@ -326,6 +396,8 @@ class SmbSignInTest {
         assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, unusable)))
         assertEquals(Then.NO_SHARE, SmbFs.afterRefusals(named = false, smb3 = true, listOf(unusable, missing)))
         assertEquals(Then.LAST_FAILURE, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, other)))
+        for (smb3 in listOf(true, false)) assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = smb3, listOf(other, refused)))
+        assertEquals(Then.LAST_FAILURE, SmbFs.afterRefusals(named = false, smb3 = false, listOf(other)))
         // SMB 2's one anonymous way.
         assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = false, listOf(refused)))
         // With a user.
@@ -340,5 +412,28 @@ class SmbSignInTest {
         val e = RemoteException(RemoteException.Reason.NO_GUEST)
         assertEquals(R.string.share_no_guest, LocationSheet.failureText(e))
         assertEquals(R.string.share_no_guest_named, LocationSheet.failureTextNamed(e))
+    }
+
+    @Test
+    fun aShareWithoutAUserNameNeverSaysOneWasTurnedDown() {
+        val denied = RemoteException(RemoteException.Reason.DENIED)
+        val dav = Share("s2", "Share B", DavUrl(true, "nas.local", 443, "dav"), "", "")
+        for (guest in listOf(share(445), share(445, "WORKGROUP\\"), dav)) {
+            assertEquals(R.string.share_no_guest, LocationSheet.failureText(denied, guest))
+            assertEquals(R.string.share_no_guest_named, LocationSheet.failureTextNamed(denied, guest))
+        }
+        for (user in listOf(share(445, "reader7"), dav.copy(user = "reader7"))) {
+            assertEquals(R.string.share_denied, LocationSheet.failureText(denied, user))
+            assertEquals(R.string.share_denied_named, LocationSheet.failureTextNamed(denied, user))
+        }
+        val lost = Share("s3", "Books", OpdsAddress(true, "books.example", 443, null), "", "")
+        assertEquals(R.string.catalog_address_lost_named, LocationSheet.failureTextNamed(RemoteException(RemoteException.Reason.DENIED, lasting = true), lost))
+    }
+
+    @Test
+    fun aServerThatCannotEncryptIsSaidAsSuch() {
+        val e = RemoteException(RemoteException.Reason.NO_ENCRYPTION)
+        assertEquals(R.string.share_no_encryption, LocationSheet.failureText(e, share(445, "reader7")))
+        assertEquals(R.string.share_no_encryption_named, LocationSheet.failureTextNamed(e, share(445, "reader7")))
     }
 }

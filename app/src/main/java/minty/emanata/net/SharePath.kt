@@ -26,7 +26,10 @@ data class SharePath(override val host: String, override val port: Int, val shar
         INSECURE,
 
         /** A blank password while editing a share moved to another server or protocol: the saved one stays with the old. */
-        PASSWORD_AGAIN
+        PASSWORD_AGAIN,
+
+        /** Always encrypting without a user name: a guest has no key to encrypt with. */
+        USER_TO_ENCRYPT
     }
 
     /** What [parse] makes of a path: a [SharePath], or the [Problem] with it. */

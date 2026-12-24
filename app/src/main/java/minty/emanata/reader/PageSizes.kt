@@ -1,6 +1,5 @@
 package minty.emanata.reader
 
-import minty.emanata.data.BookId
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Traces
 import java.io.DataInputStream
@@ -101,8 +100,8 @@ class PageSizes(val dir: File) {
         /** Keeps [dir] under [maxBytes], the books least recently read going first. */
         fun trim(dir: File, maxBytes: Long = MAX_BYTES) = CacheFiles.trim(dir, maxBytes)
 
-        /** Deletes the sizes kept for book [id] in [dir]. */
-        fun forget(dir: File, id: BookId) = CacheFiles.forget(dir, id.hex)
+        /** Deletes the sizes kept in [dir] for the books whose files' prefix [goes] ([CacheFiles.forget]). */
+        fun forget(dir: File, goes: (String) -> Boolean) = CacheFiles.forget(dir, goes = goes)
 
         /**
          * Fills the unknown entries of [sizes] from [source]'s page headers, nearest page

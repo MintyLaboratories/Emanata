@@ -12,6 +12,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileNotFoundException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -117,14 +119,68 @@ class BookProviderTest {
     }
 
     @Test
-    fun keysWrittenWithoutActionsStillOpen() {
-        val file = File(context.filesDir, "keys-old")
-        val key = "AAAAAAAAAAAAAAAAAAAAAA"
-        file.writeText("$key\t${java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("/old/a.cbz".toByteArray())}\n")
-        val keys = SharedKeys(file)
-        assertEquals("/old/a.cbz", keys.pathOf(key))
-        keys.issue("/new/b.cbz")
-        assertEquals("/old/a.cbz", keys.pathOf(key))
+    fun keysExpireAWeekAfterTheyWereLastHandedOut() {
+        val file = File(context.filesDir, "keys-week")
+        val day = SharedKeys.LIFE_MS / 7
+        var now = 1_000 * day
+        val keys = SharedKeys(file) { now }
+        val again = keys.issue("/b/again.cbz")
+        val once = keys.issue("/b/once.cbz")
+        val open = keys.issue("/b/open.cbz")
+        now += 6 * day
+        assertEquals("/b/once.cbz", keys.pathOf(once))
+        assertEquals("handed out again as it was", again, keys.issue("/b/again.cbz", setOf(open)))
+        now += day
+        assertNull(keys.pathOf(once))
+        assertNull(keys.pathOf(open))
+        assertEquals("open now", "/b/open.cbz", keys.pathOf(open, setOf(open)))
+        assertEquals("/b/again.cbz", keys.pathOf(again))
+        // Gone from the disk too, but for the one open.
+        keys.dropExpired(setOf(open))
+        assertEquals(listOf(open, again), file.readLines().map { it.substringBefore('\t') })
+        // Shared anew, a book whose link expired has another.
+        val fresh = keys.issue("/b/open.cbz", setOf(open))
+        assertFalse(fresh == open)
+        assertEquals("/b/open.cbz", keys.pathOf(fresh))
+        assertEquals("a clock set back a little", "/b/open.cbz", SharedKeys(file) { now - day }.pathOf(fresh))
+        now += 6 * day
+        keys.issue("/b/next.cbz")
+        assertEquals("the expired go with the next share", 2, file.readLines().size)
+    }
+
+    @Test
+    fun anExpiredUriOpensNothing() {
+        val book = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(3)) }
+        val uri = uri(book.absolutePath)
+        assertEquals("application/vnd.comicbook+zip", provider.getType(uri))
+        val file = File(context.filesDir, SharedKeys.FILE)
+        val line = file.readLines().single().split('\t')
+        file.writeText((line.dropLast(1) + (line.last().toLong() - SharedKeys.LIFE_MS)).joinToString("\t") + "\n")
+        assertNull(provider.getType(uri))
+        assertNull(provider.query(uri, null, null, null, null))
+        assertThrows(FileNotFoundException::class.java) { provider.openFile(uri, "r") }
+        BookUris.dropExpired(context)
+        assertEquals(0L, file.length())
+    }
+
+    @Test
+    fun theUrisOfAShareGoWithItOpenOrNot() {
+        val gone = listOf("/net/s1/a.cbz", "/net/s1/Series/b.cbz").map(::uri)
+        val stay = listOf("/net/s10/a.cbz", "/books/a.cbz").associateBy(::uri)
+        BookUris.forgetShare(context, "s1")
+        for (uri in gone) assertNull(BookUris.pathOf(context, uri))
+        for ((uri, path) in stay) assertEquals(path, BookUris.pathOf(context, uri))
+    }
+
+    @Test
+    fun aLineThatIsNoKeyIsSkipped() {
+        val file = File(context.filesDir, "keys-odd")
+        val key = SharedKeys(file).issue("/b/a.cbz")
+        val line = file.readText()
+        file.writeText("AAAAAAAAAAAAAAAAAAAAAA\tL2E\nAAAAAAAAAAAAAAAAAAAAAB\tL2E\tx\tlong ago\n$line")
+        assertNull(SharedKeys(file).pathOf("AAAAAAAAAAAAAAAAAAAAAA"))
+        assertNull(SharedKeys(file).pathOf("AAAAAAAAAAAAAAAAAAAAAB"))
+        assertEquals("/b/a.cbz", SharedKeys(file).pathOf(key))
     }
 
     @Test

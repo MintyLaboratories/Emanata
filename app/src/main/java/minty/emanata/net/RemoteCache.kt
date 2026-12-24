@@ -2,6 +2,7 @@ package minty.emanata.net
 
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
 import java.io.File
@@ -49,7 +50,7 @@ object RemoteCache {
      */
     fun pagesOf(file: RemoteFile, cacheDir: File): File {
         val stat = file.stat()
-        val dir = File(pagesIn(cacheDir), stat?.let { nameOf(file, it, read = true) } ?: Hashes.sha256Hex(file.path))
+        val dir = File(pagesIn(cacheDir), stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path))
         hold(dir.path)
         if (dir.isDirectory) touch(dir)
         return dir
@@ -188,12 +189,12 @@ object RemoteCache {
 
     /**
      * The name [file]'s copy or kept pages go by: a hash of its Book ID, found by reading its
-     * ends when unknown and [read] says so; else of its path, size and time.
+     * ends when unknown and [read] says so; else of its path, size and time ([pathName]).
      */
     private fun nameOf(file: RemoteFile, stat: RemoteStat, read: Boolean): String {
         BookIds.load()
         val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file) else null
-        return id?.let { nameOf(it) } ?: Hashes.sha256Hex("${file.path}|${stat.size}|${stat.modified}")
+        return id?.let { nameOf(it) } ?: pathName(file.path, "${file.path}|${stat.size}|${stat.modified}")
     }
 
     /**
@@ -213,12 +214,22 @@ object RemoteCache {
     /** The name the copy and kept pages of book [id] go by. */
     private fun nameOf(id: BookId): String = Hashes.sha256Hex("id:${id.hex}")
 
-    /** Deletes the copy and kept pages of book [id] in [cacheDir], as when it is deleted; ones in use are left be. */
-    fun forget(id: BookId, cacheDir: File) {
-        val name = nameOf(id)
+    /** The name what is kept of the file at [path], its Book ID unknown, goes by: its share, then a hash of [key]. */
+    private fun pathName(path: String, key: String): String = CacheFiles.shareTag(path) + Hashes.sha256Hex(key)
+
+    /**
+     * Deletes the copies and kept pages in [cacheDir] of books [ids], as when they are deleted,
+     * and of what is named by its path on share [shareId]; ones in use are left be.
+     */
+    fun forget(ids: Set<BookId>, cacheDir: File, shareId: String? = null) {
+        val names = ids.mapTo(HashSet(), ::nameOf)
         val busy = synchronized(writing) { writing.keys.toSet() }
-        dirIn(cacheDir).listFiles()?.filter { it.name.substringBefore('.') == name && it.path !in busy }?.forEach { it.delete() }
-        File(pagesIn(cacheDir), name).takeIf { it.path !in busy }?.deleteRecursively()
+        for (dir in listOf(dirIn(cacheDir), pagesIn(cacheDir))) {
+            for (f in dir.listFiles().orEmpty()) {
+                val name = f.name.substringBefore('.')
+                if ((name in names || shareId != null && CacheFiles.ofShare(name, shareId)) && f.path !in busy) f.deleteRecursively()
+            }
+        }
     }
 
     private fun copyOf(file: RemoteFile, stat: RemoteStat, dir: File, read: Boolean): File {

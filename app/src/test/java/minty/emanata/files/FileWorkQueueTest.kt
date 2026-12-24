@@ -44,6 +44,25 @@ class FileWorkQueueTest {
         }
 
     @Test
+    fun aShareIsInUseUntilEveryOperationOnItEnds() {
+        val go = Semaphore(0)
+        fun start(vararg paths: String) = FileWork.start(FileWork.Kind.COPY, "a", paths = paths.toList()) {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        start("/books/a.cbz", "/net/s1/Series")
+        start("/net/s2/b.cbz", "/net/s1")
+        fun used() = listOf("s1", "s2", "s3").filter(FileWork::usesShare)
+        assertEquals("one running, one waiting", listOf("s1", "s2"), used())
+        go.release()
+        awaitUntil("the first to end") { FileWork.operations.value.count { it.outcome != null } == 1 }
+        assertEquals(listOf("s1", "s2"), used())
+        go.release()
+        awaitUntil("both to end") { !FileWork.busy }
+        assertEquals(emptyList<String>(), used())
+    }
+
+    @Test
     fun operationsRunOneAtATimeInTheOrderStarted() {
         val go = Semaphore(0)
         val running = AtomicInteger()

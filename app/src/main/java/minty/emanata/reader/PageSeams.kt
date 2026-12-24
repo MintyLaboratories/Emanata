@@ -1,6 +1,5 @@
 package minty.emanata.reader
 
-import minty.emanata.data.BookId
 import minty.emanata.util.CacheFiles
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -219,8 +218,8 @@ class PageSeams(val dir: File) {
         /** Keeps [dir] under [maxBytes], the books least recently read going first. */
         fun trim(dir: File, maxBytes: Long = MAX_BYTES) = CacheFiles.trim(dir, maxBytes)
 
-        /** Deletes the seams and pages seen kept for book [id] in [dir]. */
-        fun forget(dir: File, id: BookId) = CacheFiles.forget(dir, id.hex)
+        /** Deletes the seams and pages seen kept in [dir] for the books whose files' prefix [goes] ([CacheFiles.forget]). */
+        fun forget(dir: File, goes: (String) -> Boolean) = CacheFiles.forget(dir, goes = goes)
 
         /**
          * The pages whose seam with the next page [found] lacks, where [analysis] lets the two

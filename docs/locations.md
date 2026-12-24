@@ -88,16 +88,22 @@ A refused sign-in is never retried unasked.
 |---|---|---|
 | Path | `host/share/folder`; `\\host\share` and `smb://` work too | `https://host/folder`; `davs://` or a bare `host/folder` work too |
 | Sign-in | User `DOMAIN\user`, or blank for a guest (see below) | Basic over HTTPS |
-| Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server or share requires | HTTPS needs a certificate Android trusts, so self-signed ones fail |
+| Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server or share requires, or always encrypted (see below) | HTTPS needs a certificate Android trusts, so self-signed ones fail |
 | Icon in the sheet | A server | A cloud |
 
 SMB with a blank user tries, in order: anonymous, then the user "Guest", then anonymous over SMB 2. The last covers Samba servers that refuse "Guest" (`map to guest = Never`, Samba's default) over SMB 3: Samba does not mark anonymous SMB 3 sessions as anonymous, and the SMB library cannot use them unmarked. It also covers servers that require signing (`server signing = mandatory`): an anonymous session has no key to sign with, so it is used unsigned, as Samba allows; the library refuses a guest session there. Once that works, the share's later connections go straight to SMB 2, until a refusal sends them back to SMB 3.
+
+**Always encrypt** (SMB, off by default) encrypts everything after the sign-in, which makes reading slower:
+
+- A server that can't encrypt (SMB 2, or encryption turned off) is refused before the sign-in: "Can't encrypt". Nothing is sent unencrypted instead.
+- It needs a user name: a guest has no key to encrypt with. A user name the server doesn't know and takes as a guest is refused too: "Sign-in failed".
+- Turned off, a share still encrypts where its server or the share requires it: access denied over SMB 3 is tried once more encrypted.
 
 WebDAV notes:
 
 - Tested with rclone; other servers are untested.
 - An answer with a document type (`<!DOCTYPE`) counts as unreadable.
-- Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. A warning says that the password then crosses the local network readable.
+- Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. The form then warns that comics cross the network unencrypted or, with a password, that anyone on the same network can read it.
 
 Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old.
 
@@ -108,6 +114,8 @@ Long-press a share in the sheet to edit or remove it.
 - **Password:** a blank password keeps the saved one only on the same server. "Clear password" removes it.
 - **"Load thumbnails"** (on by default) can be turned off per share for slow drives. Thumbnails already made still show.
 - **Removing** a share can also forget its favorites, history and bookmarks (not ticked by default).
+- What was cached of a removed share goes without asking: listings, copies, pages and thumbnails, also of books that were only there. Books with a copy elsewhere, by [Book ID](file-operations.md#book-id), keep theirs. What an open book is using stays until the cache is next trimmed. Links to its books shared to other apps stop working.
+- A share that a file operation is using, or one waiting in the queue, can't be removed until it ends.
 
 ### Browsing a share
 
@@ -162,7 +170,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 ### Unreachable shares and refused sign-ins
 
 - A share that cannot be reached says so ("Not reachable") with a Retry. This also shows over a folder shown as last listed.
-- A server that answers but refuses the sign-in says "Sign-in failed" ("… didn't accept the user name or password"). With a blank user it says "Guests not allowed" ("… doesn't allow guests: add a user name").
+- A server that answers but refuses the sign-in says "Sign-in failed" ("… didn't accept the user name or password"). With a blank user, over SMB or WebDAV, it says "Guests not allowed" ("… doesn't allow guests: add a user name").
 - A refused sign-in is not tried again until you retry or edit the share, so a wrong password cannot lock the account.
 - A share that refuses a change (read-only, a sign-in needed to write, no space, a file too large) says why. Reading from it goes on.
 
@@ -246,7 +254,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
 - The part of the address after the server may hold a personal key (Kavita's), so it is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. The server is not sealed. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
-- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
+- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with the same warning as for shares, or, without a password, that anyone on the same network can read a key in the address.
 - Long-press the catalog in the Locations sheet to edit or remove it.
 - A refused sign-in opens the form once, and is not tried again until you retry or change it.
 

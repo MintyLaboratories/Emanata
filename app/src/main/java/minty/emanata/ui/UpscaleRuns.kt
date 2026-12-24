@@ -93,7 +93,7 @@ internal object UpscaleRuns {
     /** Queues [work] on the items at [paths], [kept] until it ends; not when an [Error] ends the app with it. */
     private fun queue(kept: UpscaleJournal.Job, paths: List<String>, work: (FileWork.Progress) -> FileWork.Outcome) {
         fun unrun() = 0.also { kept.end() }
-        FileWork.start(FileWork.Kind.UPSCALE, File(paths.first()).name, paths.size, unrun = ::unrun, canceled = kept::end) { p ->
+        FileWork.start(FileWork.Kind.UPSCALE, File(paths.first()).name, paths.size, unrun = ::unrun, canceled = kept::end, paths = paths) { p ->
             val outcome = try {
                 work(p)
             } catch (e: Exception) {

@@ -23,12 +23,12 @@ Metered connections have their own limits: Settings → Network. They do not cov
 ### Encryption
 
 - Outside your own network, WebDAV, catalogs, icons and downloads use HTTPS only.
-- Within it, WebDAV shares and OPDS catalogs may use plain HTTP, after a warning, and search sites' icons may too.
-- SMB is encrypted where the server or share requires it.
+- Within it, WebDAV shares and OPDS catalogs may use plain HTTP, after a warning that anyone on the same network can read the password or a key in a catalog's address, and search sites' icons may too.
+- SMB is encrypted where the server or share requires it, and always with a share's **Always encrypt** on.
 
 ## What other apps get
 
-- Only what you share or open with them: a title, cover, page or book. They read a shared book through Emanata, and cannot change it.
+- Only what you share or open with them: a title, cover, page or book. They read a shared book through Emanata, and cannot change it. Its link expires after a week, or when you remove the network share it is on.
 - Titles shared with a cover or file are also copied to the clipboard.
 
 ## What stays on the device
@@ -36,6 +36,8 @@ Metered connections have their own limits: Settings → Network. They do not cov
 - Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Data clears them.
 - Your shares and catalogs. Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - Image processing: pages and covers are never uploaded.
+
+Removing a share or catalog also deletes what was cached of it.
 
 Android's cloud backup is off for the app. A direct transfer to a new device may copy its data, but not shares and catalogs.
 

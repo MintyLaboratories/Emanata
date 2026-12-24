@@ -104,6 +104,9 @@
     <string name="share_password_lost">The saved password can no longer be read; enter it again</string>
     <string name="share_password_clear">Clear password</string>
     <string name="share_password_cleared">The saved password is removed when you save</string>
+    <!-- A switch in an SMB share's form: everything sent to and from its server is encrypted. -->
+    <string name="share_encrypt">Always encrypt</string>
+    <string name="share_encrypt_hint">Slower. A server that can\'t encrypt is refused.</string>
     <string name="share_password_none">No password is saved</string>
     <string name="share_thumbnails">Load thumbnails</string>
     <string name="share_thumbnails_hint">Turn off for slow drives. Thumbnails already made still show.</string>
@@ -123,7 +126,9 @@
     <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
     <string name="share_speed_hint_slow">Slow shares skip some background reading</string>
-    <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
+    <!-- "Plain http": an address that starts with http://, not https://. -->
+    <string name="share_http_warning">Plain http: comics cross the network unencrypted</string>
+    <string name="share_http_password_warning">Plain http: anyone on the same network can read the password</string>
     <string name="share_save_failed">The password couldn\'t be saved securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
     <string name="share_problem_empty">Enter the share\'s path, such as nas.local/share/folder</string>
@@ -142,6 +147,8 @@
     <string name="share_problem_name_webdav">Folder names can\'t be . or .., or hold / or \\</string>
     <string name="share_problem_insecure">Use https://; plain http:// reaches only private addresses (such as 192.168.x.x or nas.local)</string>
     <string name="share_problem_password_again">Enter the password again for the new server</string>
+    <!-- "Always encrypt" is a switch in the same form: share_encrypt. -->
+    <string name="share_problem_encrypt_user">Always encrypt needs a user name</string>
     <string name="share_edit">Edit…</string>
     <string name="share_remove">Remove</string>
     <!-- The folder a library (the device or a share) opens at. -->
@@ -164,16 +171,22 @@
     <!-- %1$s: a share. -->
     <string name="share_remove_msg">%1$s is removed from Locations; its files stay</string>
     <string name="share_remove_library">Also forget its favorites, history and bookmarks</string>
+    <!-- %1$s: a share. "File operation": a copy, move, conversion and so on, running or waiting. -->
+    <string name="share_remove_in_use">A file operation is using %1$s: remove it once that ends</string>
     <string name="share_connecting">Connecting…</string>
     <string name="share_unreachable">Not reachable</string>
     <string name="share_denied">Sign-in failed</string>
     <string name="share_missing">Share not found</string>
     <string name="share_no_guest">Guests not allowed</string>
+    <!-- Of a share's server. -->
+    <string name="share_no_encryption">Can\'t encrypt</string>
     <!-- Here and in the four below, %1$s: a share. -->
     <string name="share_unreachable_named">%1$s isn\'t reachable</string>
     <string name="share_denied_named">%1$s didn\'t accept the user name or password</string>
     <string name="share_no_guest_named">%1$s doesn\'t allow guests: add a user name</string>
     <string name="share_missing_named">%1$s wasn\'t found on its server: check its path</string>
+    <!-- %1$s: a share. "Always encrypt" is a switch in its form: share_encrypt. -->
+    <string name="share_no_encryption_named">%1$s can\'t encrypt the connection: turn off Always encrypt to use it anyway</string>
     <!-- The site's own name. -->
     <string name="catalog_archive" translatable="false">Internet Archive</string>
     <!-- OPDS is the name of the format such catalogs are served in. -->
@@ -184,6 +197,8 @@
     <!-- %1$s: the server, as "https://books.example:443/…"; no period after it, which would read as part of it. -->
     <string name="opds_address_keep">Blank keeps the saved address at %1$s</string>
     <string name="opds_address_lost">The saved address can no longer be read; enter it again. It was at %1$s</string>
+    <!-- "Plain http": as in share_http_warning. A key: a personal code some servers put into the address, as good as a password. -->
+    <string name="opds_http_address_warning">Plain http: anyone on the same network can read the address and any key in it</string>
     <string name="opds_user_hint">Blank when the server asks for none</string>
     <string name="opds_problem_empty">Enter the catalog\'s address</string>
     <string name="opds_problem_address">Not a web address. The user and password have fields of their own.</string>

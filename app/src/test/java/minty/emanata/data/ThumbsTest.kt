@@ -12,6 +12,8 @@ import com.google.zxing.MultiFormatWriter
 import minty.emanata.ai.CoverTextDetector
 import minty.emanata.ai.ScoreMap
 import minty.emanata.ai.TextDetector
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.reader.Avif
 import minty.emanata.reader.FakeAvifCodec
 import minty.emanata.reader.Fixtures
@@ -70,6 +72,79 @@ class ThumbsTest {
         assertEquals(Color.GREEN, thumb.getPixel(60, 30))
         assertEquals(Color.GREEN, thumb.getPixel(0, 30))
         assertTrue(Color.red(thumb.getPixel(60, 0)) > 0)
+    }
+
+    @Test
+    fun coversOfForgottenBooksGoFromMemoryAndDisk() {
+        val (gone, stays) = listOf("gone.cbz" to 450, "stays.cbz" to 460).map { (name, h) ->
+            val image = cover(300, h, "$name.png").file
+            val book = File(context.cacheDir, name)
+            ZipOutputStream(book.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("1.png"))
+                zip.write(image.readBytes())
+            }
+            BookEntry(book, name, false, EntryType.ARCHIVE, book.length(), book.lastModified())
+        }
+        for (e in listOf(gone, stays)) assertNotNull(Thumbs.load(context, e, "UTF-8", 200, 300))
+        assertEquals(2, coverFiles().size)
+        Thumbs.forget(context, setOf(BookIds.known(gone.file)!!), "s1")
+        assertNull(Thumbs.cached(context, gone, 200, 300))
+        assertNotNull(Thumbs.inMemory(context, stays, 200, 300))
+        assertEquals(1, coverFiles().size)
+    }
+
+    /** [name], served from the device's folder of caches as a book on share "s1", and what removes that share. */
+    private fun onShare(name: String): Pair<BookEntry, () -> Unit> {
+        var shares = listOf(FakeRemoteFs.share())
+        Remotes.serve({ shares }) { FakeRemoteFs(context.cacheDir) }
+        val file = Remotes.list("/net/s1").single { it.name == name }
+        return BookEntry(file, name, false, EntryType.ARCHIVE, file.length(), file.lastModified()) to {
+            shares = emptyList()
+            Remotes.changed("s1")
+        }
+    }
+
+    @After
+    fun dropShares() = Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+
+    /** What [make] gives when its last look at whether it is canceled finds the share gone by [remove]. */
+    private fun <T> asItsShareGoes(remove: () -> Unit, make: (canceled: () -> Boolean) -> T): T {
+        var looks = 0
+        make { looks++; false }
+        Thumbs.clear(context)
+        val last = looks
+        looks = 0
+        return make { if (++looks == last) remove(); false }.also { assertEquals(last, looks) }
+    }
+
+    @Test
+    fun aCoverFinishedOnceItsShareIsGoneIsKeptNowhere() {
+        rgbBook("late.cbz")
+        val (book, remove) = onShare("late.cbz")
+        assertNotNull(asItsShareGoes(remove) { Thumbs.load(context, book, "UTF-8", 100, 150, canceled = it) })
+        assertTrue(Remotes.isOrphan(book.path))
+        assertNull(Thumbs.inMemory(context, book, 100, 150))
+        assertEquals(emptyList<String>(), coverFiles())
+    }
+
+    @Test
+    fun aQuickCoverFinishedOnceItsShareIsGoneIsKeptNowhere() {
+        layeredBook("late-layered.cbz")
+        val (book, remove) = onShare("late-layered.cbz")
+        assertFalse(asItsShareGoes(remove) { Thumbs.loadFirst(context, book, "UTF-8", 100, 150, canceled = it) }!!.full)
+        assertNull(Thumbs.loadFirst(context, book, "UTF-8", 100, 150))
+    }
+
+    @Test
+    fun aCoverReadFromDiskOnceItsShareIsGoneIsNotHeldInMemory() {
+        rgbBook("row.cbz")
+        val (book, remove) = onShare("row.cbz")
+        assertNotNull(Thumbs.load(context, book, "UTF-8", 100, 150))
+        Thumbs.dropMemory()
+        remove()
+        // A row bound before the files went.
+        assertNotNull(Thumbs.cached(context, book, 100, 150))
+        assertNull(Thumbs.inMemory(context, book, 100, 150))
     }
 
     @Test

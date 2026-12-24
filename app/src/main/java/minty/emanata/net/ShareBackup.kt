@@ -75,7 +75,7 @@ object ShareBackup {
                 .put("host", s.path.host).put("port", s.path.port).put("dir", s.path.dir).put("thumbnails", s.thumbnails).put("speed", s.speed.key)
                 .put("writeBack", s.writeBack)
             when (val p = s.path) {
-                is SharePath -> o.put("kind", "smb").put("share", p.share)
+                is SharePath -> o.put("kind", "smb").put("share", p.share).put("encrypt", s.encrypt)
                 is DavUrl -> o.put("kind", "webdav").put("secure", p.secure)
                 // A folder from another app is reachable only through the access given on this device.
                 is DocTree -> continue
@@ -168,7 +168,7 @@ object ShareBackup {
             // The Internet Archive has its own id, and nothing else has it.
             if ((path == ArchiveAddress) != (id == ArchiveAddress.ID)) continue
             val share = Share(id, o.optString("name").ifBlank { host }, path, o.optString("user"), "", thumbnails = o.optBoolean("thumbnails", true), speed = ShareSpeed.of(o.optString("speed", null)),
-                writeBack = o.optBoolean("writeBack", false))
+                writeBack = o.optBoolean("writeBack", false), encrypt = path is SharePath && o.optBoolean("encrypt", false))
             // Opens only for the server and user it was sealed for: one edited in the file gets none.
             fun opened(key: String, boundTo: ByteArray) = o.optString(key).takeIf { it.isNotEmpty() }?.let { s ->
                 runCatching { box?.open(Base64.getDecoder().decode(s), boundTo)?.let { String(it, Charsets.UTF_8) } }.getOrNull()

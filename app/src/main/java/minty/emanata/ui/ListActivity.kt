@@ -1097,8 +1097,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun shareAnswered(dir: RemoteFile, answer: Result<List<RemoteFile>>) {
         val name = locationName(dir.absolutePath)
         val refused = when (reasonOf(answer)) {
-            RemoteException.Reason.DENIED, RemoteException.Reason.NO_GUEST, RemoteException.Reason.NO_SHARE, RemoteException.Reason.METERED ->
-                LocationSheet.failureTextNamed(answer.exceptionOrNull()!!, LocationSheet.kindAt(dir.absolutePath))
+            RemoteException.Reason.DENIED, RemoteException.Reason.NO_GUEST, RemoteException.Reason.NO_ENCRYPTION, RemoteException.Reason.NO_SHARE,
+            RemoteException.Reason.METERED ->
+                LocationSheet.failureTextNamed(answer.exceptionOrNull()!!, LocationSheet.shareAt(dir.absolutePath))
             RemoteException.Reason.UNKNOWN_SHARE -> return
             else -> null
         }
@@ -2087,7 +2088,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** What stopped the share browsed from listing, by its name. */
     private fun unreachableText(error: RemoteException): String {
         val name = currentDir?.let { locationName(it.absolutePath) }.orEmpty()
-        return getString(LocationSheet.failureTextNamed(error, currentDir?.let { LocationSheet.kindAt(it.absolutePath) }), name)
+        return getString(LocationSheet.failureTextNamed(error, currentDir?.let { LocationSheet.shareAt(it.absolutePath) }), name)
     }
 
     /** Lists the share browsed again, asking the network at once. */

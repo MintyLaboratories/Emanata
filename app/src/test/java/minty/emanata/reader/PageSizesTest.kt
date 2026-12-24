@@ -1,6 +1,5 @@
 package minty.emanata.reader
 
-import minty.emanata.data.BookId
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,7 +69,7 @@ class PageSizesTest {
         store.write("id:00000000000000aa", names, sizes)
         store.write("id:00000000000000aa", listOf("x.jpg", "y.jpg", null), sizes)
         store.write("id:00000000000000bb", names, sizes)
-        PageSizes.forget(dir, BookId(0xaa))
+        PageSizes.forget(dir) { it == "00000000000000aa" }
         assertNull(store.read("id:00000000000000aa", names))
         assertEquals(1, dir.listFiles()!!.size)
         assertTrue(store.read("id:00000000000000bb", names) != null)

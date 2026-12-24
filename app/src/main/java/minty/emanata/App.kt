@@ -22,6 +22,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.LikenessStore
 import minty.emanata.data.Prefs
 import minty.emanata.data.Thumbs
+import minty.emanata.files.BookUris
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileWork
 import minty.emanata.files.FileWorkService
@@ -130,12 +131,14 @@ open class App : Application() {
 
     /**
      * Drops temporary files left by earlier runs and models no longer offered, and keeps
-     * the cover, page-preview, page-size, seam, nested-archive, catalog cover and network caches bounded.
+     * the cover, page-preview, page-size, seam, nested-archive, catalog cover and network caches bounded
+     * and drops the links of books shared that expired.
      */
     private fun cleanCaches() {
         runCatching { ModelImports.tidyAtStart(ModelStore.of(this)) }.onSuccess { job -> background("model-tidy") { runBlocking { job.join() } } }
         val started = System.currentTimeMillis()
         background("cache-cleanup") {
+            runCatching { BookUris.dropExpired(this) }
             // Only those older than this process: newer ones are a conversion's under way.
             runCatching { Compactor.clearLeft(this, before = started) }
             runCatching {

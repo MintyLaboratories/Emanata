@@ -48,7 +48,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                 Share(
                     id, o.optString("name"), path, o.optString("user"), password.orEmpty(),
                     passwordLost = lost, thumbnails = o.optBoolean(KEY_THUMBNAILS, true), speed = ShareSpeed.of(o.optString(KEY_SPEED, null)),
-                    writeBack = o.optBoolean(KEY_WRITE_BACK, false)
+                    writeBack = o.optBoolean(KEY_WRITE_BACK, false), encrypt = o.optBoolean(KEY_ENCRYPT, false)
                 )
             )
         }
@@ -115,6 +115,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                     .apply { if (!s.thumbnails) put(KEY_THUMBNAILS, false) }
                     .apply { if (s.speed != ShareSpeed.AUTO) put(KEY_SPEED, s.speed.key) }
                     .apply { if (s.writeBack) put(KEY_WRITE_BACK, true) }
+                    .apply { if (s.encrypt) put(KEY_ENCRYPT, true) }
             )
         }
         sp.edit().putString(KEY_LIST, arr.toString()).commit()
@@ -134,6 +135,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         private const val KEY_THUMBNAILS = "thumbnails"
         private const val KEY_SPEED = "speed"
         private const val KEY_WRITE_BACK = "writeBack"
+        private const val KEY_ENCRYPT = "encrypt"
 
         /** How a share is reached: one of the kinds below, or absent for SMB. */
         private const val KEY_KIND = "kind"

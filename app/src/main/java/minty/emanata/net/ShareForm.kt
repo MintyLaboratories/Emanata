@@ -15,7 +15,8 @@ object ShareForm {
      * the password is asked for again ([SharePath.Problem.PASSWORD_AGAIN]), so it never
      * goes to a mistyped host or over another protocol. With [clearPassword], a blank
      * [password] stores none. [thumbnails] says whether covers of its books are made, [speed]
-     * whether it counts as slow.
+     * whether it counts as slow. [encrypt], for SMB alone, takes a user name
+     * ([SharePath.Problem.USER_TO_ENCRYPT]).
      */
     fun build(
         name: String,
@@ -26,7 +27,8 @@ object ShareForm {
         kind: ShareKind = ShareKind.SMB,
         thumbnails: Boolean = previous?.thumbnails ?: true,
         speed: ShareSpeed = previous?.speed ?: ShareSpeed.AUTO,
-        clearPassword: Boolean = false
+        clearPassword: Boolean = false,
+        encrypt: Boolean = previous?.encrypt == true
     ): Result {
         val parsed: ShareAddress = when (kind) {
             ShareKind.SMB -> when (val p = SharePath.parse(path)) {
@@ -58,7 +60,11 @@ object ShareForm {
         }
         val secret = if (keep) previous!!.password else password
         val lost = keep && previous!!.passwordLost
-        return Result.Ok(Share(previous?.id ?: ShareStore.newId(), label, parsed, user.trim(), secret, passwordLost = lost, thumbnails = thumbnails, speed = speed, writeBack = previous?.writeBack == true))
+        val share = Share(
+            previous?.id ?: ShareStore.newId(), label, parsed, user.trim(), secret, passwordLost = lost, thumbnails = thumbnails, speed = speed,
+            writeBack = previous?.writeBack == true, encrypt = encrypt && kind == ShareKind.SMB
+        )
+        return if (share.encrypt && share.account.isEmpty()) Result.Invalid(SharePath.Problem.USER_TO_ENCRYPT) else Result.Ok(share)
     }
 
     private fun secureOf(address: ShareAddress): Boolean = (address as? DavUrl)?.secure ?: (address as? OpdsAddress)?.secure ?: false

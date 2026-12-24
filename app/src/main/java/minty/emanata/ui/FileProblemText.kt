@@ -98,6 +98,7 @@ object FileProblemText {
             when (error.reason) {
                 RemoteException.Reason.DENIED -> R.string.file_denied
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
+                RemoteException.Reason.NO_ENCRYPTION -> R.string.share_no_encryption
                 RemoteException.Reason.NO_SHARE -> R.string.share_missing
                 RemoteException.Reason.MISSING -> R.string.file_missing
                 RemoteException.Reason.METERED -> R.string.share_metered

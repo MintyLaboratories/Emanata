@@ -1,7 +1,6 @@
 package minty.emanata.reader
 
 import android.util.Log
-import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.FreeSpace
 import minty.emanata.util.CacheFiles
@@ -168,8 +167,8 @@ class NestedArchives(
 
         fun dirIn(cacheDir: File) = File(cacheDir, DIR)
 
-        /** Deletes the copies of archives inside book [id] in [dir], except those an open book holds. */
-        fun forget(dir: File, id: BookId) = CacheFiles.forget(dir, id.hex) { synchronized(HELD) { it.absolutePath in HELD } }
+        /** Deletes the copies in [dir] of archives inside the books whose files' prefix [goes] ([CacheFiles.forget]), except those an open book holds. */
+        fun forget(dir: File, goes: (String) -> Boolean) = CacheFiles.forget(dir, keep = { synchronized(HELD) { it.absolutePath in HELD } }, goes = goes)
 
         /** Identity of a book file: its Book ID ([BookIds.keyOf]), so a moved or copied book keeps its copies. Blocking. */
         fun keyOf(file: File) = BookIds.keyOf(file)

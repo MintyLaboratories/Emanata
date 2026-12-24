@@ -23,6 +23,6 @@ object LibraryData {
     fun forget(context: Context, library: Library, ids: Set<BookId>) {
         library.forgetBooks(ids)
         LikenessStore(context).remove(ids)
-        for (id in ids) BookCaches.forget(context, id)
+        BookCaches.forget(context, ids)
     }
 }

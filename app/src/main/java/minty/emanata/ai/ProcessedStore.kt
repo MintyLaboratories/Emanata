@@ -3,7 +3,6 @@ package minty.emanata.ai
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import minty.emanata.compact.LibJxl
-import minty.emanata.data.BookId
 import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.reader.BitmapDetail
@@ -428,8 +427,8 @@ class ProcessedStore(
         /** Bytes free to the app on [dir]'s disk; unknown counts as plenty. */
         private fun freeOn(dir: File): Long = FreeSpace.now(dir).takeIf { it > 0 } ?: Long.MAX_VALUE / 4
 
-        /** Deletes the processed pages of book [id] in [dir]. */
-        fun forget(dir: File, id: BookId) = CacheFiles.forget(dir, id.hex)
+        /** Deletes the processed pages in [dir] of the books whose files' prefix [goes] ([CacheFiles.forget]). */
+        fun forget(dir: File, goes: (String) -> Boolean) = CacheFiles.forget(dir, goes = goes)
 
         fun clear(dir: File) {
             runCatching { dir.deleteRecursively() }

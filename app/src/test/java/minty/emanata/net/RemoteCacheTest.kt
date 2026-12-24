@@ -83,9 +83,24 @@ class RemoteCacheTest {
         val read = fake.bytesRead
         assertEquals(copy, RemoteCache.fetch(remote("moved.cbr"), cacheDir))
         assertEquals("only its ends are read for its ID", read + 2000, fake.bytesRead)
-        RemoteCache.forget(BookIds.of(remote("2.cbr")), cacheDir)
+        RemoteCache.forget(setOf(BookIds.of(remote("2.cbr"))), cacheDir)
         assertFalse(copy.exists())
         assertNull(RemoteCache.cached(remote("2.cbr"), cacheDir))
+    }
+
+    @Test
+    fun whatIsNamedByItsPathGoesWithItsShare() {
+        Remotes.list("/net/s1")
+        // Its ID cannot be read, so its pages are kept by its path.
+        fake.offline = true
+        val pages = RemoteCache.pagesOf(remote("1.cbr"), cacheDir).apply { mkdirs() }
+        RemoteCache.forget(emptySet(), cacheDir, "s1")
+        assertTrue("in use", pages.exists())
+        RemoteCache.release(pages, cacheDir)
+        RemoteCache.forget(emptySet(), cacheDir, "s2")
+        assertTrue("another share's", pages.exists())
+        RemoteCache.forget(emptySet(), cacheDir, "s1")
+        assertFalse(pages.exists())
     }
 
     @Test

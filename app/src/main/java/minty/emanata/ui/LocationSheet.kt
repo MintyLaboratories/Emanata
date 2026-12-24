@@ -30,15 +30,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.catalog.Catalogs
-import minty.emanata.data.Library
 import minty.emanata.data.LocationSpace
 import minty.emanata.data.Prefs
+import minty.emanata.data.ShareRemoval
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.files.FileWork
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.Share
 import minty.emanata.net.ShareKind
 import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
@@ -192,7 +194,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                         showSpace(details[i], free, total)
                     },
                     onFailure = {
-                        details[i].text = context.getString(failureText(it, kindAt(root.path)))
+                        details[i].text = context.getString(failureText(it, shareAt(root.path)))
                         details[i].visibility = View.VISIBLE
                     }
                 )
@@ -351,10 +353,13 @@ class LocationSheet : BottomSheetDialogFragment() {
 
     /**
      * Asks before removing share [id] at [root], offering to forget its favorites, history
-     * and bookmarks too (not ticked).
+     * and bookmarks too (not ticked). What is cached of it goes unasked, once the share is gone
+     * from the screen. While a file operation works on the share, it only says so.
      */
     private fun confirmRemove(owner: FragmentActivity, id: String, root: StorageRoot) {
         val app = owner.applicationContext
+        fun inUse() = Toast.makeText(owner, owner.getString(R.string.share_remove_in_use, root.name), Toast.LENGTH_LONG).show()
+        if (FileWork.usesShare(id)) return inUse()
         val extra = LayoutInflater.from(owner).inflate(R.layout.dialog_check, null)
         extra.findViewById<TextView>(R.id.dialog_message).text = getString(R.string.share_remove_msg, root.name)
         val forget = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.share_remove_library) }
@@ -371,15 +376,16 @@ class LocationSheet : BottomSheetDialogFragment() {
             .setPositiveButton(R.string.share_remove) { _, _ ->
                 val dropLibrary = forget.isChecked
                 owner.lifecycleScope.launch {
-                    // Closing the share's connection may wait on the network.
-                    withContext(NonCancellable + AppDispatchers.io) {
-                        ShareStore(app).remove(id)
-                        share?.let { DocTrees.release(app, it) }
-                        Prefs(app).setLocationStart(root.path, null)
-                        LocationSpace(app).remove(root.path)
-                        if (dropLibrary) Library(app).removeListsUnder(root.path)
+                    // Finishes even when the screen closes meanwhile.
+                    withContext(NonCancellable) {
+                        val removed = withContext(AppDispatchers.io) { ShareRemoval.remove(app, id, dropLibrary) }
+                        when {
+                            owner.isDestroyed -> Unit
+                            removed -> (owner as? Host)?.onSharesChanged()
+                            else -> inUse()
+                        }
+                        if (removed) withContext(AppDispatchers.io) { ShareRemoval.clearCaches(app, id) }
                     }
-                    (owner as? Host)?.onSharesChanged()
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -414,40 +420,48 @@ class LocationSheet : BottomSheetDialogFragment() {
             StorageRoot.Kind.CATALOG -> R.drawable.ic_public
         }
 
-        /** How the share holding [path] is reached; null off shares. */
-        fun kindAt(path: String): ShareKind? = Remotes.idOf(path)?.let { Remotes.share(it)?.kind }
+        /** The share holding [path]; null off shares. */
+        fun shareAt(path: String): Share? = Remotes.idOf(path)?.let(Remotes::share)
 
-        /** What a share's row says when asking it, reached as [kind], failed with [error]. */
-        fun failureText(error: Throwable, kind: ShareKind? = null): Int {
+        /** What [share]'s row says when asking it failed with [error]; without a user name, never that a sign-in was refused. */
+        fun failureText(error: Throwable, share: Share? = null): Int {
+            val kind = share?.kind
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
                     docs -> R.string.docs_denied
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed
+                    share?.addressLost == true -> R.string.catalog_address_lost
+                    share?.account?.isEmpty() == true -> R.string.share_no_guest
                     else -> R.string.share_denied
                 }
                 RemoteException.Reason.BUSY -> R.string.catalog_busy
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
+                RemoteException.Reason.NO_ENCRYPTION -> R.string.share_no_encryption
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing else R.string.share_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
                 else -> R.string.share_unreachable
             }
         }
 
-        /** What stopped a share reached as [kind], by its name (one argument), when asking it failed with [error]. */
-        fun failureTextNamed(error: Throwable, kind: ShareKind? = null): Int {
+        /** What stopped [share], by its name (one argument), when asking it failed with [error]; as [failureText]. */
+        fun failureTextNamed(error: Throwable, share: Share? = null): Int {
+            val kind = share?.kind
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
                     docs -> R.string.docs_denied_named
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed_named
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed_named
+                    share?.addressLost == true -> R.string.catalog_address_lost_named
+                    share?.account?.isEmpty() == true -> R.string.share_no_guest_named
                     else -> R.string.share_denied_named
                 }
                 RemoteException.Reason.BUSY -> R.string.catalog_busy_named
                 RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted_named
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest_named
+                RemoteException.Reason.NO_ENCRYPTION -> R.string.share_no_encryption_named
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing_named else R.string.share_missing_named
                 RemoteException.Reason.METERED -> R.string.share_metered_named
                 else -> R.string.share_unreachable_named

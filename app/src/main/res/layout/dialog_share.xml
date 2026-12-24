@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     The network share form: SMB or WebDAV, name, path, user and password (which an edit can
-    clear), whether covers are made, and its speed (Auto shows what was measured); everything
+    clear), over SMB whether to always encrypt, whether covers are made, and its speed (Auto shows what was measured); everything
     else is defaulted. Kept from autofill, so
     password managers neither offer nor save share passwords.
 -->
@@ -109,6 +109,22 @@
             android:layout_gravity="end"
             android:text="@string/share_password_clear"
             android:visibility="gone" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/share_encrypt"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:minHeight="48dp"
+            android:text="@string/share_encrypt" />
+
+        <TextView
+            android:id="@+id/share_encrypt_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/share_encrypt_hint"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/share_thumbnails"

@@ -211,6 +211,14 @@ class ShareStoreTest {
     }
 
     @Test
+    fun alwaysEncryptingIsKeptPerShare() {
+        val store = ShareStore(context, box)
+        store.put(share("a1", "Share A", "pw").copy(encrypt = true))
+        store.put(share("b2", "Share B", "pw"))
+        assertEquals(listOf(true, false), ShareStore(context, box).all().map { it.encrypt })
+    }
+
+    @Test
     fun loadingThumbnailsIsKeptPerShare() {
         val store = ShareStore(context, box)
         store.put(share("a1", "Share A", "pw").copy(thumbnails = false))

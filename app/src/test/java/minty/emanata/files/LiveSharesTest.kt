@@ -15,12 +15,14 @@ import minty.emanata.net.LiveServer
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -513,6 +515,23 @@ internal class LiveSharesTest(private val server: LiveServer) {
         upload.stage(local, dir, "Book.cbz").commit(original("$dir/Book.cbz"))
         assertArrayEquals(new, bytes("$dir/Book.cbz"))
         assertEquals(listOf("Book.cbz"), names(dir))
+    }
+
+    /** With Always encrypt: the server tells each session is encrypted; one that cannot encrypt is refused. */
+    @Test
+    fun aShareAlwaysEncryptedIsEncryptedOrRefused() {
+        assumeTrue(server.isSmb)
+        put("$shelf/Book.cbz", old)
+        Remotes.serve(listOf(server.share("books").copy(encrypt = true))) { Remotes.connect(it) }
+        if (server.name == "oldsamba") {
+            val e = assertThrows(RemoteException::class.java) { names() }
+            assertEquals(RemoteException.Reason.NO_ENCRYPTION, e.reason)
+            return
+        }
+        assertArrayEquals(old, bytes("$shelf/Book.cbz"))
+        val sessions = JSONObject(server.docker("exec", "smbstatus", "--json")).getJSONObject("sessions")
+        val degrees = sessions.keys().asSequence().map { sessions.getJSONObject(it).getJSONObject("encryption").getString("degree") }.toList()
+        assertTrue("$degrees", degrees.isNotEmpty() && degrees.none { it == "none" })
     }
 
     /** A book long enough for reads to go over a second connection. */

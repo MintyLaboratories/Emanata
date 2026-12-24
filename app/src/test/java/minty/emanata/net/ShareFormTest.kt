@@ -120,6 +120,18 @@ class ShareFormTest {
     }
 
     @Test
+    fun alwaysEncryptingIsOffAtFirstTakesAUserAndIsForSmbAlone() {
+        assertEquals(false, ok(ShareForm.build("A", "nas.local/books", "user", "pw", null)).encrypt)
+        val on = ok(ShareForm.build("A", "nas.local/books", "user", "pw", null, encrypt = true))
+        assertEquals(true, on.encrypt)
+        assertEquals(true, ok(ShareForm.build("B", "nas.local/books", "user", "", on)).encrypt)
+        for (guest in listOf("", " ", "WORKGROUP\\")) {
+            assertEquals(ShareForm.Result.Invalid(SharePath.Problem.USER_TO_ENCRYPT), ShareForm.build("A", "nas.local/books", guest, "", null, encrypt = true))
+        }
+        assertEquals(false, ok(ShareForm.build("A", "https://nas.local/books", "", "", null, ShareKind.WEBDAV, encrypt = true)).encrypt)
+    }
+
+    @Test
     fun thumbnailsFollowTheSwitchAndStayOnAnEdit() {
         val off = ok(ShareForm.build("A", "nas.local/books", "user", "pw", null, thumbnails = false))
         assertEquals(false, off.thumbnails)

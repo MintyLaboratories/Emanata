@@ -82,7 +82,7 @@ class PageSeamsTest {
         dir.listFiles()!!.forEach { it.setLastModified(if (it.name.startsWith("00000000000000bb-")) 1_000_000 else 2_000_000) }
         PageSeams.trim(dir, maxBytes = 3 * 4096)
         assertNull(store.read("id:00000000000000bb", names))
-        PageSeams.forget(dir, minty.emanata.data.BookId(0xaa))
+        PageSeams.forget(dir) { it == "00000000000000aa" }
         assertTrue(dir.list()!!.isEmpty())
     }
 

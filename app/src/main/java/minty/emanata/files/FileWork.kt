@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -181,7 +182,7 @@ object FileWork {
      * queue, and among the operation stack's bubbles ([nextOrder]). A Convert job's [plan] is
      * the seconds each item is expected to take with the app in front ([ConvertEstimate]), and
      * its own speed is measured [since] the plan was set, the app came or went or a pause ended.
-     * While it waits by itself, [paused] says why.
+     * While it waits by itself, [paused] says why. [shares] are the ids of the shares it works on.
      */
     data class Status(
         val kind: Kind,
@@ -197,7 +198,8 @@ object FileWork {
         val into: String? = null,
         val plan: List<Double>? = null,
         val since: Since? = null,
-        val paused: Pause? = null
+        val paused: Pause? = null,
+        val shares: Set<String> = emptySet()
     ) {
         /** True until its turn comes. */
         val waiting: Boolean get() = started == null && outcome == null
@@ -313,6 +315,9 @@ object FileWork {
     /** True while an operation waits or runs. */
     val busy: Boolean get() = state.value.any { it.outcome == null }
 
+    /** True while an operation on share [id] waits or runs. */
+    fun usesShare(id: String): Boolean = state.value.any { it.outcome == null && id in it.shares }
+
     /** Runs [block] unless an operation waits or runs; one started meanwhile waits for it, so it is to be brief. */
     @Synchronized
     fun whileIdle(block: () -> Unit) {
@@ -350,7 +355,8 @@ object FileWork {
      * that throws ends [Outcome.Canceled] or [Outcome.Failed] with nothing counted; [unrun]
      * runs in its place when it is canceled before it began, telling how many items it gave
      * back ([Outcome.Canceled.givenBack]); [canceled] runs as the work under way is told to stop,
-     * which may take it a while. Returns the operation's id.
+     * which may take it a while. [paths] are the files and folders it works on, for [usesShare].
+     * Returns the operation's id.
      */
     @Synchronized
     fun start(
@@ -360,10 +366,12 @@ object FileWork {
         into: String? = null,
         unrun: () -> Int = { 0 },
         canceled: () -> Unit = {},
+        paths: List<String> = emptyList(),
         work: (Progress) -> Outcome
     ): Long {
         val id = nextOrder()
-        state.update { it + Status(kind, name, null, count = count, id = id, into = into) }
+        val shares = paths.mapNotNullTo(HashSet(), Remotes::idOf)
+        state.update { it + Status(kind, name, null, count = count, id = id, into = into, shares = shares) }
         waiting.addLast(Op(id, count, unrun, canceled, work))
         pump()
         onStart()

@@ -99,7 +99,7 @@ class ProcessedStoreTest {
         store.put(key(a, 0), page(40, 60))
         store.put(key(a, 1), page(40, 60))
         store.put(key(b, 0), page(40, 60))
-        ProcessedStore.forget(tmp.root, a)
+        ProcessedStore.forget(tmp.root) { it == a.hex }
         assertFalse(store.has(key(a, 0)))
         assertFalse(store.has(key(a, 1)))
         assertTrue(store.has(key(b, 0)))
@@ -292,7 +292,7 @@ class ProcessedStoreTest {
         File(dir, CacheFiles.nameOf(key(index = 2), key(index = 2), ends = '|') + PngPageCodec.ext).delete()
         ProcessedStore.trim(dir, maxBytes = held, free = Long.MAX_VALUE / 4)
         assertFalse(store.hasDetail(key(index = 2)))
-        ProcessedStore.forget(dir, a)
+        ProcessedStore.forget(dir) { it == a.hex }
         assertTrue(dir.list()!!.isEmpty())
     }
 
@@ -401,7 +401,7 @@ class ProcessedStoreTest {
         ProcessedStore.trim(tmp.root, free = 0)
         assertFalse("pages trimmed", store.has(key()))
         assertTrue(ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
-        ProcessedStore.forget(tmp.root, a)
+        ProcessedStore.forget(tmp.root) { it == a.hex }
         assertFalse(ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
     }
 

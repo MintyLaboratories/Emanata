@@ -61,6 +61,7 @@ class CatalogDialog : DialogFragment() {
             form.findViewById<CompoundButton>(R.id.catalog_thumbnails).isChecked = previous.thumbnails
         }
         field(R.id.catalog_address).doAfterTextChanged { showAddressHint(previous) }
+        field(R.id.catalog_password).doAfterTextChanged { showAddressHint(previous) }
         showAddressHint(previous)
         if (previous != null) showPassword(previous)
         val dialog = AlertDialog.Builder(context)
@@ -98,26 +99,42 @@ class CatalogDialog : DialogFragment() {
 
     private fun text(id: Int): String = field(id).text?.toString().orEmpty()
 
-    /** The address's example, the server kept while it is blank, or a warning for one over plain http. */
+    /**
+     * The address's example, the server kept while it is blank, or one warning for one over plain
+     * http ([httpWarning]), for the server kept too.
+     */
     private fun showAddressHint(previous: Share?) {
         val typed = text(R.id.catalog_address)
         val address = (OpdsAddress.parse(typed) as? OpdsAddress.Parsed.Valid)?.address
+        val password = text(R.id.catalog_password).isNotEmpty() || !clearing && previous != null && isStored(previous)
+        val kept = (previous?.path as? OpdsAddress)?.takeIf { typed.isBlank() && !previous.addressLost }
         form.findViewById<TextInputLayout>(R.id.catalog_address_layout).helperText = when {
-            address?.secure == false -> getString(R.string.share_http_warning)
-            typed.isBlank() && previous != null -> getString(if (previous.addressLost) R.string.opds_address_lost else R.string.opds_address_keep, previous.path.toString())
+            address?.secure == false -> getString(httpWarning(address, password))
+            typed.isBlank() && previous != null -> listOfNotNull(
+                getString(if (previous.addressLost) R.string.opds_address_lost else R.string.opds_address_keep, previous.path.toString()),
+                kept?.takeIf { !it.secure }?.let { getString(httpWarning(it, password)) }
+            ).joinToString("\n")
             else -> getString(R.string.opds_address_hint)
         }
     }
 
+    /** What [address], over plain http, is warned of: that the [password], when there is one, else that what may be a key in it can be read. */
+    private fun httpWarning(address: OpdsAddress, password: Boolean): Int =
+        if (!password && address.secrets.isNotEmpty()) R.string.opds_http_address_warning else ShareDialog.httpWarning(password)
+
+    /** True when a password is saved for [previous], readable or not. */
+    private fun isStored(previous: Share): Boolean = previous.password.isNotEmpty() || previous.passwordLost
+
     /** What is stored of [previous]'s password, and "Clear password" while there is one to clear. */
     private fun showPassword(previous: Share) {
-        val stored = previous.password.isNotEmpty() || previous.passwordLost
+        val stored = isStored(previous)
         val clear = form.findViewById<View>(R.id.catalog_password_clear)
         clear.isVisible = stored && !clearing
         clear.setOnClickListener {
             clearing = true
             field(R.id.catalog_password).text = null
             showPassword(previous)
+            showAddressHint(previous)
         }
         form.findViewById<TextInputLayout>(R.id.catalog_password_layout).helperText = getString(
             when {

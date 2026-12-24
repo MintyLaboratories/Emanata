@@ -21,6 +21,7 @@ import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.muteSettingsFeed
+import minty.emanata.testing.withIoBusy
 import minty.emanata.data.BookId
 import minty.emanata.data.Bookmark
 import minty.emanata.data.CoverShape
@@ -232,6 +233,31 @@ class ListActivityViewLiveTest {
             settle()
         }
         assertEquals(before, list.firstRow())
+    }
+
+    /** A folder slow to list: the screen made anew is laid out, empty, before its rows come. */
+    @Test
+    fun aScreenMadeAnewBeforeItsRowsComeShowsThePlaceItWasAt() {
+        for (grid in listOf(true, false)) {
+            prefs.setGrid(Prefs.TAB_BROWSE, grid)
+            prefs.setGridSize(Prefs.TAB_BROWSE, 4, 3)
+            InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+            val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+            screen.get().awaitListing()
+            (screen.get().recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(12, 0)
+            settle()
+            val before = screen.get().firstRow()
+            assertTrue("$before", before.first > 4)
+            withIoBusy {
+                screen.recreate()
+                settle()
+                assertEquals("laid out without rows", 0, screen.get().recycler().adapter?.itemCount)
+            }
+            screen.get().awaitListing()
+            settle()
+            assertEquals("grid $grid", before, screen.get().firstRow())
+            screen.pause().stop().destroy()
+        }
     }
 
     @Test

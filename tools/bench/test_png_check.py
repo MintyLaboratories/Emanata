@@ -18,7 +18,8 @@ def page(n: int, ratio: float = 0.7, w: int = 1400, h: int = 2000, source: int =
     times = {"wallMs": {"median": 10.0}, "cpuMs": {"median": 9.0}}
     return [
         {"check": f"{source}/{n}", **named, **of, "taken": changes.get("taken", True), "refused": changes.get("refused"), "equal": changes.get("equal", True)},
-        {"time": f"{source}/{n}", **named, "platform": times, "libdeflate": times, "ratio": ratio, "shownRatio": changes.get("shown", ratio), "valid": changes.get("valid", True)},
+        {"time": f"{source}/{n}", **named, "platform": times, "libdeflate": times, "ratio": ratio, "shownRatio": changes.get("shown", ratio), "valid": changes.get("valid", True),
+         **({"triedMs": changes["tried"]} if "tried" in changes else {})},
         {"memory": f"{source}/{n}", **named, "platform": {"peakMb": 11.0}, "libdeflate": {"peakMb": 12.0}, "shown": {"peakMb": 23.0}},
         {"cancel": f"{source}/{n}", **named, "canceled": True, "afterMs": 4.0},
     ]
@@ -76,10 +77,21 @@ class GrayPages(unittest.TestCase):
         self.assertEqual([False, True], self.passes(*(gray(n, 0.9) for n in range(3)), *(gray(n, 0.5, source=1) for n in range(9)), sent=3))
 
     def test_pages_left_to_android_gain_nothing(self):
-        left = [gray(n, 1.0, taken=False, refused="chunk iCCP") for n in range(3)]
+        left = [gray(n, 1.0, taken=False, refused="chunk iCCP", tried=0.01) for n in range(3)]
         self.assertEqual([False, True], self.passes(*left, gray(3, 0.5), gray(4, 0.5)))
-        # Nor are they slower for a timing's spread; the bound of any page holds.
-        self.assertEqual([True, True], self.passes(gray(0, 1.02, taken=False), gray(1, 0.5), gray(2, 0.5)))
+
+    def test_pages_left_to_android_are_slower_by_the_time_to_refuse_them(self):
+        def left(ratio: float, tried: float, refused: str = "profile") -> list[bool]:
+            return self.passes(gray(0, ratio, taken=False, refused=refused, tried=tried), gray(1, 0.5), gray(2, 0.5))
+
+        # Of 10 ms: a whole percent and more counts, whatever the two decodes took.
+        for refused in ("profile", "color space", "chunk iCCP", "damaged"):
+            self.assertEqual([True, False], left(1.0, 0.1, refused))
+            self.assertEqual([True, False], left(0.98, 0.4, refused))
+            # The spread of the two decodes does not.
+            self.assertEqual([True, True], left(1.02, 0.02, refused))
+        # Without that time, the decodes tell.
+        self.assertEqual([True, False], self.passes(gray(0, 1.02, taken=False, refused="profile"), gray(1, 0.5), gray(2, 0.5)))
 
     def test_adopted_only_when_all_criteria_hold(self):
         def adopted(*pages: list[dict]) -> tuple[bool, str]:

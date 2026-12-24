@@ -58,7 +58,9 @@ import kotlin.math.max
  *   of rest before each: the median and spread of the wall time to a finished bitmap and of the
  *   thread's CPU time, and `ratio`, the candidate's median wall time over the platform's. `shown` is
  *   the candidate with the copy the reader makes of its bitmap where a page is shown at its own
- *   size ([PageAdapter.frozen]; the platform's bitmap needs none), `shownRatio` its ratio.
+ *   size ([PageAdapter.frozen]; the platform's bitmap needs none), `shownRatio` its ratio. Of a page
+ *   left to the platform `triedMs` is what the candidate took to refuse it, in the median: too little
+ *   for the ratio of two whole decodes to tell.
  * - memory: each page by all three in turns, three times: the most resident memory over what the
  *   process held before (median), in MB.
  * - cancel: each page by the candidate, no longer wanted 3 ms in: how long it took to stop.
@@ -209,11 +211,31 @@ class PngCheckService : Service() {
                 heat.see(thermal())
             }
         }
+        tried(page, mask, reps)?.let { line.put("triedMs", it) }
+        heat.see(thermal())
         val after = conditions()
         for (arm in Arm.entries) line.put(arm.key, JSONObject().put("wallMs", spread(walls.getValue(arm))).put("cpuMs", spread(cpus.getValue(arm))))
         fun ratio(arm: Arm) = Math.round(PngRuns.median(walls.getValue(arm)) / PngRuns.median(walls.getValue(Arm.PLATFORM)) * 1000) / 1000.0
         return line.put("ratio", ratio(Arm.LIBDEFLATE)).put("shownRatio", ratio(Arm.SHOWN)).put("bytes", page.bytes.size).put("thermalPeak", heat.peak)
             .put("valid", before.getBoolean("valid") && after.getBoolean("valid") && heat.cool)
+    }
+
+    /** The median time in ms the candidate takes to refuse [page]; null when it takes the page. */
+    @RequiresApi(Build.VERSION_CODES.P)
+    private fun tried(page: Page, mask: Long, reps: Int): Double? {
+        PngPages.enabled = true
+        if (!PngPages.takes(Target.DEFAULT_CAP_PIXELS) { intArrayOf(page.width, page.height) }) return 0.0
+        val times = List(reps + 1) {
+            val t0 = System.nanoTime()
+            val bitmap = PlatformPages.on(mask) { PngPages.decode(page.bytes) }
+            val wall = (System.nanoTime() - t0) / 1e6
+            if (bitmap != null) {
+                bitmap.recycle()
+                return null
+            }
+            wall
+        }
+        return Math.round(PngRuns.median(times.drop(1)) * 1000) / 1000.0
     }
 
     private fun spread(values: List<Double>): JSONObject =

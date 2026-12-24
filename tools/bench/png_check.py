@@ -9,7 +9,8 @@ Run from the repository root with Python 3.10+ (standard library only):
     py tools/bench/png_check.py judge --out <dir>              # the kept results again, no device
 
 Manga is what most PNG pages are, so gray pages (`gray_pages`) are judged on their own and first: the candidate is
-adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's.
+adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's. One it
+leaves to Android is slower by what it took to refuse it, which is timed by itself: two whole decodes vary by more.
 Neither color pages nor, where `--from` names pages, synthetic ones make up for slow gray ones.
 
 Install a bench build first (`./gradlew assembleBench`): in a debug build nothing is valid. The screen must be on
@@ -54,7 +55,7 @@ PAGES = "png-pages"
 MOST_TYPICAL = 0.85
 # ...and on any page...
 MOST_ANY = 1.05
-# ...and on any gray page it takes; on those it leaves to Android both do the same work.
+# ...and on any gray page, taken or left to Android.
 MOST_GRAY = 1.0
 TYPICAL_PIXELS = (1000 * 1500, 2000 * 3000)
 
@@ -446,17 +447,23 @@ def middle(times: list[dict], key: str = "ratio") -> float:
     return round(statistics.median(t[key] for t in times), 3)
 
 
+def share(t: dict, key: str = "ratio") -> float:
+    """The candidate's time over Android's: of a page left to Android, Android's and the time to refuse it, to a whole percent."""
+    if (tried := t.get("triedMs")) is None:
+        return t[key]
+    return round(1 + tried / max(t["platform"]["wallMs"]["median"], 0.01), 2)
+
+
 def judge_gray(f: dict) -> list[dict]:
-    """The criteria of gray pages alone. Pages the candidate left to Android count at their time: it gains nothing on them."""
+    """The criteria of gray pages alone. Those the candidate left to Android are in the median too: it gains nothing on them."""
     groups = gray_pages(f)
     medians = {name: middle(times) for name, times in groups.items()}
-    taken = {c["check"] for c in f["check"] if c["taken"]}
-    slowest = max((t for times in groups.values() for t in times if t["time"] in taken), key=lambda t: t["ratio"], default=None)
+    slowest = max((t for times in groups.values() for t in times), key=share, default=None)
     return [
         {"criterion": f"gray pages take at most {MOST_TYPICAL:.0%} of the time at the median", "found": medians,
          "pass": bool(medians) and max(medians.values()) <= MOST_TYPICAL},
-        {"criterion": f"no gray page it takes needs over {MOST_GRAY:.0%} of the time", "found": slowest and [slowest["time"], slowest["kind"], slowest["ratio"]],
-         "pass": slowest is not None and slowest["ratio"] <= MOST_GRAY},
+        {"criterion": f"no gray page takes over {MOST_GRAY:.0%} of the time", "found": slowest and [slowest["time"], slowest["kind"], share(slowest)],
+         "pass": slowest is not None and share(slowest) <= MOST_GRAY},
     ]
 
 

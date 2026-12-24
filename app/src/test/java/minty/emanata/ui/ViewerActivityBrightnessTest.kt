@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -17,9 +19,12 @@ import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.ScreenBrightness
+import minty.emanata.data.SpreadDisplay
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Fixtures
+import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
 
@@ -163,6 +169,47 @@ class ViewerActivityBrightnessTest {
         assertEquals(ReaderBrightness.ofSetting(128, 255), ReaderBrightness.ofSetting(1024, 2047))
         assertEquals(100, ReaderBrightness.ofSetting(2047, 2047))
         assertNull(ReaderBrightness.ofSetting(2048, 2047))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aDragGoesOnWhileAWidePageFoundAheadWaits() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 40)
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.suggestRepack = false
+        prefs.detectDirection = false
+        // Its sizes are learned as pages load, and laid out a moment later.
+        val pages = listOf(100, 300, 100).mapIndexed { i, w -> Fixtures.entry("p%02d.png".format(i), TestImages.png(w, 150)) }
+        val book = File(tmp.newFolder("solid"), "Book A.cbr").apply { writeBytes(Fixtures.rar5Bytes(*pages.toTypedArray(), solid = true)) }
+        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)).setup().get()
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        idleUntil("the first pages decoded") {
+            viewer.pageAdapter?.decoding == false && descendants(pager).filterIsInstance<ZoomImageView>().any { it.drawable != null }
+        }
+        assertEquals("not laid out yet", 3, pager.adapter!!.itemCount)
+        val x = viewer.window.decorView.width / 2f
+        var y = viewer.window.decorView.height / 2f
+        val down = SystemClock.uptimeMillis()
+        fun touch(action: Int, dy: Float = 0f) {
+            y += dy
+            MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).also(viewer::dispatchTouchEvent).recycle()
+        }
+        val tenth = viewer.screenHeight() / 10
+        touch(MotionEvent.ACTION_DOWN)
+        touch(MotionEvent.ACTION_MOVE, -tenth)
+        touch(MotionEvent.ACTION_MOVE, -tenth)
+        val before = ScreenBrightness.percentOf(viewer.asked())
+        assertTrue("$before", before > 40)
+        // The sizes are learned, and what follows from them.
+        repeat(3) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+            withIoBusy { }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        touch(MotionEvent.ACTION_MOVE, -tenth)
+        assertEquals((before + 10).toFloat(), ScreenBrightness.percentOf(viewer.asked()).toFloat(), 1f)
+        touch(MotionEvent.ACTION_UP)
+        idleUntil("the wide page split") { pager.adapter!!.itemCount == 4 }
     }
 
     @Test

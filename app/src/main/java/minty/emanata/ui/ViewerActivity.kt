@@ -496,6 +496,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var keepOn = false
     private var brightness = ScreenBrightness()
 
+    /** True while a finger drags the brightness, on a page view a new layout would take away. */
+    private var brightnessDragged = false
+
     /** True when [brightness] changed since it was last stored. */
     private var brightnessDirty = false
     private var barsVisible = true
@@ -2786,7 +2789,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Lays the book out with what changed on its own since the layout was made: seams
      * found, pages the reader reached ([visitedPages]), sizes learned ([layoutStale]).
-     * Not during a swipe or a zoom, which waits for the next page or call.
+     * Not during a swipe or a zoom, which waits for the next page or call, nor a brightness drag, which waits for its end.
      * Once the reader turned a page ([seamsSettling]) in a layout that pairs pages or reads seams, the
      * screen shown and those before it keep their pages ([PageLayout.keeping]), but for
      * one pairing a page now known to be wide; only the pages after it re-pair. No inserted
@@ -2803,7 +2806,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             updateSpreadRotation()
             return
         }
-        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true) {
+        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true || brightnessDragged) {
             shownSeams = shown
             shownVisits = visits
             layoutStale = true
@@ -3917,6 +3920,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private var system: Int? = null
 
         override fun start() {
+            brightnessDragged = true
             system = if (brightness.auto) ReaderBrightness.ofSystem(this@ViewerActivity) else null
             val from = system ?: brightness.percent
             at = from.toFloat()
@@ -3933,6 +3937,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
 
         override fun end() {
+            brightnessDragged = false
+            // What was found meanwhile.
+            pager.post { relayout() }
             persistBrightness()
             handler.removeCallbacks(hideBrightness)
             handler.postDelayed(hideBrightness, BRIGHTNESS_LINGER_MS)

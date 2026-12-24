@@ -19,7 +19,7 @@ The settings screen and what each section holds.
 **Search** (toolbar) finds settings by title, description or any of a list's options.
 
 - It ignores case and accents, and lists title matches first.
-- Each result shows its section. An AI step also shows its chain.
+- Each result shows its section, and its heading there. A step shows its chain.
 - Tapping a result expands its section, scrolls to it and tints it briefly.
 - With Keep it simple on, matching advanced settings are listed too. The one opened shows without turning anything on.
 
@@ -44,7 +44,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins keep their colors; Save as… copies one. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
   - **Preview:** real components in the theme's light and dark, side by side; in a narrow window, one under the other.
   - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives all of that mode anew, as every color must read on the new surfaces (dark mode's also changes the reader's accent, which both modes share). A key's button opens the color picker: hexagon swatches, a lightness × chroma square with a hue strip, a hex field (`#RRGGBB` or `#RGB`), a row of the last 8 colors picked and the mode's key colors, and the key's contrast against the mode's background (none for Background itself; the derived color may be moved to reach the ratios above). OK applies it; Cancel or Back changes nothing; turning the device keeps the picker and what was typed. On a keyboard, left and right change the square's chroma; Enter makes up and down change its lightness, and Enter again lets them move on.
-  - **Background image:** a picture behind the library, and [around the page](reader.md#around-the-page) where chosen, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
+  - **Background image:** a picture behind the library, and around the pages where [Image background](reader.md#image-background) is Theme, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
     - **Image:** none; one of the app's drawings (every built-in comes with its own, System with none); or **Add a picture…** (JPEG, PNG, WebP, AVIF or JPEG XL, at most 210 megapixels; 40 for WebP, AVIF, JPEG XL, progressive JPEG and interlaced PNG, which decode whole). The app keeps a private copy: at most 3840 pixels a side and 2 MB, without location or other metadata. It never reads the original again, and deletes the copy once no theme shows it. Turning the device while one is added keeps adding it; leaving the Theme screen stops it.
     - **Opacity:** 0-100%, 25% by default (Emanata's 12%).
     - **Size** (Fill the screen, Fit the screen, Original size, Tile) and **Position** (nine points).
@@ -72,17 +72,12 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 ## Reader
 
-- **Start in fullscreen** (on).
-- **Keep the screen on while reading** (off).
 - **[Resume where I left off](reader.md#resume-where-i-left-off):** Ask (default), Yes or No.
 - **Auto next chapter** (on): the next chapter opens when one ends.
 - **Previous chapter on repeated back:** 2 (default) or 3 backs on a first page open the previous chapter, or none do.
-- **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
+- **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none; advanced), and **Page gap** (0).
 - **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
-- **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
-- **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
 - **Hide scanner tag pages** (off) at a book's end.
-- **Inserted pages (like 156b)** (show alone), **Pair variant covers** (off) and **Wraparound covers: front only** (off), all advanced: [covers and inserted pages](reader.md#covers-and-inserted-pages).
 - **Auto-crop margins** (off).
 - **Per-folder layout** (on): a folder keeps its own direction, or whole layout.
 - **Preload pages:** off, 1, 2 (default), 4 or 6 pages ahead.
@@ -104,13 +99,23 @@ All advanced:
 
 **Tall page threshold** (advanced, 1.20 by default): how much taller than the screen's shape a page must be to count as [tall](reader.md#tall-pages).
 
-## Default adjustments
+### Page grouping
 
 **Brightness**, **Contrast** and **Saturation** (all 0) for every book.
 
 ## Screen
 
-**AI processing** is off by default.
+- **Start in fullscreen** (on).
+- **Keep the screen lit** (off) while reading.
+- **[Image background](reader.md#image-background)** (Black): what shows around the page. The picture behind the library is **Background image**, in [Theme](#general).
+
+### Default adjustments
+
+**Brightness**, **Contrast** and **Saturation** (all 0) of every book's pages.
+
+## Image processing
+
+**Image processing** is off by default.
 
 ### Chains and steps
 
@@ -478,14 +483,13 @@ The first calibration's screen also asks:
 - Too warm or under 20% battery, it says so and stops.
 - With battery saver on it offers saver's settings or **Measure anyway**. That measurement is replaced by the next run without saver.
 
-## Your data
+## Data
 
-- **Reading statistics:** [what they count](library.md#statistics).
-- **Clear reading statistics:** also in Reading statistics in the library. Read marks stay.
+- **Reading statistics:** [what they count](library.md#statistics). **Clear** there sets them back to zero; read marks stay.
 - **Export backup** and **Restore backup:** [what a backup holds](library.md#backup-and-restore), and [what is sealed in it](locations.md#passwords-and-backups).
 - **Forget missing books:** [finds books that are gone](file-operations.md#forget-missing-books) and forgets those you choose.
 
-## Storage & cache
+### Clear and reset
 
 Every Clear or Reset asks first, Clear reading statistics included.
 

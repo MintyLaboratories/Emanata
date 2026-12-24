@@ -33,7 +33,7 @@ Metered connections have their own limits: Settings → Network. They do not cov
 
 ## What stays on the device
 
-- Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Your data and Storage & cache clear them.
+- Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Data clears them.
 - Your shares and catalogs. Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - Image processing: pages and covers are never uploaded.
 

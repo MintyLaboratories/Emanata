@@ -1390,7 +1390,7 @@
     <string name="direction_update">Update…</string>
     <!-- As direction_info; %3$s: the direction set for the folder. -->
     <string name="direction_info_over">%1$s (%2$s; the folder\'s is %3$s)</string>
-    <string name="menu_keep_on">Keep screen on</string>
+    <string name="menu_keep_on">Keep the screen lit</string>
     <!-- A warm tint over the pages. -->
     <string name="menu_night">Night filter</string>
     <string name="menu_reading_dir">Reading direction</string>
@@ -1806,8 +1806,6 @@
     </plurals>
     <string name="paste_large_go">Paste anyway</string>
     <string name="net_skip_nothing">None</string>
-    <!-- A heading of the settings. -->
-    <string name="pref_cat_cache">Storage &amp; cache</string>
 
     <string name="pref_theme">Theme</string>
     <string name="pref_pure_black">Pure black in dark mode</string>
@@ -1832,7 +1830,7 @@
     <string name="info_charset_book">%1$s, this book only</string>
 
     <string name="pref_fullscreen">Start in fullscreen</string>
-    <string name="pref_keep_on">Keep the screen on while reading</string>
+    <string name="pref_keep_on">Keep the screen lit</string>
     <string name="pref_reading_dir">Default reading direction</string>
     <string name="pref_detect_direction">Detect reading direction</string>
     <string name="pref_detect_direction_desc">Reads webtoon slices top to bottom and manga right to left, going by page shapes and seams, ComicInfo, the cover or the publisher. A folder\'s own direction comes first.</string>
@@ -1853,7 +1851,10 @@
     <string name="pref_page_mode">Default page flow</string>
     <string name="pref_fit">Default fit</string>
     <string name="pref_filter">Default page filter</string>
-    <string name="pref_cat_adjustments">Default adjustments</string>
+    <!-- A section of the settings, then headings within Reader and Screen. Page grouping: which pages show together, side by side. -->
+    <string name="pref_cat_screen">Screen</string>
+    <string name="pref_page_grouping">Page grouping</string>
+    <string name="pref_adjustments">Default adjustments</string>
     <string name="pref_cat_ai">Image processing</string>
     <string name="pref_ai">Image processing</string>
     <string name="pref_ai_desc">Pages pass through the models below, in order. Uses more battery.</string>
@@ -2135,13 +2136,15 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_model_delete_imported">Delete %1$s? To use it again, import its files again.</string>
     <string name="pref_page_spacing">Page gap</string>
     <!-- What fills the reader around the pages. -->
-    <string name="pref_surround">Around the page</string>
+    <string name="pref_surround">Image background</string>
     <string name="surround_black">Black</string>
     <string name="surround_white">White</string>
     <string name="surround_theme">Theme</string>
-    <string name="surround_theme_desc">The theme\'s background image, or its color without one</string>
+    <!-- Of Black and White: what they color. -->
+    <string name="surround_plain_desc">Around the page</string>
+    <string name="surround_theme_desc">The theme\'s background image around the page, or its color without one</string>
     <string name="surround_page">Page colors</string>
-    <string name="surround_page_desc">A gradient from each page\'s own edges; black in Continuous</string>
+    <string name="surround_page_desc">A gradient around the page, from its own edges; black in Continuous</string>
     <string name="pref_auto_next">Auto next chapter</string>
     <string name="pref_auto_next_desc">Open the next chapter automatically when a chapter ends, without the end-of-chapter prompt</string>
     <string name="pref_resume">Resume where I left off</string>
@@ -2298,7 +2301,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="section_sets">Sets</string>
     <string name="section_comics">Comics</string>
 
-    <string name="pref_cat_data">Your data</string>
+    <string name="pref_cat_data">Data</string>
     <string name="pref_auto_crop_desc">Trim blank borders from pages</string>
     <!-- A way of computing with light as it adds up, not as it is stored. -->
     <string name="pref_linear_light">Linear-light scaling</string>
@@ -2710,8 +2713,8 @@ Built into the app; nothing to download. %2$s</string>
         <item>page</item>
     </string-array>
     <string-array name="surround_descs">
-        <item />
-        <item />
+        <item>@string/surround_plain_desc</item>
+        <item>@string/surround_plain_desc</item>
         <item>@string/surround_theme_desc</item>
         <item>@string/surround_page_desc</item>
     </string-array>
@@ -2854,6 +2857,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_preview_light">Light</string>
     <string name="theme_preview_dark">Dark</string>
     <string name="theme_background">Background image</string>
+    <!-- Under the heading above. Image background and Theme: the names of a setting and its choice. -->
+    <string name="theme_background_hint">Behind the library, and around pages when Image background is Theme</string>
     <string name="theme_background_none">None</string>
     <string name="theme_background_own">Your picture</string>
     <string name="theme_background_add">Add a picture…</string>

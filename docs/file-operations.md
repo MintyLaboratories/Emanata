@@ -887,7 +887,7 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 
 ## Forget missing books
 
-**Forget missing books** (Settings → Your data) scans every location for the books your library keeps data for, with progress and Cancel.
+**Forget missing books** (Settings → Data, advanced) scans every location for the books your library keeps data for, with progress and Cancel.
 
 ### The scan
 

@@ -304,7 +304,7 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 
 ### Backup and restore
 
-**Export backup** and **Restore backup** (Settings → Your data) use a JSON file you choose.
+**Export backup** and **Restore backup** (Settings → Data) use a JSON file you choose.
 
 - It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs and background pictures.
 - Folders from other apps, downloaded models and imported ones are left out.

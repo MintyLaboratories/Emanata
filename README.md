@@ -13,7 +13,7 @@ No APK is published yet. For now, the only way to get the app is to [build it yo
 Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) by infinity6901. It installs next to ComicReader, not over it. To bring your library across:
 
 1. In ComicReader, open Settings → Your data and back up your library.
-2. In Emanata, open Settings → Your data and restore that file.
+2. In Emanata, open Settings → Data and restore that file.
 
 ## What you can do
 

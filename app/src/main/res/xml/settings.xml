@@ -117,14 +117,6 @@
     <minty.emanata.ui.CollapsibleCategory
         app:key="section_reader"
         app:title="@string/pref_cat_reader">
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="pref_fullscreen"
-            app:title="@string/pref_fullscreen" />
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="pref_keep_screen_on"
-            app:title="@string/pref_keep_on" />
         <ListPreference
             app:defaultValue="ask"
             app:entries="@array/resume_mode_entries"
@@ -184,82 +176,32 @@
             app:min="0"
             app:showSeekBarValue="true"
             app:title="@string/pref_page_spacing" />
-        <ListPreference
-            app:defaultValue="black"
-            app:entries="@array/surround_entries"
-            app:entryValues="@array/surround_values"
-            app:key="pref_surround"
-            app:title="@string/pref_surround" />
-        <ListPreference
-            app:defaultValue="off"
-            app:entries="@array/two_page_entries"
-            app:entryValues="@array/two_page_values"
-            app:key="pref_two_page_mode"
-            app:title="@string/pref_two_page"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="pref_cover_alone"
-            app:summary="@string/pref_cover_alone_desc"
-            app:title="@string/pref_cover_alone" />
-        <ListPreference
-            app:defaultValue="merge"
-            app:entries="@array/spreads_entries"
-            app:entryValues="@array/spreads_values"
-            app:key="pref_spreads"
-            app:title="@string/pref_spreads"
-            app:useSimpleSummaryProvider="true" />
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="pref_join_spreads"
-            app:summary="@string/pref_join_spreads_desc"
-            app:title="@string/pref_join_spreads" />
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_hide_scanner_tags"
             app:summary="@string/pref_hide_scanner_tags_desc"
             app:title="@string/pref_hide_scanner_tags" />
-        <ListPreference
-            app:defaultValue="alone"
-            app:entries="@array/inserted_pages_entries"
-            app:entryValues="@array/inserted_pages_values"
-            app:key="pref_inserted_pages"
-            app:title="@string/pref_inserted_pages"
-            app:useSimpleSummaryProvider="true">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </ListPreference>
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="pref_pair_variants"
-            app:summary="@string/pref_pair_variants_desc"
-            app:title="@string/pref_pair_variants">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </SwitchPreferenceCompat>
-        <SwitchPreferenceCompat
-            app:defaultValue="false"
-            app:key="pref_cover_fronts"
-            app:summary="@string/pref_cover_fronts_desc"
-            app:title="@string/pref_cover_fronts">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </SwitchPreferenceCompat>
-        <!-- Summary: the choice and what it does (SettingsFragment). -->
-        <ListPreference
-            app:defaultValue="image"
-            app:entries="@array/wide_pages_entries"
-            app:entryValues="@array/wide_pages_values"
-            app:key="pref_wide_pages"
-            app:title="@string/pref_wide_pages" />
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_auto_crop"
             app:summary="@string/pref_auto_crop_desc"
             app:title="@string/menu_auto_crop" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="pref_per_series"
+            app:summary="@string/pref_per_series_desc"
+            app:title="@string/pref_per_series" />
+        <ListPreference
+            app:defaultValue="2"
+            app:entryValues="@array/preload_values"
+            app:key="pref_preload"
+            app:title="@string/pref_preload"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            app:defaultValue="3"
+            app:key="pref_auto_scroll_speed"
+            app:title="@string/pref_auto_speed"
+            app:useSimpleSummaryProvider="true" />
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_linear_light"
@@ -350,27 +292,91 @@
                 android:name="advanced"
                 android:value="true" />
         </SeekBarPreference>
+        <minty.emanata.ui.SettingsHeading
+            app:key="heading_page_grouping"
+            app:title="@string/pref_page_grouping" />
+        <ListPreference
+            app:defaultValue="merge"
+            app:entries="@array/spreads_entries"
+            app:entryValues="@array/spreads_values"
+            app:key="pref_spreads"
+            app:title="@string/pref_spreads"
+            app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/two_page_entries"
+            app:entryValues="@array/two_page_values"
+            app:key="pref_two_page_mode"
+            app:title="@string/pref_two_page"
+            app:useSimpleSummaryProvider="true" />
+        <!-- Summary: the choice and what it does (SettingsFragment). -->
+        <ListPreference
+            app:defaultValue="image"
+            app:entries="@array/wide_pages_entries"
+            app:entryValues="@array/wide_pages_values"
+            app:key="pref_wide_pages"
+            app:title="@string/pref_wide_pages" />
         <SwitchPreferenceCompat
             app:defaultValue="true"
-            app:key="pref_per_series"
-            app:summary="@string/pref_per_series_desc"
-            app:title="@string/pref_per_series" />
+            app:key="pref_cover_alone"
+            app:summary="@string/pref_cover_alone_desc"
+            app:title="@string/pref_cover_alone" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="pref_join_spreads"
+            app:summary="@string/pref_join_spreads_desc"
+            app:title="@string/pref_join_spreads" />
         <ListPreference
-            app:defaultValue="2"
-            app:entryValues="@array/preload_values"
-            app:key="pref_preload"
-            app:title="@string/pref_preload"
-            app:useSimpleSummaryProvider="true" />
-        <ListPreference
-            app:defaultValue="3"
-            app:key="pref_auto_scroll_speed"
-            app:title="@string/pref_auto_speed"
-            app:useSimpleSummaryProvider="true" />
+            app:defaultValue="alone"
+            app:entries="@array/inserted_pages_entries"
+            app:entryValues="@array/inserted_pages_values"
+            app:key="pref_inserted_pages"
+            app:title="@string/pref_inserted_pages"
+            app:useSimpleSummaryProvider="true">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </ListPreference>
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_pair_variants"
+            app:summary="@string/pref_pair_variants_desc"
+            app:title="@string/pref_pair_variants">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </SwitchPreferenceCompat>
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_cover_fronts"
+            app:summary="@string/pref_cover_fronts_desc"
+            app:title="@string/pref_cover_fronts">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </SwitchPreferenceCompat>
     </minty.emanata.ui.CollapsibleCategory>
 
     <minty.emanata.ui.CollapsibleCategory
-        app:key="section_adjustments"
-        app:title="@string/pref_cat_adjustments">
+        app:key="section_screen"
+        app:title="@string/pref_cat_screen">
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="pref_fullscreen"
+            app:title="@string/pref_fullscreen" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_keep_screen_on"
+            app:title="@string/pref_keep_on" />
+        <ListPreference
+            app:defaultValue="black"
+            app:entries="@array/surround_entries"
+            app:entryValues="@array/surround_values"
+            app:key="pref_surround"
+            app:title="@string/pref_surround" />
+        <minty.emanata.ui.SettingsHeading
+            app:key="heading_adjustments"
+            app:title="@string/pref_adjustments" />
         <SeekBarPreference
             android:max="100"
             app:defaultValue="0"
@@ -801,6 +807,10 @@
             app:summary="@string/pref_stats_desc"
             app:title="@string/menu_stats" />
         <Preference
+            app:key="pref_clear_cache"
+            app:persistent="false"
+            app:title="@string/pref_clear_cache" />
+        <Preference
             app:key="pref_backup"
             app:summary="@string/pref_backup_desc"
             app:title="@string/pref_backup" />
@@ -813,15 +823,6 @@
             app:persistent="false"
             app:summary="@string/pref_forget_missing_desc"
             app:title="@string/pref_forget_missing" />
-    </minty.emanata.ui.CollapsibleCategory>
-
-    <minty.emanata.ui.CollapsibleCategory
-        app:key="section_cache"
-        app:title="@string/pref_cat_cache">
-        <Preference
-            app:key="pref_clear_cache"
-            app:persistent="false"
-            app:title="@string/pref_clear_cache" />
         <Preference
             app:key="pref_clear_library"
             app:persistent="false"

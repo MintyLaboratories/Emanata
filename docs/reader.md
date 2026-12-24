@@ -126,7 +126,7 @@ Details:
 
 #### Covers and inserted pages
 
-Three advanced settings (Settings → Reader), for paged reading:
+Three advanced settings (Settings → Reader → Page grouping), for paged reading:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -217,9 +217,9 @@ The fit modes are fit screen, fit width, fit height and stretch.
 
 The **Page gap** slider sets a margin around each paged page, or the gap between the pages of a column.
 
-### Around the page
+### Image background
 
-**Settings → Reader → Around the page** picks what fills the screen around the pages, page gaps included:
+**Settings → Screen → Image background** picks what fills the screen around the pages, page gaps included:
 
 | Choice | Fills with |
 |---|---|
@@ -450,7 +450,7 @@ The **reader settings** sheet holds the reading options in four groups:
 | Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
 | Color | filter, brightness, contrast, saturation, night filter |
 | Image processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
-| Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
+| Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.
 - The sheet opens over half the screen, so changes show behind it.

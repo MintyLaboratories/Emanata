@@ -74,20 +74,23 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         val missing: Boolean get() = presence == Presence.MISSING && settled
     }
 
-    /** Answers from shares kept for the app's run, by path. */
+    /** Answers from shares by path, each kept for [MEMO_MS]. */
     class Memo {
         /** What the share told for a path, when the app's changes to shares were [changes], at [at]. */
         class Answer(val found: Found, val changes: Long, val at: Long)
 
-        private val answers = HashMap<String, Answer>()
+        /** Oldest first. */
+        private val answers = LinkedHashMap<String, Answer>()
 
         @Synchronized
         fun get(path: String): Answer? = answers[path]
 
         @Synchronized
         fun put(path: String, answer: Answer) {
-            if (answers.size >= MAX_MEMO) answers.clear()
+            answers.remove(path)
             answers[path] = answer
+            val oldest = answers.values.iterator()
+            while (oldest.hasNext() && answer.at - oldest.next().at >= MEMO_MS) oldest.remove()
         }
 
         @Synchronized
@@ -158,9 +161,6 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
     companion object {
         /** How long an answer from a share, or a listing of a folder there, stands while the app changes nothing there. */
         const val MEMO_MS = 10 * 60_000L
-
-        /** Answers kept at most; past it they are all dropped. */
-        private const val MAX_MEMO = 4096
 
         /** Items asked of shares at once by one listing. */
         const val LANES = 4

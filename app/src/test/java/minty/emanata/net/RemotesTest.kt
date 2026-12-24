@@ -513,4 +513,26 @@ class RemotesTest {
             }
         }
     }
+
+    @Test
+    fun aFileReadThroughMeasuresTheSpeedItsBytesCameAt() {
+        val dir = tmp.newFolder("dav")
+        File(dir, "a.cbz").writeBytes(ByteArray(24 shl 20))
+        FakeDavServer(dir).use { server ->
+            Remotes.serve(listOf(server.share())) { DavFs(it) }
+            val rate = 6_000_000L
+            ShareSpeeds.clock = { server.bytesSent * 1000 / rate }
+            try {
+                Remotes.open("/net/d1/a.cbz").use { input ->
+                    val piece = ByteArray(1 shl 20)
+                    for (i in 0 until 24) assertEquals(piece.size, input.readFully(i.toLong() shl 20, piece, 0, piece.size))
+                }
+                val measured = ShareSpeeds.estimate("d1")!!.bytesPerSecond!!
+                assertTrue("$measured B/s", measured in rate * 9 / 10..rate * 11 / 10)
+                assertFalse(ShareSpeeds.slow("d1"))
+            } finally {
+                ShareSpeeds.clock = { System.nanoTime() / 1_000_000 }
+            }
+        }
+    }
 }

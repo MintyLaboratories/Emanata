@@ -430,14 +430,15 @@ object Remotes {
 
         /**
          * Runs [block], a read of [count] bytes: a long one counts toward throughput, a short one toward first-byte latency,
-         * one answered from what is [here] already toward neither. Blocked as [call] blocks.
+         * unless answered from what is [here] already. A long one counts all the same: its bytes came in the time of the read
+         * that fetched them ahead. Blocked as [call] blocks.
          */
         private inline fun timed(count: Int, here: Boolean, block: () -> Int): Int {
             blockIfMetered(shareId)
-            if (here) return block()
-            val meter = ShareSpeeds.meter(shareId)
             val bulk = count >= SpeedMeter.BULK_BYTES
             val short = count <= SpeedMeter.SHORT_BYTES
+            if (here && short) return block()
+            val meter = ShareSpeeds.meter(shareId)
             if (bulk) meter.bulkStarted() else if (short) meter.shortStarted()
             val start = ShareSpeeds.clock()
             var got = -1

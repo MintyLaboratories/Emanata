@@ -197,7 +197,7 @@ interface RemoteInput : Closeable {
 
     /**
      * True when the [count] bytes at [position], those up to the file's end, are here already:
-     * reading them asks the share for nothing, and tells nothing of its speed.
+     * reading them asks the share for nothing, and tells nothing of how soon it answers.
      */
     fun holds(position: Long, count: Int): Boolean = false
 

@@ -24,6 +24,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import minty.emanata.R
 import minty.emanata.compact.CompactWorkers
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookCaches
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookEntry
@@ -632,7 +633,8 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         lifecycleScope.launch {
             val app = applicationContext
             val failures = LinkedHashMap<String, Throwable>()
-            val deleted = withContext(AppDispatchers.io) {
+            // Confirmed: all go even when the screen closes meanwhile.
+            val deleted = AskedWrites.make {
                 for (path in paths) runCatching { DeviceSpace.remove(path) }.onFailure { failures[path] = it }
                 (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
             }

@@ -20,7 +20,12 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
 import minty.emanata.R
+import minty.emanata.data.Thumbs
 import minty.emanata.files.DeviceSpace
+import minty.emanata.reader.Fixtures
+import minty.emanata.reader.TestImages
+import minty.emanata.testing.close
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,10 +40,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** Bit-identical copies show as one cover with every place a copy is. */
@@ -78,11 +87,15 @@ class CleanupActivityTest {
         idleUntil("the ticked books deleted") { !delete.isEnabled }
     }
 
+    /** The screen [launch] started. */
+    private lateinit var controller: ActivityController<CleanupActivity>
+
     private fun launch(): Pair<CleanupActivity, RecyclerView> {
         val intent = Intent(context, CleanupActivity::class.java)
             .putExtra(CleanupActivity.EXTRA_MODE, CleanupActivity.MODE_DUPES)
             .putExtra(CleanupActivity.EXTRA_ROOT, root.absolutePath)
-        val activity = Robolectric.buildActivity(CleanupActivity::class.java, intent).setup().get()
+        controller = Robolectric.buildActivity(CleanupActivity::class.java, intent).setup()
+        val activity = controller.get()
         settle(activity)
         val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
         list.measure(0, 0)
@@ -124,6 +137,16 @@ class CleanupActivityTest {
         assertFalse(copies[2].exists())
         // Nothing left to compare: the group and its header are gone.
         assertEquals(0, list.adapter!!.itemCount)
+    }
+
+    @Test
+    fun theCopiesGoThoughTheScreenClosesAtOnce() {
+        val (activity, _) = launch()
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+        controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        awaitLeftoverWork()
+        assertEquals(listOf(true, false, false), copies.map { it.exists() })
     }
 
     @Test

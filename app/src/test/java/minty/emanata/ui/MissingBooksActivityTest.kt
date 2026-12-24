@@ -17,6 +17,7 @@ import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -156,6 +157,19 @@ class MissingBooksActivityTest {
         assertEquals("b.cbz", list.getChildAt(0).findViewById<TextView>(R.id.title).text.toString())
         assertFalse(list.getChildAt(0).findViewById<CheckBox>(R.id.check).isChecked)
         assertFalse(activity.findViewById<MaterialButton>(R.id.cleanup_delete).isEnabled)
+    }
+
+    @Test
+    fun booksAreForgottenThoughTheScreenClosesAtOnce() {
+        val gone = BookRef(BookId(0x0b02), File(Environment.getExternalStorageDirectory(), "Comics/b.cbz").path)
+        library.setRead(gone, true)
+        val controller = Robolectric.buildActivity(MissingBooksActivity::class.java).setup()
+        val forget = controller.get().findViewById<MaterialButton>(R.id.cleanup_delete)
+        idleUntil("the missing book ticked") { forget.isEnabled }
+        forget.performClick()
+        idle()
+        controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("the book forgotten") { !library.hasData(gone.id) }
     }
 
     @Test

@@ -1723,12 +1723,27 @@ class ReaderAiTest {
     @Test
     fun aPagesTimeIsLearnedFromTheModelsRuns() {
         install(upscale)
-        val b = bookOf()
+        val b = bookOf(400, 600)
         val before = ai.pageMs(b)
         assertEquals("the catalog's reference time", upscale.pageMs, before)
-        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        assertTrue(ai.enhance(b, 0, Target(500, 750), 500, 750) { false } is AiOutcome.Done)
         assertTrue("measured: fake models are fast", ai.pageMs(b) < before)
         assertTrue(ai.rateOf(upscale) < ReaderAi.priorRate(upscale))
+    }
+
+    @Test
+    fun aTinyPageDoesNotMakeTheModelsSeemTooSlowForTheNext() {
+        install(upscale)
+        var tileMs = 0L
+        ai.close()
+        // About the model's own pace: a page of 1000 x 1500 takes some 70 tiles.
+        ai = reader(runtime = FakeRuntime(make = { gpu, _ -> FakeModel(onGpu = gpu, onRun = { now += tileMs }) }))
+        val logo = Book(40, 40, "id:${book.hex}", onLoad = { tileMs = upscale.pageMs / 70 })
+        assertTrue(ai.enhance(logo, 0, Target(80, 80), 80, 80) { false } is AiOutcome.Done)
+        assertEquals("one tile for 40 x 40 pixels tells no pace", ReaderAi.priorRate(upscale), ai.rateOf(upscale), 1e-9)
+        val page = Book(1000, 1500, "id:${BookId(0xbb).hex}")
+        assertTrue(ai.enhance(page, 1, Target(1200, 1800), 1200, 1800) { false } is AiOutcome.Done)
+        assertNotEquals("a whole page's does", ReaderAi.priorRate(upscale), ai.rateOf(upscale), 1e-9)
     }
 
     @Test

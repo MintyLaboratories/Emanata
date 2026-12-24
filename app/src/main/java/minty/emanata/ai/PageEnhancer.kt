@@ -952,11 +952,11 @@ class ReaderAi internal constructor(
      * its whole input's expected time ([RunStats.fullMs]): its first tile, which carries the
      * GPU's warm-up, counted once, not as the pace of the rest. Gives the run's own rate to
      * [m]'s page time here ([times]), which blends it with those of earlier readers. False when
-     * the run was too short to tell.
+     * the run was too short to tell, or its input too small ([LEARN_PIXELS]).
      */
     internal fun learn(m: AiModel, pixels: Long, stats: RunStats): Boolean {
         val ms = stats.fullMs ?: return false
-        if (pixels <= 0) return false
+        if (pixels < LEARN_PIXELS) return false
         val rate = ms / (pixels / 1e6)
         rates.merge(m.id, rate) { old, new -> (old + new) / 2 }
         times?.keep(m, (rate * REFERENCE_MP).toLong())
@@ -1175,6 +1175,12 @@ class ReaderAi internal constructor(
          * (on the reference tablet waifu2x took 5.2 s a page there against 3.4 s alone, cool).
          */
         const val WARM = 2.5
+
+        /**
+         * The smallest input whose time tells a model's pace, an eighth of [REFERENCE_MP]: a smaller
+         * one, as a banner or a logo, takes a whole tile and a filter's setup for its few pixels.
+         */
+        const val LEARN_PIXELS = 187_500L
 
         /**
          * Zoom details of books not zoomed in held for a zoom at most ([zoomed]): every page the

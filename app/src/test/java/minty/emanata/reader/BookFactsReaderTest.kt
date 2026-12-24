@@ -1,14 +1,23 @@
 package minty.emanata.reader
 
 import minty.emanata.data.BookFacts
+import minty.emanata.data.BookIds
 import minty.emanata.data.FolderSize
 import minty.emanata.data.ReadingDirection
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFs
+import minty.emanata.net.RemoteInput
+import minty.emanata.net.Remotes
 import minty.emanata.reader.Fixtures.entry
+import minty.emanata.testing.Xxh3Port
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlin.random.Random
 
 class BookFactsReaderTest {
 
@@ -117,5 +126,40 @@ class BookFactsReaderTest {
         File(dir, "sub/b.cbz").writeBytes(ByteArray(23))
         assertEquals(123L, FolderSize.total(dir))
         assertEquals(0L, FolderSize.total(dir) { false })
+    }
+
+    @Test
+    fun aShareFailingAtTheComicInfoGivesNoFactsRatherThanOnesWithoutIt() {
+        val dir = tmp.newFolder("share")
+        val info = "<ComicInfo><Year>2014</Year></ComicInfo>"
+        Fixtures.zip(File(dir, "book.cbz"), entry("01.jpg", Random(1).nextBytes(200_000)), entry("ComicInfo.xml", info.toByteArray()), entry("02.jpg", Random(2).nextBytes(300_000)))
+        val fake = FakeRemoteFs(dir)
+        // The middle of the file, where the ComicInfo.xml is, cannot be read.
+        var lost = true
+        val fs = object : RemoteFs by fake {
+            override fun open(path: String): RemoteInput = fake.open(path).let { input ->
+                object : RemoteInput by input {
+                    override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                        if (lost && position < 210_000 && position + count > 190_000) throw RemoteException(RemoteException.Reason.UNREACHABLE)
+                        return input.read(position, buffer, offset, count)
+                    }
+
+                    override fun readFully(position: Long, buffer: ByteArray, offset: Int, count: Int, heard: () -> Unit): Int =
+                        super<RemoteInput>.readFully(position, buffer, offset, count, heard)
+                }
+            }
+        }
+        BookIds.hasher = Xxh3Port
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fs }
+        try {
+            val file = Remotes.file("/net/s1/book.cbz")
+            assertThrows(RemoteException::class.java) { read(file) }
+            lost = false
+            Remotes.retry("s1")
+            assertEquals(2014, read(file).year)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+            BookIds.reset()
+        }
     }
 }

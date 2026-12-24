@@ -147,10 +147,11 @@ data class ComicInfo(
          * too when it has none; either alone when the other is missing or cannot be read. The
          * ComicBook.xml's page count and pages count only where they fit the archive's
          * ([pagesFitting]). Only files stored before entry index [before] are read; null when none is.
+         * [failed] hears why one could not be read, and may throw it.
          */
-        fun read(reader: ArchiveReader, before: Int = Int.MAX_VALUE): ComicInfo? {
+        fun read(reader: ArchiveReader, before: Int = Int.MAX_VALUE, failed: (Throwable) -> Unit = {}): ComicInfo? {
             fun parsed(entry: ArchiveEntry?): ComicInfo? = entry?.takeIf { it.index < before }
-                ?.let { e -> runCatching { reader.read(e) { parse(readUpTo(it, MAX_BYTES)) } }.getOrNull() }
+                ?.let { e -> runCatching { reader.read(e) { parse(readUpTo(it, MAX_BYTES)) } }.onFailure(failed).getOrNull() }
             val info = parsed(infoOf(reader))
             val book = parsed(bookOf(reader))?.standardOnly()?.pagesFitting(reader.entries)
             return when {

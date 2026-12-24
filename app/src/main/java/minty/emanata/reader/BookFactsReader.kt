@@ -2,7 +2,9 @@ package minty.emanata.reader
 
 import minty.emanata.data.BookFacts
 import minty.emanata.data.EntryType
+import minty.emanata.files.FileFault
 import minty.emanata.net.RemoteCache
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
@@ -20,7 +22,8 @@ import java.io.IOException
 object BookFactsReader {
     /**
      * The facts of [file]; pages are -1 when they cannot be counted without copying
-     * an inner archive out first. Blocking; throws when the book cannot be opened. Names
+     * an inner archive out first. Blocking; throws when the book cannot be opened,
+     * or its share fails on the way. Names
      * are read as the book's own choice says, else as [setting] ([NameCharset.forBook]).
      */
     fun read(file: File, setting: String, cacheDir: File): BookFacts = when (Formats.typeOf(file.name)) {
@@ -78,7 +81,10 @@ object BookFactsReader {
         val images = entries.filter { Formats.isImageName(it.path) }
         // On a share, a solid archive's ComicInfo stored after its pages would stream them all.
         val costly = file is RemoteFile && !reader.randomAccess
-        val info = ComicInfo.read(reader, before = if (costly) images.minOfOrNull { it.index } ?: Int.MAX_VALUE else Int.MAX_VALUE)
+        val info = ComicInfo.read(reader, before = if (costly) images.minOfOrNull { it.index } ?: Int.MAX_VALUE else Int.MAX_VALUE) { e ->
+            // Its share out of reach says nothing of the book: no facts are better than ones without it, which are kept.
+            if (FileFault.chain(e).any { it is RemoteException }) throw e
+        }
         val nested = entries.any { Formats.isArchiveName(it.path) }
         val pages = if (nested) {
             // Inner archives count as chapters; only ones already copied out can be counted,

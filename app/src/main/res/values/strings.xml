@@ -28,6 +28,7 @@
     <string name="menu_favorites">Favorites</string>
     <string name="menu_history">History</string>
     <string name="menu_bookmarks">Bookmarks</string>
+    <!-- Here and below, buttons: Search, Sort and Filter are actions. -->
     <string name="menu_search">Search</string>
     <string name="menu_sort">Sort</string>
     <string name="menu_filter">Filter</string>
@@ -225,6 +226,7 @@
     <string name="catalog_held_empty">Nothing to read so far</string>
     <string name="catalog_look_on">Keep looking</string>
     <string name="catalog_lent">Lent only</string>
+    <!-- On the row of a book whose files aren't public. -->
     <string name="catalog_private">Private</string>
     <string name="catalog_lent_msg">This book is only lent, to signed-in members on the web. It can\'t be read here.</string>
     <string name="catalog_private_msg">The files of this book aren\'t public</string>
@@ -314,6 +316,7 @@
     <string name="cover_shape_wide" translatable="false">3:4</string>
     <string name="cover_shape_cell">Cell shape</string>
     <string name="pref_thumb_fit">Cover fit</string>
+    <!-- Actions: Fill crops a cover to its cell, Fit shows it whole. -->
     <string name="thumb_fit_fill">Fill</string>
     <string name="thumb_fit_fit">Fit</string>
     <string name="thumb_fit_auto">Auto</string>
@@ -414,6 +417,7 @@
     <string name="drop_button">Drop</string>
     <string name="marked_dropped">Marked as Dropped</string>
     <string name="marked_undropped">Dropped mark removed</string>
+    <!-- The action Drop…: to give up on a book. -->
     <string name="pref_drop">Drop</string>
     <!-- %1$s: a search site; %2$s: what Drop does then, as "Mark as Dropped". -->
     <string name="drop_summary_search">Search %1$s, then: %2$s</string>
@@ -496,6 +500,7 @@
     </plurals>
     <!-- What the library keeps for a missing book, joined by " · ". -->
     <string name="kept_favorite">Favorite</string>
+    <!-- The book is marked as read. -->
     <string name="kept_read">Read</string>
     <string name="kept_history">In history</string>
     <plurals name="kept_bookmarks">
@@ -669,6 +674,7 @@
     <string name="view_ring_smaller">Smaller</string>
     <string name="view_ring_larger">Larger</string>
     <string name="view_ring_details">Details</string>
+    <!-- Whether favorites are grouped, as Group favorites in Settings. A narrow label. -->
     <string name="view_ring_sections">Sections</string>
     <string name="view_ring_on">On</string>
     <string name="view_ring_off">Off</string>
@@ -1436,6 +1442,7 @@
     <string name="menu_group_tools">Tools</string>
     <!-- %1$d of %2$d pages; %3$d: percent read. -->
     <string name="resume_progress">Page %1$d of %2$d · %3$d%%</string>
+    <!-- Two buttons: where to open a book begun before. -->
     <string name="resume_page">Resume</string>
     <string name="first_page">First page</string>
     <string name="dont_ask_again">Don\'t ask again</string>
@@ -1474,6 +1481,7 @@
     <string name="hide_which_page">Hide which page?</string>
     <string name="hide_last_page">The only page shown can\'t be hidden</string>
     <!-- The reader's page long-press menu: its top row's short labels, then its rows. -->
+    <!-- These four are actions. -->
     <string name="page_share">Share</string>
     <string name="page_save">Save</string>
     <string name="page_crop">Crop</string>
@@ -1549,6 +1557,7 @@
     <string name="chapters_title">Chapters</string>
     <string name="chapters_in_book">Chapters in this book</string>
     <string name="chapters_in_folder">In this folder</string>
+    <!-- Shown for a chapter already read, in place of its pages. -->
     <string name="chapter_read">Read</string>
     <!-- Pages in no chapter folder. -->
     <string name="chapter_loose">Other pages</string>
@@ -1594,6 +1603,7 @@
     <string name="no_prev_chapter">No previous chapter in this folder</string>
     <string name="finished_last_chapter">That was the last chapter in this folder</string>
 
+    <!-- What a page filter does to the colors of the pages. -->
     <string name="str_filter_none">None</string>
     <string name="str_filter_invert">Invert</string>
     <string name="str_filter_grayscale">Grayscale</string>
@@ -1824,6 +1834,7 @@
     <string name="direction_from_cover">the cover</string>
     <string name="direction_from_publisher" translatable="false">%1$s</string>
     <string name="direction_from_shape">page shapes</string>
+    <!-- Seams: where a picture runs on from one page into the next. -->
     <string name="direction_from_seams">page shapes and seams</string>
     <string name="direction_from_embedded">the book\'s embedded data</string>
     <string name="pref_page_mode">Default page flow</string>
@@ -1833,8 +1844,11 @@
     <string name="pref_cat_ai">AI processing</string>
     <string name="pref_ai">AI processing</string>
     <string name="pref_ai_desc">Pages pass through the models below, in order. Uses more battery.</string>
+    <!-- What an AI model does, as a heading. Artifacts: the blocks and halos JPEG compression leaves. -->
     <string name="pref_ai_artifacts">Artifact removal</string>
+    <!-- To descreen: to turn printed dot patterns into even tones. -->
     <string name="pref_ai_descreen">Descreen</string>
+    <!-- Making pages larger. -->
     <string name="pref_ai_upscale">Upscale</string>
     <string name="pref_ai_fallback">Fallback upscaler for large pages</string>
     <!-- %1$d MP: megapixels. -->
@@ -2131,19 +2145,22 @@ Built into the app; nothing to download. %2$s</string>
     <string name="two_page_on">On</string>
     <string name="two_page_landscape">Landscape only</string>
     <string name="menu_first_alone">First page alone (this book)</string>
+    <!-- Seams: the facing edges of two pages, where one picture runs on. Opposite of Join spreads by their edges, for one book. -->
     <string name="menu_ignore_seams">Ignore seams in this book</string>
     <string name="menu_spreads">Spreads</string>
-    <!-- A wide page holding two: shown as two, or as one. -->
+    <!-- Actions: a wide page holding two shows as two, or as one. -->
     <string name="spreads_split">Split</string>
     <string name="spreads_merge">Merge</string>
     <string name="pref_spreads">Spreads</string>
     <string name="pref_cover_alone">First page alone</string>
     <string name="pref_cover_alone_desc">Two-page reading shows the first page on its own, unless set for the book in the Reader settings sheet</string>
+    <!-- A scanner: the person or group that scanned the comic, not the machine. -->
     <string name="pref_hide_scanner_tags">Hide scanner tag pages</string>
     <string name="pref_hide_scanner_tags_desc">Leaves out credit pages a scanner adds at the end of a book (zzzz, zWater)</string>
     <string name="pref_inserted_pages">Inserted pages (like 156b)</string>
     <string name="inserted_pages_normal">Pair like other pages</string>
     <string name="inserted_pages_alone">Show alone</string>
+    <!-- An action. -->
     <string name="inserted_pages_hide">Hide</string>
     <string name="pref_pair_variants">Pair variant covers</string>
     <string name="pref_pair_variants_desc">Two-page reading shows variant covers two at a time</string>
@@ -2921,6 +2938,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_key_tertiary">Tertiary</string>
     <string name="theme_key_neutral">Background</string>
     <string name="theme_key_error">Error</string>
+    <!-- Books marked as read. -->
     <string name="theme_key_read">Read</string>
     <string name="theme_key_progress">In progress</string>
     <string name="theme_key_folder">Folders</string>

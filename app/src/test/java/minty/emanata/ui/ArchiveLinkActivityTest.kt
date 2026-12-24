@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -271,7 +272,10 @@ class ArchiveLinkActivityTest {
 
     @Test
     fun theLinkTakerIsInNoTaskOfTheApps() {
-        fun affinity(of: Class<*>) = context.packageManager.getActivityInfo(ComponentName(context, of), 0).taskAffinity
+        fun infoOf(of: Class<*>) = context.packageManager.getActivityInfo(ComponentName(context, of), 0)
+        fun affinity(of: Class<*>) = infoOf(of).taskAffinity
+        // One at most, also for the share sheet, which asks for a task of its own each time: a next link reaches the question waiting.
+        assertEquals(ActivityInfo.LAUNCH_SINGLE_TASK, infoOf(ArchiveLinkActivity::class.java).launchMode)
         assertTrue(affinity(ArchiveLinkActivity::class.java).isNullOrEmpty())
         assertEquals(affinity(ListActivity::class.java), affinity(CatalogActivity::class.java))
     }

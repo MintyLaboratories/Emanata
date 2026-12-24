@@ -115,7 +115,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/archive_link_label"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:taskAffinity=""
             android:theme="@style/Theme.Emanata.Clear">
             <intent-filter>

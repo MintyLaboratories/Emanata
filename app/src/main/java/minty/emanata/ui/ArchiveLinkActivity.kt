@@ -23,7 +23,9 @@ import minty.emanata.util.AppDispatchers
  * address in it names ([ArchiveLink]), on the catalog's screen ([CatalogActivity]). Any app can
  * start this one, so nothing is asked of the Archive before the user agreed to it: not added as
  * a library yet, it asks whether to add it. It has no screen of its own, nor a place in the app's
- * task: each link opens there on top of what is read, which Back leads to again.
+ * task: each link opens there on top of what is read, which Back leads to again. There is one of
+ * it at most (`singleTask`), also where an app asks for a task of its own for it, as the share
+ * sheet does.
  */
 class ArchiveLinkActivity : ThemedActivity() {
     private var dialog: AlertDialog? = null

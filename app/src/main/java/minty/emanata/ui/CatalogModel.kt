@@ -64,6 +64,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
             internal set
 
         /** Why the last request for it failed; null when it did not. */
+        /** True once its catalog listed it, or what is kept of it is all there is: until then it shows as kept before. */
+        internal var listed = false
+
         var failure: Throwable? = null
             internal set
 
@@ -203,7 +206,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** Lists the level shown, unless it is listed, being listed, or failed. */
     fun show() {
         val level = top
-        if (level.entries == null && !level.loading && level.failure == null) load(level)
+        if (!level.listed && !level.loading && level.failure == null) load(level)
     }
 
     /** Asks the network again for what failed, all of the list or its rest; for more of a list [Level.held]. */
@@ -323,11 +326,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
             changed()
             asked.getOrNull()?.let { page -> findLinked(level, page.folder, sure = true) }
         }
+                level.listed = true
     }
 
     /**
      * Adds the next page of [level], or its first unless [Level.forRest]; and while a page has
      * nothing new but what the app can't read, the one after it, up to [MAX_BARREN]. The last one asked for.
+                level.listed = true
      */
     private suspend fun ask(level: Level): Result<FeedPage> {
         var barren = 0

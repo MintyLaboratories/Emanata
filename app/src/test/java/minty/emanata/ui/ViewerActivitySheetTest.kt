@@ -222,6 +222,16 @@ class ViewerActivitySheetTest {
         assertEquals("Screen brightness", label.text.toString())
     }
 
+    @Test
+    fun theOpenSheetFollowsAScreenBrightnessChangedElsewhere() {
+        val sheet = ReaderSheet(launch())
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 33)
+        val label = sheet.view<TextView>(R.id.screen_brightness_value)
+        idleUntil("the sheet told") { label.text.toString() == "Screen brightness · 33%" }
+        assertFalse(sheet.view<MaterialSwitch>(R.id.screen_brightness_auto).isChecked)
+        assertEquals(33f, sheet.view<Slider>(R.id.screen_brightness).value, 0f)
+    }
+
     /** On a screen so tall that the sheet, once at full height, has a slider to drag. */
     @Test
     @Config(qualifiers = "w800dp-h4000dp")

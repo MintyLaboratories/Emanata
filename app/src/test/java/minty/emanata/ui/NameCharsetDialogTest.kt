@@ -11,6 +11,7 @@ import minty.emanata.R
 import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.SpreadOverrides
 import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
@@ -156,5 +157,23 @@ class NameCharsetDialogTest {
         assertEquals(read, shownAfter[library.pageFor(book.id)])
         assertEquals(marked, shownAfter[library.bookmarksFor(book.id).single().page])
         assertEquals("note", library.bookmarksFor(book.id).single().note)
+    }
+
+    /** A thumbnail or spread choice alone moves too, as once the history was cleared. */
+    @Test
+    fun switchingMovesTheThumbnailAndSpreadChoicesWithTheirPages() {
+        val file = File(tmp.root, "book.cbz").apply { writeBytes(zipBytes(japanese, Charset.forName("Shift_JIS"))) }
+        val book = ref(file)
+        val before = order(file, NameCharset.AUTO)
+        val after = order(file, "windows-1251")
+        val picked = japanese.indexOf("奥付.jpg")
+        assertTrue(before.indexOf(picked) != after.indexOf(picked))
+        library.setCoverPage(book, before.indexOf(picked))
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, "windows-1251", tmp.newFolder("cache"))
+        assertEquals(picked, after[library.coverPage(book.id)!!])
+        library.setCoverPage(book, null)
+        library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(after.indexOf(picked))))
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, null, tmp.newFolder("cache2"))
+        assertEquals(picked, before[library.spreadOverrides(book.id).alone.single()])
     }
 }

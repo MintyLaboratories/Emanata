@@ -76,7 +76,8 @@ object NameCharsetDialog {
         val id = BookIds.find(file) ?: return
         val before = NameCharset.forBook(id, setting)
         val after = picked ?: setting
-        val placed = library.hiddenPages(id).isNotEmpty() || library.historyFor(id) != null || library.bookmarksFor(id).isNotEmpty()
+        val placed = library.hiddenPages(id).isNotEmpty() || library.historyFor(id) != null || library.bookmarksFor(id).isNotEmpty() ||
+            library.coverPage(id) != null || !library.spreadOverrides(id).isEmpty
         val keys = if (placed && before != after) {
             runCatching { PageSources.pageKeys(file, before, cacheDir) to PageSources.pageKeys(file, after, cacheDir) }.getOrNull()
         } else {

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="color_picker_swatches">Próbki kolorów</string>
+    <string name="color_picker_offered">Kolory ostatnie i z motywu</string>
+    <string name="color_picker_hex">Kod szesnastkowy</string>
+    <string name="color_picker_hex_helper">Np. #4F46E5 lub #F0A</string>
+    <string name="color_picker_hex_error">Wpisz 6 lub 3 cyfry szesnastkowe (0–9, A–F), np. #4F46E5 lub #F0A</string>
+    <string name="color_picker_selected">Wybrany</string>
+    <string name="color_picker_contrast">Kontrast %1$s:1</string>
+    <string name="color_picker_contrast_low">Kontrast %1$s:1, niski</string>
+    <string name="color_picker_tone">Jasność i intensywność</string>
+    <string name="color_picker_tone_state">Jasność %1$d%%, intensywność %2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s, strzałki w górę i w dół zmieniają jasność</string>
+    <string name="color_picker_tone_keys">Klawisze: strzałki w lewo i w prawo zmieniają intensywność. Enter, a potem strzałki w górę i w dół zmieniają jasność.</string>
+    <string name="color_picker_lighter">Jaśniejszy</string>
+    <string name="color_picker_darker">Ciemniejszy</string>
+    <string name="color_picker_more_vivid">Bardziej intensywny</string>
+    <string name="color_picker_less_vivid">Mniej intensywny</string>
+    <string name="color_picker_hue">Odcień</string>
+    <string name="color_picker_hue_state">%1$s, %2$d°</string>
+    <string name="color_described">%1$s, %2$s</string>
+    <string name="color_light">jasny %1$s</string>
+    <string name="color_dark">ciemny %1$s</string>
+    <string name="color_muted">szarawy %1$s</string>
+    <string name="color_white">biały</string>
+    <string name="color_black">czarny</string>
+    <string name="color_gray">szary</string>
+    <string name="color_light_gray">jasnoszary</string>
+    <string name="color_dark_gray">ciemnoszary</string>
+    <string name="color_pink">różowy</string>
+    <string name="color_red">czerwony</string>
+    <string name="color_orange">pomarańczowy</string>
+    <string name="color_yellow">żółty</string>
+    <string name="color_yellow_green">żółtozielony</string>
+    <string name="color_green">zielony</string>
+    <string name="color_teal">morski</string>
+    <string name="color_cyan">cyjan</string>
+    <string name="color_blue">niebieski</string>
+    <string name="color_violet">fioletowy</string>
+    <string name="color_purple">purpurowy</string>
+    <string name="color_magenta">magenta</string>
+</resources>

@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.content.SharedPreferences
+import android.os.Build
 import android.os.Looper
 import android.view.View
 import androidx.preference.PreferenceManager
@@ -16,7 +17,10 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.muteSettingsFeed
+import minty.emanata.theme.LiveTheme
 import minty.emanata.util.Backup
+import minty.emanata.util.Languages
+import minty.emanata.util.Locales
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -32,13 +36,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowEnvironment
 import java.io.File
 import java.util.Collections
 
-/** With every setting at values no screen would store, the library, the reader and the settings still open and work. */
+/** With every setting at values no screen would store, the app still starts, and the library, the reader and the settings open and work. */
 @RunWith(RobolectricTestRunner::class)
-// Before API 30 storage access is a runtime permission, which the test can grant.
-@Config(sdk = [29])
+// Themes recolor the app from API 30, and the system keeps its language from API 33.
+@Config(sdk = [29, 34])
 class OddSettingsTest {
 
     @get:Rule
@@ -59,7 +64,14 @@ class OddSettingsTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        LiveTheme.resetForTest()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        } else {
+            // All-files access reads the first storage volume.
+            ShadowEnvironment.addExternalDir("emulated")
+            shadowOf(context).grantPermissions(Manifest.permission.MANAGE_EXTERNAL_STORAGE)
+        }
         sp = PreferenceManager.getDefaultSharedPreferences(context)
         book = Fixtures.zip(File(tmp.newFolder("shelf"), "Book A.cbz"), *(0 until 3).map { Fixtures.entry("p0$it.png", byteArrayOf(0)) }.toTypedArray())
         before = Thread.getDefaultUncaughtExceptionHandler()
@@ -69,8 +81,16 @@ class OddSettingsTest {
     @After
     fun tearDown() {
         awaitLeftoverWork()
+        // What the app reads as it starts stays for the tests after this one.
+        sp.edit().clear().commit()
+        Locales.apply(context, Languages.SYSTEM)
+        restart()
+        LiveTheme.resetForTest()
         Thread.setDefaultUncaughtExceptionHandler(before)
     }
+
+    /** Starts the app again, with what is stored now. */
+    private fun restart() = (context as App).onCreate()
 
     /** The settings that store values of [value]'s type. */
     private fun keysLike(value: Any): Set<String> {
@@ -149,6 +169,10 @@ class OddSettingsTest {
         val backup = JSONObject().put("app", "Emanata").put("version", 1).put("library", JSONObject()).put("prefs", JSONObject(values)).toString()
         assertTrue(round, Backup.import(context, backup))
         assertTrue(round, sp.all.keys.containsAll(values.keys))
+        // As the settings screen puts them in force, then as the next start does.
+        LiveTheme.reload(context)
+        Locales.apply(context, Prefs(context).localeTag)
+        restart()
         openAll(round)
     }
 
@@ -189,7 +213,7 @@ class OddSettingsTest {
         // Nothing listens before the app starts.
         muteSettingsFeed(context)
         mistype()
-        (context as App).onCreate()
+        restart()
         assertEquals(sound, sp.all.filterKeys { it in sound || it == "pref_library_filter_browse" })
         assertEquals("a type left wrong", emptyList<String>(), strings.filter { sp.all[it] is Int })
     }

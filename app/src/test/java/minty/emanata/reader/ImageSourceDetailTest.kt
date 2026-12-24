@@ -182,6 +182,17 @@ class ImageSourceDetailTest {
     }
 
     @Test
+    fun aJpegXlOverItsLimitIsNeverReadByRegions() {
+        var asked = 0
+        Decoders.jpegOf = { asked++; null }
+        Decoders.openJxlRegions = { _, w, h -> asked++; blank(w, h) }
+        assertTrue(400L * 120_000 > Decoders.MAX_JXL_PIXELS)
+        assertEquals(null, Decoders.regionDetail(jxlHead(400, 120_000), banded))
+        assertEquals(0, asked)
+        assertTrue(Decoders.regionDetail(jxlHead(400, 90_000), banded) is RegionDetail)
+    }
+
+    @Test
     fun aMeasuredJpegXlIsPointSampledNativelyOnlyWhenSet() {
         val samples = ArrayList<Int>()
         Decoders.openJxlRegions = { _, w, h ->

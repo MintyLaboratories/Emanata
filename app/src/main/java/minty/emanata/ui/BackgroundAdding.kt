@@ -25,7 +25,7 @@ class BackgroundAdding : ViewModel() {
         get() = field?.takeIf { it.isActive }
         private set
 
-    /** Keeps a copy of the picture at [uri] and sets it behind theme [id], unless another background was picked since, or tells that it can't. */
+    /** Keeps a copy of the picture at [uri] and sets it behind theme [id], unless another image, or none, was picked since, or tells that it can't. */
     fun add(context: Context, uri: Uri, id: String) {
         val app = context.applicationContext
         val store = ThemeStore(app)

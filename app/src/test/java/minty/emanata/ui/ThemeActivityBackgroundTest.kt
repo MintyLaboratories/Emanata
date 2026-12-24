@@ -255,6 +255,45 @@ class ThemeActivityBackgroundTest {
         }
     }
 
+    /** Has a picture added with [meanwhile] done before it is read, and gives the background after. */
+    private fun addedWhile(meanwhile: ThemeActivity.() -> Unit): ThemeBackground {
+        store.setBackground(ThemePresets.INFINITY, ThemePresets.background(ThemePresets.INFINITY)!!.copy(opacity = 40))
+        val controller = Robolectric.buildActivity(ThemeActivity::class.java).setup()
+        idle()
+        val screen = controller.get()
+        val file = Slow(png())
+        screen.pick(R.id.theme_background_image, "Add a picture…")
+        screen.answer(file)
+        screen.meanwhile()
+        assertNotNull("read before the change", screen.background.adding)
+        file.release.countDown()
+        idleUntil("the picture read") { screen.background.adding == null }
+        controller.close()
+        return store.background()!!
+    }
+
+    @Test
+    fun aPictureBeingAddedTakesThePlaceOfAnImageMovedMeanwhile() {
+        val opacity = addedWhile {
+            val slider = findViewById<Slider>(R.id.theme_background_opacity)
+            slider.requestFocus()
+            repeat(5) { slider.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)) }
+            assertEquals(45, store.background()!!.opacity)
+        }
+        // It comes at the opacity set meanwhile.
+        assertEquals(ThemeBackground(opacity.image, 45), opacity)
+        assertTrue("${opacity.image}", opacity.image is BackgroundImage.File)
+        for ((button, choice) in listOf(R.id.theme_background_anchor to "Bottom right", R.id.theme_background_fit to "Tile")) {
+            val image = addedWhile { pick(button, choice) }.image
+            assertTrue("$choice: $image", image is BackgroundImage.File)
+        }
+    }
+
+    @Test
+    fun resetWhileAPictureIsAddedWins() {
+        assertEquals(ThemePresets.background(ThemePresets.INFINITY), addedWhile { findViewById<View>(R.id.theme_background_reset).performClick() })
+    }
+
     /** Opens the Theme screen and has it ask for a file to import. */
     private fun importing() = Robolectric.buildActivity(ThemeActivity::class.java).setup().also {
         idle()

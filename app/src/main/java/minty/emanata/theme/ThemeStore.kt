@@ -57,10 +57,21 @@ class ThemeStore(context: Context) {
 
     /**
      * Gives theme [id] [background], or none; a built-in keeps the change apart from what it comes with.
-     * One [asked] for earlier ([askBackground]) gives way to any set or asked for since.
+     * One [asked] for earlier ([askBackground]) gives way to any set or asked for since; [placeBackground] is neither.
      */
     fun setBackground(id: String, background: ThemeBackground?, asked: Any = ask(id)) {
-        if (ThemeStore.asked[id] !== asked) return
+        if (ThemeStore.asked[id] === asked) putBackground(id, background)
+    }
+
+    /**
+     * Changes how the background of theme [id] lies with [change], which keeps its image; nothing where it has none.
+     * One asked for earlier ([askBackground]) still takes its place.
+     */
+    fun placeBackground(id: String, change: (ThemeBackground) -> ThemeBackground) {
+        background(id)?.let { putBackground(id, change(it)) }
+    }
+
+    private fun putBackground(id: String, background: ThemeBackground?) {
         if (id in ThemePresets.ORDER) {
             val changed = changedBackgrounds()
             if (background == ThemePresets.background(id)) changed.remove(id) else changed.put(id, background?.toJson() ?: JSONObject.NULL)

@@ -24,9 +24,11 @@ import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.BackgroundAdjust
+import minty.emanata.theme.BackgroundImage
 import minty.emanata.theme.BackgroundVeil
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.Oklab
+import minty.emanata.theme.ThemeBackground
 import minty.emanata.theme.ThemeDerivation
 import minty.emanata.theme.ThemeJson
 import minty.emanata.theme.ThemePresets
@@ -384,6 +386,26 @@ class ListActivityBackgroundTest {
         again.findViewById<View>(R.id.background_adjust_cancel).performClick()
         controller.recreate()
         assertNull(controller.get().overlay())
+    }
+
+    @Test
+    fun aPictureBeingAddedTakesThePlaceOfTheImageAdjusted() {
+        val picture = ThemeBackground(BackgroundImage.File("0123456789abcdef0123456789abcdef"))
+        val list = launch()
+        for (landsFirst in listOf(false, true)) {
+            store.setBackground(ThemePresets.INK, ThemePresets.background(ThemePresets.INK))
+            val editor = list.openEditor()
+            editor.drag(100f to 100f, 160f to 100f, 220f to 190f)
+            val asked = store.askBackground(ThemePresets.INK)
+            if (landsFirst) store.setBackground(ThemePresets.INK, picture, asked)
+            editor.findViewById<View>(R.id.background_adjust_done).performClick()
+            if (!landsFirst) {
+                assertNotEquals(BackgroundAdjust.NONE, store.background()!!.adjust)
+                store.setBackground(ThemePresets.INK, picture, asked)
+            }
+            assertEquals("lands first: $landsFirst", picture, store.background())
+            list.awaitImage()
+        }
     }
 
     @Test

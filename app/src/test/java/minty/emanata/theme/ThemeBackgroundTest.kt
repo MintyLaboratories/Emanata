@@ -87,6 +87,26 @@ class ThemeBackgroundTest {
     }
 
     @Test
+    fun aBackgroundAskedForGivesWayToAnotherImageNotToAnotherPlace() {
+        val mine = store.saveAs(store.find(ThemePresets.PUMPKIN)!!, "Mine")
+        val asked = ThemeBackground(BackgroundImage.Art(BackgroundArt.NEWSPRINT))
+        for (id in listOf(ThemePresets.INK, mine.id)) {
+            val placed = store.askBackground(id)
+            store.placeBackground(id) { it.copy(opacity = 61, anchor = BackgroundAnchor.TOP) }
+            assertEquals(61 to BackgroundAnchor.TOP, store.background(id)!!.let { it.opacity to it.anchor })
+            store.setBackground(id, asked, placed)
+            assertEquals(asked, store.background(id))
+            val replaced = store.askBackground(id)
+            store.setBackground(id, null)
+            store.setBackground(id, asked, replaced)
+            assertNull(store.background(id))
+            // None has no place to change.
+            store.placeBackground(id) { it.copy(opacity = 62) }
+            assertNull(store.background(id))
+        }
+    }
+
+    @Test
     fun resetReturnsBuiltInsToTheirOwnAndKeepsTheUsersThemes() {
         val mine = store.saveAs(store.find(ThemePresets.PUMPKIN)!!, "Mine")
         store.setBackground(mine.id, null)

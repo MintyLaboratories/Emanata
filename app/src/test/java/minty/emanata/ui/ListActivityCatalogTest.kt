@@ -19,9 +19,12 @@ import minty.emanata.catalog.Follows
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
+import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
@@ -46,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
 
 /** A book of an online catalog in History: what it offers, and what is found out about it. */
 @RunWith(RobolectricTestRunner::class)
@@ -105,6 +109,25 @@ class ListActivityCatalogTest {
         assertEquals(listOf(false, false, false), listOf(R.id.selection_move, R.id.selection_delete, R.id.selection_rename).map(::on))
         assertEquals(listOf(true, true), listOf(R.id.selection_copy, R.id.selection_share).map(::on))
         assertFalse(DropDialog.mayDelete(context, path, emptyList()))
+    }
+
+    @Test
+    fun aBookmarkMadeOnlineOpensItsPageInTheCopy() {
+        val library = Library(context)
+        val copy = File(context.getExternalFilesDir(null), "a.cbz").apply { writeBytes(Fixtures.zipBytes("1.png" to TestImages.png(4, 6), "2.png" to TestImages.png(5, 6))) }
+        assertEquals(id, BookIds.of(copy))
+        library.addBookmark(Bookmark(path, "a.cbz", 3, "", 1L, id))
+        library.setPageCounts(id, PageCounts(4, 2, setOf(0, 2)))
+        Prefs(context).startupTab = Prefs.TAB_BOOKMARKS
+        fun opened(at: String): Pair<String?, Int> {
+            library.seen(BookRef(id, at))
+            val activity = launch()
+            activity.recycler().findViewHolderForAdapterPosition((activity.recycler().adapter as BookAdapter).positionOf(at))!!.itemView.performClick()
+            activity.settle()
+            return shadowOf(activity).nextStartedActivity.let { it.getStringExtra(ViewerActivity.EXTRA_PATH) to it.getIntExtra(ViewerActivity.EXTRA_PAGE, -9) }
+        }
+        assertEquals(copy.path to 1, opened(copy.path))
+        assertEquals(path to 3, opened(path))
     }
 
     @Test

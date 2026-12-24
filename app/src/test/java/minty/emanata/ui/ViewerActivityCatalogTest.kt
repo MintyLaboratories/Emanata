@@ -28,6 +28,8 @@ import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileWork
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
@@ -127,6 +129,41 @@ class ViewerActivityCatalogTest {
         val copy = File(tmp.root, "One.pdf").apply { writeBytes(pdf) }
         assertEquals(BookIds.of(copy), history()!!.id)
         screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun aScanAndItsCopyOpenAtTheSamePage() {
+        val out = setOf(0, 4)
+        fun pages(of: List<Int>) = Fixtures.zipBytes(*of.map { "p_%04d.png".format(it) to noise(it) }.toTypedArray())
+        archive.scan("item-s", pages((0 until 10).toList()), 10, pages((0 until 10) - out))
+        archive.scandata("item-s", "scan", List(10) { it to (it !in out) })
+        val online = CatalogShare.path("item-s", "scan.pdf")
+        val dir = File(tmp.root, "books")
+        fun read(path: String, page: Int = -1): Pair<Int, Int> {
+            val since = history()?.time ?: 0
+            // History tells the time in milliseconds.
+            Thread.sleep(5)
+            val screen = launch(path, page)
+            idleUntil("the book open") { history()?.let { it.time > since } == true }
+            screen.pause().stop().destroy()
+            return history()!!.let { it.page to it.total }
+        }
+        assertEquals(6 to 10, read(online, page = 6))
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        runBlocking(Dispatchers.IO) { jobs.download(FileJobs.Plan(FileClipboard.Item(online, false), "scan.pdf", false, null), dir.path, Quiet) }
+        val copy = File(dir, "scan.pdf")
+        assertEquals("the same page of eight", 4 to 8, read(copy.path))
+        assertEquals("a page asked for is the copy's own", 5 to 8, read(copy.path, page = 5))
+        assertEquals(7 to 10, read(online))
+        assertEquals(BookIds.of(copy), history()!!.id)
+        assertEquals(1, Library(context).history().size)
+    }
+
+    private object Quiet : FileWork.Progress {
+        override val alive get() = true
+        override fun report(done: Long, total: Long) = Unit
+        override fun stoppable(can: Boolean) = Unit
+        override fun item(name: String, index: Int, count: Int) = Unit
     }
 
     @Test

@@ -960,6 +960,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             libraryGeneration = Library.generation
             if (source != null || openJob?.isActive == true) reopen()
         }
+        source?.let { src -> bookId?.let { library.countPages(it, HiddenPages.bookCount(src)) } }
         // Favorites cleared meanwhile (Settings): the menu shows them as stored now.
         if (source != null) {
             val favorites = favoriteBook to favoriteFolder
@@ -2290,8 +2291,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seed.apply(library, BookRef(id, keptPath(id, book)), raw.pageCount, store)
     }
 
-    /** [src], book [id] opened, without the pages hidden in it, nor its scanner tag pages while those are hidden. */
-    private fun hiding(id: BookId?, src: PageSource): PageSource = HiddenPages.wrap(src, library.hiddenPages(id), prefs.hideScannerTags)
+    /** [src], book [id] opened, without the pages hidden in it, nor its scanner tag pages while those are hidden. What is kept for it goes by [src]'s pages from now on. */
+    private fun hiding(id: BookId?, src: PageSource): PageSource {
+        if (id != null) library.countPages(id, src.pageCount)
+        return HiddenPages.wrap(src, library.hiddenPages(id), prefs.hideScannerTags)
+    }
 
     /**
      * The page names of [src], the sizes, seams and pages seen stored for them, what its
@@ -3597,7 +3601,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun saveHistory() {
         val book = book() ?: return
-        val count = source?.pageCount ?: return
+        val src = source ?: return
+        val count = src.pageCount
+        // Its other version, with other pages, may have been read meanwhile ([Library.countPages]).
+        library.countPages(book.id, HiddenPages.bookCount(src))
         val atEnd = layout.isLastItem(shownItem(), count)
         // Left partway though marked read: it is being read again, and resumes there.
         val again = currentIndex > 0 && !atEnd && library.isRead(book.id)

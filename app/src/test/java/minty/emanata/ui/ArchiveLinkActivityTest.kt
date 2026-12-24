@@ -16,6 +16,7 @@ import minty.emanata.catalog.FakeArchive
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.FakeWeb
@@ -24,6 +25,7 @@ import minty.emanata.net.MeteredUse
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
+import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import org.json.JSONObject
 import org.junit.After
@@ -44,6 +46,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
@@ -137,6 +140,30 @@ class ArchiveLinkActivityTest {
     }
 
     @Test
+    fun aScansPageIsTheSameOnlineAndInItsCopy() {
+        val out = setOf(0, 4)
+        fun pages(of: List<Int>) = Fixtures.zipBytes(*of.map { "p_%04d.jp2".format(it) to archive.page(it) }.toTypedArray())
+        val file = pages((0 until 10) - out)
+        archive.scan("item-s", pages((0 until 10).toList()), 10, file)
+        archive.scandata("item-s", "scan", List(10) { it to (it !in out) })
+        val link = "https://archive.org/details/item-s/scan/page/n4"
+        val online = CatalogShare.path("item-s", "scan.pdf")
+        assertEquals(online to 6, follow(link)!!.book())
+        catalog!!.pause().stop().destroy()
+        // Leaves 0 and 2 hidden there; then downloaded.
+        val library = Library(context)
+        // On a share, not on the main thread.
+        val id = CompletableFuture.supplyAsync { BookIds.of(Remotes.file(online)) }.get()
+        library.setHiddenPages(BookRef(id, online), setOf(0, 2), 10)
+        library.setPageCounts(id, PageCounts(10, 8, out))
+        assertEquals(online to 4, follow(link)!!.book())
+        catalog!!.pause().stop().destroy()
+        val copy = tmp.newFile("scan.pdf").apply { writeBytes(file) }
+        assertEquals(id, BookIds.of(copy))
+        assertEquals("page 4 of the copy, one hidden before it", copy.path to 3, follow(link)!!.book())
+    }
+
+    @Test
     fun severalBooksOrACollectionAreListed() {
         archive.item("item-a", "Item A", archive.pdf("One.pdf"), archive.pdf("Two.pdf"))
         assertNull(follow("https://archive.org/details/item-a"))
@@ -189,33 +216,6 @@ class ArchiveLinkActivityTest {
         assertNull("the first one opens nothing", shadowOf(screen).nextStartedActivity)
     }
 
-    @Test
-    fun cancelLeavesTheItemListed() {
-        val gate = CountDownLatch(1)
-        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
-        val metadata = web.answerOf("archive.org", "/metadata/item-a")
-        web.on("archive.org", "/metadata/item-a") { gate.await(); metadata(it) }
-        catalog = Robolectric.buildActivity(CatalogActivity::class.java, shadowOf(shareLink(sent("https://archive.org/details/item-a")).get()).nextStartedActivity).setup()
-        screen.findViewById<View>(R.id.catalog_pending_cancel).performClick()
-        assertFalse(screen.findViewById<View>(R.id.catalog_pending).isShown)
-        gate.countDown()
-        assertNull(followed())
-        assertEquals(listOf("One"), titles())
-    }
-
-    @Test
-    fun afterTheProcessEndedTheLinkIsStillFollowed() {
-        web.status("archive.org", "/metadata/item-a", 503)
-        assertNull(follow("https://archive.org/details/item-a/One/page/n2"))
-        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
-        val saved = android.os.Bundle()
-        val intent = screen.intent
-        catalog!!.pause().stop().saveInstanceState(saved).destroy()
-        // As if later: a failure keeps the server quiet for a while.
-        Remotes.retry(CatalogShare.ID)
-        catalog = Robolectric.buildActivity(CatalogActivity::class.java, intent).setup(saved)
-        assertEquals(CatalogShare.path("item-a", "One.pdf") to 2, followed()!!.book())
-    }
     /**
      * The app's task as Android keeps it: what starting an activity in it does when asked with
      * `FLAG_ACTIVITY_NEW_TASK` and `FLAG_ACTIVITY_SINGLE_TOP` (ActivityStarter.complyActivityFlags, Task.isSameIntentFilter).
@@ -293,6 +293,33 @@ class ArchiveLinkActivityTest {
         ShareStore(context).remove(ArchiveAddress.ID)
     }
 
+    @Test
+    fun cancelLeavesTheItemListed() {
+        val gate = CountDownLatch(1)
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
+        val metadata = web.answerOf("archive.org", "/metadata/item-a")
+        web.on("archive.org", "/metadata/item-a") { gate.await(); metadata(it) }
+        catalog = Robolectric.buildActivity(CatalogActivity::class.java, shadowOf(shareLink(sent("https://archive.org/details/item-a")).get()).nextStartedActivity).setup()
+        screen.findViewById<View>(R.id.catalog_pending_cancel).performClick()
+        assertFalse(screen.findViewById<View>(R.id.catalog_pending).isShown)
+        gate.countDown()
+        assertNull(followed())
+        assertEquals(listOf("One"), titles())
+    }
+
+    @Test
+    fun afterTheProcessEndedTheLinkIsStillFollowed() {
+        web.status("archive.org", "/metadata/item-a", 503)
+        assertNull(follow("https://archive.org/details/item-a/One/page/n2"))
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
+        val saved = android.os.Bundle()
+        val intent = screen.intent
+        catalog!!.pause().stop().saveInstanceState(saved).destroy()
+        // As if later: a failure keeps the server quiet for a while.
+        Remotes.retry(CatalogShare.ID)
+        catalog = Robolectric.buildActivity(CatalogActivity::class.java, intent).setup(saved)
+        assertEquals(CatalogShare.path("item-a", "One.pdf") to 2, followed()!!.book())
+    }
 
     @Test
     fun notAddedYetItAsksBeforeAnyRequest() {

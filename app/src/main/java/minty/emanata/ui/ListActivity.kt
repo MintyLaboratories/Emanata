@@ -911,7 +911,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (library.isFinished(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
-        val page = last.place.coerceAtLeast(0)
+        val page = pageAt(last.id, last.path, last.place.coerceAtLeast(0))
         if (mode == ResumeMode.YES) {
             openViewer(file, page)
             return
@@ -2115,7 +2115,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 if (entry.file.exists()) openViewer(entry.file, -1) else toast(R.string.open_location_failed)
             }
             mode == TAB_BOOKMARKS -> {
-                if (entry.file.exists()) openViewer(entry.file, entry.progressPage.coerceAtLeast(0))
+                if (entry.file.exists()) openViewer(entry.file, pageAt(entry.id, entry.path, entry.progressPage.coerceAtLeast(0)))
                 else toast(R.string.open_location_failed)
             }
             Formats.isOpenable(entry.name) -> {
@@ -3334,6 +3334,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
+    /** Page [page] kept for book [id], as its version at [path] counts its pages ([Library.pageIn]). */
+    private fun pageAt(id: BookId?, path: String, page: Int): Int = if (id == null) page else library.pageIn(id, page, online = Remotes.isCatalog(path))
+
     /** Opens [file] at [page] in the reader; a large book on a share over a metered connection asks first ([LargeBookWarning]). */
     private fun openViewer(file: File, page: Int) {
         // Back from the book, an open search shows its results, not the keyboard.
@@ -3468,7 +3471,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
         fun isRead(f: File) = ids[f]?.let { it in done } == true
-        fun pageOf(f: File) = ids[f]?.let { history[it] }?.place ?: 0
+        fun pageOf(f: File) = ids[f]?.let { history[it] }?.let { pageAt(it.id, f.path, it.place) } ?: 0
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {

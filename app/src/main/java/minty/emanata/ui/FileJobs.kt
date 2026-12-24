@@ -33,6 +33,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.LikenessStore
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.files.BookDelivery
 import minty.emanata.files.BookMeter
@@ -362,6 +363,7 @@ internal class FileJobs(
     private fun index(target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress, mayMatter: (Long) -> Boolean = { false }) {
         val space = FileSpaces.of(target)
         val kept by lazy { library.kept().keys }
+        val fromCatalog = ArrayList<Pair<String, File>>()
         fun visit(path: String, node: Node) {
             if (space.isLink(path, node)) return
             if (node.isDirectory) return space.list(path).forEach { visit(Transfer.child(path, it.name), it) }
@@ -371,6 +373,7 @@ internal class FileJobs(
             val file = Remotes.file(path)
             if (file !is RemoteFile) {
                 BookIds.find(file)
+                if (from != null && p.alive && Remotes.hasPages(from)) fromCatalog += from to file
                 return
             }
             val was = from?.let { copied[it] }
@@ -378,6 +381,22 @@ internal class FileJobs(
             if (!known && mayMatter(node.size)) BookIds.of(file)
         }
         BookIds.together { space.stat(target)?.let { visit(target, it) } }
+        fromCatalog.forEach { (from, copy) -> attempt { notePages(from, copy) } }
+    }
+
+    /**
+     * Notes which of the pages catalog book [from] is read from online its file, just copied to [copy],
+     * leaves out, so that what is kept for the one leads to the same pages in the other
+     * ([Library.setPageCounts]); once known, its catalog is not asked again. Blocking.
+     */
+    private fun notePages(from: String, copy: File) {
+        val id = BookIds.find(copy) ?: return
+        if (library.pageCounts(id)?.out != null) return
+        val inFile by lazy { runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0) }
+        val out = runCatching { Remotes.catalog(Remotes.idOf(from)!!) { it.leftOut(Remotes.relOf(from)) { inFile } } }.getOrNull()
+        if (out?.isEmpty() == true || inFile <= 0) return
+        val online = if (out != null) inFile + out.size else Remotes.pageCount(from)
+        if (online > inFile) library.setPageCounts(id, PageCounts(online, inFile, out))
     }
 
     /**
@@ -417,6 +436,11 @@ internal class FileJobs(
         book.fresh()?.let { BookIds.ofCopy(book, it.size, it.modified, copy) }
         val ref = BookRef(id, copy.path)
         if (old == null || old == id || !library.hasData(old)) return library.seen(ref)
+        library.pageCounts(id)?.let { counts ->
+            // What is kept under the other ID goes by the pages online.
+            library.countPages(id, counts.online)
+            return carryOnline(old, ref, counts.online) { counts.online }
+        }
         carryOnline(old, ref, listed) { runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0) }
     }
 

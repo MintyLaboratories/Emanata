@@ -123,6 +123,24 @@ class AskedWritesTest {
     }
 
     @Test
+    fun aWriteAboutEverythingComesAfterAllBeforeItAndBeforeAllAfterIt() {
+        val holds = listOf(hold(), hold())
+        val first = ask("read", "/net/s1/a.cbz", hold = holds[0])
+        val second = ask("favorite", "/books/b.cbz", kind = AskedWrites.Kind.FAVORITES, hold = holds[1])
+        val all = screen.launch { AskedWrites.make(AskedWrites.EVERYTHING, "all") { done += "all" } }
+        awaitUntil("it asked for") { AskedWrites.pending(read.at(listOf("/net/s2/c.cbz"))) }
+        val after = ask("after", "/net/s2/c.cbz")
+        holds[0].complete(Unit)
+        awaitJob("the first", first)
+        assertNull("made before an earlier one", runBlocking { withTimeoutOrNull(300) { all.join() } })
+        assertFalse(after.isCompleted)
+        holds[1].complete(Unit)
+        for (job in listOf(second, all, after)) awaitJob("each", job)
+        assertEquals(listOf("read", "favorite", "all", "after"), done.filter { !it.endsWith("told") })
+        assertFalse(AskedWrites.pending(read.at(listOf("/net/s2/c.cbz"))))
+    }
+
+    @Test
     fun aWriteAboutTwoPlacesHoldsUpLaterOnesAboutEither() {
         val hold = hold()
         val mixed = ask("mixed", "/net/s1/a.cbz", "/books/b.cbz", hold = hold)

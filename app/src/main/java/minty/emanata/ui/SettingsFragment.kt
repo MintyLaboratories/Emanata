@@ -406,7 +406,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Restores [content], its share passwords opened by [unlocked] if any, puts it in force and says so while [screen] is there. */
     private suspend fun restore(app: Context, content: Backup.Content, unlocked: AesGcmBox?, screen: Job) {
         // Opening share passwords takes a moment, and closing their connections may wait on the network.
-        val done = AskedWrites.make {
+        val done = AskedWrites.make(AskedWrites.EVERYTHING) {
             runCatching {
                 Backup.restore(app, content, unlocked = unlocked)
                 applyNetwork(app, Prefs(app))
@@ -804,7 +804,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             .setPositiveButton(R.string.clear) { _, _ ->
                 val app = context.applicationContext
                 lifecycleScope.launch {
-                    AskedWrites.make { LibraryData.clear(app, library) }
+                    AskedWrites.make(AskedWrites.EVERYTHING) { LibraryData.clear(app, library) }
                     toast(R.string.pref_cleared_library)
                 }
             }

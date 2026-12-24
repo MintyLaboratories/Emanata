@@ -28,8 +28,15 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
+import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.OpdsAddress
@@ -40,6 +47,7 @@ import minty.emanata.net.ShareStore
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -444,6 +452,36 @@ class SettingsBackupTest {
         idleUntil("the restore done") { work.children.none() }
         assertTrue(Prefs(context).volumeKeys)
         assertEquals(share.id, ShareStore(context).all().single().id)
+    }
+
+    private val one = BookRef(BookId(1), "/net/s1/one.cbz")
+
+    /** Marks [one] read once let go; what is asked for meanwhile comes after it. */
+    private fun whileMarkedRead(block: () -> Unit) {
+        val hold = CompletableDeferred<Unit>()
+        CoroutineScope(AppDispatchers.main).launch {
+            AskedWrites.make(AskedWrites.Kind.READ.at(listOf("/net/s1/one.cbz")), read = { hold.await() }) { Library(context).setRead(one, true) }
+        }
+        try {
+            block()
+            // Time for what wrongly does not wait.
+            repeat(25) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        } finally {
+            hold.complete(Unit)
+        }
+        idleUntil("all made and told") { !AskedWrites.busy && ShadowToast.getTextOfLatestToast() != null }
+    }
+
+    @Test
+    fun aMarkStillOnItsWayIsReplacedByTheRestore() {
+        Library(context).clearLibraryData()
+        val backup = madeElsewhere(password = null)
+        whileMarkedRead { restore(backup.byteInputStream()) }
+        assertTrue(Prefs(context).volumeKeys)
+        assertFalse(Library(context).isRead(one.id))
     }
 
     @Test

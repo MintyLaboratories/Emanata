@@ -1,5 +1,9 @@
 package minty.emanata.ui
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
 import android.app.Application
@@ -20,6 +24,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Adjustments
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.util.AppDispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -170,6 +175,35 @@ class SettingsConfirmTest {
         assertEquals(60, library.stats().seconds)
         assertEquals(1, library.stats().books)
         assertEquals("sepia", prefs.filter)
+    }
+
+    /** Marks [one] read once let go; what is asked for meanwhile comes after it. */
+    private fun whileMarkedRead(block: () -> Unit) {
+        val hold = CompletableDeferred<Unit>()
+        CoroutineScope(AppDispatchers.main).launch {
+            AskedWrites.make(AskedWrites.Kind.READ.at(listOf("/net/s1/one.cbz")), read = { hold.await() }) { Library(context).setRead(one, true) }
+        }
+        try {
+            block()
+            // Time for what wrongly does not wait.
+            repeat(25) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        } finally {
+            hold.complete(Unit)
+        }
+        idleUntil("all made and told") { !AskedWrites.busy && ShadowToast.getTextOfLatestToast() != null }
+    }
+
+    @Test
+    fun aMarkStillOnItsWayIsClearedWithTheLibraryData() {
+        whileMarkedRead {
+            val asked = tap("pref_clear_library")
+            asked.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.performClick()
+            asked.press(DialogInterface.BUTTON_POSITIVE)
+        }
+        assertFalse(library.isRead(one.id))
     }
 
     @Test

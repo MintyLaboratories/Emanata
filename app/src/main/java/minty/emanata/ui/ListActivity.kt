@@ -3536,20 +3536,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    private fun showStats() {
-        val st = library.stats()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.menu_stats)
-            .setMessage(statsText(st))
-            .setPositiveButton(R.string.ok, null)
-            .setNeutralButton(R.string.clear) { _, _ ->
-                confirm(this, R.string.confirm_clear_stats_title, R.string.confirm_clear_stats_msg, R.string.clear) {
-                    library.clearStats()
-                }
-            }
-            .show()
-    }
-
     private fun openCleanup(cleanupMode: String) {
         val root = currentDir ?: Environment.getExternalStorageDirectory()
         startActivity(
@@ -4031,7 +4017,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 applyFilterAndSort()
                 scheduleDeepSearch()
             }
-            R.id.menu_stats -> showStats()
+            R.id.menu_stats -> showStats(this, library)
             R.id.menu_clear_all -> clearAll()
             R.id.menu_clear_missing -> clearMissing()
             R.id.menu_dupes -> openCleanup(CleanupActivity.MODE_DUPES)
@@ -4147,7 +4133,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         refreshRoots()
         // It may name what was renamed.
         if (started && mode == TAB_BROWSE) updateRecentHeader()
-        // Covers follow a share's "Load covers".
+        // Covers follow a share's "Load thumbnails".
         adapter.notifyDataSetChanged()
     }
 

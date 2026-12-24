@@ -76,18 +76,18 @@ class SettingsSearchTest {
         // The title match first; a summary holding every word follows.
         val found = fragment.shownResults().first()
         assertEquals("pref_keep_screen_on", found.key)
-        assertEquals(context.getString(R.string.pref_cat_reader), found.place)
+        assertEquals(context.getString(R.string.pref_cat_screen), found.place)
         assertEquals(View.VISIBLE, fragment.requireView().findViewById<View>(R.id.settings_results).visibility)
         val list = resultsList(fragment)
         list.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY))
         list.layout(0, 0, 1080, 1920)
         val row = list.getChildAt(0)
         assertEquals(context.getString(R.string.pref_keep_on), row.findViewById<android.widget.TextView>(R.id.setting_result_title).text.toString())
-        assertEquals(context.getString(R.string.pref_cat_reader), row.findViewById<android.widget.TextView>(R.id.setting_result_place).text.toString())
+        assertEquals(context.getString(R.string.pref_cat_screen), row.findViewById<android.widget.TextView>(R.id.setting_result_place).text.toString())
     }
 
     @Test
-    fun findsTheAiPaceAlertSwitchInAiProcessingNotAdvanced() {
+    fun findsThePaceWarningInImageProcessingNotAdvanced() {
         val (controller, fragment) = open()
         assertTrue("shown under Keep it simple", fragment.pref("pref_ai_pace_warn").isVisible)
         search(controller.get(), "keep up")
@@ -205,6 +205,82 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun aSettingAloneInAHiddenSectionIsFoundAndOpensWithItsHeader() {
+        val (controller, fragment) = open()
+        val section = fragment.pref("section_performance") as CollapsibleCategory
+        assertFalse(section.isVisible)
+        search(controller.get(), "recalibrate")
+        val found = fragment.shownResults().first()
+        assertEquals("pref_recalibrate", found.key)
+        assertEquals(context.getString(R.string.pref_cat_performance), found.place)
+        fragment.reveal(found.key)
+        idle()
+        assertTrue(section.isVisible)
+        assertTrue(fragment.pref("pref_recalibrate").isVisible)
+        assertTrue(Prefs(context).keepSimple)
+        // Folded before Keep it simple hid it, it unfolds.
+        SettingsFolds.setAll(fragment.preferenceScreen, true)
+        AdvancedSettings.apply(fragment.preferenceScreen, true)
+        fragment.reveal(found.key)
+        assertFalse(section.collapsed)
+        assertTrue(section.isVisible && fragment.pref("pref_recalibrate").isVisible)
+        controller.pause()
+    }
+
+    @Test
+    fun anOpenedResultStaysThroughFoldingUntilKeepItSimpleChanges() {
+        val (controller, fragment) = open()
+        val section = fragment.pref("section_performance") as CollapsibleCategory
+        val row = fragment.pref("pref_recalibrate")
+        fragment.reveal(row.key)
+        section.performClick()
+        assertTrue("its header stays to unfold it", section.isVisible && section.collapsed)
+        assertFalse(row.isVisible)
+        section.performClick()
+        assertTrue(section.isVisible && row.isVisible)
+        // Nor do other sections, folded alone or all at once, take it away.
+        (fragment.pref("section_reader") as CollapsibleCategory).performClick()
+        assertTrue(row.isVisible)
+        fragment.foldAll(true)
+        assertTrue(section.isVisible)
+        fragment.foldAll(false)
+        assertTrue(row.isVisible)
+        // Another result opened leaves it.
+        fragment.reveal("pref_name_charset")
+        assertTrue(row.isVisible && fragment.pref("pref_name_charset").isVisible)
+        repeat(2) { fragment.pref("pref_keep_simple").performClick() }
+        idle()
+        assertFalse(section.isVisible)
+        assertFalse(fragment.pref("pref_name_charset").isVisible)
+        controller.pause()
+    }
+
+    @Test
+    fun aSettingUnderAHeadingIsPlacedThereAndTheHeadingIsFound() {
+        val (controller, fragment) = open()
+        fun place(key: String) = fragment.shownResults().single { it.key == key }.place
+        search(controller.get(), context.getString(R.string.adjust_contrast))
+        assertEquals("Screen › Default adjustments", place("pref_adjust_contrast"))
+        search(controller.get(), context.getString(R.string.pref_surround))
+        assertEquals("Screen", place("pref_surround"))
+        // Advanced ones too.
+        search(controller.get(), context.getString(R.string.pref_pair_variants))
+        assertEquals("Reader › Page grouping", place("pref_pair_variants"))
+        search(controller.get(), "page grouping")
+        assertEquals("Reader", place("heading_page_grouping"))
+        // After the second chain's steps come settings of both.
+        search(controller.get(), context.getString(R.string.pref_ai_suggest))
+        assertEquals("Image processing", place("pref_ai_suggest"))
+    }
+
+    @Test
+    fun clearingTheStatisticsIsFoundByTheirRow() {
+        val (controller, fragment) = open()
+        search(controller.get(), "clear statistics")
+        assertEquals("pref_stats", fragment.shownResults().first().key)
+    }
+
+    @Test
     fun aSettingInAFoldedGeneralIsFoundAndOpened() {
         val (controller, fragment) = open()
         (fragment.pref("section_general") as CollapsibleCategory).performClick()
@@ -227,7 +303,7 @@ class SettingsSearchTest {
     @Test
     fun openingASettingNearTheEndScrollsToIt() {
         val (_, fragment) = open()
-        (fragment.pref("section_cache") as CollapsibleCategory).performClick()
+        (fragment.pref("section_data") as CollapsibleCategory).performClick()
         idle()
         val list = fragment.listView
         fun lay() {

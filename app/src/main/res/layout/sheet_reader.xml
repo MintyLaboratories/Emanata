@@ -294,6 +294,12 @@
         </com.google.android.material.chip.ChipGroup>
 
         <include
+            layout="@layout/view_screen_brightness"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3" />
+
+        <include
             layout="@layout/view_adjustments"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -307,7 +313,7 @@
             android:text="@string/menu_night" />
 
         <!--
-          AI processing: this book's own models, its folder's, or one of the two default chains,
+          Image processing: this book's own models, its folder's, or one of the two default chains,
           picked for the book or its whole folder
         -->
         <TextView

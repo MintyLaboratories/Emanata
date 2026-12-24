@@ -356,7 +356,7 @@ class ListActivityViewLiveTest {
         val list = launch()
         fun ratio() = list.rows().first().findViewById<View>(R.id.box).let { it.width.toFloat() / it.height }
         assertTrue(abs(ratio() - 2f / 3f) < 0.02f)
-        prefs.coverShape = CoverShape.WIDE
+        prefs.coverShape = CoverShape.DIGITAL
         settle()
         assertTrue(abs(ratio() - 3f / 4f) < 0.02f)
         prefs.titleDisplay = TitleDisplay.HIDDEN
@@ -551,12 +551,12 @@ class ListActivityViewLiveTest {
         // As if changed in Settings: the screen is out of sight meanwhile.
         controller.pause().stop()
         prefs.groupFavorites = false
-        prefs.coverShape = CoverShape.WIDE
+        prefs.coverShape = CoverShape.DIGITAL
         prefs.setGrid(Prefs.TAB_FAVORITES, !prefs.view(Prefs.TAB_FAVORITES).grid)
         val grid = prefs.view(Prefs.TAB_FAVORITES).grid
         controller.start().resume()
         settleUntil("no sections") { sections() == 0 && list.rows().isNotEmpty() }
         assertEquals(grid, list.showsGrid())
-        assertEquals(CoverShape.WIDE, (r.adapter as BookAdapter).options.shape)
+        assertEquals(CoverShape.DIGITAL, (r.adapter as BookAdapter).options.shape)
     }
 }

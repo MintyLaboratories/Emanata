@@ -1,6 +1,6 @@
 # Library
 
-The file browser: tabs, views, covers, sorting, filtering, favorites and the library's tools.
+The file browser: tabs, views, thumbnails, sorting, filtering, favorites and the library's tools.
 
 ## Browsing
 
@@ -87,7 +87,7 @@ Values found in the background:
   - **Do this for every book in** the folder keeps the choices as that folder's own; unticked, the folder follows Settings again.
 - Marking touches no file. Progress, bookmarks, read marks, favorites and all else kept for the book stay.
 - Dropped is kept by Book ID, so it follows a book moved, renamed or copied, on the device and on shares, and is in backups.
-- Dropped books stay listed in Browse, Favorites, History and Bookmarks: the cover tinted dark red at about half brightness, and "Dropped" among the details (Comfortable and Dense). Screen readers say "Dropped" in every detail mode.
+- Dropped books stay listed in Browse, Favorites, History and Bookmarks: the thumbnail tinted dark red at about half brightness, and "Dropped" among the details (Comfortable and Dense). Screen readers say "Dropped" in every detail mode.
 - **Undrop** (⋮, for dropped books; the reader's ⋮ for the open book, not for a copy another app handed over) takes the mark away and leaves everything as it was before the Drop.
 
 ## View options
@@ -140,41 +140,45 @@ Where the size and the pages do not both fit a phone's grid cell, the pages shor
 - It is applied live.
 - A progress badge too wide for its thumbnail shows a percentage, or a dot.
 
-## Covers
+## Thumbnails
+
+A book's picture in the library is its thumbnail, made from its cover unless you choose another page.
 
 ### Shape, fit and spacing
 
 | Setting | Options |
 |---|---|
-| **Cover shape** | 2:3 (default), 3:4 or the cell's own shape |
-| **Cover fit** | Fill, Fit or Auto (default) |
-| **Crop anchor** | Top (default) or center |
-| **Cover spacing** | 0–32 dp, default 8 (Settings) |
+| **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital), 1:1 (square) or Auto |
+| **Thumbnail fit** | Fill, Fit or Auto (default) |
+| **Crop anchor** (advanced) | Top (default) or center |
+| **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
-- Covers sit in the largest box of the cover shape that fits the cell, centered.
-- Fill crops the cover to its box.
-- Fit shows the whole cover over a blurred, filled copy of itself.
-- Auto fills when the cover's shape is within 10% of the box's, else fits.
-- Crop anchor keeps the top or the center of a cover cropped for height.
-- Cover spacing sets the gap between grid covers.
+- Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.
+- The Auto shape takes all the room there is: with set rows, what the cell leaves above its text; with Auto rows, a fixed height; in a list, 3:4.
+- In a list, a thumbnail takes at most half the window's width; one too wide for that is smaller, in the same shape.
+- Fill crops the thumbnail to its box.
+- Fit shows it whole over a blurred, filled copy of itself.
+- The Auto fit fills when the page's shape is within 10% of the box's, else fits.
+- Crop anchor keeps the top or the center of a thumbnail cropped for height.
+- Thumbnail spacing sets the gap between thumbnails in the grid.
 
-### How covers are made
+### How thumbnails are made
 
-- A cover comes from the book's first page not hidden ("Hide this page"), or from the page chosen with "Set as thumbnail".
-- Covers are made at the exact size of their cell (Lanczos3-scaled, drawn 1:1) and cached losslessly.
-- Covers already made show at once, ahead of those being made.
-- Switching tab or folder drops covers still loading, so the view shown goes first.
-- Facts found later (page counts, read marks) change only a row's text, never its cover.
-- Books whose cover page is a layered AVIF show every visible cover from its first layer first, then each full cover replaces it in place.
-- A JPEG 2000 cover page decodes only its coarsest resolution level that still covers the cell, unless it is wide enough to be a wraparound.
+- A thumbnail comes from the book's first page not hidden ("Hide this page"), or from the page chosen with "Set as thumbnail".
+- Thumbnails are made at the exact size of their cell (Lanczos3-scaled, drawn 1:1) and cached losslessly.
+- Those already made show at once, ahead of those being made.
+- Switching tab or folder drops thumbnails still loading, so the view shown goes first.
+- Facts found later (page counts, read marks) change only a row's text, never its thumbnail.
+- Books whose first page is a layered AVIF show every visible thumbnail from its first layer first, then each full one replaces it in place.
+- A JPEG 2000 page decodes only its coarsest resolution level that still covers the cell, unless it is wide enough to be a wraparound cover.
 
-### Bookmark covers
+### Bookmark thumbnails
 
-**Bookmarks** show the book's cover with the bookmarked page in front, at 80% of the tile, in the bottom right corner.
+**Bookmarks** show the book's thumbnail with the bookmarked page in front, at 80% of the tile, in the bottom right corner.
 
 ### Wraparound covers
 
-**Wraparound covers** hold front and back side by side, about twice as wide as the book's own inner pages. They show their front, one page wide so the spine stays out.
+**Wraparound covers** hold front and back side by side, about twice as wide as the book's own inner pages. Their thumbnail shows the front, one page wide so the spine stays out.
 
 The front is picked in this order:
 
@@ -195,9 +199,9 @@ The **Cover text detector** is PaddleOCR's PP-OCRv5 mobile detector on ncnn, run
 The model:
 
 - The detector is not in the app. Its 2.4 MB model downloads the first time a cover needs it.
-- This is an automatic download that the **Skip on metered connections** setting can hold back. While **AI model downloads** asks before each download (the default), it waits for Download in Models instead.
+- This is an automatic download that the **Skip on metered connections** setting can hold back. While **Model downloads** asks before each download (the default), it waits for Download in Models instead.
 - Until it is there, a wraparound cover without a barcode shows whole; it is made again once the model arrives.
-- Settings → AI processing → **Models** shows its state, with a Download button while it is missing. Tapping its row shows its size, license and source.
+- Settings → Image processing → **Models** shows its state, with a Download button while it is missing. Tapping its row shows its size, license and source.
 
 ## Peek
 
@@ -209,7 +213,7 @@ The model:
 | Release part-way | Keeps it open: scroll, tap a page to open there |
 | Release fully spread | Opens the book |
 
-- On a folder the grid shows the covers inside. Tap one to open it; fully spread opens the folder.
+- On a folder the grid shows the thumbnails inside. Tap one to open it; fully spread opens the folder.
 - Settings → **Pinch to peek**: Off, Peek or Peek & open (default).
 - Peek is also in the selection's ⋮ menu once turned on there.
 
@@ -219,8 +223,8 @@ The model:
 - Previews (256 px) are kept on disk whenever a page is decoded, for any reason.
 - A page never decoded gets a quick one where its format allows: JPEG at 1/8 scale, WebP scaled while decoding, JPEG 2000 from its coarsest resolution level that still covers the preview (none where the page has too few levels for that to be quick, nor in the rest of a book once its first four pages read have none), AVIF from an embedded thumbnail or a layered file's small first layer.
 - A layered AVIF page shows its first layer while the full page decodes.
-- Folder peeks reuse the library's covers and make missing ones nearest the middle of the view first.
-- From list view, folder peeks use covers at the size the grid last drew them.
+- Folder peeks reuse the library's thumbnails and make missing ones nearest the middle of the view first.
+- From list view, folder peeks use thumbnails at the size the grid last drew them.
 
 ## Favorites and history
 
@@ -274,7 +278,7 @@ The library's tools: the duplicate file finder, a **largest files** list, readin
 
 The **duplicate file finder** lists exact copies, SHA-256 verified.
 
-- Each is shown as one cover with every place a copy is.
+- Each is shown as one thumbnail with every place a copy is.
 - **Keep one of each** selects all copies but the first. It never selects images: folders of images that are chapters share blank and credits pages, and each needs its own.
 - What you ticked stays ticked when the screen turns. After a change of dark mode, font size or language the search runs again, and ticks it again as it finds it.
 - Spread two fingers on it to peek.
@@ -293,7 +297,7 @@ Below the duplicates, the finder lists **similar books** in other files, such as
 
 ### Statistics
 
-Reading **statistics**: books read, pages read, time reading, days read, streaks.
+Reading **statistics**: books read, pages read, time reading, days read, streaks. **Clear** in their dialog sets them back to zero, after asking; read marks stay.
 
 - A book is a PDF, a CB* archive, or a folder of loose images.
 - A folder of loose images counts once when all its images are read or it is marked read.
@@ -301,10 +305,10 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 
 ### Backup and restore
 
-**Export backup** and **Restore backup** (Settings → Your data) use a JSON file you choose.
+**Export backup** and **Restore backup** (Settings → Data) use a JSON file you choose.
 
 - It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs and background pictures.
-- Folders from other apps, downloaded AI models and imported ones are left out.
+- Folders from other apps, downloaded models and imported ones are left out.
 - Passwords: [Passwords and backups](locations.md#passwords-and-backups).
 - A restore replaces your library data and settings: settings the backup does not hold go back to their defaults. Your own themes stay if it has none. Its shares and catalogs are added to yours.
 - Backups made by ComicReader restore too.

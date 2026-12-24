@@ -242,7 +242,7 @@ object ModelText {
         context.getString(if (kind == ChainKind.MANGA) R.string.ai_chain_manga else R.string.ai_chain_other)
 
     /**
-     * AI processing's description, then the models each default chain of [chains] runs, in
+     * Image processing's description, then the models each default chain of [chains] runs, in
      * order, by short name ([ModelNames.short]), and [slowNote] when one is heavy ([AiChain.slow]) by its [loads] (its load bar's
      * page time, by default its models' on this device), with battery saver named when it [saverPausesAi].
      */
@@ -260,7 +260,7 @@ object ModelText {
     }
 
     /**
-     * The note of a heavy chain ([AiChain.slow]): heat may pause its AI processing (the heat
+     * The note of a heavy chain ([AiChain.slow]): heat may pause its image processing (the heat
      * pause, and pages a warmer, slower device would finish past their time are skipped), and so
      * may battery saver while the Battery settings let it pause AI ([saverPausesAi], as
      * [minty.emanata.data.Prefs.saverAi]).
@@ -298,7 +298,7 @@ object ModelText {
         return info + "\n\n" + context.getString(R.string.cover_text_conversion_ppocr)
     }
 
-    /** PP-OCR's model: [installed], else its download's [state] (null: none asked for yet); [asks]: "AI model downloads" asks first. */
+    /** PP-OCR's model: [installed], else its download's [state] (null: none asked for yet); [asks]: "Model downloads" asks first. */
     data class DetectorFiles(val installed: Boolean, val state: DownloadState? = null, val asks: Boolean = false)
 
     /** The row of the cover text detector, PP-OCR, its model as [files] tell (null: not known yet, so no status and no button). */

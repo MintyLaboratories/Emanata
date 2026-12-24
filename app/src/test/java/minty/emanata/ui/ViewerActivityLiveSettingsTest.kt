@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import androidx.core.view.WindowCompat
@@ -27,6 +28,7 @@ import minty.emanata.ai.OfflineDownloads
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.ScreenBrightness
 import minty.emanata.data.Surround
 import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.Fixtures
@@ -365,13 +367,34 @@ class ViewerActivityLiveSettingsTest {
     fun brightnessGestureFollowsItsSettingInPlace() {
         val c = launch()
         val adapter = c.get().pageAdapter
-        assertTrue(c.get().pages().all { it.verticalDrag != null })
-        prefs.brightnessGesture = false
+        // Off until chosen.
+        assertTrue(c.get().pages().all { it.verticalDrag == null })
+        prefs.brightnessGesture = true
         idle()
         assertSame(adapter, c.get().pageAdapter)
-        assertTrue(c.get().pages().all { it.verticalDrag == null })
-        c.away { prefs.brightnessGesture = true }
         assertTrue(c.get().pages().all { it.verticalDrag != null })
+        c.away { prefs.brightnessGesture = false }
+        assertTrue(c.get().pages().all { it.verticalDrag == null })
+    }
+
+    @Test
+    fun screenBrightnessAppliesLiveAndOnReturnAndOutlivesTheScreen() {
+        val dim = ScreenBrightness(auto = false, percent = 20)
+        fun ActivityController<ViewerActivity>.asked() = get().window.attributes.screenBrightness
+        val c = launch()
+        assertEquals(BRIGHTNESS_OVERRIDE_NONE, c.asked(), 0f)
+        prefs.screenBrightness = dim
+        idle()
+        assertEquals(dim.level!!, c.asked(), 0f)
+        c.away { prefs.screenBrightness = dim.copy(auto = true) }
+        assertEquals(BRIGHTNESS_OVERRIDE_NONE, c.asked(), 0f)
+        c.away { prefs.screenBrightness = dim }
+        assertEquals(dim.level!!, c.asked(), 0f)
+        c.recreate()
+        assertEquals(dim.level!!, c.asked(), 0f)
+        // Reset all settings brings Auto back.
+        c.away { prefs.reset() }
+        assertEquals(BRIGHTNESS_OVERRIDE_NONE, c.asked(), 0f)
     }
 
     // ---------------------------------------------------------------- reader layout

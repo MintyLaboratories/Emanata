@@ -89,7 +89,7 @@
     <color name="reader_bar">#E6101014</color>
     <color name="night_overlay">#66000000</color>
     <color name="auto_progress">#99808080</color>
-    <!-- The AI indicator: teal, outlined in magenta to show on any page. -->
+    <!-- The processing indicator: teal, outlined in magenta to show on any page. -->
     <color name="ai_dot_fill">#FF14B8A6</color>
     <color name="ai_dot_outline">#FFFF00FF</color>
 

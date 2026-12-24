@@ -105,7 +105,7 @@ Shares show their free space in the sheet when the server tells it. The value is
 Long-press a share in the sheet to edit or remove it.
 
 - **Password:** a blank password keeps the saved one only on the same server. "Clear password" removes it.
-- **"Load covers"** (on by default) can be turned off per share for slow drives. Covers already made still show.
+- **"Load thumbnails"** (on by default) can be turned off per share for slow drives. Thumbnails already made still show.
 - **Removing** a share can also forget its favorites, history and bookmarks (not ticked by default).
 
 ### Browsing a share
@@ -137,13 +137,13 @@ Books are read in place, with only the parts needed traveling.
 |---|---|
 | CBZ, CBT, and CBR and CB7 that are not solid | Straight from their entries |
 | Solid CBR or CB7 | Streamed once, front to back, its pages kept as they are unpacked, so even a book of several GB opens without being downloaded whole |
-| PDFs and loose images | Fetched to the **Network cache** before the reader opens them; a PDF gets its cover once read |
+| PDFs and loose images | Fetched to the **Network cache** before the reader opens them; a PDF gets its thumbnail once read |
 
 A book's size and time are asked of its share as it opens, so one replaced there since its folder was listed opens as the new book, not from an old copy or with the old book's marks.
 
 The **Network cache** (Settings, 2 GB by default) also holds the kept pages. The least recently read goes out first.
 
-On WebDAV, books are read with HTTP Range requests. A server without them sends whole files, so its books are always fetched to the cache first, and get their covers once fetched.
+On WebDAV, books are read with HTTP Range requests. A server without them sends whole files, so its books are always fetched to the cache first, and get their thumbnails once fetched.
 
 #### How reads travel
 
@@ -156,7 +156,7 @@ On WebDAV, books are read with HTTP Range requests. A server without them sends 
 
 A server waking a sleeping disk is waited for. Connecting, signing in, listing and each read wait up to the **Network timeout** (advanced setting, 30 s by default).
 
-A book or page that shows nothing for 2 seconds while the reader's own requests go unanswered shows a spinner and "Waiting for network location…" until data arrives. Covers and scans on the same share do not count.
+A book or page that shows nothing for 2 seconds while the reader's own requests go unanswered shows a spinner and "Waiting for network location…" until data arrives. Thumbnails and scans on the same share do not count.
 
 ### Unreachable shares and refused sign-ins
 
@@ -184,7 +184,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 **Add library…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
 
-- It is browsed and read like a share: crumbs, favorites, history, bookmarks, covers and the reader work the same.
+- It is browsed and read like a share: crumbs, favorites, history, bookmarks, thumbnails and the reader work the same.
 - It is read-only: rename, delete, move, copy and New folder say so.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
 - A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
@@ -228,7 +228,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 | A book the Archive made no page images of | As from a WebDAV share |
 | A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included |
 
-- Favorites, history, bookmarks and covers work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
+- Favorites, history, bookmarks and thumbnails work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
 - The next chapter is the next book of the item, by name.
 - Everything is read-only.
 
@@ -271,15 +271,15 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - It is queued like a [copy](file-operations.md#operation-stack), with the same notification and Cancel, and goes on with the screen closed. A name already there asks: Replace, Keep both or Skip.
 - A download cut off or canceled leaves nothing behind.
 - A book the server gives only as pages has no file: it can't be downloaded, copied or converted, and Share sends its title and cover.
-- A downloaded book says **Downloaded** on its cover and opens from the device. Long-press it → **Read online** opens it from the server.
+- A downloaded book says **Downloaded** on its thumbnail and opens from the device. Long-press it → **Read online** opens it from the server.
 - It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
 - A scan's file leaves out the color cards and other leaves the Archive's web reader hides, so the copy has fewer pages than the book read online. The download asks the Archive which, and your place, bookmarks, hidden pages and thumbnail lead to the same pages in both. Where the Archive doesn't tell, only your place is moved: the copy opens as many pages back as it lacks, so you may see some pages again but skip none. Until you read on there, the book online still opens where you left it. Bookmarks, hidden pages and the thumbnail keep their numbers then.
 
 ### Network use
 
 - At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
-- Covers follow **Skip on metered connections**, and opening, downloading, copying or converting a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
-- The covers take at most 64 MB of the cache.
+- Thumbnails follow **Skip on metered connections**, and opening, downloading, copying or converting a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
+- The thumbnails take at most 64 MB of the cache.
 - Backups remember the catalogs you added, their servers and user names readable. The rest of an OPDS address is sealed [as passwords are](#passwords-and-backups). "Forget missing books" leaves books of online catalogs alone.
 
 ### What a catalog's server may do
@@ -287,7 +287,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 A catalog's lists and links are not trusted:
 
 - Links and redirects are followed over HTTPS only (plain HTTP within your own network), never from a public catalog into your network, at most five in a row. The Internet Archive's are followed only to `archive.org` and its subdomains.
-- Lists, covers and pages have size limits; a longer answer is refused.
+- Lists, thumbnails and pages have size limits; a longer answer is refused.
 - A sign-in goes to the catalog's own server alone, by the scheme and port you entered. A link to that server by another scheme or port, as one behind a proxy may write it, is asked there too.
 
 ## Metered connections and slow shares
@@ -308,7 +308,7 @@ Changing **Skip on metered connections** or **Actions I start on metered connect
 
 **Skip on metered connections** picks which optional network work waits on a metered connection. The choices, all on by default:
 
-- covers from shares
+- thumbnails from shares
 - reading books on shares to find duplicates
 - preloading pages from shares: pages beyond those shown, and the next chapter in a strip
 - automatic model or detector downloads
@@ -341,6 +341,6 @@ Auto measures the share's real reads:
 
 Auto counts the share slow below 2 MB/s or over 1 s to the first byte. The share's form shows what it measured.
 
-**Skip on slow shares** works like the metered choices. By default it skips reading books to find duplicates, preloading pages, and covers of books not on screen.
+**Skip on slow shares** works like the metered choices. By default it skips reading books to find duplicates, preloading pages, and thumbnails of books not on screen.
 
 A change to either reaches an open book's read-ahead and scans at once.

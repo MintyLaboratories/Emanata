@@ -90,7 +90,6 @@ internal class UpscaleSheet(
         val advanced = !prefs.keepSimple || prefs.upscaleQuality != LossyJxl.QUALITY || prefs.upscaleEffort != LossyJxl.EFFORT
         view.findViewById<View>(R.id.upscale_advanced).visibility = if (advanced) View.VISIBLE else View.GONE
         for ((step, ids) in STEPS) view.findViewById<View>(ids.first).setOnClickListener { pick(step) }
-        view.findViewById<TextView>(R.id.dialog_message).setText(R.string.upscale_warning)
         dialog = AlertDialog.Builder(activity)
             .setTitle(title)
             .setView(view)
@@ -141,7 +140,7 @@ internal class UpscaleSheet(
     /** The books to be upscaled: those that were not before. */
     private fun ahead(): List<UpscaleBook> = books.filterNot { it.done }
 
-    /** Shows each step's model, or that the books' differ, and the load of the heaviest chain. */
+    /** Shows each step's model, or that the books' differ, the load of the heaviest chain, and whether AI redraws the pages. */
     private fun syncModels() {
         val states = ModelDownloads.state.value.states
         for ((step, ids) in STEPS) {
@@ -152,6 +151,8 @@ internal class UpscaleSheet(
             val shown = !prefs.keepSimple || picked.any { it != null } || books.any { !AdvancedSettings.aiStep(step, it.kind) }
             for (id in listOf(ids.first, ids.second)) view.findViewById<View>(id).visibility = if (shown) View.VISIBLE else View.GONE
         }
+        val neural = ahead().map { it.chain(prefs, changed) }.any { c -> (c.models + c.alternates).any { it.neural } }
+        view.findViewById<TextView>(R.id.dialog_message).setText(if (neural) R.string.upscale_warning_neural else R.string.upscale_warning)
         view.findViewById<AiLoadBar>(R.id.ai_load_bar).pageMs = chains().maxOfOrNull { AiLoad.pageMs(it.models, times::estimate) } ?: 0
     }
 

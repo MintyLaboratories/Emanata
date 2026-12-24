@@ -46,7 +46,7 @@ class PageInfoTextTest {
     @Test
     fun aModelOverTheOutputCapSaysSo() {
         assertEquals(
-            "Reading size: 110% of its pixel size (as it fits the screen)\nShown without AI: too large (results stop at 32 MP)",
+            "Reading size: 110% of its pixel size (as it fits the screen)\nShown unprocessed: too large (results stop at 32 MP)",
             ai(AiNote(110.0, false, null, emptyList(), Fallback.TOO_LARGE))
         )
     }
@@ -71,6 +71,6 @@ class PageInfoTextTest {
     @Test
     fun withNothingKnownItSaysProcessed() {
         assertEquals("Processed", ai(AiNote(null, false, null, emptyList(), null)))
-        assertEquals("Shown without AI: a model wouldn't open", ai(AiNote(null, false, null, emptyList(), Fallback.UNOPENED)))
+        assertEquals("Shown unprocessed: a model wouldn't open", ai(AiNote(null, false, null, emptyList(), Fallback.UNOPENED)))
     }
 }

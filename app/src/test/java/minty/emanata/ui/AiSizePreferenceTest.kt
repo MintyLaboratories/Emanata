@@ -32,12 +32,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Settings › AI processing › Models by reading size: follows AI processing, says what a reading size is, stored when a handle is let go, its sentence live. */
+/** Settings › Image processing › Models by reading size: follows image processing, says what a reading size is, stored when a handle is let go, its sentence live. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AiSizePreferenceTest {
 
-    /** Turning AI processing on downloads the chain's models: kept off the network. */
+    /** Turning image processing on downloads the chain's models: kept off the network. */
     @get:Rule
     val downloads = OfflineDownloads()
 

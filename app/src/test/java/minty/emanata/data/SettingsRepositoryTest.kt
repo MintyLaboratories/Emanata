@@ -122,6 +122,44 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun screenBrightnessIsAutoUntilSetAndKeptInRange() {
+        assertEquals(ScreenBrightness(auto = true, percent = 50), repo.reader.value.screenBrightness)
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 30)
+        assertEquals(ScreenBrightness(auto = false, percent = 30), repo.reader.value.screenBrightness)
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 0)
+        assertEquals(ScreenBrightness.MIN, repo.reader.value.screenBrightness.percent)
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putInt("pref_screen_brightness", 900).commit()
+        assertEquals(ScreenBrightness.MAX, repo.reader.value.screenBrightness.percent)
+        prefs.reset()
+        assertEquals(ScreenBrightness(), repo.reader.value.screenBrightness)
+    }
+
+    @Test
+    fun screenBrightnessIsBackedUpAndMissingFromAnOldBackupIsAuto() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 30)
+        val saved = prefs.exportAll()
+        prefs.reset()
+        prefs.importAll(saved)
+        assertEquals(ScreenBrightness(auto = false, percent = 30), prefs.screenBrightness)
+        // One made before the setting was, and one with values of other types.
+        prefs.importAll(saved.filterKeys { !it.startsWith("pref_screen_brightness") } + ("pref_adjust_brightness" to -20))
+        assertEquals(ScreenBrightness(), prefs.screenBrightness)
+        assertEquals(-20, prefs.defaultAdjustments.brightness)
+        prefs.importAll(mapOf("pref_screen_brightness" to "30", "pref_screen_brightness_auto" to 0))
+        assertEquals(ScreenBrightness(), prefs.screenBrightness)
+    }
+
+    @Test
+    fun batterySaverLeavesTheChosenScreenBrightness() {
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 30)
+        setSaver(true)
+        assertTrue(repo.reader.value.thrift.lessReadAhead)
+        assertEquals(ScreenBrightness(auto = false, percent = 30), repo.reader.value.screenBrightness)
+        setSaver(false)
+        assertEquals(ScreenBrightness(auto = false, percent = 30), repo.reader.value.screenBrightness)
+    }
+
+    @Test
     fun getReturnsOneInstance() {
         assertSame(SettingsRepository.get(context), SettingsRepository.get(context))
     }

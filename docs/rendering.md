@@ -22,7 +22,7 @@ The numbers that decide which engine, size or quality a page gets.
 | `Calibration.OTHERS_SHARE`, `OTHERS_FLOOR_MS` | 0.10, 2 ms | Noise: a sample is redone when the app's other threads use more than the larger of a tenth of a core and 2 ms (one clock tick more where times come in ticks) | No recorded measurement |
 | `Calibration.REST_SHARE`, `REST_MIN_MS`, `REST_MAX_MS` | 0.3, 100 ms, 300 ms | Rest before each sample, as a share of the one before | Measured on the reference tablet: every setup within 5% of a fixed 300 ms rest, in 37 s instead of 44 s; with no rest the large cores fell from 0.95-1.05x to 1.14x the time of 8 threads |
 | `Calibration.HOT`, `LIGHT` | thermal status 2, 1 | Heat: calibration waits at moderate or above, then until below light. Reaching moderate while timing ends the run; where only the battery's temperature is known, often late | Android's thermal scale |
-| `Calibration.BATTERY_HOT_C`, `BATTERY_LIGHT_C` | 42 °C, 40 °C | Battery temperatures that stand for those statuses where there is no reliable thermal status. AI pauses and resumes by the same pair | 40 °C: common charging limits; the reference tablet stayed at 27-32 °C on a fast charger. 42 °C: no recorded measurement |
+| `Calibration.BATTERY_HOT_C`, `BATTERY_LIGHT_C` | 42 °C, 40 °C | Battery temperatures that stand for those statuses where there is no reliable thermal status. Image processing pauses and resumes by the same pair | 40 °C: common charging limits; the reference tablet stayed at 27-32 °C on a fast charger. 42 °C: no recorded measurement |
 | `CpuCores.CAPACITY_SHARE`, `CLOCK_SHARE` | 0.5, 0.7 | Which cores count as large: at least half the fastest's capacity, or 70% of its clock where capacity is unknown | No recorded measurement |
 
 ## Pages
@@ -56,21 +56,21 @@ The numbers that decide which engine, size or quality a page gets.
 | --- | --- | --- | --- |
 | `AiThresholds.UPSCALE_DEFAULT`, `UPSCALE_FLOOR` | 100%, 50% | Upscalers run only on pages shown larger than this share of their side; the setting stops at the floor | Decision. At half size a 2x result is always scaled away |
 | `AiThresholds.CLEANUP_DEFAULT` | 50% | Artifact removal and descreen run only on pages shown larger than this | Decision |
-| `ReadSize.ZOOM_FREE` | 1.15 | Beyond this zoom to printed size, AI thresholds judge the page at its printed size | Decision |
+| `ReadSize.ZOOM_FREE` | 1.15 | Beyond this zoom to printed size, processing thresholds judge the page at its printed size | Decision |
 | `PageClass` aspects | web below 0.60 or above 0.78; album 0.73-0.755 | Which printed size a book is judged at | Decision, around the album format's 0.741 |
-| `GrayPages.PAGE_MEAN`, `BLOCK_MEAN`, `BLOCK` | 1.5 codes, 8 codes, 64 px | Whether a page is gray, so AI output is kept gray | Synthetic pages: scanner fringes reached 7.3 codes in 64 px blocks, 14.7 in 32 px ones |
+| `GrayPages.PAGE_MEAN`, `BLOCK_MEAN`, `BLOCK` | 1.5 codes, 8 codes, 64 px | Whether a page is gray, so a model's output is kept gray | Synthetic pages: scanner fringes reached 7.3 codes in 64 px blocks, 14.7 in 32 px ones |
 | `ModelCatalog.VGG7_AUTO` | JPEG quality 80, 60, 40 | The noise level waifu2x art runs at | PC tests at qualities 85, 70 and 50. The exact bounds: no recorded measurement |
-| `EngineTiming.CPU_FASTER` (the AI CPU bar) | 1.7 | Tiled models that work on both: the CPU runs them only when its page is at least 1.7x as fast as the GPU's. Without a usable GPU setup, the CPU runs them at any speed | Decision; a test holds it equal to calibration's. Check: a light upscaler at 1.63x (438 against 712 ms) stays on the GPU |
+| `EngineTiming.CPU_FASTER` (the models' CPU bar) | 1.7 | Tiled models that work on both: the CPU runs them only when its page is at least 1.7x as fast as the GPU's. Without a usable GPU setup, the CPU runs them at any speed | Decision; a test holds it equal to calibration's. Check: a light upscaler at 1.63x (438 against 712 ms) stays on the GPU |
 | `EngineTiming.TRIAL_PAGES`, `TRIAL_GAP_MS` | 2 pages, 1 hour | A CPU pick must hold in two trials of 2 pages, an hour apart | Gap: one model's GPU pages stayed slow across 30 minutes and were faster 88 minutes later. Pages: as `EXPLORE_PAGES` |
-| `AiConditions.MAX_HEADROOM` | 0.9 | AI stops at this forecast thermal headroom, or at thermal status moderate | Set below 1.0, Android's severe throttling. In one nonstop run it was reached after 112 s, at status none |
+| `AiConditions.MAX_HEADROOM` | 0.9 | Image processing stops at this forecast thermal headroom, or at thermal status moderate | Set below 1.0, Android's severe throttling. In one nonstop run it was reached after 112 s, at status none |
 | `PageLimits.DEFAULT_TIMEOUT_MS`, `ReaderAi.WARM`, `MAX_TIMEOUT_MS` | 30 s, 2.5x, 120 s | Time a page's models get, by their catalog time, before the plain page stays | 2.5x: models took up to 1.5x as long warm, and one took 5.2 s in the reader against 3.4 s alone. 30 and 120 s: no recorded measurement |
 | `TileEngine.PACE_AFTER` | 4 tiles | Tiles run before their pace may predict that a page will miss its time | Reasoning: the first tile, left out, carries the GPU's warm-up. No recorded measurement |
-| `PageLimits.DEFAULT_MAX_OUTPUT_PIXELS` | 32 MP (32 x 2²⁰) | Largest AI input and output. Larger input: no model runs. Larger output: a 3x or 4x model runs as its 2x version where that fits, else the fallback setting decides (default: skip) | Memory: 128 MiB as ARGB. No recorded measurement |
+| `PageLimits.DEFAULT_MAX_OUTPUT_PIXELS` | 32 MP (32 x 2²⁰) | Largest model input and output. Larger input: no model runs. Larger output: a 3x or 4x model runs as its 2x version where that fits, else the fallback setting decides (default: skip) | Memory: 128 MiB as ARGB. No recorded measurement |
 | `ModelMemory.SHARE`, `AVAILABLE_SHARE` | 1/8 of RAM, 1/2 of free memory | The most a model may take; past it, it is refused | Models that opened to 2 GB and more got the app ended. The shares: no recorded measurement |
 | `QuickDescreen.MAX_BYTES` | 256 MiB | GPU memory the built-in descreen may hold; a larger page runs in tiles | Decision |
 | `PixelArt.GRID_CHANGES` | 16 | Places where colors change that each page side needs before xBRZ undoes blocks | Reasoning: 16 places on one grid by chance are about 1 in 2^15, and the frames of a page drawn at round coordinates rarely have as many. No recorded measurement |
 
-## AI tiles
+## Model tiles
 
 | Constant | Value | Decides | Rests on |
 | --- | --- | --- | --- |
@@ -106,5 +106,5 @@ The numbers that decide which engine, size or quality a page gets.
 ## See also
 
 - [How a calibration run goes](formats.md#how-a-run-goes) and [how the winner is picked](formats.md#how-the-winner-is-picked)
-- AI: [which models run at which size](ai-engine.md#which-models-run-at-which-size), [GPU or CPU](ai-engine.md#gpu-or-cpu), [tile sizes](ai-engine.md#larger-gpu-tiles-for-catalog-models), [shader tiles](ai-engine.md#measuring-and-tile-size)
+- Models: [which models run at which size](ai-engine.md#which-models-run-at-which-size), [GPU or CPU](ai-engine.md#gpu-or-cpu), [tile sizes](ai-engine.md#larger-gpu-tiles-for-catalog-models), [shader tiles](ai-engine.md#measuring-and-tile-size)
 - [Benchmarks](development.md#benchmarks)

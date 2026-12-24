@@ -97,7 +97,7 @@ class SettingsNetworkTest {
         // Defaults: Limited, Ask.
         assertEquals(context.getString(R.string.metered_use_limited), fragment.findPreference<Preference>(Prefs.KEY_METERED_USE)!!.summary.toString())
         assertEquals(MeteredUse.LIMITED.key, fragment.findPreference<ListPreference>(Prefs.KEY_METERED_USE)!!.value)
-        assertEquals(context.getString(R.string.metered_start_ask), fragment.findPreference<Preference>(Prefs.KEY_METERED_START)!!.summary.toString())
+        assertEquals(context.getString(R.string.metered_start_ask, "100 MB"), fragment.findPreference<Preference>(Prefs.KEY_METERED_START)!!.summary.toString())
         assertEquals(MeteredStart.ASK, Prefs(context).meteredStart)
     }
 
@@ -206,7 +206,7 @@ class SettingsNetworkTest {
         assertFalse(prefs.meteredNone)
         assertFalse(NetPolicy.rules.meteredNone)
         assertEquals(context.getString(R.string.metered_use_limited), fragment.summary(Prefs.KEY_METERED_USE))
-        assertEquals(context.getString(R.string.metered_start_ask), fragment.summary(Prefs.KEY_METERED_START))
+        assertEquals(context.getString(R.string.metered_start_ask, "100 MB"), fragment.summary(Prefs.KEY_METERED_START))
     }
 
     @Test
@@ -223,6 +223,9 @@ class SettingsNetworkTest {
         assertFalse(fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN_MB)!!.isEnabled)
         fragment.pick(Prefs.KEY_METERED_START, MeteredStart.ASK.key)
         assertTrue(fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN_MB)!!.isEnabled)
+        // Its summary names the size, as chosen.
+        fragment.pick(Prefs.KEY_METERED_WARN_MB, "50")
+        assertEquals(context.getString(R.string.metered_start_ask, "50 MB"), fragment.summary(Prefs.KEY_METERED_START))
         // The preset only follows the skip choices.
         assertEquals(context.getString(R.string.metered_use_limited), fragment.summary(Prefs.KEY_METERED_USE))
     }

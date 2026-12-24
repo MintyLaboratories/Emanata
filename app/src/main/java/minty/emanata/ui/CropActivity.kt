@@ -8,6 +8,7 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import minty.emanata.R
+import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Fit
 import minty.emanata.reader.Target
@@ -31,6 +32,7 @@ class CropActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ReaderBrightness.apply(window, Prefs(this).screenBrightness)
         setContentView(R.layout.activity_crop)
 
         val toolbar = findViewById<MaterialToolbar>(R.id.crop_toolbar)

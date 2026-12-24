@@ -142,7 +142,7 @@ Where growing does not clear them at a large font size, the ring falls back in s
 **Share** asks what to send. Each choice is a check box followed by what it sends:
 
 - the title,
-- the cover,
+- the cover: the page set as thumbnail, else the first not hidden,
 - the file, with its type icon, name and size.
 
 Title and cover are checked at first, then the last choice. A folder sends its title and cover.
@@ -397,8 +397,8 @@ Lossy re-encoding is the one step that changes pixels. The dialog says so, and t
 
 Solid RAR and 7z archives, told from their headers, unpack every page before the one asked for. So they are slow to jump around in and never read for seam checks.
 
-- With **Suggest repacking solid archives** (Settings → Library, on by default), opening one on the device offers **Repack as CBZ** (with In place and Embed metadata) or **Not now**.
-- The answer is kept for that book by its Book ID.
+- With **Suggest repacking solid archives** (Settings → Library, advanced, on by default), opening one on the device offers **Repack as CBZ** (with In place and Embed metadata), **Not now** or **Never suggest again**.
+- Not now is kept for that book by its Book ID. Never suggest again turns the setting off.
 - Repacking from there closes the reader; the operation shows in the library.
 
 ## Pack
@@ -458,7 +458,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - The folder's favorite, or an image's.
 - The folder's layout, kept as the book's own: "This folder" in the reader then keeps it for the book.
 - The folder's answer to reading tall pages as a strip.
-- The folder's AI choices: its default chain and its own models.
+- The folder's image processing choices: its default chain and its own models.
 - Read state: it is read when every image was, and resumes at the image read last.
 - The images' bookmarks and hidden images, on their pages.
 - The color adjustments of the image read last.
@@ -469,17 +469,17 @@ The same images packed again make the same book, which may have data of its own 
 
 ## Upscale
 
-**Upscale** (selection ⋮ → **Convert ›**) runs every page of a book on the device through AI models and writes the result as a new book.
+**Upscale** (selection ⋮ → **Convert ›**) runs every page of a book on the device through models and writes the result as a new book.
 
 - The new book is always `Book (upscaled).cbz`, or replaces the book with [In place](#in-place). A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`.
 - Pages come out at the models' own scale (2x, 3x or 4x) as lossy JPEG XL, quality 90 and effort 7. This can't be reversed.
 - Pages are decoded to 8-bit sRGB first, so wide color and 16-bit samples are lost.
-- The new book starts with AI off: its pages have been through it. All else kept for the book follows, as for the other actions.
+- The new book starts with image processing off: its pages have been through it. All else kept for the book follows, as for the other actions.
 - Books on shares and books already upscaled are left alone.
 
 ### The sheet
 
-- **Artifact removal**, **Descreen** and **Upscale**: the models the book is read with, its own, its folder's or its default chain's, also with AI processing off. A model picked here counts for this run only; nothing kept for the book or in Settings changes.
+- **Artifact removal**, **Descreen** and **Upscale**: the models the book is read with, its own, its folder's or its default chain's, also with image processing off. A model picked here counts for this run only; nothing kept for the book or in Settings changes.
 - Several books each keep their own models, shown as *Each book's own* where they differ. One picked here is used for that step of all of them.
 - The load bar shows the heaviest chain among them.
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
@@ -547,14 +547,14 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 | It waits | Until |
 | --- | --- |
 | The device is hot | It has cooled: 15 s at least, doubling to 2 min while no page finishes in between |
-| Battery saver pauses AI | Battery saver is off |
-| The reader's AI works | It has needed no model for 15 s, or longer where it keeps cutting pages short ([Whole books](ai-engine.md#whole-books)) |
+| Battery saver pauses image processing | Battery saver is off |
+| The reader processes pages | It has needed no model for 15 s, or longer where it keeps cutting pages short ([Whole books](ai-engine.md#whole-books)) |
 | This device is measured (calibration) | The measuring ends. The page under way is dropped, so it can |
 | The book is open in the reader | It is closed. Only the last step waits: the pages are made while it is read |
 | A model is downloading | It is here |
 | Too little memory is free | A model opens: tried after 15 s, doubling to 2 min. One that needs more than the device ever gives a model fails instead |
 
-- The device stays awake for heat, the reader's AI, a calibration, a download and memory. It may sleep for battery saver and an open book.
+- The device stays awake for heat, the reader's pages, a calibration, a download and memory. It may sleep for battery saver and an open book.
 - A page tells nothing until it is finished, so the device stays awake for up to 70 min on one: the hour it may take, and 10 min as for other operations.
 - Other operations wait behind it meanwhile. Cancel works in every pause.
 - In place, a book that changed since its pages were read is left as it is. One moved or deleted meanwhile gets no new file.
@@ -612,7 +612,7 @@ Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks known between its pages, each page by its new name, bound to a hash of the pages. Those are the checks already made, and those Compact and Make compatible make themselves (below). Other readers ignore it.
 - The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
 
-Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, AI picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
+Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, model picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
 
 Unchecked, an Emanata element the book already holds still follows its pages, as Embed metadata writes it:
 - Only what still holds for the book goes over (see [Emanata's element](#emanatas-element)), each page by its new name, bound to the new pages hash.
@@ -697,7 +697,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
 - After Compact and Make compatible, seams and pages seen follow the pages made anew too: they show the same pictures.
 - Compact and Make compatible also check the seams between pages whose pixels they decoded: PNG, lossless WebP and other lossless pages, and every page made compatible but a JPEG held in JPEG XL. A JPEG is recompressed without decoding it, so its seams wait for the reader, as do pages in a color profile or with transparent edges.
-- The book's facts (reading direction detected, slices, cover) follow only when every page did, in the same order.
+- The book's facts (reading direction detected, slices, thumbnail) follow only when every page did, in the same order.
 - After [Upscale](#spreads-joined-pages-and-direction), seams, pages seen and facts follow the enlarged pages too.
 - The rest is read again.
 - A book whose file stays, or that has a copy elsewhere, keeps its own.
@@ -854,7 +854,7 @@ When the comment would pass 65,535 bytes the oldest entries go first. No block i
 
 ## Book ID
 
-Everything kept for a book is kept by an ID made from its contents: favorite, read and Dropped marks, history, bookmarks, hidden pages, its own settings and color adjustments, cover, page previews, sizes and seams, facts, network copy.
+Everything kept for a book is kept by an ID made from its contents: favorite, read and Dropped marks, history, bookmarks, hidden pages, its own settings and color adjustments, thumbnail, page previews, sizes and seams, facts, network copy.
 
 - The ID is the XXH3-64 of the book's size, first 32 KB and last 32 KB (all of it under 64 KB).
 - It follows the book moved, renamed or copied anywhere, inside the app or not, even to another device.
@@ -866,7 +866,7 @@ Everything kept for a book is kept by an ID made from its contents: favorite, re
 
 - An index of path, size and modification time keeps each file's ID, so a file seen before is never read again for it.
 - On a share both ends of a book are asked for at once, and opening it next starts from them.
-- Listings find the IDs of unseen books in the background, except loose images and on shares whose covers are not made.
+- Listings find the IDs of unseen books in the background, except loose images and on shares whose thumbnails are not made.
 - A share that sends files only whole is never read for them: a book there gets its ID from its local copy once fetched.
 
 ## Re-encoded copies
@@ -887,7 +887,7 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 
 ## Forget missing books
 
-**Forget missing books** (Settings → Your data) scans every location for the books your library keeps data for, with progress and Cancel.
+**Forget missing books** (Settings → Data, advanced) scans every location for the books your library keeps data for, with progress and Cancel.
 
 ### The scan
 

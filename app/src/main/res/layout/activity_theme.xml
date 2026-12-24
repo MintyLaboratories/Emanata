@@ -147,6 +147,13 @@
                 style="@style/Widget.Emanata.SheetSection"
                 android:text="@string/theme_background" />
 
+            <TextView
+                android:id="@+id/theme_background_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/theme_background_hint"
+                android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/theme_background_image"
                 style="@style/Widget.Emanata.SheetPicker" />

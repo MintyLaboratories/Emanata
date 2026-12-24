@@ -14,7 +14,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/** The reader's AI indicator: shown a moment after models start while the setting is on, hidden at once, kept in the corner. */
+/** The reader's processing indicator: shown a moment after models start while the setting is on, hidden at once, kept in the corner. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AiDotTest {

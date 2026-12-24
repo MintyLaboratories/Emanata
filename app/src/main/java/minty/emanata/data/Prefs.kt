@@ -108,6 +108,19 @@ class Prefs(context: Context) {
         get() = bool(KEY_KEEP_ON, false)
         set(v) = put(KEY_KEEP_ON, v)
 
+    /** How bright the screen is while reading. */
+    var screenBrightness: ScreenBrightness
+        get() = ScreenBrightness(
+            auto = bool(KEY_SCREEN_BRIGHTNESS_AUTO, true),
+            percent = integer(KEY_SCREEN_BRIGHTNESS, ScreenBrightness.DEFAULT).coerceIn(ScreenBrightness.MIN, ScreenBrightness.MAX)
+        )
+        set(v) {
+            sp.edit()
+                .putBoolean(KEY_SCREEN_BRIGHTNESS_AUTO, v.auto)
+                .putInt(KEY_SCREEN_BRIGHTNESS, v.percent.coerceIn(ScreenBrightness.MIN, ScreenBrightness.MAX))
+                .apply()
+        }
+
     /** ltr | rtl | ttb ([ReaderLayout.DIRS]) */
     var readingDir: String
         get() = ReaderLayout.dirOf(sp.getString(KEY_READING_DIR, null))
@@ -324,8 +337,9 @@ class Prefs(context: Context) {
         get() = bool(KEY_VOLUME_KEYS, false)
         set(v) = put(KEY_VOLUME_KEYS, v)
 
+    /** A vertical swipe on a page changes [screenBrightness]. */
     var brightnessGesture: Boolean
-        get() = bool(KEY_BRIGHTNESS_GESTURE, true)
+        get() = bool(KEY_BRIGHTNESS_GESTURE, false)
         set(v) = put(KEY_BRIGHTNESS_GESTURE, v)
 
     var doubleTapZoom: Boolean
@@ -627,7 +641,7 @@ class Prefs(context: Context) {
         get() = bool(KEY_SAVER_SCANS, true)
         set(v) = put(KEY_SAVER_SCANS, v)
 
-    /** While battery saver is on, AI processing pauses ([Thrift]). */
+    /** While battery saver is on, image processing pauses ([Thrift]). */
     var saverAi: Boolean
         get() = bool(KEY_SAVER_AI, true)
         set(v) = put(KEY_SAVER_AI, v)
@@ -676,9 +690,9 @@ class Prefs(context: Context) {
         get() = str(KEY_METERED_WARN_MB, DEFAULT_METERED_WARN_MB.toString()).toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_METERED_WARN_MB
         set(v) = put(KEY_METERED_WARN_MB, v.toString())
 
-    // ---------------------------------------------------------------- AI processing
+    // ---------------------------------------------------------------- image processing
 
-    /** "AI model downloads": true (default, "Ask before each download") asks before each download the user did not just confirm; false: never asks. */
+    /** "Model downloads": true (default, "Ask before each download") asks before each download the user did not just confirm; false: never asks. */
     var modelAsk: Boolean
         get() = str(KEY_MODEL_ASK, MODEL_ASK) != MODEL_NEVER
         set(v) = put(KEY_MODEL_ASK, if (v) MODEL_ASK else MODEL_NEVER)
@@ -698,7 +712,7 @@ class Prefs(context: Context) {
         get() = bool(KEY_AI_PACE_WARN, true)
         set(v) = put(KEY_AI_PACE_WARN, v)
 
-    /** "Suggest AI models": whether the reader offers a model for books that would gain from one, uses it, or does neither. */
+    /** "Suggest models": whether the reader offers a model for books that would gain from one, uses it, or does neither. */
     var aiSuggest: AiSuggest
         get() = AiSuggest.of(sp.getString(KEY_AI_SUGGEST, null))
         set(v) = put(KEY_AI_SUGGEST, v.key)
@@ -927,6 +941,8 @@ class Prefs(context: Context) {
         private const val KEY_CHARSET = "pref_name_charset"
         private const val KEY_FULLSCREEN = "pref_fullscreen"
         private const val KEY_KEEP_ON = "pref_keep_screen_on"
+        private const val KEY_SCREEN_BRIGHTNESS = "pref_screen_brightness"
+        private const val KEY_SCREEN_BRIGHTNESS_AUTO = "pref_screen_brightness_auto"
         private const val KEY_READING_DIR = "pref_reading_dir"
         private const val KEY_PAGE_MODE = "pref_page_mode"
         private const val KEY_FIT = "pref_fit"
@@ -1068,12 +1084,13 @@ class Prefs(context: Context) {
             KEY_DOUBLE_TAP_ANYWHERE, KEY_FLING, KEY_TAP_ZONES_MIRROR, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_SHORTEN_PREFIXES, KEY_PATHVIEW, KEY_LIST_STATUSBAR, KEY_QUICK_FAB,
             KEY_AUTO_CROP, KEY_PER_SERIES, KEY_LINEAR_LIGHT, KEY_GROUP_FAVORITES, KEY_DETECT_DIRECTION, KEY_SITE_ICONS_DDG, KEY_COVER_ALONE, KEY_JOIN_SPREADS,
             KEY_HIDE_TAGS, KEY_PAIR_VARIANTS, KEY_COVER_FRONTS, KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE,
-            KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_SIMILAR_SHARES, KEY_METERED_WARN, KEY_METERED_NONE
+            KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_SIMILAR_SHARES, KEY_METERED_WARN, KEY_METERED_NONE,
+            KEY_SCREEN_BRIGHTNESS_AUTO
         ) + TABS.flatMap { listOf(viewKey(it, VIEW_GRID), sortKey(it, SORT_FOLDERS_FIRST)) }
 
         private val INT_KEYS = setOf(
             KEY_SPACING, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONE_WIDTH, KEY_ADJUST_BRIGHTNESS, KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION,
-            KEY_COVER_SPACING, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE
+            KEY_COVER_SPACING, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_SCREEN_BRIGHTNESS
         ) + TABS.flatMap { listOf(viewKey(it, VIEW_COLUMNS), viewKey(it, VIEW_ROWS)) }
 
         private val STRING_KEYS = setOf(

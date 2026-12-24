@@ -218,13 +218,19 @@
             android:layout_height="wrap_content"
             android:textColor="?attr/colorOnReader"
             android:textSize="15sp"
-            tools:text="Brightness +12" />
+            tools:text="Screen brightness 40%" />
 
-        <minty.emanata.ui.SignedBar
+        <com.google.android.material.progressindicator.LinearProgressIndicator
             android:id="@+id/brightness_bar"
             android:layout_width="160dp"
-            android:layout_height="4dp"
-            android:layout_marginTop="@dimen/space_2" />
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:max="100"
+            app:indicatorColor="?attr/colorOnReader"
+            app:indicatorTrackGapSize="0dp"
+            app:trackColor="?attr/colorReaderTrack"
+            app:trackStopIndicatorSize="0dp"
+            app:trackThickness="4dp" />
     </LinearLayout>
 
     <com.google.android.material.card.MaterialCardView

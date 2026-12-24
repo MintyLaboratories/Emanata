@@ -131,12 +131,13 @@ data class ReaderSettings(
     val zoomScaling: Scaling = Scaling.DEFAULT,
     val thumbScaling: Scaling = Scaling.DEFAULT,
     val thrift: Thrift = Thrift.NONE,
-    /** The AI models chosen in Settings, by default chain, while AI processing is on; null while off. */
+    /** The AI models chosen in Settings, by default chain, while image processing is on; null while off. */
     val ai: Map<ChainKind, AiPicks>? = null,
-    /** The reader's AI indicator shows ([Prefs.aiDot]). */
+    /** The reader's processing indicator shows ([Prefs.aiDot]). */
     val aiDot: Boolean = false,
     /** What optional network work is skipped on metered connections and slow shares: read-ahead and scans of share books. */
-    val netRules: NetRules = NetRules()
+    val netRules: NetRules = NetRules(),
+    val screenBrightness: ScreenBrightness = ScreenBrightness()
 ) {
     companion object {
         fun from(p: Prefs, saving: Boolean = false) = ReaderSettings(
@@ -184,7 +185,8 @@ data class ReaderSettings(
             thrift = Thrift.of(saving, p),
             ai = if (p.aiEnabled) ChainKind.entries.associateWith { AiPicks.of(p, it) } else null,
             aiDot = p.aiDot,
-            netRules = p.netRules
+            netRules = p.netRules,
+            screenBrightness = p.screenBrightness
         )
     }
 }

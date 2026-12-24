@@ -50,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 
-/** The theme's image around the reader's pages, with "Around the page" on Theme. */
+/** The theme's image around the reader's pages, with Image background on Theme. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w600dp-h900dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

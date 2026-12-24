@@ -12,16 +12,16 @@ The settings screen and what each section holds.
 
 ### Keep it simple
 
-**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, their titles show in the accent color.
+**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, their titles show in the accent color. A section with advanced settings only, such as Performance, is hidden whole.
 
 ### Search
 
 **Search** (toolbar) finds settings by title, description or any of a list's options.
 
 - It ignores case and accents, and lists title matches first.
-- Each result shows its section. An AI step also shows its chain.
+- Each result shows its section, and its heading there. A step shows its chain.
 - Tapping a result expands its section, scrolls to it and tints it briefly.
-- With Keep it simple on, matching advanced settings are listed too. The one opened shows without turning anything on.
+- With Keep it simple on, matching advanced settings are listed too. The one opened shows until Keep it simple changes or you leave Settings; nothing is turned on.
 
 ### When changes apply
 
@@ -44,7 +44,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins keep their colors; Save as… copies one. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
   - **Preview:** real components in the theme's light and dark, side by side; in a narrow window, one under the other.
   - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives all of that mode anew, as every color must read on the new surfaces (dark mode's also changes the reader's accent, which both modes share). A key's button opens the color picker: hexagon swatches, a lightness × chroma square with a hue strip, a hex field (`#RRGGBB` or `#RGB`), a row of the last 8 colors picked and the mode's key colors, and the key's contrast against the mode's background (none for Background itself; the derived color may be moved to reach the ratios above). OK applies it; Cancel or Back changes nothing; turning the device keeps the picker and what was typed. On a keyboard, left and right change the square's chroma; Enter makes up and down change its lightness, and Enter again lets them move on.
-  - **Background image:** a picture behind the library, and [around the page](reader.md#around-the-page) where chosen, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
+  - **Background image:** a picture behind the library, and around the pages where [Image background](reader.md#image-background) is Theme, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
     - **Image:** none; one of the app's drawings (every built-in comes with its own, System with none); or **Add a picture…** (JPEG, PNG, WebP, AVIF or JPEG XL, at most 210 megapixels; 40 for WebP, AVIF, JPEG XL, progressive JPEG and interlaced PNG, which decode whole). The app keeps a private copy: at most 3840 pixels a side and 2 MB, without location or other metadata. It never reads the original again, and deletes the copy once no theme shows it. Turning the device while one is added keeps adding it; leaving the Theme screen stops it.
     - **Opacity:** 0-100%, 25% by default (Emanata's 12%).
     - **Size** (Fill the screen, Fit the screen, Original size, Tile) and **Position** (nine points).
@@ -67,36 +67,31 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 - **Titles:** [Title display and Shorten repeated prefixes](library.md#title-display).
 - **Show path bar**, **Show status bar in the library** and **Show the grid/list button** (all on).
-- **Buttons and menus:** [Toolbar buttons](library.md#toolbar-buttons), the [grid/list button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
+- **Buttons and menus** (advanced): [Toolbar buttons](library.md#toolbar-buttons), the [grid/list button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
 - **Handedness** (right by default): the side the floating button and operation bubbles are on, and the way [Rotate image](reader.md#wide-pages-in-portrait) turns wide pages.
 
 ## Reader
 
-- **Start in fullscreen** (on).
-- **Keep the screen on while reading** (off).
 - **[Resume where I left off](reader.md#resume-where-i-left-off):** Ask (default), Yes or No.
 - **Auto next chapter** (on): the next chapter opens when one ends.
-- **Previous chapter on repeated back:** 2 (default) or 3 backs on a first page open the previous chapter, or none do.
-- **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
-- **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
-- **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
-- **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
-- **Hide scanner tag pages** (off) at a book's end.
-- **Inserted pages (like 156b)** (show alone), **Pair variant covers** (off) and **Wraparound covers: front only** (off), all advanced: [covers and inserted pages](reader.md#covers-and-inserted-pages).
+- **Previous chapter on repeated back** (advanced): 2 (default) or 3 backs on a first page open the previous chapter, or none do.
+- **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none; advanced), and **Page gap** (0).
+- **Detect reading direction** (advanced, on): [how](reader.md#detect-reading-direction).
+- **Hide scanner tag pages** (advanced, off) at a book's end.
 - **Auto-crop margins** (off).
 - **Per-folder layout** (on): a folder keeps its own direction, or whole layout.
-- **Preload pages:** off, 1, 2 (default), 4 or 6 pages ahead.
+- **Preload pages** (advanced): off, 1, 2 (default), 4 or 6 pages ahead.
 - **[Auto-scroll](reader.md#auto-scroll) speed:** 3 screen heights per minute by default.
 
 ### Linear-light scaling
 
-**Linear-light scaling** (off by default) shrinks pages and covers in linear light, so halftones and screentones keep their brightness. Thin dark lines come out lighter. Enlarging stays in sRGB.
+**Linear-light scaling** (advanced, off by default) shrinks pages and thumbnails in linear light, so halftones and screentones keep their brightness. Thin dark lines come out lighter. Enlarging stays in sRGB.
 
 ### Scaling
 
 All advanced:
 
-- **Scaling** of pages at rest, of zoom, and of thumbnails and covers: Hermite, Bicubic, Lanczos3 (default) or Lanczos6.
+- **Scaling** of pages at rest, of zoom, and of thumbnails: Hermite, Bicubic, Lanczos3 (default) or Lanczos6.
 - **Anti-ringing** when enlarging (0%) and when shrinking (50%): holds back the halos sharp filters leave beside hard edges.
 - **[Sharpen after scaling](formats.md#sharpen-after-scaling)** (0%).
 
@@ -104,13 +99,27 @@ All advanced:
 
 **Tall page threshold** (advanced, 1.20 by default): how much taller than the screen's shape a page must be to count as [tall](reader.md#tall-pages).
 
-## Default adjustments
+### Page grouping
 
-**Brightness**, **Contrast** and **Saturation** (all 0) for every book.
+- **Spreads** (Merge), **Two-page spread** (off) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
+- **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
+- **Join spreads by their edges** (on), **Inserted pages (like 156b)** (show alone), **Pair variant covers** (off) and **Wraparound covers: front only** (off), all advanced: [Spreads](reader.md#spreads), [covers and inserted pages](reader.md#covers-and-inserted-pages).
 
-## AI processing
+## Screen
 
-**AI processing** is off by default.
+- **[Screen brightness](reader.md#screen-brightness)**: **Auto** (on), and a slider (50%) for a brightness of your own while reading.
+- **Swipe vertically to change brightness** (off): changes Screen brightness and turns its Auto off.
+- **Start in fullscreen** (on).
+- **Keep the screen lit** (off) while reading.
+- **[Image background](reader.md#image-background)** (Black): what shows around the page. The picture behind the library is **Background image**, in [Theme](#general).
+
+### Default adjustments
+
+**Brightness**, **Contrast** and **Saturation** (all 0) of every book's pages. They change the page's colors, not the screen.
+
+## Image processing
+
+**Image processing** is off by default.
 
 ### Chains and steps
 
@@ -148,7 +157,7 @@ Under each chain's pickers a load estimate bar sums its models' page times on a 
 
 - Green below 10 s, yellow to 20 s, red past it.
 - It shows no unit or numbers. TalkBack reads it as light, moderate or heavy.
-- When a chain's load estimate is red, the switch's summary notes that heat or battery saver may pause AI processing. It names heat alone while **Pause AI processing** is off.
+- When a chain's load estimate is red, the switch's summary notes that heat or battery saver may pause image processing. It names heat alone while **Pause image processing** is off.
 
 Where a model's page time comes from:
 
@@ -212,21 +221,21 @@ Models that take 16 s or more on the reference tablet are offered only with Keep
 
 ### Downloads and the Models list
 
-A chosen model downloads at once, after asking first while **AI model downloads** says so (below).
+A chosen model downloads at once, after asking first while **Model downloads** says so (below).
 
 - A slider's level downloads as the picker closes.
 - A level passed over on the way stops what the pages shown fetched for it. That is deleted as the picker closes unless it was there or on its way before.
 - A download cut short with the app resumes as Settings open.
 
-#### AI model downloads
+#### Model downloads
 
-**AI model downloads** (Settings → AI processing) covers AI models and the cover text detector:
+**Model downloads** (Settings → Image processing) is for models and the cover text detector:
 
 - **Ask before each download** (default): a download you did not just confirm asks first.
-  - Choosing a model in Settings or the reader, or turning AI processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
+  - Choosing a model in Settings or the reader, or turning image processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
   - **Not now** keeps the choice. The model shows as waiting for your OK until you choose it again or tap Download in Models.
   - Downloads the app would start by itself wait the same way: chosen models as Settings open, the cover text detector when a cover needs it.
-  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: one dialog naming all that a page misses, once per model each time you open the reader. After **Not now**, those pages show without AI until the next time.
+  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: one dialog naming all that a page misses, once per model each time you open the reader. After **Not now**, those pages show unprocessed until the next time.
   - **Page info** of such a page names the models waiting for your OK; **Allow** downloads them.
   - After your OK, metered connection settings still apply.
   - Download in Models is your OK: it never asks.
@@ -265,7 +274,7 @@ Imported models are marked as such (no license is claimed), are offered at their
 
 ### Battery
 
-Battery saver pauses AI processing unless **Pause AI processing** is off. Pages processed before still show.
+Battery saver pauses image processing unless **Pause image processing** is off. Pages processed before still show.
 
 ### In the reader
 
@@ -280,11 +289,11 @@ A page shows at once, then its processed version takes its place at the same siz
 
 A book read right to left runs the Manga chain, others Everything else.
 
-- Reader settings → AI processing → **Default chain** can pick one for the book's whole folder (**Same for the whole folder**, on by default) or for the book alone. Both are kept with the library's data.
-- **This book** gives the book its own models, kept with its other data. They run even while AI processing is off.
+- Reader settings → Image processing → **Default chain** can pick one for the book's whole folder (**Same for the whole folder**, on by default) or for the book alone. Both are kept with the library's data.
+- **This book** gives the book its own models, kept with its other data. They run even while image processing is off.
 - **This folder** gives models to every book in the folder without its own, kept with the library's data.
   - Only the steps picked there are the folder's (**None** included). The others follow the default chain, later changes to it too.
-  - They wait while AI processing is off. Picking one turns it on. Removing the last one turns it off when no default chain or other folder has a model.
+  - They wait while image processing is off. Picking one turns it on. Removing the last one turns it off when no default chain or other folder has a model.
 - **Default** follows Settings, and a change there changes that default chain.
   - From **This book** it goes back to the folder's models, when it has some.
   - From **This folder** it removes the folder's models, for every book in it.
@@ -301,7 +310,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 ### Models by reading size
 
-**Models by reading size** (Settings → AI processing, advanced) skips AI on pages read too small to gain from it. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left without AI.
+**Models by reading size** (Settings → Image processing, advanced) skips models on pages read too small to gain from them. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left unprocessed.
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|
@@ -310,8 +319,8 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 - The handles may cross. A sentence under the slider says what they do.
 - Descreen follows the cleanup handle, like artifact removal.
-- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when that fits, else as *Fallback upscaler for large pages* says (see [How AI processing runs](ai-engine.md#output-over-32-mp)).
-- With Keep it simple on, sizes set away from the defaults show in the AI processing switch's summary.
+- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when that fits, else as *Fallback upscaler for large pages* says (see [How image processing runs](ai-engine.md#output-over-32-mp)).
+- With Keep it simple on, sizes set away from the defaults show in the image processing switch's summary.
 
 #### Reading size
 
@@ -332,7 +341,7 @@ A spread prints at the height of the book's pages.
 
 ### Fallback upscaler for large pages
 
-**Fallback upscaler for large pages** (Settings → AI processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before a model runs.
+**Fallback upscaler for large pages** (Settings → Image processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before a model runs.
 
 | Choice | What happens |
 |---|---|
@@ -344,11 +353,11 @@ A spread prints at the height of the book's pages.
 - A 4× upscaler reaches 32 MP from pages of about 2.1 MP; any upscaler, its 2× version included, from about 8.4 MP.
 - A 2× version whose download failed counts as none.
 - Changing it makes the pages it applies to again.
-- With Keep it simple on, a choice other than None shows in the AI processing switch's summary.
+- With Keep it simple on, a choice other than None shows in the image processing switch's summary.
 
-### AI indicator
+### Processing indicator
 
-**AI indicator** (Settings → AI processing, advanced; off by default) is a small teal dot outlined in magenta in the reader's bottom right corner. It shows while models work on a page of the open book, read-ahead included.
+**Processing indicator** (Settings → Image processing, advanced; off by default) is a small teal dot outlined in magenta in the reader's bottom right corner. It shows while models work on a page of the open book, read-ahead included.
 
 - It shows after 0.3 s of work.
 - It hides once the queue is done, put off (heat, battery saver) or gave up.
@@ -356,19 +365,19 @@ A spread prints at the height of the book's pages.
 - It stays inside the screen's insets and rounded corner, clear of the bars.
 - On a page drawn turned (*Rotate image*) it moves to the corner that is the page's bottom right as it is read: the screen's bottom left, or its top right when left-handed.
 
-### Warn when AI can't keep up
+### Warn when processing can't keep up
 
-**Warn when AI can't keep up** (Settings → AI processing; on by default) lets the reader say when pages are turned before AI has finished them. Off, it never does.
+**Warn when processing can't keep up** (Settings → Image processing; on by default) lets the reader say when pages are turned before they are processed. Off, it never does.
 
-- The note is a bar at the bottom of the reader for 8 s: "AI can't keep up with your reading pace (4 of the last 10 pages)". It has two buttons:
-  - **Turn off for this folder** leaves every book in the folder without AI, except books with their own models. It picks **None** at every step for the folder, so **This folder** in the reader sheet shows it and changes it back. For a book with its own models, or one opened from another app, it reads **Turn off for this book** and does the same for that book alone. AI processing itself stays on.
-  - **AI settings** opens the reader settings sheet at full height, scrolled to AI processing.
-- It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
+- The note is a bar at the bottom of the reader for 8 s: "Processing can't keep up with your reading pace (4 of the last 10 pages)". It has two buttons:
+  - **Turn off for this folder** leaves every book in the folder unprocessed, except books with their own models. It picks **None** at every step for the folder, so **This folder** in the reader sheet shows it and changes it back. For a book with its own models, or one opened from another app, it reads **Turn off for this book** and does the same for that book alone. Image processing itself stays on.
+  - **Change models** opens the reader settings sheet at full height, scrolled to image processing.
+- It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How image processing runs](ai-engine.md#when-processing-cant-keep-up).
 - At most once an hour, across books and app restarts. A change of the models that run (other models picked, or a book opened whose models differ: its own or its folder's, Manga or Everything else) starts the count and the hour over.
 
-### Suggest AI models
+### Suggest models
 
-**Suggest AI models** (Settings → AI processing; needs AI processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
+**Suggest models** (Settings → Image processing; needs image processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
 
 - **Ask** (default): a bar at the bottom of the reader offers the model with three buttons.
   - **Use** picks it for the book's folder at Artifact removal. The other steps still follow the default chain.
@@ -390,18 +399,17 @@ Good to know:
 
 - Tap zone layout (or off), width (5 to 33% of the screen, 15% by default; grayed while off) and right-to-left mirroring.
 - **Use volume keys to turn pages** (off).
-- **Swipe vertically to change brightness** (on).
 - **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in the tap zones wait for a possible second tap, which zooms.
-- **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
+- **Momentum scrolling** (advanced, on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
 ## Library
 
 - [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
-- **Show hidden files** (off).
-- **Show covers** (on) in lists and grids. Off, icons show.
-- [Suggest repacking solid archives](file-operations.md#solid-archives).
-- [Cover shape, Cover fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
+- **Show hidden files** (advanced, off).
+- **Show thumbnails** (on) in lists and grids. Off, icons show.
+- [Suggest repacking solid archives](file-operations.md#solid-archives) (advanced, on).
+- [Thumbnail shape, Thumbnail fit, Crop anchor (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
 - [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 
@@ -415,7 +423,7 @@ Good to know:
 - **Lists series only** (off for a site you add) is for a site with pages for series but none for single issues or volumes, where a number finds nothing or other titles: [Search…](file-operations.md#search) and [Drop…](library.md#drop) then leave a book's number out. What you type yourself is sent as typed.
 - The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
 - **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
-- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
+- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (advanced, off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
 - Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off). MangaUpdates and AniList are set to list series only.
 - Backups include the sites.
 
@@ -425,18 +433,18 @@ Good to know:
 
 ## Network
 
-[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Find duplicate files on network shares** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
+[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Find duplicate files on network shares** (advanced, off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
 
 ## Battery
 
-Each acts only while Android's battery saver is on. All are on by default.
+Each acts only while Android's battery saver is on. All are on by default, and all but Pause image processing are advanced.
 
 | Setting | While battery saver is on |
 |---|---|
-| **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
+| **Thumbnails from the first layer only** | Thumbnails of layered images stay at their quick first layer |
 | **Preload fewer pages** | At most one screen is preloaded, and nothing from the network |
 | **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
-| **Pause AI processing** | No new pages are processed. Pages processed before still show |
+| **Pause image processing** | No new pages are processed. Pages processed before still show |
 
 ## Performance
 
@@ -453,7 +461,7 @@ The first calibration's screen also asks:
 | Question | Choices | Later |
 |---|---|---|
 | **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#libraries) | Long-press the device in the Locations sheet |
-| **AI model downloads** | Ask before each download (default) / Never ask | Settings → AI processing |
+| **Model downloads** | Ask before each download (default) / Never ask | Settings → Image processing |
 | **Background network use on metered connections** | None / Limited (default) / Full, and whether to ask before large books and models (on by default; off allows them) | Settings → Network |
 
 - Each answer counts at once.
@@ -471,27 +479,26 @@ The first calibration's screen also asks:
 ### Running it again
 
 - After a system update a banner in the library offers it again ("Optimize for this device (~N s)": Start, Later, Skip).
-- **Recalibrate** runs it any time.
+- **Recalibrate** (advanced) runs it any time.
 
 ### Heat and battery
 
 - Too warm or under 20% battery, it says so and stops.
 - With battery saver on it offers saver's settings or **Measure anyway**. That measurement is replaced by the next run without saver.
 
-## Your data
+## Data
 
-- **Reading statistics:** [what they count](library.md#statistics).
-- **Clear reading statistics:** also in Reading statistics in the library. Read marks stay.
+- **Reading statistics:** [what they count](library.md#statistics). **Clear** there sets them back to zero; read marks stay.
 - **Export backup** and **Restore backup:** [what a backup holds](library.md#backup-and-restore), and [what is sealed in it](locations.md#passwords-and-backups).
-- **Forget missing books:** [finds books that are gone](file-operations.md#forget-missing-books) and forgets those you choose.
+- **Forget missing books** (advanced): [finds books that are gone](file-operations.md#forget-missing-books) and forgets those you choose.
 
-## Storage & cache
+### Clear and reset
 
-Every Clear or Reset asks first, Clear reading statistics included.
+Each asks first. All but Clear cache are advanced.
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
+| **Clear cache** | Thumbnails, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
 | **Clear all history** | History, with the page each book was left on | |

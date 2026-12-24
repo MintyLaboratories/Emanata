@@ -52,7 +52,7 @@ app/src/main/java/minty/emanata/
                              with checks), ShareUpload (books written to shares),
                              UpscaleJournal (Upscale runs to go on with),
                              FileWork, FileClipboard
-  ai/                        AI page processing: LibNcnn (JNI), TilePlan,
+  ai/                        Image processing: LibNcnn (JNI), TilePlan,
                              ModelProbe, TileEngine, Sessions, AiPages; models:
                              ModelCatalog, ModelStore + ModelDownloader,
                              ModelDownloads; TextDetector (wraparound
@@ -62,7 +62,7 @@ app/src/main/java/minty/emanata/
   reader/                    PageSource implementations + factory, Filters,
                              Decoders (image decoding), BitmapUtils
   ui/                        ListActivity, ViewerActivity, Settings*, AboutActivity,
-                             ModelsActivity (AI models),
+                             ModelsActivity (Models),
                              CropActivity + CropView, PagesActivity + ThumbAdapter,
                              ZoomImageView, PageAdapter, BookAdapter
   util/                      Formats, NaturalOrder, FileUtils, Languages (those
@@ -404,7 +404,7 @@ Findings:
 - 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and a model whose output would pass 32 MP runs as its 2x version or as the fallback upscaler says, never on a reduced input ([AI engine](ai-engine.md#output-over-32-mp)).
 - Chosen models add up: Settings show the chain and warn when the catalog times of its models together pass the same two thirds of the page time (Artifact Removal Fast v2, Descreen Hard Fast v3 and LSDIR Compact C3 4x: 34.5 s).
 - All 15 downloaded from the repository, stopped after 0.5 MB and resumed, matched their SHA-256 and finished a page within the page time.
-- Under battery saver a page pauses at once; with Pause AI processing off it runs, at about half speed.
+- Under battery saver a page pauses at once; with Pause image processing off it runs, at about half speed.
 
 ### Model survey
 
@@ -413,7 +413,7 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | Models | License | Source | Result |
 |---|---|---|---|
 | OpenComic AI Artifact Removal Fast v2; Descreen Hard Fast v2 and v3; Upscale Fast v2 2x, 3x, 4x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog |
-| OpenComic AI Artifact Removal Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog, untiled where a page fits ([AI engine](ai-engine.md#untiled-pages)): 3.0 s a page, 12.6 s in tiles |
+| OpenComic AI Artifact Removal Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog, untiled where a page fits ([How image processing runs](ai-engine.md#untiled-pages)): 3.0 s a page, 12.6 s in tiles |
 | OpenComic AI Upscale Fast v3 2x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 20.2 and 20.0 s started cool (two runs), 27.5 s warm |
 | OpenComic AI Upscale Fast v3 3x, 4x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | GPU tiles show seams in both precisions; CPU: 56 and 79 s |
 | OpenComic AI Descreen Hard Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 84 s |

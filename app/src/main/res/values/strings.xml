@@ -105,8 +105,8 @@
     <string name="share_password_clear">Clear password</string>
     <string name="share_password_cleared">The saved password is removed when you save</string>
     <string name="share_password_none">No password is saved</string>
-    <string name="share_thumbnails">Load covers</string>
-    <string name="share_thumbnails_hint">Turn off for slow drives. Covers already made still show.</string>
+    <string name="share_thumbnails">Load thumbnails</string>
+    <string name="share_thumbnails_hint">Turn off for slow drives. Thumbnails already made still show.</string>
     <string name="share_speed">Speed</string>
     <!-- Three choices side by side: short words. -->
     <string name="share_speed_auto">Auto</string>
@@ -122,7 +122,7 @@
     <string name="share_speed_unmeasured">Not measured yet: open a book from it to measure it</string>
     <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
-    <string name="share_speed_hint_slow">Slow shares skip what\'s chosen in Settings › Network › Skip on slow shares</string>
+    <string name="share_speed_hint_slow">Slow shares skip some background reading</string>
     <string name="share_http_warning">Plain http: the password and comics cross the network unencrypted</string>
     <string name="share_save_failed">The password couldn\'t be saved securely; try again</string>
     <!-- Under a field; the path after "such as" is an example and stays as it is. -->
@@ -291,8 +291,8 @@
     <!-- %1$s: the card, drive or share the book was on. -->
     <string name="book_storage_removed">%1$s was removed, so the book was closed</string>
     <string name="folder_gone">That folder no longer exists</string>
-    <!-- Brightness drag indicator: %1$s is the signed value, e.g. "+12", "−20", "0". -->
-    <string name="brightness_indicator">Brightness %1$s</string>
+    <!-- Shown while a swipe changes screen_brightness. %1$d: 1 to 100. -->
+    <string name="brightness_indicator">Screen brightness %1$d%%</string>
     <string name="menu_show_hidden">Show hidden files</string>
     <string name="menu_hide_hidden">Hide hidden files</string>
     <string name="grid_size">Grid dimensions</string>
@@ -313,18 +313,22 @@
     <string name="density_large">Large</string>
     <string name="density_extra_large">Extra large</string>
     <string name="density_huge">Huge</string>
-    <string name="pref_cover_shape">Cover shape</string>
-    <string name="cover_shape_book" translatable="false">2:3</string>
-    <string name="cover_shape_wide" translatable="false">3:4</string>
-    <string name="cover_shape_cell">Cell shape</string>
-    <string name="pref_thumb_fit">Cover fit</string>
-    <!-- Actions: Fill crops a cover to its cell, Fit shows it whole. -->
+    <string name="pref_thumb_shape">Thumbnail shape</string>
+    <!-- Here and in the three below, %1$s: width to height, as "2:3"; the word in parentheses says what has that shape. Digital: comics made for screens. -->
+    <string name="thumb_shape_standard">%1$s (standard)</string>
+    <string name="thumb_shape_manga">%1$s (manga)</string>
+    <string name="thumb_shape_digital">%1$s (digital)</string>
+    <string name="thumb_shape_square">%1$s (square)</string>
+    <!-- The shape follows the room a grid cell or list row has. -->
+    <string name="thumb_shape_auto">Auto</string>
+    <string name="pref_thumb_fit">Thumbnail fit</string>
+    <!-- Actions: Fill crops a thumbnail to its shape, Fit shows it whole. -->
     <string name="thumb_fit_fill">Fill</string>
     <string name="thumb_fit_fit">Fit</string>
     <string name="thumb_fit_auto">Auto</string>
-    <!-- Which part of a cover stays when it is cropped to a cell: its top or its center. -->
+    <!-- Which part of a thumbnail stays when it is cropped: its top or its center. -->
     <string name="pref_crop_anchor">Crop anchor</string>
-    <string name="pref_cover_spacing">Cover spacing</string>
+    <string name="pref_thumb_spacing">Thumbnail spacing</string>
     <string name="pref_toolbar_buttons">Toolbar buttons</string>
     <string name="toolbar_buttons_none">None</string>
     <string name="pref_more_actions">Selection menu (⋮)</string>
@@ -423,7 +427,7 @@
     <string name="pref_drop">Drop</string>
     <!-- %1$s: a search site; %2$s: what Drop does then, as "Mark as Dropped". -->
     <string name="drop_summary_search">Search %1$s, then: %2$s</string>
-    <string name="pref_cover_spacing_desc">Space between covers in the grid, in dp</string>
+    <string name="pref_thumb_spacing_desc">Space between thumbnails in the grid, in dp</string>
     <string name="crop_anchor_top">Top</string>
     <string name="crop_anchor_center">Center</string>
     <string name="menu_mark_read">Mark as read</string>
@@ -438,6 +442,7 @@
     <string name="done_part">%1$s: %2$d of %3$d</string>
     <string name="menu_search_deep">Search subfolders</string>
     <string name="menu_stats">Reading statistics</string>
+    <string name="pref_stats_desc">See or clear them</string>
     <!-- h and min: hours and minutes. %6$s and %7$s: days, as "3 days". -->
     <string name="stats_body">Books read: %1$d\nPages read: %2$d\nTime reading: %3$d h %4$d min\nDays read: %5$d\nCurrent streak: %6$s\nBest streak: %7$s</string>
     <plurals name="days_count">
@@ -599,7 +604,7 @@
     <string name="read_progress" translatable="false">%1$d / %2$d</string>
     <!-- How much of a book is read, in a small badge. -->
     <string name="read_percent">%1$d%%</string>
-    <!-- A finished book, on a badge over its cover: very short. -->
+    <!-- A finished book, on a badge over its thumbnail: very short. -->
     <string name="read_badge">Read</string>
     <plurals name="books_count">
         <item quantity="one">%1$d item</item>
@@ -743,6 +748,7 @@
     <!-- A verb: sends the books to another app. -->
     <string name="file_op_share">Share</string>
     <string name="share_include_title">Send the title</string>
+    <!-- The book's cover page, whole: the page chosen as its thumbnail, else the first not hidden. -->
     <string name="share_include_cover">Send the cover</string>
     <string name="share_include_file">Send the file</string>
     <string name="share_no_cover">No cover</string>
@@ -970,7 +976,7 @@
         <item quantity="one">Upscaling %1$d book</item>
         <item quantity="other">Upscaling %1$d books</item>
     </plurals>
-    <!-- Books enlarged by AI. -->
+    <!-- Books enlarged by a model. -->
     <string name="more_upscale">Upscale</string>
     <!-- %1$s: a book. -->
     <string name="upscale_title_one">Upscale %1$s?</string>
@@ -978,7 +984,9 @@
         <item quantity="one">Upscale %1$d book?</item>
         <item quantity="other">Upscale %1$d books?</item>
     </plurals>
-    <string name="upscale_warning">Pages are redrawn by AI; this can\'t be reversed</string>
+    <string name="upscale_warning">Pages are redrawn; this can\'t be reversed</string>
+    <!-- The same, where a model chosen is a neural network. -->
+    <string name="upscale_warning_neural">Pages are redrawn by AI; this can\'t be reversed</string>
     <string name="upscale_checking">Checking page sizes…</string>
     <!-- Sizes: of the new files, then of the books as they are. -->
     <string name="upscale_size">New size about %1$s, from %2$s</string>
@@ -987,7 +995,7 @@
         <item quantity="one">%1$d of %2$d pages won\'t be enlarged and stays as it is: too large, animated or unreadable</item>
         <item quantity="other">%1$d of %2$d pages won\'t be enlarged and stay as they are: too large, animated or unreadable</item>
     </plurals>
-    <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Settings › AI processing</string>
+    <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Settings › Image processing</string>
     <!-- On a step's button, when the books selected use different models there. -->
     <string name="upscale_each_own">Each book\'s own</string>
     <string name="upscale_models_hint_one">Models picked here count for this run only</string>
@@ -1026,9 +1034,9 @@
     <string name="unenlarged_broken">These pages failed and were kept as they were. The original is still there: upscale it again, or with another model, to try them once more:</string>
     <string name="upscale_stopped_title">Upscaling didn\'t finish</string>
     <!-- %1$s: the book. -->
-    <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model.</string>
-    <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
-    <string name="upscale_no_model">No AI model that enlarges is chosen</string>
+    <string name="upscale_model_failed">The model failed on %1$s, which stays as it was. Try again, or pick another model.</string>
+    <string name="upscale_model_missing">A model isn\'t downloaded</string>
+    <string name="upscale_no_model">No model that enlarges is chosen</string>
     <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try.</string>
     <!-- %1$s: the book. -->
     <string name="upscale_not_encoded">Upscaled pages of %1$s couldn\'t be made into JPEG XL, so it stays as it was. Try again later.</string>
@@ -1059,6 +1067,8 @@
     <!-- Solid: packed as one stream. -->
     <string name="repack_note">This archive is solid: each page unpacks the pages before it, so jumping around is slow. Repack it as CBZ? Every page and file is copied as it is.</string>
     <string name="repack_not_now">Not now</string>
+    <!-- A button beside the two above: turns the question off for every book. -->
+    <string name="repack_never">Never suggest again</string>
     <string name="repack_started">Repacking as CBZ; it shows in the library</string>
     <string name="repack_message">Copies every page and file as it is into a CBZ, which opens quickly at any page. Nothing is converted.</string>
     <!-- Readers, here and in the texts of Make compatible: other apps that open comics, not people. -->
@@ -1322,10 +1332,10 @@
     <!-- Why the operation under way waits by itself, in place of its time left. -->
     <string name="op_paused_heat">Paused until the device cools down</string>
     <string name="op_paused_saver">Paused while battery saver is on</string>
-    <string name="op_paused_reader">Paused while the reader\'s AI works</string>
+    <string name="op_paused_reader">Paused while the reader processes pages</string>
     <string name="op_paused_calibration">Paused while this device is measured</string>
     <string name="op_paused_book">Waiting for the book to close</string>
-    <string name="op_paused_model">Waiting for an AI model to download</string>
+    <string name="op_paused_model">Waiting for a model to download</string>
     <string name="op_paused_memory">Paused until more memory is free</string>
     <!-- On a bubble: older bubbles folded away. -->
     <plurals name="op_folded">
@@ -1381,7 +1391,7 @@
     <string name="direction_update">Update…</string>
     <!-- As direction_info; %3$s: the direction set for the folder. -->
     <string name="direction_info_over">%1$s (%2$s; the folder\'s is %3$s)</string>
-    <string name="menu_keep_on">Keep screen on</string>
+    <string name="menu_keep_on">Keep the screen lit</string>
     <!-- A warm tint over the pages. -->
     <string name="menu_night">Night filter</string>
     <string name="menu_reading_dir">Reading direction</string>
@@ -1403,7 +1413,7 @@
     <string name="sheet_layout">Layout</string>
     <string name="sheet_color">Color</string>
     <string name="sheet_behavior">Behavior</string>
-    <string name="sheet_ai">AI processing</string>
+    <string name="sheet_ai">Image processing</string>
     <string name="ai_scope_book">This book</string>
     <string name="ai_scope_folder">This folder</string>
     <string name="ai_scope_default">Default</string>
@@ -1420,7 +1430,7 @@
     <string name="ai_kind_label">Default chain</string>
     <string name="ai_kind_folder">Same for the whole folder</string>
     <string name="ai_kind_auto_hint">Picked by reading direction: books read right to left use Manga</string>
-    <string name="ai_scope_default_off_hint">AI processing is off in Settings; picking a model here turns it on for both default chains, for every book without its own</string>
+    <string name="ai_scope_default_off_hint">Image processing is off in Settings; picking a model here turns it on for both default chains, for every book without its own</string>
     <!-- Three buttons side by side for Fit screen, Fit width and Fit height: one word each. -->
     <string name="fit_screen_short">Screen</string>
     <string name="fit_width_short">Width</string>
@@ -1429,7 +1439,16 @@
     <string name="menu_page_spacing">Page gap</string>
     <!-- dp: Android's unit of size on the screen. -->
     <string name="size_dp">%1$d dp</string>
+    <!-- How brightly the screen glows while reading; adjust_brightness changes the picture itself. -->
+    <string name="screen_brightness">Screen brightness</string>
+    <!-- A switch: the system sets the brightness. -->
+    <string name="screen_brightness_auto">Auto</string>
+    <!-- Auto: the switch screen_brightness_auto. -->
+    <string name="screen_brightness_desc">Only while reading; Auto follows the system\'s brightness</string>
+    <!-- %1$d: 1 to 100. -->
+    <string name="screen_brightness_percent">%1$d%%</string>
     <string name="menu_adjustments">Adjustments</string>
+    <!-- Of the picture, lightening or darkening its colors; screen_brightness is the screen's. -->
     <string name="adjust_brightness">Brightness</string>
     <string name="adjust_contrast">Contrast</string>
     <string name="adjust_saturation">Saturation</string>
@@ -1505,7 +1524,7 @@
     <string name="page_info_pixels_value" translatable="false">%1$d × %2$d</string>
     <string name="page_info_format">Format</string>
     <string name="page_info_bytes">File size</string>
-    <string name="page_info_ai">AI processing</string>
+    <string name="page_info_ai">Image processing</string>
     <!-- %1$d: percent; %2$s: page_info_ai_fit, or a page_info_ai_printed_… text. -->
     <string name="page_info_ai_read">Reading size: %1$d%% of its pixel size (%2$s)</string>
     <!-- In parentheses, after page_info_ai_read. -->
@@ -1514,7 +1533,7 @@
     <string name="page_info_ai_printed_web">printed size of a web comic</string>
     <string name="page_info_ai_printed_album">printed size of a Franco-Belgian album</string>
     <string name="page_info_ai_printed_us">printed size of a US comic</string>
-    <!-- Here and below, the lists are AI models by name. -->
+    <!-- Here and below, the lists are models by name. -->
     <string name="page_info_ai_small">Not needed at this size: %1$s</string>
     <!-- MP: megapixels. -->
     <string name="page_info_ai_half">Run at 2×, as results stop at %1$d MP: %2$s</string>
@@ -1523,11 +1542,11 @@
     <string name="page_info_ai_fallback">%1$s run in its place, as results stop at %2$d MP: %3$s</string>
     <string name="page_info_ai_shrunk">Results reduced to %1$d MP as they were made: %2$s</string>
     <!-- %1$s: an ai_plain_… text. -->
-    <string name="page_info_ai_plain">Shown without AI: %1$s</string>
+    <string name="page_info_ai_plain">Shown unprocessed: %1$s</string>
     <string name="page_info_ai_held">Waiting for your OK to download: %1$s</string>
     <string name="page_info_ai_allow">Allow</string>
     <string name="page_info_ai_done">Processed</string>
-    <!-- Why a page shows without AI, after "Shown without AI: ". -->
+    <!-- Why a page shows as it is, after "Shown unprocessed: ". -->
     <string name="ai_plain_timeout">it would take too long</string>
     <string name="ai_plain_too_large">too large (results stop at %1$d MP)</string>
     <string name="ai_plain_translucent">it has transparency</string>
@@ -1687,7 +1706,7 @@
     <!-- %1$s: the device's name, as "Device". -->
     <string name="onboarding_location_hint">The library opens here. To change it later, long-press %1$s in Locations.</string>
     <string name="onboarding_metered_none">None: nothing, not even what you start</string>
-    <string name="onboarding_metered_limited">Limited: no covers, preloading or automatic downloads</string>
+    <string name="onboarding_metered_limited">Limited: no thumbnails, preloading or automatic downloads</string>
     <string name="onboarding_metered_full">Full: no limits</string>
     <string name="onboarding_metered_ask">Ask before opening a large book or downloading a large model</string>
     <string name="onboarding_settings">Downloads and metered connections are also in Settings</string>
@@ -1729,13 +1748,13 @@
         <item quantity="one">JPEG XL on %1$d core</item>
         <item quantity="other">JPEG XL on %1$d cores</item>
     </plurals>
-    <string name="pref_saver_covers">Covers from the first layer only</string>
-    <string name="pref_saver_covers_desc">While battery saver is on, covers of layered images stay at their quick first layer</string>
+    <string name="pref_saver_covers">Thumbnails from the first layer only</string>
+    <string name="pref_saver_covers_desc">While battery saver is on, thumbnails of layered images stay at their quick first layer</string>
     <string name="pref_saver_read_ahead">Preload fewer pages</string>
     <string name="pref_saver_read_ahead_desc">While battery saver is on, at most one screen is preloaded, and nothing from network locations</string>
     <string name="pref_saver_scans">Pause background scans</string>
     <string name="pref_saver_scans_desc">While battery saver is on, the app doesn\'t read page sizes, seams or book facts ahead of need</string>
-    <string name="pref_saver_ai">Pause AI processing</string>
+    <string name="pref_saver_ai">Pause image processing</string>
     <string name="pref_saver_ai_desc">While battery saver is on, no new pages are processed; pages processed before still show</string>
     <string name="pref_keep_simple_desc">Hides advanced options</string>
     <!-- Said by accessibility services of a section of the settings. -->
@@ -1756,20 +1775,21 @@
     <string name="pref_metered_use">Background network use on metered connections</string>
     <!-- Starts with the name of the choice; Limited and Full below do too. -->
     <string name="metered_use_none">None: nothing uses the network on a metered connection, not even what you start</string>
-    <string name="metered_use_limited">Limited: everything under Skip on metered connections is skipped</string>
+    <string name="metered_use_limited">Limited: only what you start uses the network</string>
     <string name="metered_use_full">Full: nothing is skipped</string>
-    <string name="metered_use_custom">Custom: as chosen under Skip on metered connections</string>
+    <string name="metered_use_custom">Custom: some background network use is skipped</string>
     <string name="pref_metered_start">Actions I start on metered connections</string>
     <string name="metered_start_block">Block: opening books on shares, downloads, Paste, Convert and Compare don\'t run</string>
-    <string name="metered_start_ask">Ask: opening books on shares, downloads, Paste and Convert ask first above the large book size</string>
+    <!-- %1$s: a size, as "100 MB". -->
+    <string name="metered_start_ask">Ask: opening books on shares, downloads, Paste and Convert ask first above %1$s</string>
     <string name="metered_start_allow">Allow: opening books on shares, downloads, Paste, Convert and Compare always run</string>
     <string name="metered_start_none">Blocked: background network use is None</string>
     <string name="pref_metered_warn_mb">Large book size</string>
     <!-- %1$s: a size. Ask is the choice's name, metered_start_entry_ask. -->
     <string name="pref_metered_warn_mb_desc">%1$s. Ask applies above this size.</string>
     <!-- What to skip; several are joined into a list by list_separator. -->
-    <string name="net_skip_covers">Covers from shares</string>
-    <string name="net_skip_covers_slow">Covers of books not on screen</string>
+    <string name="net_skip_covers">Thumbnails from shares</string>
+    <string name="net_skip_covers_slow">Thumbnails of books not on screen</string>
     <string name="net_skip_hashing">Reading books on shares to find duplicates</string>
     <string name="net_skip_hashing_slow">Reading books to find duplicates</string>
     <string name="net_skip_read_ahead">Preloading pages from shares</string>
@@ -1797,8 +1817,6 @@
     </plurals>
     <string name="paste_large_go">Paste anyway</string>
     <string name="net_skip_nothing">None</string>
-    <!-- A heading of the settings. -->
-    <string name="pref_cat_cache">Storage &amp; cache</string>
 
     <string name="pref_theme">Theme</string>
     <string name="pref_pure_black">Pure black in dark mode</string>
@@ -1823,7 +1841,10 @@
     <string name="info_charset_book">%1$s, this book only</string>
 
     <string name="pref_fullscreen">Start in fullscreen</string>
-    <string name="pref_keep_on">Keep the screen on while reading</string>
+    <string name="pref_keep_on">Keep the screen lit</string>
+    <string name="pref_brightness_gesture">Swipe vertically to change brightness</string>
+    <!-- Screen brightness: the setting screen_brightness; Auto: its switch. -->
+    <string name="pref_brightness_gesture_desc">Changes Screen brightness and turns its Auto off</string>
     <string name="pref_reading_dir">Default reading direction</string>
     <string name="pref_detect_direction">Detect reading direction</string>
     <string name="pref_detect_direction_desc">Reads webtoon slices top to bottom and manga right to left, going by page shapes and seams, ComicInfo, the cover or the publisher. A folder\'s own direction comes first.</string>
@@ -1844,11 +1865,14 @@
     <string name="pref_page_mode">Default page flow</string>
     <string name="pref_fit">Default fit</string>
     <string name="pref_filter">Default page filter</string>
-    <string name="pref_cat_adjustments">Default adjustments</string>
-    <string name="pref_cat_ai">AI processing</string>
-    <string name="pref_ai">AI processing</string>
+    <!-- A section of the settings, then headings within Reader and Screen. Page grouping: which pages show together, side by side. -->
+    <string name="pref_cat_screen">Screen</string>
+    <string name="pref_page_grouping">Page grouping</string>
+    <string name="pref_adjustments">Default adjustments</string>
+    <string name="pref_cat_ai">Image processing</string>
+    <string name="pref_ai">Image processing</string>
     <string name="pref_ai_desc">Pages pass through the models below, in order. Uses more battery.</string>
-    <!-- What an AI model does, as a heading. Artifacts: the blocks and halos JPEG compression leaves. -->
+    <!-- What a model does, as a heading. Artifacts: the blocks and halos JPEG compression leaves. -->
     <string name="pref_ai_artifacts">Artifact removal</string>
     <!-- To descreen: to turn printed dot patterns into even tones. -->
     <string name="pref_ai_descreen">Descreen</string>
@@ -1859,30 +1883,31 @@
     <string name="pref_ai_fallback_desc">For pages already too large to upscale: the upscaled result would pass %1$d MP, and the upscaler has no smaller 2× version that fits. Pages are never reduced first.</string>
     <string name="ai_fallback_none">None, skip</string>
     <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
-    <!-- %1$s: a default chain, as "Manga"; %2$s: its fallback upscaler for large pages: an AI model, or the text above. -->
+    <!-- %1$s: a default chain, as "Manga"; %2$s: its fallback upscaler for large pages: a model, or the text above. -->
     <string name="ai_fallback_of">%1$s, large pages: %2$s</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
-    <string name="pref_ai_sizes_desc" formatted="false">Skips AI on pages read too small to gain from it. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
-    <string name="pref_ai_dot">AI indicator</string>
-    <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while AI works on pages of the open book</string>
-    <string name="pref_ai_pace_warn">Warn when AI can\'t keep up</string>
-    <string name="pref_ai_pace_warn_desc">A note in the reader when pages are turned before AI has finished them; at most once an hour, unless the models change</string>
+    <string name="pref_ai_sizes_desc" formatted="false">Skips models on pages read too small to gain from them. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
+    <string name="pref_ai_dot">Processing indicator</string>
+    <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while pages of the open book are processed</string>
+    <string name="pref_ai_pace_warn">Warn when processing can\'t keep up</string>
+    <string name="pref_ai_pace_warn_desc">A note in the reader when pages are turned before they\'re processed; at most once an hour, unless the models change</string>
     <!-- %1$d of the last %2$d pages; %2$d picks the form. -->
     <plurals name="ai_pace_note">
-        <item quantity="one">AI can\'t keep up with your reading pace (%1$d of the last %2$d page)</item>
-        <item quantity="other">AI can\'t keep up with your reading pace (%1$d of the last %2$d pages)</item>
+        <item quantity="one">Processing can\'t keep up with your reading pace (%1$d of the last %2$d page)</item>
+        <item quantity="other">Processing can\'t keep up with your reading pace (%1$d of the last %2$d pages)</item>
     </plurals>
-    <string name="ai_pace_action">AI settings</string>
+    <!-- A button: opens the choice of models. -->
+    <string name="ai_pace_action">Change models</string>
     <string name="ai_off_folder">Turn off for this folder</string>
     <string name="ai_off_book">Turn off for this book</string>
-    <string name="pref_ai_suggest">Suggest AI models</string>
+    <string name="pref_ai_suggest">Suggest models</string>
     <string name="pref_ai_suggest_ask">Offers a quick cleanup for a folder when its JPEG pages are below quality 90 and nothing cleans them up yet</string>
     <string name="pref_ai_suggest_auto">Uses a quick cleanup for a folder when its JPEG pages are below quality 90 and nothing cleans them up yet; the reader says so, with Undo</string>
     <string name="pref_ai_suggest_off">No suggestions</string>
-    <!-- %1$s: an AI model. -->
+    <!-- %1$s: a model. -->
     <string name="ai_suggest_ask">These JPEG pages may show artifacts. Clean up this folder\'s books with %1$s?</string>
-    <!-- %1$s: an AI model. -->
+    <!-- %1$s: a model. -->
     <string name="ai_suggest_used">Cleaning up this folder\'s JPEG pages with %1$s</string>
     <!-- Buttons beside the question above. -->
     <string name="ai_suggest_use">Use</string>
@@ -1901,10 +1926,10 @@
     <string name="ai_sizes_cleanup_name">Clean up</string>
     <!-- %1$s: a percentage. -->
     <string name="ai_sizes_above">Above %1$s</string>
-    <!-- No AI model. -->
+    <!-- No model. -->
     <string name="ai_none">None</string>
     <string name="ai_model_entry" translatable="false">%1$s · %2$s</string>
-    <!-- %1$s: an AI model; here and below, the texts after " · " tell its state. -->
+    <!-- %1$s: a model; here and below, the texts after " · " tell its state. -->
     <string name="ai_model_downloading">%1$s · downloading %2$d%%</string>
     <string name="ai_model_failed">%1$s · download failed; choose it again to retry</string>
     <string name="ai_model_missing">%1$s · not downloaded</string>
@@ -1921,23 +1946,23 @@
     <string name="ai_load_title">Load estimate</string>
     <!-- %1$s: light, moderate or heavy. -->
     <string name="ai_load_reading">Load estimate: %1$s</string>
-    <!-- How much work the chosen AI models are for the device; after "Load estimate: ". -->
+    <!-- How much work the chosen models are for the device; after "Load estimate: ". -->
     <string name="ai_load_light">light</string>
     <string name="ai_load_moderate">moderate</string>
     <string name="ai_load_heavy">heavy</string>
-    <string name="ai_chain_slow">Heat or battery saver may pause AI processing</string>
-    <string name="ai_chain_slow_heat">Heat may pause AI processing</string>
-    <!-- %1$s: an AI model. -->
+    <string name="ai_chain_slow">Heat or battery saver may pause image processing</string>
+    <string name="ai_chain_slow_heat">Heat may pause image processing</string>
+    <!-- %1$s: a model. -->
     <string name="ai_model_short_of_memory">%1$s couldn\'t open: not enough memory is free, so its pages show without it. Close other apps, then leave and reopen the reader to try it again.</string>
-    <!-- %1$s: an AI model. -->
+    <!-- %1$s: a model. -->
     <string name="ai_model_does_not_open">%1$s doesn\'t run on this device, so pages show without it</string>
     <!-- %1$d: models downloaded; %2$s: the space they take. -->
     <plurals name="ai_models_summary">
         <item quantity="one">%1$d downloaded, %2$s</item>
         <item quantity="other">%1$d downloaded, %2$s</item>
     </plurals>
-    <string name="ai_models_title">AI models</string>
-    <!-- The AI model that finds text on covers. -->
+    <string name="ai_models_title">Models</string>
+    <!-- The model that finds text on covers. -->
     <string name="cover_text_section">Cover text</string>
     <string name="cover_text_ppocr">PP-OCRv5 mobile text detector</string>
     <!-- A wraparound cover: front and back in one picture. -->
@@ -1957,7 +1982,7 @@
     <string name="ai_step_upscale">Upscale</string>
     <string name="ai_model_details" translatable="false">%1$d× · %2$s · %3$s</string>
     <string name="ai_model_scale" translatable="false">%1$d×</string>
-    <!-- What an AI model is good for, in the texts named ai_blurb_…. Model names stay as they are. -->
+    <!-- What a model is good for, in the texts named ai_blurb_…. Model names stay as they are. -->
     <string name="ai_blurb_waifu2x">Faithful, fast and reliable clarity improvement; does little for blurry art or jagged lines</string>
     <string name="ai_blurb_waifu2x_denoise">A balance between faithful and enhanced, sharpening detail; may mildly blur textures</string>
     <string name="ai_blurb_opencomic_upscale">Sharper; may remove noise, ringing and similar flaws in the original; slower than waifu2x</string>
@@ -2025,7 +2050,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_rating_explained">%1$s. %2$s</string>
     <!-- Above the ratings. %1$s: the largest size's name, as "UL". -->
     <string name="ai_ratings_up_to">Ratings of the largest size, %1$s:</string>
-    <!-- Here and below, %1$s: an AI model. -->
+    <!-- Here and below, %1$s: a model. -->
     <string name="ai_model_more_info">More information about %1$s</string>
     <string name="ai_model_less_info">Hide information about %1$s</string>
     <string name="ai_model_level">Level</string>
@@ -2044,13 +2069,13 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_download_failed_unconfirmed">Waiting for your OK. Tap Download to download.</string>
     <!-- Where "one" also stands for 21, 31 and so on, show the number: %1$d. -->
     <plurals name="ai_download_ask_title">
-        <item quantity="one">Download AI model?</item>
-        <item quantity="other">Download %1$d AI models?</item>
+        <item quantity="one">Download model?</item>
+        <item quantity="other">Download %1$d models?</item>
     </plurals>
     <!-- %1$s: models, as a list; %2$s: their size together. -->
-    <string name="ai_download_ask_msg">%1$s: %2$s from the internet. To stop asking, see Settings › AI processing › AI model downloads.</string>
+    <string name="ai_download_ask_msg">%1$s: %2$s from the internet. To stop asking, see Settings › Image processing › Model downloads.</string>
     <string name="not_now">Not now</string>
-    <string name="pref_model_ask">AI model downloads</string>
+    <string name="pref_model_ask">Model downloads</string>
     <string name="model_ask_ask">Ask before each download of a model or the cover text detector</string>
     <string name="model_ask_never">Never ask: models download when chosen, the cover text detector when a cover needs it</string>
     <!-- %1$s: details; %2$s: who made it; %3$s: its license; %4$s and %5$s: web addresses. -->
@@ -2077,7 +2102,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_import_found_enlarges">Enlarges %1$d×; about %2$d s per page on this device</string>
     <string name="ai_import_found_keeps">Keeps the size; about %1$d s per page on this device</string>
     <string name="ai_import_steps_keep">Models that keep the size remove artifacts or descreen; only enlarging ones upscale</string>
-    <string name="ai_import_heavy">Heavy models may be too slow to run live: a page not done in time shows without AI processing, and slow models cost more battery and heat</string>
+    <string name="ai_import_heavy">Heavy models may be too slow to run live: a page not done in time shows unprocessed, and slow models cost more battery and heat</string>
     <string name="ai_import_save">Import</string>
     <string name="ai_import_warn_title">Import %1$s anyway?</string>
     <string name="ai_import_warn_slow">A page would take about %1$d s on this device, more than %2$d s: pages wait long for it, and it costs more battery and heat</string>
@@ -2098,7 +2123,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_import_failed">Not imported</string>
     <string name="ai_import_crashed">Checking %1$s stopped the app, so it wasn\'t imported</string>
     <!-- Why a model can't be imported, after its name in the title. -->
-    <string name="ai_refused_runtime">AI processing can\'t run on this device</string>
+    <string name="ai_refused_runtime">Imported models can\'t run on this device</string>
     <string name="ai_refused_not_loaded">The files don\'t load as an ncnn model (a text .param and its .bin), or the .param and .bin don\'t belong together</string>
     <string name="ai_refused_whole_tile">Its layers look at the whole picture at once, so it can\'t run in tiles without visible seams</string>
     <string name="ai_refused_does_not_run">It fails to run on an RGB picture</string>
@@ -2125,13 +2150,15 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_model_delete_imported">Delete %1$s? To use it again, import its files again.</string>
     <string name="pref_page_spacing">Page gap</string>
     <!-- What fills the reader around the pages. -->
-    <string name="pref_surround">Around the page</string>
+    <string name="pref_surround">Image background</string>
     <string name="surround_black">Black</string>
     <string name="surround_white">White</string>
     <string name="surround_theme">Theme</string>
-    <string name="surround_theme_desc">The theme\'s background image, or its color without one</string>
+    <!-- Of Black and White: what they color. -->
+    <string name="surround_plain_desc">Around the page</string>
+    <string name="surround_theme_desc">The theme\'s background image around the page, or its color without one</string>
     <string name="surround_page">Page colors</string>
-    <string name="surround_page_desc">A gradient from each page\'s own edges; black in Continuous</string>
+    <string name="surround_page_desc">A gradient around the page, from its own edges; black in Continuous</string>
     <string name="pref_auto_next">Auto next chapter</string>
     <string name="pref_auto_next_desc">Open the next chapter automatically when a chapter ends, without the end-of-chapter prompt</string>
     <string name="pref_resume">Resume where I left off</string>
@@ -2172,14 +2199,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_cover_fronts_desc">Shows only the front of a cover image that holds the back too</string>
     <string name="pref_scale_pages">Scaling: pages at rest</string>
     <string name="pref_scale_zoom">Scaling: zoom</string>
-    <string name="pref_scale_thumbs">Scaling: thumbnails and covers</string>
+    <string name="pref_scale_thumbs">Scaling: thumbnails</string>
     <!-- Ringing: halos a filter leaves beside sharp edges. -->
     <string name="pref_ring_up">Anti-ringing when enlarging (%)</string>
     <string name="pref_ring_down">Anti-ringing when shrinking (%)</string>
     <string name="pref_ring_desc">Holds back the halos sharp filters leave beside hard edges</string>
     <string name="pref_sharpen">Sharpen after scaling (%)</string>
     <!-- RCAS: the filter's name. -->
-    <string name="pref_sharpen_desc">A light RCAS sharpening of pages and zooms; 0 is off. Not on thumbnails or AI-processed pages.</string>
+    <string name="pref_sharpen_desc">A light RCAS sharpening of pages and zooms; 0 is off. Not on thumbnails or processed pages.</string>
     <string name="pref_tall_threshold">Tall page threshold</string>
     <!-- %1$s: a factor, as "1.50"; %2$s: height to width, as "2.40". -->
     <string name="pref_tall_threshold_summary">%1$s × the screen\'s shape: pages from %2$s:1 are tall</string>
@@ -2208,7 +2235,6 @@ Built into the app; nothing to download. %2$s</string>
     <string name="tap_zones_top_bottom">Top / Bottom</string>
     <string name="tap_zones_bottom_top">Bottom / Top</string>
     <string name="pref_volume_keys">Use volume keys to turn pages</string>
-    <string name="pref_brightness_gesture">Swipe vertically to change brightness</string>
     <string name="pref_double_tap">Double-tap to zoom</string>
     <string name="pref_double_tap_desc">In the middle of the page; taps in the tap zones turn the page at once</string>
     <string name="pref_double_tap_anywhere_on_desc">Anywhere on the page; taps in the tap zones wait to rule out a second tap</string>
@@ -2219,7 +2245,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_fling_desc">Zoomed pages keep gliding after a flick</string>
 
     <string name="pref_show_hidden">Show hidden files</string>
-    <string name="pref_thumbs">Show covers</string>
+    <string name="pref_thumbs">Show thumbnails</string>
     <string name="pref_suggest_repack">Suggest repacking solid archives</string>
     <string name="pref_suggest_repack_desc">Solid RAR and 7z archives are slow to jump around in. When one opens, offer to repack it as CBZ.</string>
     <string name="view_browse">Browse view</string>
@@ -2236,7 +2262,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_shorten_prefixes">Shorten repeated prefixes</string>
     <string name="pref_shorten_prefixes_desc">Inside a set, leave out the series name all items share</string>
     <string name="title_hidden">Hidden</string>
-    <!-- How a book's title shows under its cover. -->
+    <!-- How a book's title shows under its thumbnail. -->
     <string name="title_single">1 line</string>
     <string name="title_middle">1 line, middle</string>
     <string name="title_double">2 lines</string>
@@ -2288,11 +2314,11 @@ Built into the app; nothing to download. %2$s</string>
     <string name="section_sets">Sets</string>
     <string name="section_comics">Comics</string>
 
-    <string name="pref_cat_data">Your data</string>
+    <string name="pref_cat_data">Data</string>
     <string name="pref_auto_crop_desc">Trim blank borders from pages</string>
     <!-- A way of computing with light as it adds up, not as it is stored. -->
     <string name="pref_linear_light">Linear-light scaling</string>
-    <string name="pref_linear_light_desc">Shrink pages and covers in linear light: halftones and screentones keep their brightness, thin dark lines come out lighter</string>
+    <string name="pref_linear_light_desc">Shrink pages and thumbnails in linear light: halftones and screentones keep their brightness, thin dark lines come out lighter</string>
     <string name="pref_per_series">Per-folder layout</string>
     <string name="pref_per_series_desc">Keep a direction, or a whole layout, for each folder</string>
     <string name="pref_preload">Preload pages</string>
@@ -2322,7 +2348,6 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_cache_used">%1$s, all made again as needed</string>
     <string name="pref_clear_library">Clear library data</string>
     <string name="pref_clear_library_desc">Everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages and layouts</string>
-    <string name="pref_clear_stats">Clear reading statistics</string>
     <string name="pref_forget_missing">Forget missing books</string>
     <string name="pref_forget_missing_desc">Find books kept in your library that no location holds anymore, and choose which to forget</string>
     <string name="pref_reset">Reset all settings</string>
@@ -2341,7 +2366,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_clear_favorites_msg">Removes every favorite book and folder. The files stay, as do history, bookmarks and read marks.</string>
     <string name="confirm_clear_cache_title">Clear cache?</string>
     <!-- %1$s: the size freed. -->
-    <string name="confirm_clear_cache_msg">Frees %1$s: covers, page previews, AI-processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
+    <string name="confirm_clear_cache_msg">Frees %1$s: thumbnails, page previews, processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
     <string name="confirm_clear_library_title">Clear library data?</string>
     <string name="confirm_clear_library_msg">Deletes everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages, every book\'s and folder\'s own settings, and the links of books you shared. This can\'t be undone: export a backup first to keep them. Reading statistics, settings and network shares stay.</string>
     <string name="confirm_clear_library_check">Delete them for good</string>
@@ -2701,8 +2726,8 @@ Built into the app; nothing to download. %2$s</string>
         <item>page</item>
     </string-array>
     <string-array name="surround_descs">
-        <item />
-        <item />
+        <item>@string/surround_plain_desc</item>
+        <item>@string/surround_plain_desc</item>
         <item>@string/surround_theme_desc</item>
         <item>@string/surround_page_desc</item>
     </string-array>
@@ -2776,17 +2801,6 @@ Built into the app; nothing to download. %2$s</string>
         <item>bottom_top</item>
     </string-array>
 
-    <string-array name="cover_shape_entries">
-        <item>@string/cover_shape_book</item>
-        <item>@string/cover_shape_wide</item>
-        <item>@string/cover_shape_cell</item>
-    </string-array>
-    <string-array name="cover_shape_values" translatable="false">
-        <item>2:3</item>
-        <item>3:4</item>
-        <item>cell</item>
-    </string-array>
-
     <string-array name="thumb_fit_entries">
         <item>@string/thumb_fit_fill</item>
         <item>@string/thumb_fit_fit</item>
@@ -2856,6 +2870,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_preview_light">Light</string>
     <string name="theme_preview_dark">Dark</string>
     <string name="theme_background">Background image</string>
+    <!-- Under the heading above. Image background and Theme: the names of a setting and its choice. -->
+    <string name="theme_background_hint">Behind the library, and around pages when Image background is Theme</string>
     <string name="theme_background_none">None</string>
     <string name="theme_background_own">Your picture</string>
     <string name="theme_background_add">Add a picture…</string>

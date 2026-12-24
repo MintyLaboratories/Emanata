@@ -17,11 +17,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Choreographer
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
@@ -60,6 +58,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.sidesheet.SideSheetDialog
 import com.google.android.material.slider.Slider
 import minty.emanata.R
@@ -110,6 +109,7 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ReaderSettings
 import minty.emanata.data.RemovalNotices
+import minty.emanata.data.ScreenBrightness
 import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
@@ -192,6 +192,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.stream.Collectors
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * The reader.
@@ -210,7 +211,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var library: Library
     private lateinit var settings: SettingsRepository
 
-    /** AI processing of the pages shown ([PageAdapter.reading]); its models stay open until the reader closes. */
+    /** Image processing of the pages shown ([PageAdapter.reading]); its models stay open until the reader closes. */
     private lateinit var readerAi: ReaderAi
 
     /** The global settings last applied; changes are diffed against it. */
@@ -232,7 +233,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var nightOverlay: View
     private lateinit var autoProgress: View
 
-    /** The AI indicator ([AiDot]). */
+    /** The processing indicator ([AiDot]). */
     private lateinit var aiDot: AiDot
     private lateinit var progress: android.widget.ProgressBar
 
@@ -279,7 +280,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var seekPanel: RecyclerView
     private lateinit var brightnessPill: View
     private lateinit var brightnessText: TextView
-    private lateinit var brightnessBar: SignedBar
+    private lateinit var brightnessBar: LinearProgressIndicator
 
     /** Counts "previous page" actions on the first page, toward the previous chapter. */
     private val repeatedBack = RepeatedBack()
@@ -492,6 +493,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var spacingDp = 0
     private var nightFilter = false
     private var keepOn = false
+    private var brightness = ScreenBrightness()
+
+    /** True when [brightness] changed since it was last stored. */
+    private var brightnessDirty = false
     private var barsVisible = true
     private var fit = "screen"
     private var autoCrop = false
@@ -529,6 +534,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** The reader settings sheet while it is open. */
     private var sheetDialog: BottomSheetDialog? = null
+    private var sheetBrightness: BrightnessControl? = null
 
     /** True while [syncSheet] sets the sheet's controls, so their listeners stay quiet. */
     private var syncingSheet = false
@@ -991,6 +997,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onStop() {
         super.onStop()
         persistAdjustments()
+        persistBrightness()
         stopAutoScroll()
         // Nor does it go on in a book still opening.
         keepAutoScroll = false
@@ -1113,7 +1120,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * Puts the AI indicator in the window's corner at the bottom right of the page as it is read
+     * Puts the processing indicator in the window's corner at the bottom right of the page as it is read
      * ([AiDot.Corner.of] the turn of the page on screen), clear of the preview strip or the bottom
      * bar while one shows at the bottom, of the toolbar while it shows at the top. The window fits
      * the system bars and the display cutout, so the root's distance from its edges keeps the dot
@@ -1200,6 +1207,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         keepOn = prefs.keepScreenOn
         nightFilter = prefs.nightFilter
         applyKeepScreenOn()
+        showScreenAt(prefs.screenBrightness)
         applyNight()
         if (prefs.fullscreen) applyFullscreen(true)
         aiDot.enabled = prefs.aiDot
@@ -1236,6 +1244,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             // A running auto-scroll keeps the screen on by itself.
             if (!autoScrolling) applyKeepScreenOn()
             shown = true
+        }
+        if (s.screenBrightness != old.screenBrightness && s.screenBrightness != brightness) {
+            showScreenAt(s.screenBrightness)
+            syncSheet()
         }
         if (s.widePages != old.widePages || s.leftHanded != old.leftHanded) {
             applyWidePages()
@@ -1740,9 +1752,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * "Repack as CBZ" or "Not now" for solid archive [book], with how long it takes, In
-     * place as Compact shares it, and Embed metadata ([EmbedRow]). Not now, or the note
-     * dismissed, is kept for the book: not offered again.
+     * "Repack as CBZ", "Not now" or "Never suggest again" for solid archive [book], with how
+     * long it takes, In place as Compact shares it, and Embed metadata ([EmbedRow]). Not now, or
+     * the note dismissed, is kept for the book: not offered again. Never suggest again turns the
+     * setting off and keeps nothing for the book.
      */
     private fun askRepack(book: BookRef) {
         var answered = false
@@ -1760,6 +1773,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 repack(jobs, File(book.path), inPlace.isChecked, forecast, embed.confirmed())
             }
             .setNegativeButton(R.string.repack_not_now, null)
+            .setNeutralButton(R.string.repack_never) { _, _ ->
+                answered = true
+                prefs.suggestRepack = false
+            }
             .setOnDismissListener {
                 repackAsk = null
                 if (!answered) library.setRepackDeclined(book)
@@ -3319,7 +3336,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Where the adapter has the item on screen: past what a strip still holds of the chapter read before ([stripBase]). */
     private fun listItem() = shownItem() + stripBase
 
-    /** Brightness by vertical drag, in pages swiped sideways: swiping up turns the page top to bottom. */
+    /** Screen brightness by vertical drag, in pages swiped sideways: swiping up turns the page top to bottom. */
     private fun brightnessGestureEnabled() = prefs.brightnessGesture && mode == MODE_PAGED && !topToBottom()
 
     /** Sets double-tap zoom, momentum scrolling and the brightness drag on the pages shown, as Settings has them now. */
@@ -3843,63 +3860,78 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     // ------------------------------------------------------------------ gestures
 
     /**
-     * Brightness by vertical drag: up is brighter. One screen height spans the whole range,
-     * and crossing 0 holds there for [BRIGHTNESS_HOLD] of the screen height. The value
-     * shows in a pill ([showBrightness]) while dragging, and for a moment after.
+     * Screen brightness by vertical drag: up is brighter, one screen height spans the whole range.
+     * A drag goes on from the brightness on screen, the system's while Auto is on, and turns Auto
+     * off. The percentage shows in a pill ([showBrightness]) while dragging, and for a moment after.
      */
     private val brightnessDrag = object : ZoomImageView.VerticalDrag {
-        private var snap: SnapDrag? = null
+        /** Where the drag stands, in percent. */
+        private var at = 0f
+
+        /** The system's brightness the drag started from, in percent; null when it started from the reader's own. */
+        private var system: Int? = null
 
         override fun start() {
-            val h = resources.displayMetrics.heightPixels.toFloat()
-            snap = SnapDrag(adjustments.brightness, h / (Adjustments.MAX - Adjustments.MIN), h * BRIGHTNESS_HOLD)
-            showBrightness(adjustments.brightness, snapped = false)
+            system = if (brightness.auto) ReaderBrightness.ofSystem(this@ViewerActivity) else null
+            val from = system ?: brightness.percent
+            at = from.toFloat()
+            showBrightness(from)
         }
 
         override fun move(dy: Float) {
-            val value = snap?.moveBy(-dy) ?: return
-            val before = adjustments.brightness
-            if (value != before) setAdjustments(adjustments.copy(brightness = value), persist = false)
-            showBrightness(value, BrightnessPill.snapped(before, value))
+            val range = ScreenBrightness.MAX - ScreenBrightness.MIN
+            at = (at - dy * range / resources.displayMetrics.heightPixels).coerceIn(ScreenBrightness.MIN.toFloat(), ScreenBrightness.MAX.toFloat())
+            // Rounded down below the system's brightness, itself rounded: going darker never asks for more light.
+            val percent = if (at < (system ?: 0)) at.toInt() else at.roundToInt()
+            setBrightness(ScreenBrightness(auto = false, percent = percent), persist = false)
+            showBrightness(brightness.percent)
         }
 
         override fun end() {
-            snap = null
-            persistAdjustments()
+            persistBrightness()
             handler.removeCallbacks(hideBrightness)
-            handler.postDelayed(hideBrightness, BrightnessPill.LINGER_MS)
+            handler.postDelayed(hideBrightness, BRIGHTNESS_LINGER_MS)
         }
     }
 
-    /**
-     * Shows [value] in the brightness pill near the top: "Brightness +12" over a bar from
-     * −100 to +100, a 0 highlighted; [snapped] into the hold at 0 it also ticks.
-     */
-    private fun showBrightness(value: Int, snapped: Boolean) {
+    /** Shows [percent] in the brightness pill near the top: "Screen brightness 40%" over a bar. */
+    private fun showBrightness(percent: Int) {
         handler.removeCallbacks(hideBrightness)
         brightnessPill.animate().cancel()
-        val number = BrightnessPill.valueText(value)
-        val text = SpannableStringBuilder(getString(R.string.brightness_indicator, number))
-        if (value == 0) {
-            val at = text.lastIndexOf(number)
-            if (at >= 0) {
-                text.setSpan(ForegroundColorSpan(MaterialColors.getColor(this, R.attr.colorReaderAccent, "brightness")), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                text.setSpan(StyleSpan(Typeface.BOLD), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-        }
-        brightnessText.text = text
-        brightnessBar.value = value
+        brightnessText.text = getString(R.string.brightness_indicator, percent)
+        brightnessBar.progress = percent
         val gap = resources.getDimensionPixelSize(R.dimen.brightness_pill_gap)
         brightnessPill.translationY = ((if (toolbar.visibility == View.VISIBLE) toolbar.bottom else 0) + gap).toFloat()
         brightnessPill.alpha = 1f
         brightnessPill.visibility = View.VISIBLE
-        if (snapped) brightnessPill.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
     }
 
     private val hideBrightness = Runnable {
         if (brightnessPill.visibility == View.VISIBLE) {
             brightnessPill.animate().alpha(0f).setDuration(200).withEndAction { brightnessPill.visibility = View.GONE }.start()
         }
+    }
+
+    // ------------------------------------------------------------------ screen brightness
+
+    private fun showScreenAt(value: ScreenBrightness) {
+        brightness = value
+        ReaderBrightness.apply(window, value)
+    }
+
+    /** Shows the screen at [value]; stored now with [persist], else by [persistBrightness]. */
+    private fun setBrightness(value: ScreenBrightness, persist: Boolean) {
+        brightnessDirty = true
+        showScreenAt(value)
+        if (persist) persistBrightness()
+    }
+
+    private fun persistBrightness() {
+        if (!brightnessDirty) return
+        brightnessDirty = false
+        prefs.screenBrightness = brightness
+        // Not heard while stopped: a value put back meanwhile then still counts as a change.
+        applied = applied.copy(screenBrightness = brightness)
     }
 
     // ------------------------------------------------------------------ adjustments
@@ -3995,7 +4027,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun adjustLabel(name: Int, value: Int): String =
-        getString(name) + DetailText.SEPARATOR + BrightnessPill.valueText(value)
+        getString(name) + DetailText.SEPARATOR + SignedNumber.text(value)
 
     private fun applyNight() {
         nightOverlay.visibility = if (nightFilter) View.VISIBLE else View.GONE
@@ -4451,8 +4483,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (sheet === view) {
                 sheet = null
                 sheetDialog = null
+                sheetBrightness = null
             }
             persistAdjustments()
+            persistBrightness()
         }
         sheet = view
         sheetDialog = dialog
@@ -4560,6 +4594,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         switch(R.id.sheet_fullscreen) { setFullscreen(it) }
         switch(R.id.sheet_ai_kind_folder) { setAiKindForFolder(it) }
         for ((step, id) in aiPickers) view.findViewById<MaterialButton>(id).setOnClickListener { showAiChoices(step) }
+        sheetBrightness = BrightnessControl(
+            view.findViewById(R.id.screen_brightness_value), view.findViewById(R.id.screen_brightness_auto), view.findViewById(R.id.screen_brightness)
+        ) { value, done -> setBrightness(value, persist = done) }
         view.findViewById<Slider>(R.id.sheet_spacing).addOnChangeListener { _, value, fromUser ->
             if (!fromUser) return@addOnChangeListener
             setSpacingDp(value.toInt())
@@ -4625,6 +4662,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             view.findViewById<TextView>(R.id.sheet_spacing_value).text = spacingLabel()
             view.findViewById<Slider>(R.id.sheet_spacing).safeSet(spacingDp.toFloat())
+            sheetBrightness?.show(brightness)
             view.findViewById<MaterialSwitch>(R.id.sheet_night).isChecked = nightFilter
             view.findViewById<MaterialSwitch>(R.id.sheet_auto_next).isChecked = prefs.autoNext
             view.findViewById<TextView>(R.id.sheet_auto_speed_value).text = autoSpeedLabel()
@@ -4637,7 +4675,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    // ------------------------------------------------------- AI processing
+    // ------------------------------------------------------- image processing
 
     /** The sheet's model picker of each AI step. */
     private val aiPickers = listOf(
@@ -4787,7 +4825,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * none picked, which changes nothing it runs. Default: its own are dropped, which leaves it
      * its folder's; the folder's go, for every book in it, once the book has none of its own or
      * the folder picked none. A folder's picks removed so also turn suggested models down for it.
-     * Picks dropped that ran the only models turn AI processing off ([aiOffIfIdle]).
+     * Picks dropped that ran the only models turn image processing off ([aiOffIfIdle]).
      */
     private fun setAiScope(scope: AiScope) {
         if (scope == aiScope()) return
@@ -4899,7 +4937,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its
      * folder's, else its default chain; the other steps' picks are kept. Picking a model for a
-     * chain that waits while AI processing is off turns that on, for both default chains and
+     * chain that waits while image processing is off turns that on, for both default chains and
      * every folder's picks; None there turns it off once nothing is left to run ([aiOffIfIdle]).
      * With [download], a model not downloaded starts downloading.
      */
@@ -4921,17 +4959,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         followDownloads.run()
     }
 
-    /** Turns AI processing on for model [id] just picked, or off for None ([aiOffIfIdle]). */
+    /** Turns image processing on for model [id] just picked, or off for None ([aiOffIfIdle]). */
     private fun switchAi(id: String?) {
         if (id != null) prefs.aiEnabled = true else aiOffIfIdle()
     }
 
-    /** Turns AI processing off when no default chain, folder or book it runs for picks a model ([AiChain.noneChosen]). */
+    /** Turns image processing off when no default chain, folder or book it runs for picks a model ([AiChain.noneChosen]). */
     private fun aiOffIfIdle() {
         if (prefs.aiEnabled && AiChain.noneChosen(prefs, library.pausingAiPicks())) prefs.aiEnabled = false
     }
 
-    /** Downloads picked model [m] unless in place, asking first while "AI model downloads" asks ([DownloadAsk]). */
+    /** Downloads picked model [m] unless in place, asking first while "Model downloads" asks ([DownloadAsk]). */
     private fun downloadPicked(m: FileSet) {
         if (DownloadAsk.start(this, prefs, aiModels, listOf(m), answered = followDownloads::run) { it.showKeepingFullscreen() }) askedModels += m.id
     }
@@ -4949,7 +4987,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun unconfirmed(d: Downloads, id: String) = (d.states[id] as? DownloadState.Failed)?.failure == DownloadFailure.UNCONFIRMED
 
     /**
-     * While "AI model downloads" asks, asks the user's OK in one dialog for the models this reader
+     * While "Model downloads" asks, asks the user's OK in one dialog for the models this reader
      * started for its pages and holds for it, each once ([askedModels]).
      */
     private fun askStarted() {
@@ -5008,7 +5046,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Takes an item read as a sample of whether AI keeps up with [chain] ([AiKeepUp]); with an
      * alert due, says so in [note]'s bar, whose buttons turn AI off where the chain is picked
-     * ([aiOffAction]) and open the sheet at AI processing. Nothing while the
+     * ([aiOffAction]) and open the sheet at image processing. Nothing while the
      * switch is off ([Prefs.aiPaceWarn]). An alert due while a sheet, dialog or menu is open is
      * dropped: the window starts over, the hour is not spent. The bar goes once Settings turned the
      * switch off or changed the models.
@@ -5033,7 +5071,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * The button leaving pages without AI: every book's of the folder without models of its own, or
      * this book's alone when it has its own or no folder. The picks are kept as None at every step,
-     * AI processing left as it is. Null where neither can be kept.
+     * image processing left as it is. Null where neither can be kept.
      */
     private fun aiOffAction(): ReaderNote.Action? {
         val book = book()
@@ -5103,7 +5141,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * True while the settings and picks leave a cleanup to suggest for [folder], the open book's:
-     * suggestions and AI processing on, suggestions not turned down for it, no models of the
+     * suggestions and image processing on, suggestions not turned down for it, no models of the
      * folder's or the book's own, and no artifact removal in the default chain it runs ([aiKindNext]).
      */
     private fun suggestible(folder: String): Boolean =
@@ -6177,8 +6215,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** How much later than posted an auto-scroll tick may count. */
         private const val MAX_LATE_MS = 100L
 
-        /** How long, as a share of the screen height, a brightness drag holds at 0. */
-        private const val BRIGHTNESS_HOLD = 0.15f
+        /** How long the brightness pill stays after a drag ends, before it fades. */
+        private const val BRIGHTNESS_LINGER_MS = 1000L
 
         private const val MODE_PAGED = ReaderLayout.MODE_PAGED
         private const val MODE_CONTINUOUS = ReaderLayout.MODE_CONTINUOUS

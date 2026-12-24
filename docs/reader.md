@@ -44,7 +44,7 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 A book's ComicInfo.xml may hold Emanata's own data (an `em:Emanata` element). It is read in the first time the book is opened:
 
 - A direction you set or confirmed becomes the book's own, so it wins over the folder's.
-- The cover and the spread choices (Show alone, Pair with next) fill in only where the book has none.
+- The thumbnail and the spread choices (Show alone, Pair with next) fill in only where the book has none.
 - Page sizes and seams found before are kept, so they are not checked again.
 - Only pages whose name and size still match keep their data, and pairs and seams only while their pages stay next to each other. When the pages are exactly those it was written for, all of it holds.
 - Nothing is read in twice: a choice changed or cleared later stays as you left it. A backup keeps this, and a copy that takes the book's data over keeps it too. Forgetting the book or Clear library data reads it in again on the next open.
@@ -126,7 +126,7 @@ Details:
 
 #### Covers and inserted pages
 
-Three advanced settings (Settings → Reader), for paged reading:
+Three advanced settings (Settings → Reader → Page grouping), for paged reading:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -198,10 +198,10 @@ The fit modes are fit screen, fit width, fit height and stretch.
 - While moving, the page is drawn through a Lanczos3 GPU shader with an anti-ringing clamp (Android 13+; bilinear before).
 - 150 ms after it stops, the visible part is re-rendered with Lanczos3 from the full-resolution page (vector for PDF) at exact screen resolution and swapped in pixel for pixel.
 - Plain pages are kept at full resolution only for the zoomed page or spread.
-- A page processed by AI zooms from the models' own output at full size, not the plain page.
+- A processed page zooms from the models' own output at full size, not the plain page.
 - That output is kept for the item read, the one before it and up to five after it.
 - All of it shares one memory budget and is freed when the reader is hidden.
-- Leaving the reader frees all its pages 2 s after the page AI is working on ends: a garbage collection runs then, as an idle library would not start one.
+- Leaving the reader frees all its pages 2 s after the page being processed ends: a garbage collection runs then, as an idle library would not start one.
 - Once a book has been zoomed in, the output is also kept on disk with the processed page. A page read back from disk (a book opened again) zooms from it with no model run. Books never zoomed in keep none on disk.
 - The zoomed page keeps its output while zoomed; the other page of a spread lets go of its own first. A zoomed page whose output was let go of reads it back from disk at once; with none on disk, it is made again before any page read ahead.
 
@@ -217,9 +217,9 @@ The fit modes are fit screen, fit width, fit height and stretch.
 
 The **Page gap** slider sets a margin around each paged page, or the gap between the pages of a column.
 
-### Around the page
+### Image background
 
-**Settings → Reader → Around the page** picks what fills the screen around the pages, page gaps included:
+**Settings → Screen → Image background** picks what fills the screen around the pages, page gaps included:
 
 | Choice | Fills with |
 |---|---|
@@ -254,15 +254,23 @@ Brightness, contrast and saturation each run -100..+100.
 - Changes are per book, with a reset to the defaults set in Settings.
 - A **night** filter sits on top.
 
-### Brightness drag
+### Screen brightness
 
-Paging left or right, drag up for brighter, down for darker.
+**Screen brightness** is how bright the screen is while you read. It is not the **Brightness** adjustment, which changes the page's colors.
 
-- Crossing 0 holds there for 15% of the screen height.
+- **Auto** (on by default) keeps the system's brightness. The slider sets one of your own, 1 to 100% (50% until moved), and turns Auto off.
+- Both are in the reader sheet, above the adjustments, and in Settings → Screen. The setting is for every book.
+- The percentages follow the same curve as Android's brightness slider. 1% is about as dark as that slider goes; the screen never turns off.
+- It holds in the reader, its dialogs and sheets, the Pages grid and the crop screen. Every other screen has the system's brightness, and the system's setting is never changed.
+- Battery saver leaves it as set, though the device may dim the screen by itself.
+
+**Swipe vertically to change brightness** (Settings → Screen, off by default) changes it while paging left or right: up is brighter, down is darker, a screen height is the whole range.
+
+- With Auto on, a swipe goes on from the system's brightness (from the slider's percentage where the device doesn't tell it) and turns Auto off. The **Auto** switch in the reader sheet brings it back.
 - A drag locks to its first direction: vertical never turns the page, horizontal never changes brightness.
 - It starts only with the finger down on the page image itself, not its margins or letterbox.
 - It also starts only outside the system's gesture areas (the home strip at the bottom, the back edges at the sides), so system swipes never change brightness.
-- A pill near the top shows the value (`Brightness +12`) over a -100..+100 bar. It ticks and highlights 0 on snapping there, and fades a second after release.
+- A pill near the top shows the percentage (`Screen brightness 40%`) over a bar, and fades a second after release.
 
 ## Moving through a book
 
@@ -403,12 +411,12 @@ Page info shows:
 - format: lossless or lossy, progressive JPEG, animated, layered AVIF with its layer count
 - file size
 
-For a book AI processes, it also shows what AI last did with the page:
+For a book whose pages are processed, it also shows what was last done with the page:
 
 - its reading size as a share of its pixel size (see *Models by reading size*), and whether as it fits or at print size; a 4000 × 6000 page fit to a 1600 × 2560 screen reads 40%
 - the models not needed at that size
 - the models run at 2x, left out, replaced by the fallback upscaler, or with their results reduced to keep them within 32 MP
-- why it shows without AI: too slow, a model that would not open, and so on
+- why it shows unprocessed: too slow, a model that would not open, and so on
 
 #### Show alone / Pair with next
 
@@ -431,7 +439,7 @@ A hidden page is left out of reading, page counts, the seek strip, page grids an
 
 ### Hide scanner tag pages
 
-**Hide scanner tag pages** (Settings → Reader, off by default) leaves out the credit pages scanners add at the end of a book, in reading, page grids and peeks.
+**Hide scanner tag pages** (Settings → Reader, advanced, off by default) leaves out the credit pages scanners add at the end of a book, in reading, page grids and peeks.
 
 - A tag page is named `zz…` (any case) or `z` followed by a capital, digit, `_` or `-` (`zzzz`, `ZZZZZ`, `zWater`, `zTag-…`). `zombie…` is not one.
 - Only tag pages ending the whole book go, and only after numbered pages. A tag page ending a chapter folder inside the book still shows, alone.
@@ -448,20 +456,20 @@ The **reader settings** sheet holds the reading options in four groups:
 | Group | Options |
 | --- | --- |
 | Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
-| Color | filter, brightness, contrast, saturation, night filter |
-| AI processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
-| Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
+| Color | filter, screen brightness, adjustments (brightness, contrast, saturation), night filter |
+| Image processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
+| Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.
 - The sheet opens over half the screen, so changes show behind it.
 
-### When AI can't keep up
+### When processing can't keep up
 
-When pages are turned faster than AI finishes them, a bar at the bottom says so and offers to turn AI off for the folder or book, or to pick lighter models: [Settings](settings.md#warn-when-ai-cant-keep-up).
+When pages are turned faster than they are processed, a bar at the bottom says so and offers to turn it off for the folder or book, or to pick lighter models: [Settings](settings.md#warn-when-processing-cant-keep-up).
 
-### Suggested AI models
+### Suggested models
 
-With AI processing on, a book of low-quality JPEG pages that nothing cleans up yet opens by default with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-ai-models).
+With image processing on, a book of low-quality JPEG pages that nothing cleans up yet opens by default with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-models).
 
 ### Overflow menu
 
@@ -469,7 +477,7 @@ The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸
 
 ### Screen options
 
-The reader also has orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars.
+The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars.
 
 ### Book info
 

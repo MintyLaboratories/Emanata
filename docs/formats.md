@@ -75,7 +75,7 @@ Archives inside an archive open up to two levels deep. They sort by file name am
 - Inner archives are copied to `cacheDir/nested` (`NestedArchives`) and reused across opens.
 - The least recently used copies are evicted past 2 GiB, never while a book holds them.
 - Inner archives over 1 GiB or past the per-book budget are skipped.
-- Covers copy only the inner archive holding the first page.
+- Thumbnails copy only the inner archive holding the first page.
 - A copy that fails for lack of storage fails the whole open.
 - When an inner archive is skipped, lies deeper or can't be read, or a RAR's listing ends early or it is one volume of a set, the reader says that pages may be missing as the book opens or the long strip scrolls into it, and Book info says it below the number of pages.
 - Copies stop when the open is canceled.
@@ -89,7 +89,7 @@ Archives inside an archive open up to two levels deep. They sort by file name am
 The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 
 - In the reader these decodes, for pages shown or read ahead, run with their thread pinned to the large cores (`PlatformPages`). Left to the system, such a decode often starts on a little core and stays slower there.
-- Covers, previews and scans stay with the system.
+- Thumbnails, previews and scans stay with the system.
 
 ### JPEG XL
 
@@ -103,11 +103,11 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - JP2 and JPX files and bare codestreams decode on one thread through JP2ForAndroid's OpenJPEG: pages whole, zoom detail a rectangle at a time.
 - The library hands the pixels over as a Java array before the bitmap, so a decode holds them twice. Two decode at once at most.
 - Past the 50 MP cap or a quarter of the Java heap, a decode skips the image's finest resolution levels, which halves each side per level and skips their work too. An image still past a quarter of the heap at its coarsest level does not open.
-- Quick previews and covers decode only the coarsest resolution level that still covers them. A level's samples sit on every 2^k-th pixel of the image, not at the middle of the pixels they stand for, so previews are resampled from where the level places the image. An image with too few levels has no quick preview, as decoding one would hold up the page: fewer than 3 to skip, and over 16 times the preview's pixels left at the coarsest. On the host (OpenJPEG 2.5.4, one thread) a 2000×3000 page's preview level took 17 ms against 302 ms whole (9/7), 25 ms against 1,394 ms (5/3).
+- Quick previews and thumbnails decode only the coarsest resolution level that still covers them. A level's samples sit on every 2^k-th pixel of the image, not at the middle of the pixels they stand for, so previews are resampled from where the level places the image. An image with too few levels has no quick preview, as decoding one would hold up the page: fewer than 3 to skip, and over 16 times the preview's pixels left at the coarsest. On the host (OpenJPEG 2.5.4, one thread) a 2000×3000 page's preview level took 17 ms against 302 ms whole (9/7), 25 ms against 1,394 ms (5/3).
 - Zoom detail of a page past 16 MP, or drawn in bands, reads only the rectangle shown, through OpenJPEG's decode area, which decodes just the code-blocks under it. A zoomed-out read skips resolution levels as its sampling allows. An image off the reference grid's origin (rare) decodes whole.
 - Each read builds a new decoder, which copies the file and reads its headers again (the library keeps no decoder between calls). On a busy host (one tile, one thread) that fixed cost was 2-7 % of a whole decode (two runs); in three runs a quarter of the page took 0.32-0.61 of a whole decode, half 0.53-0.96, nine tenths 0.86-1.66. Whole decodes alone varied up to 1.9-fold between runs.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB.
-- OpenJPEG leaves colors in the file's ICC profile, so pages, previews, covers and zoom detail are made sRGB after it (`IccProfile`): Android's PNG decoder converts them, handed strips of the pixels with the profile. A profile that is sRGB's within rounding costs only that check.
+- OpenJPEG leaves colors in the file's ICC profile, so pages, previews, thumbnails and zoom detail are made sRGB after it (`IccProfile`): Android's PNG decoder converts them, handed strips of the pixels with the profile. A profile that is sRGB's within rounding costs only that check.
 - Colors are shown as sRGB where the profile can't be used: damaged, over 4 MB, for other samples than the image's (a CMYK one, say), or not one Android can apply.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
 - Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
@@ -141,7 +141,7 @@ It never overshoots neighboring pixels: each channel of a result stays between t
 
 - Every page and zoom detail just resampled, in place.
 - Renders at exactly 1:1 (whole-pixel crops) as well, so no zoom level shows a plain page.
-- Never thumbnails, covers or pages an AI model made.
+- Never thumbnails or pages a model made.
 
 The strength is not part of a processed page's key. It is part of every plain page's key, so changing it renders pages again.
 

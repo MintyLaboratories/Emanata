@@ -9,7 +9,7 @@ import okhttp3.OkHttpClient
  * needed. [ready] asks for it while it is missing, as optional work the network policy may hold
  * back ([start] with `optional`): never while a download is on its way, at most once per
  * [RETRY_MS], and not again this session after [TRIES] downloads that did not get it. A request
- * the policy or "AI model downloads" holds back is no failed download: it is asked again after
+ * the policy or "Model downloads" holds back is no failed download: it is asked again after
  * [HELD_MS]. [fetch] asks for it as the user's own request, confirmed, whatever the policy and
  * the tries. Once it is in place after a cover went without it, [arrived] is told, once.
  */

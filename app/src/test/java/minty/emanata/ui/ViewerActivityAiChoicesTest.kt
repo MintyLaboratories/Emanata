@@ -497,7 +497,7 @@ class ViewerActivityAiChoicesTest {
         val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
         assertEquals(upscale.pageMs, bar.pageMs)
         assertEquals(AiLoadBar.describe(context, upscale.pageMs), bar.contentDescription)
-        assertFalse("dimmed while AI processing is off", bar.isEnabled)
+        assertFalse("dimmed while image processing is off", bar.isEnabled)
         pickOpenComic(viewer, sheet)
         assertTrue(bar.isEnabled)
         assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
@@ -541,7 +541,7 @@ class ViewerActivityAiChoicesTest {
             sheet.tap(R.id.btn_ai_other)
             assertTrue(notes().contains(heat))
             assertFalse(notes().contains(both))
-            // With AI processing off the default chain does not run: no note.
+            // With image processing off the default chain does not run: no note.
             prefs.aiEnabled = false
             sheet.tap(R.id.btn_ai_manga)
             assertFalse(notes().any { it == both || it == heat })

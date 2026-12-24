@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import minty.emanata.R
 
-/** A step of AI processing; pages go through the chosen steps in this order. */
+/** A step of image processing; pages go through the chosen steps in this order. */
 enum class AiStep(val key: String) {
     /** Removes compression artifacts (JPEG blocks and ringing), at 1x. */
     ARTIFACTS("artifacts"),

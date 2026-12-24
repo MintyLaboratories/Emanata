@@ -24,7 +24,7 @@ import minty.emanata.util.listed
 import java.io.File
 
 /**
- * "Forget missing books" (Settings › Your data): scans every location for the books the
+ * "Forget missing books" (Settings › Data): scans every location for the books the
  * library keeps data for ([MissingBooks]), showing how far it got, with Cancel; then lists
  * those found nowhere for review. They are ticked only when every location was reached
  * ([MissingBooks.Result.ticked]); otherwise the locations not reached are named. Each book

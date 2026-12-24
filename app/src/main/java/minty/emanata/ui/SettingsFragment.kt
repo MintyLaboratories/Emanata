@@ -49,6 +49,7 @@ import minty.emanata.ai.PageTimes
 import minty.emanata.ai.UserModels
 import minty.emanata.data.AiSuggest
 import minty.emanata.data.BookCaches
+import minty.emanata.data.CoverShape
 import minty.emanata.data.CropAnchor
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
@@ -100,6 +101,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private val flash by lazy {
         SettingFlash(MaterialColors.getColor(requireContext(), androidx.appcompat.R.attr.colorPrimary, 0) and 0xFFFFFF or (FLASH_ALPHA shl 24))
     }
+
+    /** The settings search results opened, which show although Keep it simple hides them, until it changes or Settings is left. */
+    private val revealed = HashSet<Preference>()
 
     private val results = SettingResults { key ->
         searchItem?.collapseActionView()
@@ -277,13 +281,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
     internal fun foldAll(collapse: Boolean) {
         val prefs = Prefs(requireContext())
         prefs.collapsedSettings = SettingsFolds.setAll(preferenceScreen, collapse)
-        AdvancedSettings.apply(preferenceScreen, prefs.keepSimple)
+        AdvancedSettings.apply(preferenceScreen, prefs.keepSimple, revealed)
         refreshFoldItem()
     }
 
     /**
-     * Shows the setting [key]: expands its section, shows it even while Keep it simple hides it
-     * (until the sections are shown again; nothing is turned on), scrolls to it and tints it briefly.
+     * Shows the setting [key]: expands its section, shows it even while Keep it simple hides it or its section
+     * ([revealed]; nothing is turned on), scrolls to it and tints it briefly.
      */
     internal fun reveal(key: String) {
         val pref = findPreference<Preference>(key) ?: return
@@ -292,9 +296,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         if (section != null && section.collapsed) {
             section.collapsed = false
             prefs.collapsedSettings = prefs.collapsedSettings - section.key
-            AdvancedSettings.apply(preferenceScreen, prefs.keepSimple)
         }
-        pref.isVisible = true
+        revealed += pref
+        AdvancedSettings.apply(preferenceScreen, prefs.keepSimple, revealed)
         refreshFoldItem()
         val list = listView
         // The list takes the shown settings on its next pass.
@@ -437,9 +441,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<ListPreference>("pref_locale")?.let { setUpLanguage(it, prefs) }
 
-        // An unknown stored anchor shows as the one it reads as.
+        // An unknown stored choice shows as the one it reads as.
         findPreference<ListPreference>("pref_crop_anchor")?.apply {
             if (findIndexOfValue(value) < 0) value = CropAnchor.of(value).key
+        }
+        findPreference<ListPreference>("pref_cover_shape")?.apply {
+            entries = CoverShape.entries.map(::shapeName).toTypedArray()
+            entryValues = CoverShape.entries.map { it.key }.toTypedArray()
+            if (findIndexOfValue(value) < 0) value = CoverShape.of(value).key
         }
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
@@ -581,20 +590,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         findPreference<Preference>("pref_stats")?.setOnPreferenceClickListener {
-            val st = library.stats()
-            AlertDialog.Builder(requireContext())
-                .setTitle(R.string.menu_stats)
-                .setMessage(requireContext().statsText(st))
-                .setPositiveButton(R.string.ok, null)
-                .show()
-            true
-        }
-
-        findPreference<Preference>("pref_clear_stats")?.setOnPreferenceClickListener {
-            confirm(requireContext(), R.string.confirm_clear_stats_title, R.string.confirm_clear_stats_msg, R.string.clear) {
-                library.clearStats()
-                toast(R.string.pref_cleared)
-            }
+            showStats(requireContext(), library)
             true
         }
 
@@ -696,7 +692,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 section.collapsed = section.key in collapsed
                 section.onToggle = { s ->
                     prefs.collapsedSettings = if (s.collapsed) prefs.collapsedSettings + s.key else prefs.collapsedSettings - s.key
-                    AdvancedSettings.apply(screen, prefs.keepSimple)
+                    AdvancedSettings.apply(screen, prefs.keepSimple, revealed)
                     refreshFoldItem()
                 }
             }
@@ -712,7 +708,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         AdvancedSettings.apply(screen, prefs.keepSimple)
         findPreference<Preference>("pref_keep_simple")?.setOnPreferenceChangeListener { _, value ->
+            revealed.clear()
             AdvancedSettings.apply(screen, value as Boolean)
+            refreshFoldItem()
             fillAi(value)
             refreshAi()
             true
@@ -801,7 +799,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val start = findPreference<ListPreference>(Prefs.KEY_METERED_START)
         val size = findPreference<ListPreference>(Prefs.KEY_METERED_WARN_MB)
         val skip = findPreference<Preference>(Prefs.KEY_METERED_SKIP)
-        fun show() {
+        fun show(largeMb: Int = prefs.meteredWarnMb) {
             if (!isAdded) return
             val rules = prefs.netRules
             val preset = MeteredUse.of(rules)
@@ -822,7 +820,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                     rules.started == MeteredStart.BLOCK -> R.string.metered_start_block
                     rules.started == MeteredStart.ASK -> R.string.metered_start_ask
                     else -> R.string.metered_start_allow
-                }
+                },
+                Locales.megabytes(resources, largeMb)
             )
             size?.isEnabled = !rules.meteredNone && rules.started == MeteredStart.ASK
         }
@@ -838,6 +837,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             show()
             false
+        }
+        size?.setOnPreferenceChangeListener { _, value ->
+            (value as? String)?.toIntOrNull()?.let { show(it) }
+            true
         }
         size?.summaryProvider = Preference.SummaryProvider<ListPreference> {
             getString(R.string.pref_metered_warn_mb_desc, it.entry ?: Locales.megabytes(resources, prefs.meteredWarnMb))
@@ -882,10 +885,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun loadKey(kind: ChainKind) = "ai_load_${kind.key}"
 
     /**
-     * Fills each default chain's AI step choices (none, the imported models, again as they come
+     * Fills each default chain's step choices (none, the imported models, again as they come
      * and go, then the catalog's with their sizes and what they do, slow ones only while Keep it
      * simple is off or when chosen; each group fastest first, [ModelText.choices]), starts downloading a catalog model as it
-     * is chosen, as AI processing is turned on, or (when a download was cut short with the app)
+     * is chosen, as image processing is turned on, or (when a download was cut short with the app)
      * as Settings open, and shows the chains run (hidden advanced choices too), each chain's
      * load estimate ([AiLoad]), each choice's download state and the space models take, as
      * they change.
@@ -948,7 +951,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             refreshAi()
             true
         }
-        // A heavy chain's note names battery saver only while it pauses AI.
+        // A heavy chain's note names battery saver only while it pauses image processing.
         findPreference<Preference>("pref_saver_ai")?.setOnPreferenceChangeListener { _, _ ->
             refreshAi()
             true
@@ -979,7 +982,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             val installed = withContext(AppDispatchers.io) { Models.all().filter { store.installed(it) } }
             val used = withContext(AppDispatchers.io) { store.bytesUsed() }
-            // Each chain's load estimate, of the models it runs whether AI processing is on or not.
+            // Each chain's load estimate, of the models it runs whether image processing is on or not.
             val loads = withContext(AppDispatchers.io) {
                 ChainKind.entries.associateWith { AiLoad.pageMs(AiPicks.of(prefs, it).models, times::estimate) }
             }
@@ -1073,6 +1076,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
             showTapZoneState()
             true
         }
+    }
+
+    /** [shape]'s ratio and its name. */
+    private fun shapeName(shape: CoverShape): String = when (shape) {
+        CoverShape.STANDARD -> getString(R.string.thumb_shape_standard, shape.key)
+        CoverShape.MANGA -> getString(R.string.thumb_shape_manga, shape.key)
+        CoverShape.DIGITAL -> getString(R.string.thumb_shape_digital, shape.key)
+        CoverShape.SQUARE -> getString(R.string.thumb_shape_square, shape.key)
+        CoverShape.AUTO -> getString(R.string.thumb_shape_auto)
     }
 
     /** Names the choices that are sizes, times and page counts, as the language writes them. */

@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 
-/** The reader's AI indicator follows its setting and the pages' AI work, clear of a rounded corner and above the bottom bar. */
+/** The reader's processing indicator follows its setting and the pages' AI work, clear of a rounded corner and above the bottom bar. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ViewerActivityAiDotTest {

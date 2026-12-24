@@ -7,7 +7,7 @@ import kotlin.math.ceil
 import kotlin.math.sqrt
 
 /**
- * The reader's AI indicator: a small dot in the bottom right corner of the screen as the page is
+ * The reader's processing indicator: a small dot in the bottom right corner of the screen as the page is
  * read ([Corner.of]: a page drawn turned is read with the device turned), shown while the
  * setting is on ([enabled]) and models work on a page of the open book ([busy], as
  * [minty.emanata.ai.AiQueue.working] tells it). It shows once the work has gone on for

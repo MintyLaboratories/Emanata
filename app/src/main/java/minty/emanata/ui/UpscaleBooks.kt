@@ -35,7 +35,7 @@ import java.util.concurrent.CancellationException
 
 /**
  * A book on the device, or with [folder] a folder of loose images, to upscale: its [bytes],
- * the models it is read with ([picks], of the default chain [kind]), whether AI processing is
+ * the models it is read with ([picks], of the default chain [kind]), whether image processing is
  * on or not, and its [hidden] pages. [done] when its mark says it was upscaled already. Its
  * [pages] once read ([UpscaleBooks.read]); none when it holds other archives.
  */

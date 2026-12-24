@@ -32,7 +32,7 @@
     <attr name="colorInProgress" format="color" />
     <attr name="colorOnInProgress" format="color" />
 
-    <!-- Status: favorites, the selection check mark, the AI load bar and the AI indicator. -->
+    <!-- Status: favorites, the selection check mark, the AI load bar and the processing indicator. -->
     <attr name="colorFavorite" format="color" />
     <!-- A Dropped book: its cover's tint (at half strength) and its type icon. -->
     <attr name="colorDropped" format="color" />

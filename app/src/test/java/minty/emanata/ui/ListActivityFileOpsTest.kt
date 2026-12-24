@@ -637,7 +637,7 @@ class ListActivityFileOpsTest {
         File(series, "cover.png").writeBytes(pngHead())
         val sheet = upscaleSheet(other.absolutePath, series.absolutePath)
         assertEquals("Upscale 2 books?", sheet.title())
-        assertEquals(context.getString(R.string.upscale_warning), sheet.findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
+        assertEquals(context.getString(R.string.upscale_warning_neural), sheet.findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         idleUntil("queued") { launched.last().get().selection.entries.isEmpty() }
         // Beside: asked nothing of unusual files. No libjxl on the JVM: it fails, leaving everything as it was.

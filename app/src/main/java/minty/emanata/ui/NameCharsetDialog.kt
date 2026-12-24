@@ -8,6 +8,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
+import minty.emanata.data.SimilarStore
 import minty.emanata.reader.ArchiveKind
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.PageMoves
@@ -69,7 +70,7 @@ object NameCharsetDialog {
      * Makes [picked] the charset the book [file] reads its file names in (null: the
      * [setting]). Pages follow their names in order, so its hidden pages, history and
      * bookmarks move with them ([Library.movePages]), and facts read from the old names
-     * are forgotten. Lists the book's entries twice where it has any of these. Blocking:
+     * are forgotten, as are the pages the similar-books search compares ([SimilarStore]). Lists the book's entries twice where it has any of these. Blocking:
      * the book's ID is found first; nothing changes when it cannot be read.
      */
     fun switch(library: Library, facts: BookFactsCache?, file: File, setting: String, picked: String?, cacheDir: File) {
@@ -91,5 +92,6 @@ object NameCharsetDialog {
             if (!PageMoves.none(moves, new.size)) library.movePages(id, moves, new.size)
         }
         facts?.remove(id)
+        if (before != after) SimilarStore.of(cacheDir).forget(setOf(id))
     }
 }

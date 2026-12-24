@@ -11,11 +11,13 @@ import minty.emanata.R
 import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.SimilarStore
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.ZipReader
+import minty.emanata.util.SimilarBooks
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,6 +113,20 @@ class NameCharsetDialogTest {
         assertEquals("Shift_JIS", NameCharset.forBook(file, NameCharset.AUTO))
         NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, null, tmp.root)
         assertNull(library.nameCharset(id))
+    }
+
+    /** The pages compared are picked by their place in the book. */
+    @Test
+    fun switchingForgetsWhatTheSimilarBooksSearchCompares() {
+        val file = File(tmp.root, "a.cbz").apply { writeBytes(zipBytes(japanese, Charset.forName("Shift_JIS"))) }
+        val id = bookId(file)
+        val cache = tmp.newFolder("cache")
+        val entry = SimilarStore.Entry(SimilarBooks.Print(japanese.size, List(SimilarBooks.SLOTS) { emptyList() }), 100, 150, "cbz", "jpg")
+        SimilarStore.of(cache).put(id, entry)
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, NameCharset.AUTO, cache)
+        assertEquals(entry, SimilarStore.of(cache).get(id))
+        NameCharsetDialog.switch(library, null, file, NameCharset.AUTO, "windows-1251", cache)
+        assertNull(SimilarStore.of(cache).get(id))
     }
 
     /** Japanese page names; each page's one byte is its place here. */

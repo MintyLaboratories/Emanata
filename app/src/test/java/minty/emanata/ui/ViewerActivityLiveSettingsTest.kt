@@ -195,6 +195,30 @@ class ViewerActivityLiveSettingsTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTurnBetweenPagesOfOneColorLeavesTheBarsIconsAlone() {
+        prefs.surround = Surround.PAGE
+        val viewer = launch(book(real = true, color = Color.WHITE)).get()
+        val bars = WindowCompat.getInsetsController(viewer.window, viewer.window.decorView)
+        val adapter = viewer.pageAdapter!!
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        fun settle() = idleUntil("the pages and their colors") { idle(); !adapter.decoding && !adapter.findingEdges }
+        settle()
+        assertTrue(bars.isAppearanceLightStatusBars && bars.isAppearanceLightNavigationBars)
+        val icons = ArrayList<Boolean>()
+        val told = adapter.onAround!!
+        adapter.onAround = {
+            told()
+            icons += bars.isAppearanceLightStatusBars && bars.isAppearanceLightNavigationBars
+        }
+        pager.setCurrentItem(1, false)
+        settle()
+        assertEquals(1, pager.currentItem)
+        assertTrue("the turn was followed", icons.isNotEmpty())
+        assertEquals("dark icons all along", icons.map { true }, icons)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theStripsFollowASwipeAndALayout() {
         prefs.surround = Surround.PAGE
         val viewer = launch(book(real = true, color = Color.WHITE, last = Color.BLACK), page = 1).get()
@@ -218,6 +242,7 @@ class ViewerActivityLiveSettingsTest {
         }
         pager.fakeDragBy(-pager.width * 0.8f)
         assertTrue("drawn again as the pages moved", redrawn > 0)
+        idle()
         assertFalse("black behind most of the bar", bars.isAppearanceLightStatusBars)
         redrawn = 0
         val root = viewer.findViewById<View>(R.id.viewer_root)

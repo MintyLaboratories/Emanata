@@ -15,7 +15,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The grid stays on the row it shows however often it is laid out, or saved and made anew with other columns, and still follows its list's changes. */
+/** The grid stays on the row it shows however often it is laid out, or saved and made anew with other columns and back, and still follows its list's changes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SteadyGridLayoutManagerTest {
@@ -106,7 +106,7 @@ class SteadyGridLayoutManagerTest {
     /** The grid of [columns], its rows [row] high, made anew from the place [from] saved: the items of its first row in view and where that row starts. */
     private fun turned(columns: Int, row: Int = ROW, from: SteadyGridLayoutManager = layout): Triple<IntRange, Int, SteadyGridLayoutManager> {
         val next = SteadyGridLayoutManager(ApplicationProvider.getApplicationContext(), columns)
-        val state = parceled(from.onSaveInstanceState())
+        val state = parceled(from.onSaveInstanceState()!!)
         val made = gridOf(next, Cells(row))
         next.onRestoreInstanceState(state)
         layOut(grid = made)
@@ -129,10 +129,73 @@ class SteadyGridLayoutManagerTest {
             assertTrue("$columns columns: $shown", 33 in shown)
             assertEquals("$columns columns", PAD, top)
         }
-        // Back and forth, it settles on that row.
-        var last = layout
-        repeat(6) { last = turned(if (it % 2 == 0) 5 else 3, from = last).third }
-        assertEquals(30, last.findFirstVisibleItemPosition())
+    }
+
+    @Test
+    fun turnedThereAndBackTheGridIsWhereItWas() {
+        items.addAll(60 until 240)
+        scrollTo(42)
+        grid.scrollBy(0, ROW / 4)
+        for ((columns, row) in listOf(5 to ROW, 6 to ROW, 9 to ROW, 5 to ROW / 5, 2 to ROW * 2)) {
+            var last = layout
+            repeat(3) {
+                val there = turned(columns, row, last)
+                assertTrue("$columns columns: ${there.first}", 42 in there.first)
+                val back = turned(3, from = there.third)
+                assertEquals("$columns columns", 42..44 to PAD - ROW / 4, back.first to back.second)
+                last = back.third
+            }
+        }
+        // At the end of the list, where a row above comes first.
+        grid.scrollToPosition(237)
+        layOut()
+        val place = place()
+        val wide = turned(9).third
+        val back = turned(3, from = wide)
+        assertEquals(place, back.first.first to back.second)
+    }
+
+    @Test
+    fun aGridScrolledOrChangedAboveOnceTurnedIsSavedWhereItIsThen() {
+        scrollTo(24)
+        grid.scrollBy(0, ROW)
+        val scrolled = SteadyGridLayoutManager(ApplicationProvider.getApplicationContext(), 5)
+        val made = gridOf(scrolled, Cells())
+        scrolled.onRestoreInstanceState(layout.onSaveInstanceState())
+        layOut(grid = made)
+        assertEquals(25, scrolled.findFirstVisibleItemPosition())
+        made.scrollBy(0, ROW)
+        made.scrollBy(0, -ROW)
+        // Scrolled to the row of 25: that is the place now, not 27.
+        assertEquals(24..26 to PAD, turned(3, from = scrolled).let { (shown, top) -> shown to top })
+
+        val cells = Cells()
+        val changed = SteadyGridLayoutManager(ApplicationProvider.getApplicationContext(), 5)
+        val other = gridOf(changed, cells)
+        changed.onRestoreInstanceState(layout.onSaveInstanceState())
+        layOut(grid = other)
+        // Items after it leave the place as it was.
+        items += 60
+        cells.notifyItemInserted(60)
+        layOut(grid = other)
+        assertEquals(27..29 to PAD, turned(3, from = changed).let { (shown, top) -> shown to top })
+        items.addAll(0, (-5..-1).toList())
+        cells.notifyItemRangeInserted(0, 5)
+        layOut(grid = other)
+        assertEquals(25, items[changed.findFirstVisibleItemPosition()])
+        assertEquals(25, items[turned(5, from = changed).first.first])
+    }
+
+    @Test
+    fun aPlaceAskedForBeforeTheGridIsLaidOutWins() {
+        scrollTo(30)
+        val next = SteadyGridLayoutManager(ApplicationProvider.getApplicationContext(), 3)
+        val made = gridOf(next, Cells())
+        next.onRestoreInstanceState(layout.onSaveInstanceState())
+        made.scrollToPosition(45)
+        layOut(grid = made)
+        assertEquals(45, next.findFirstVisibleItemPosition())
+        assertEquals(45..47 to PAD, turned(3, from = next).let { (shown, top) -> shown to top })
     }
 
     @Test

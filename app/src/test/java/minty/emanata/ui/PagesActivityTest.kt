@@ -90,7 +90,7 @@ class PagesActivityTest {
 
     @Test
     @Config(qualifiers = "w400dp-h800dp")
-    fun turningToOtherColumnsKeepsTheFirstPageInView() {
+    fun turningToOtherColumnsAndBackKeepsTheFirstPageInView() {
         val controller = build().setup()
         val upright = controller.get()
         upright.awaitPages()
@@ -107,6 +107,11 @@ class PagesActivityTest {
         val columns = (turned.grid().layoutManager as GridLayoutManager).spanCount
         assertTrue("$columns columns", columns > layout.spanCount)
         assertTrue("$page, then ${turned.first()} of $columns columns", page in turned.first() until turned.first() + columns)
+        RuntimeEnvironment.setQualifiers("w400dp-h800dp")
+        controller.recreate()
+        val back = controller.get()
+        back.awaitPages()
+        assertEquals(page, back.first())
         controller.pause().stop().destroy()
     }
 

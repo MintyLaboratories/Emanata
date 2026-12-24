@@ -5,8 +5,6 @@ import android.os.Bundle
 import android.os.Parcelable
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.os.BundleCompat
-import androidx.core.os.bundleOf
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -14,51 +12,94 @@ import androidx.recyclerview.widget.RecyclerView
  * A vertical grid that keeps its place when laid out again. Under a top padding, [GridLayoutManager]
  * takes the row ending right at the padding for the first one shown and moves it below,
  * going up a row with every layout. Saved, the place is the first item in view, not one hidden
- * above it, so that a grid of other columns comes back to it too.
+ * above it, so that a grid of other columns comes back to it too. A place given back is the one
+ * saved again until the grid is scrolled, so that turning there and back moves nothing.
  */
 class SteadyGridLayoutManager(context: Context, spanCount: Int) : GridLayoutManager(context, spanCount) {
 
-    /** The first item in view when the place just given back was saved, until it is laid out. */
-    private var savedFirst = RecyclerView.NO_POSITION
+    /** The item the place given back is at; none once the grid was scrolled or items before it came or went. */
+    private var held = RecyclerView.NO_POSITION
+
+    /** Where the row of [held] started below the top padding when it was saved. */
+    private var heldTop = 0
+
+    /** Whether [held] is still to be laid out. */
+    private var waiting = false
 
     override fun onLayoutChildren(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
         // A focused cell holds the place by itself.
         if (!state.isPreLayout && focusedChild == null) scrapRowAbove(recycler, state)
         super.onLayoutChildren(recycler, state)
-        if (savedFirst != RecyclerView.NO_POSITION && !state.isPreLayout && childCount > 0) showSavedFirst(recycler, state)
+        if (waiting && !state.isPreLayout) showHeld(recycler, state)
     }
 
-    /** Shows the row of [savedFirst] whole where rows are less tall than those it was saved with, and all of it went above the top. */
-    private fun showSavedFirst(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
-        val first = savedFirst
-        savedFirst = RecyclerView.NO_POSITION
-        val cell = findViewByPosition(first) ?: return
+    /** Shows the row of [held] whole where rows are less tall than those it was saved with, and all of it went above the top. */
+    private fun showHeld(recycler: RecyclerView.Recycler, state: RecyclerView.State) {
+        waiting = false
+        // Without that item, the grid begins at its start.
+        if (held >= state.itemCount) return letGo()
+        val cell = findViewByPosition(held) ?: return
         if (bottomOf(cell) > paddingTop) return
-        scrollToPositionWithOffset(first, 0)
+        super.scrollToPositionWithOffset(held, 0)
         super.onLayoutChildren(recycler, state)
     }
 
-    /** [GridLayoutManager] saves the place of the first cell attached, so those above the ones in view are detached meanwhile. */
-    override fun onSaveInstanceState(): Parcelable {
+    override fun onSaveInstanceState(): Parcelable? {
+        if (held in 0 until itemCount || waiting) return placeOf(held, heldTop)
         val cells = (0 until childCount).mapNotNull(::getChildAt)
-        val above = cells.takeWhile { bottomOf(it) <= paddingTop }
-        // Attached again, a focused cell would be scrolled to.
-        val hidden = if (above.size == cells.size || focusedChild in above) emptyList() else above
-        val first = cells.getOrNull(hidden.size)?.let(::getPosition) ?: savedFirst
-        hidden.forEach(::detachView)
-        val place = try {
-            super.onSaveInstanceState()
-        } finally {
-            hidden.forEachIndexed { i, cell -> attachView(cell, i) }
-        }
-        return bundleOf(KEY_PLACE to place, KEY_FIRST to first)
+        val first = cells.firstOrNull { bottomOf(it) > paddingTop } ?: cells.firstOrNull() ?: return super.onSaveInstanceState()
+        return placeOf(getPosition(first), topOf(first) - paddingTop)
+    }
+
+    private fun placeOf(first: Int, top: Int) = Bundle().apply {
+        putInt(KEY_FIRST, first)
+        putInt(KEY_TOP, top)
     }
 
     override fun onRestoreInstanceState(state: Parcelable?) {
         if (state !is Bundle) return super.onRestoreInstanceState(state)
-        state.classLoader = GridLayoutManager::class.java.classLoader
-        savedFirst = state.getInt(KEY_FIRST, RecyclerView.NO_POSITION)
-        super.onRestoreInstanceState(BundleCompat.getParcelable(state, KEY_PLACE, Parcelable::class.java))
+        held = state.getInt(KEY_FIRST)
+        heldTop = state.getInt(KEY_TOP)
+        waiting = true
+        super.scrollToPositionWithOffset(held, heldTop)
+    }
+
+    private fun letGo() {
+        held = RecyclerView.NO_POSITION
+        waiting = false
+    }
+
+    override fun scrollToPosition(position: Int) {
+        letGo()
+        super.scrollToPosition(position)
+    }
+
+    override fun scrollToPositionWithOffset(position: Int, offset: Int) {
+        letGo()
+        super.scrollToPositionWithOffset(position, offset)
+    }
+
+    override fun scrollVerticallyBy(dy: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): Int =
+        super.scrollVerticallyBy(dy, recycler, state).also { if (it != 0) letGo() }
+
+    /** Items from [position] on came, went or moved: known when a place still waiting was given back. */
+    private fun shifted(position: Int) {
+        if (!waiting && position <= held) letGo()
+    }
+
+    override fun onItemsAdded(recyclerView: RecyclerView, positionStart: Int, itemCount: Int) {
+        super.onItemsAdded(recyclerView, positionStart, itemCount)
+        shifted(positionStart)
+    }
+
+    override fun onItemsRemoved(recyclerView: RecyclerView, positionStart: Int, itemCount: Int) {
+        super.onItemsRemoved(recyclerView, positionStart, itemCount)
+        shifted(positionStart)
+    }
+
+    override fun onItemsMoved(recyclerView: RecyclerView, from: Int, to: Int, itemCount: Int) {
+        super.onItemsMoved(recyclerView, from, to, itemCount)
+        shifted(minOf(from, to))
     }
 
     /** Takes out the row ending right at the top padding, if a row in view can hold the place instead. */
@@ -81,7 +122,7 @@ class SteadyGridLayoutManager(context: Context, spanCount: Int) : GridLayoutMana
     private fun bottomOf(cell: View) = getDecoratedBottom(cell) + (cell.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
 
     private companion object {
-        const val KEY_PLACE = "place"
         const val KEY_FIRST = "first"
+        const val KEY_TOP = "top"
     }
 }

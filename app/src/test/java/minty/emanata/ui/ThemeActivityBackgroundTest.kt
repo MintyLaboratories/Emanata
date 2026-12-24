@@ -111,6 +111,16 @@ class ThemeActivityBackgroundTest {
     }
 
     @Test
+    fun aLineTellsItFromTheReadersImageBackground() {
+        val screen = open()
+        assertTrue(screen.shown(R.id.theme_background_hint))
+        val hint = screen.findViewById<TextView>(R.id.theme_background_hint).text.toString()
+        assertEquals("Behind the library, and around pages when Image background is Theme", hint)
+        // By the names that setting and its choice have in Settings.
+        assertTrue(context.getString(R.string.pref_surround) in hint && context.getString(R.string.surround_theme) in hint)
+    }
+
+    @Test
     fun aBuiltInsBackgroundIsChosenPlacedAndReset() {
         val screen = open()
         assertEquals("Infinity", screen.findViewById<TextView>(R.id.theme_background_image).text.toString())

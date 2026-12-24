@@ -26,6 +26,11 @@ class SettingsSearchFindTest {
         assertEquals("ecran", SettingsSearch.fold("ÉCRAN"))
         assertEquals("naive", SettingsSearch.fold("naïve"))
         assertEquals("fi", SettingsSearch.fold("ﬁ"))
+        assertEquals("verschieben", SettingsSearch.fold("Ver\u00ADschieben"))
+        assertEquals("wyl. zrodlo", SettingsSearch.fold("Wył. źródło"))
+        assertEquals("grosse aendern", SettingsSearch.fold("GRÖßE aendern"))
+        assertEquals("coup doeil", SettingsSearch.fold("Coup d’œil"))
+        assertEquals("память гудзик інша", SettingsSearch.fold("Пам'ять ґудзик їнша"))
     }
 
     @Test
@@ -33,6 +38,17 @@ class SettingsSearchFindTest {
         assertEquals(listOf("b"), keys("ecran"))
         assertEquals(listOf("b"), keys("ÉCRAN"))
         assertEquals(listOf("a"), keys("PAUSE"))
+    }
+
+    @Test
+    fun anUmlautIsFoundPlainOrSpelledOut() {
+        val german = listOf(entry("size", "Größe der Vorschaubilder"), entry("flow", "Neue Seiten", "Übergänge"))
+        for (typed in listOf("Größe", "GRÖSSE", "grosse", "groesse", "größe")) {
+            assertEquals(typed, listOf("size"), SettingsSearch.find(german, typed).map { it.key })
+        }
+        for (typed in listOf("übergänge", "ubergange", "uebergaenge", "neue ueber")) {
+            assertEquals(typed, listOf("flow"), SettingsSearch.find(german, typed).map { it.key })
+        }
     }
 
     @Test

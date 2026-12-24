@@ -71,17 +71,24 @@ object NameMatch {
         return byRank.flatMap { it }
     }
 
-    private const val APOSTROPHES = "'‘’ʼ`´＇"
+    /** Straight, curly and look-alike ones. */
+    const val APOSTROPHES = "'‘’ʼ`´＇"
 
-    /** Letters with no decomposition that read as plain Latin letters. */
-    private val PLAIN = mapOf('ø' to "o", 'Ø' to "o", 'đ' to "d", 'Đ' to "d", 'ł' to "l", 'Ł' to "l", 'æ' to "ae", 'Æ' to "ae", 'œ' to "oe", 'Œ' to "oe")
+    /** Letters with no decomposition, each to the plain ones it reads as. */
+    private val PLAIN = mapOf(
+        'ø' to "o", 'Ø' to "o", 'đ' to "d", 'Đ' to "d", 'ł' to "l", 'Ł' to "l", 'æ' to "ae", 'Æ' to "ae", 'œ' to "oe", 'Œ' to "oe",
+        'ґ' to "г", 'Ґ' to "г"
+    )
+
+    /** What [c] reads as without its strokes and joins (`ł` as `l`), where decomposing it does not tell; null for any other. */
+    fun plain(c: Char): String? = PLAIN[c]
 
     /**
      * [text] for matching: compatibility forms unfolded (full width, ligatures), combining
-     * diacritics (U+0300-036F) dropped in any script (`é` as `e`, `й` as `и`, Greek tonos), case
-     * folded (`ß` as `ss`), apostrophes dropped, every run of other characters that are not
-     * letters, digits or marks (`_`, punctuation, symbols, spaces) as one space, no space at
-     * either end. Other marks stay (Japanese voicing marks).
+     * diacritics (U+0300-036F) dropped in any script (`é` as `e`, `й` as `и`, Greek tonos), stroked
+     * and joined letters made [plain], case folded (`ß` as `ss`), apostrophes dropped, every run
+     * of other characters that are not letters, digits or marks (`_`, punctuation, symbols,
+     * spaces) as one space, no space at either end. Other marks stay (Japanese voicing marks).
      */
     fun normalize(text: String): String {
         if (text.all { it < '\u0080' }) return ascii(text)
@@ -94,7 +101,7 @@ object NameMatch {
             when {
                 cp in 0x300..0x36F || cp == '\''.code -> {}
                 Character.isLetterOrDigit(cp) || isMark(cp) -> {
-                    val plain = if (cp < 0x10000) PLAIN[cp.toChar()] else null
+                    val plain = if (cp < 0x10000) plain(cp.toChar()) else null
                     if (plain != null) out.append(plain) else out.appendCodePoint(cp)
                 }
                 out.isNotEmpty() && out[out.length - 1] != ' ' -> out.append(' ')

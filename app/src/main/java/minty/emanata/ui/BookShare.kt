@@ -317,7 +317,7 @@ internal class BookShare(
 
     /** Says that the files of [count] books could not be shared, and why where [error] tells. */
     private fun notSent(count: Int, error: Throwable) {
-        val what = activity.resources.getQuantityString(R.plurals.share_files_failed, count)
+        val what = activity.resources.getQuantityString(R.plurals.share_files_failed, count, count)
         Toast.makeText(activity, FileProblemText.failed(activity, what, error), Toast.LENGTH_LONG).show()
     }
 

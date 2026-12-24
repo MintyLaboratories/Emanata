@@ -17,7 +17,7 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 
 **Move**, **Copy**, **Delete**, **Share**, **Rename**, **Favorite**, **⋮**
 
-- The buttons widen to fit their names. On a narrow screen they narrow and the names shrink, or are left out.
+- The buttons widen to fit their names. On a narrow screen they narrow and the names shrink, then take two lines; one with a word still too long leaves them all out.
 - **Rename** stays in place, grayed, with more than one selected.
 - **Favorite** adds them all, or removes them all when each already is one.
 - Bookmarks offer no Move, Copy or Rename, and their Delete is **Remove** (the bookmarks, never the books).

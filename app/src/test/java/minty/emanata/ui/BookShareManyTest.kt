@@ -237,7 +237,7 @@ class BookShareManyTest {
         File(context.filesDir, "shared-books/x").mkdirs()
         Prefs(context).shareChoice = ShareChoice(title = false, cover = false, file = true)
         val a = book("first.cbz", 100)
-        for ((entries, said) in listOf(listOf(a) to "Couldn't share the file", listOf(a, book("second.cbr", 50)) to "Couldn't share the files")) {
+        for ((entries, said) in listOf(listOf(a) to "Couldn't share the file", listOf(a, book("second.cbr", 50)) to "Couldn't share the 2 files")) {
             ShadowToast.reset()
             share.show(entries)
             idle()

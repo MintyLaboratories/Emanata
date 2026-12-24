@@ -480,6 +480,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         // No settings has an icon: titles start at the list's small start padding, on a phone as on a tablet.
         // Titles wrap: a long one, or a translation, shows in full on a narrow screen.
         fitRows(preferenceScreen)
+        for (list in lists(preferenceScreen)) list.setNegativeButtonText(R.string.cancel)
         val prefs = Prefs(requireContext())
         val library = Library(requireContext())
         nameChoices()
@@ -501,7 +502,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        findPreference<ListPreference>("pref_locale")?.let { setUpLanguage(it, prefs) }
+        findPreference<ListPreference>(LanguageDialog.KEY)?.let { setUpLanguage(it, prefs) }
 
         // An unknown stored choice shows as the one it reads as.
         findPreference<ListPreference>("pref_crop_anchor")?.apply {
@@ -943,6 +944,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** AI steps' pickers spaced for their multi-line choices ([AiChoiceDialog]); the rest as usual. */
     @Suppress("DEPRECATION") // setTargetFragment: how a preference dialog finds its preference.
     override fun onDisplayPreferenceDialog(preference: Preference) {
+        if (preference.key == LanguageDialog.KEY) {
+            if (parentFragmentManager.findFragmentByTag(LanguageDialog.TAG) == null) LanguageDialog.of().also { it.setTargetFragment(this, 0) }.show(parentFragmentManager, LanguageDialog.TAG)
+            return
+        }
         val step = ChainKind.entries.firstNotNullOfOrNull { kind -> AiStep.entries.firstOrNull { Prefs.aiKey(it, kind) == preference.key } }
         if (preference !is ListPreference || step == null) {
             super.onDisplayPreferenceDialog(preference)
@@ -1175,7 +1180,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     /** Lists the languages shipped, each by its own name; a note says what a machine translation's asterisk means. */
     private fun setUpLanguage(pref: ListPreference, prefs: Prefs) {
         pref.title = Languages.title()
-        pref.dialogTitle = pref.title
+        pref.dialogTitle = Languages.matching(Locales.of(resources))?.word ?: Languages.shipped.first().word
         pref.entries = (listOf<CharSequence>(getString(R.string.language_system)) + Languages.shipped.map(Languages::label)).toTypedArray()
         pref.entryValues = (listOf(Languages.SYSTEM) + Languages.shipped.map { it.tag }).toTypedArray()
         pref.value = Locales.chosen(requireContext(), prefs)

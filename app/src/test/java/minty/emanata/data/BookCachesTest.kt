@@ -4,17 +4,22 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.ProcessedStore
+import minty.emanata.catalog.CatalogThumbs
 import minty.emanata.compact.Compactor
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.files.FileWork
+import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Listings
 import minty.emanata.net.RemoteCache
+import minty.emanata.net.Remotes
 import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
 import minty.emanata.reader.PreviewStore
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.bookId
+import minty.emanata.util.CacheFiles
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -50,6 +55,9 @@ class BookCachesTest {
         cache.listFiles()?.forEach { it.deleteRecursively() }
         BookFactsCache.reset()
     }
+
+    @After
+    fun tearDown() = Remotes.serve(emptyList()) { throw AssertionError("no shares") }
 
     /** A cache file of [id] in [dir], named as the stores name theirs. */
     private fun fileOf(dir: File, id: BookId, name: String = "0") = File(dir, "${id.hex}-$name.bin").apply {
@@ -95,6 +103,58 @@ class BookCachesTest {
         assertEquals(listOf("${idTwo.hex}-0.bin"), PageSizes.dirIn(cache).list()!!.toList())
         // What the library keeps by ID stays for copies elsewhere.
         assertTrue(library.isRead(idOne))
+    }
+
+    @Test
+    fun aRemovedShareLosesItsCacheButNotThatOfBooksElsewhere() {
+        val gone = tmp.newFolder("Share A")
+        val other = tmp.newFolder("Share B")
+        val device = tmp.newFolder("Device")
+        fun book(dir: File, name: String, size: Int) = File(dir, name).writeBytes(ByteArray(size) { it.toByte() })
+        for ((i, name) in listOf("one.cbz", "two.cbz", "three.cbz", "lost.cbz").withIndex()) book(gone, name, 300 + i)
+        book(device, "two.cbz", 301)
+        book(other, "three.cbz", 302)
+        var shares = listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2", "Share B"))
+        Remotes.serve({ shares }, listingsDir = Listings.dirIn(cache)) { FakeRemoteFs(if (it.id == "s1") gone else other) }
+        for (root in listOf("/net/s1", "/net/s2")) Remotes.list(root)
+        val (one, two, three, four) = listOf("one", "two", "three", "lost").map { bookId(Remotes.file("/net/s1/$it.cbz")) }
+        bookId(File(device, "two.cbz"))
+        bookId(Remotes.file("/net/s2/three.cbz"))
+        // Its copy elsewhere is no longer there.
+        book(device, "lost.cbz", 303)
+        File(device, "lost.cbz").let {
+            assertEquals(four, bookId(it))
+            it.delete()
+        }
+        val library = Library(context)
+        library.addHistory(HistoryItem("/net/s1/one.cbz", "one.cbz", 2, 10, 1000, one))
+        val stores = perBook + Thumbs.dirIn(cache)
+        fun byPath(dir: File, path: String) = File(dir, CacheFiles.nameOf("$path|1|2", "k", ends = '|'))
+        for (dir in stores) {
+            for (id in listOf(one, two, three, four)) fileOf(dir, id)
+            for (id in listOf("s1", "s2")) byPath(dir, "/net/$id/Unread.cbz").writeBytes(ByteArray(10))
+        }
+        val covers = CatalogThumbs.dirIn(cache).apply { mkdirs() }
+        for (id in listOf("s1", "s2")) File(covers, CacheFiles.shareTag("/net/$id") + "aa").writeBytes(ByteArray(10))
+        val facts = BookFactsCache(context)
+        for (id in listOf(one, two)) facts.put(id, BookFacts(10, 0))
+        assertTrue(File(Listings.dirIn(cache), "s1").exists())
+
+        shares = shares.drop(1)
+        Remotes.changed("s1")
+        BookCaches.shareRemoved(context, library, "s1")
+
+        for (dir in stores) {
+            val left = listOf("${two.hex}-0.bin", "${three.hex}-0.bin", byPath(dir, "/net/s2/Unread.cbz").name)
+            assertEquals(dir.name, left.sorted(), dir.list()!!.sorted())
+        }
+        assertEquals(listOf("net_s2_aa"), covers.list()!!.toList())
+        assertNull(facts.get(one))
+        assertNotNull(facts.get(two))
+        assertEquals(emptySet<BookId>(), BookIds.knownUnder("/net/s1"))
+        assertEquals(setOf(three), BookIds.knownUnder("/net/s2"))
+        assertEquals(listOf("s2"), Listings.dirIn(cache).list()!!.toList())
+        assertEquals("its history stays", 1, library.history().size)
     }
 
     @Test

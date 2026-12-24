@@ -50,12 +50,12 @@ class SimilarStore(private val file: File, private val max: Int = MAX) {
         }
     }
 
-    /** Forgets book [id], as when it is deleted; while nothing is held in memory ([release]), by a line saying so, unread. */
+    /** Forgets books [ids], as when they are deleted; while nothing is held in memory ([release]), by lines saying so, unread. */
     @Synchronized
-    fun forget(id: BookId) {
+    fun forget(ids: Set<BookId>) {
         val all = known
-        val gone = if (all == null) file.isFile else all.remove(id.value) != null
-        if (gone) runCatching { append("${id.hex}\t$GONE\n") }
+        val gone = if (all != null) ids.filter { all.remove(it.value) != null } else if (file.isFile) ids else emptySet()
+        if (gone.isNotEmpty()) runCatching { append(gone.joinToString("") { "${it.hex}\t$GONE\n" }) }
     }
 
     /** Lets go of the books held in memory; the next use reads them again. */

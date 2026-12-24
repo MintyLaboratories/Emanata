@@ -1,5 +1,6 @@
 package minty.emanata.util
 
+import minty.emanata.net.Remotes
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
@@ -14,22 +15,30 @@ object CacheFiles {
     /**
      * What the files of the book keyed [bookKey] start with: its Book ID's hex digits for a
      * key made from one (`id:` and the digits, as [minty.emanata.data.BookIds.keyOf]
-     * makes), else a hash of the key. Only the part before the first [ends] counts, so keys
-     * of a book's parts name their files after the book.
+     * makes), else a hash of the key, after its share's [shareTag] for a path on one. Only the
+     * part before the first [ends] counts, so keys of a book's parts name their files after the book.
      */
     fun prefixOf(bookKey: String, ends: Char = '\u0000'): String {
         val book = bookKey.substringBefore(ends)
         val hex = book.removePrefix(ID_PREFIX)
         return if (book.startsWith(ID_PREFIX) && hex.length == 16 && hex.all { it in '0'..'9' || it in 'a'..'f' }) hex
-        else Hashes.sha256Hex(book, bytes = 8)
+        else shareTag(book) + Hashes.sha256Hex(book, bytes = 8)
     }
+
+    /** What the names of files kept for [path], on a share, start with, so all of one share's are found ([ofShare]); empty off shares. */
+    fun shareTag(path: String): String = Remotes.idOf(path)?.let(::tagOf).orEmpty()
+
+    /** True when [name], a file's or its [prefixOf], is of something on share [shareId] ([shareTag]). */
+    fun ofShare(name: String, shareId: String): Boolean = name.startsWith(tagOf(shareId))
+
+    private fun tagOf(shareId: String) = "net_${shareId}_"
 
     /** The name of a file of book [bookKey] for [key]: the book's [prefixOf], then a hash of [key]. */
     fun nameOf(bookKey: String, key: String, ends: Char = '\u0000'): String = prefixOf(bookKey, ends) + "-" + Hashes.sha256Hex(key)
 
-    /** Deletes the files in [dir] of the book whose [prefixOf] is [prefix], except those [keep] holds. */
-    fun forget(dir: File, prefix: String, keep: (File) -> Boolean = { false }) {
-        dir.listFiles()?.filter { it.name.startsWith("$prefix-") && !keep(it) }?.forEach { it.deleteRecursively() }
+    /** Deletes the files in [dir] of the books whose [prefixOf] [goes], except those [keep] holds. */
+    fun forget(dir: File, keep: (File) -> Boolean = { false }, goes: (String) -> Boolean) {
+        dir.listFiles()?.filter { goes(it.name.substringBefore('-')) && !keep(it) }?.forEach { it.deleteRecursively() }
     }
 
     /**

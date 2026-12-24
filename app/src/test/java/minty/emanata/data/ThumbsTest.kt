@@ -73,6 +73,25 @@ class ThumbsTest {
     }
 
     @Test
+    fun coversOfForgottenBooksGoFromMemoryAndDisk() {
+        val (gone, stays) = listOf("gone.cbz" to 450, "stays.cbz" to 460).map { (name, h) ->
+            val image = cover(300, h, "$name.png").file
+            val book = File(context.cacheDir, name)
+            ZipOutputStream(book.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("1.png"))
+                zip.write(image.readBytes())
+            }
+            BookEntry(book, name, false, EntryType.ARCHIVE, book.length(), book.lastModified())
+        }
+        for (e in listOf(gone, stays)) assertNotNull(Thumbs.load(context, e, "UTF-8", 200, 300))
+        assertEquals(2, coverFiles().size)
+        Thumbs.forget(context, setOf(BookIds.known(gone.file)!!), "s1")
+        assertNull(Thumbs.cached(context, gone, 200, 300))
+        assertNotNull(Thumbs.inMemory(context, stays, 200, 300))
+        assertEquals(1, coverFiles().size)
+    }
+
+    @Test
     fun aLooseImageIsNotReadForABookId() {
         val image = cover()
         assertNotNull(Thumbs.load(context, image, "UTF-8", 200, 300))

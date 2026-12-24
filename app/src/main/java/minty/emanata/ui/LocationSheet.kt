@@ -30,11 +30,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.catalog.Catalogs
-import minty.emanata.data.Library
 import minty.emanata.data.LocationSpace
 import minty.emanata.data.Prefs
+import minty.emanata.data.ShareRemoval
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.files.FileWork
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
@@ -352,10 +353,13 @@ class LocationSheet : BottomSheetDialogFragment() {
 
     /**
      * Asks before removing share [id] at [root], offering to forget its favorites, history
-     * and bookmarks too (not ticked).
+     * and bookmarks too (not ticked). What is cached of it goes unasked, once the share is gone
+     * from the screen. While a file operation works on the share, it only says so.
      */
     private fun confirmRemove(owner: FragmentActivity, id: String, root: StorageRoot) {
         val app = owner.applicationContext
+        fun inUse() = Toast.makeText(owner, owner.getString(R.string.share_remove_in_use, root.name), Toast.LENGTH_LONG).show()
+        if (FileWork.usesShare(id)) return inUse()
         val extra = LayoutInflater.from(owner).inflate(R.layout.dialog_check, null)
         extra.findViewById<TextView>(R.id.dialog_message).text = getString(R.string.share_remove_msg, root.name)
         val forget = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.share_remove_library) }
@@ -372,15 +376,16 @@ class LocationSheet : BottomSheetDialogFragment() {
             .setPositiveButton(R.string.share_remove) { _, _ ->
                 val dropLibrary = forget.isChecked
                 owner.lifecycleScope.launch {
-                    // Closing the share's connection may wait on the network.
-                    withContext(NonCancellable + AppDispatchers.io) {
-                        ShareStore(app).remove(id)
-                        share?.let { DocTrees.release(app, it) }
-                        Prefs(app).setLocationStart(root.path, null)
-                        LocationSpace(app).remove(root.path)
-                        if (dropLibrary) Library(app).removeListsUnder(root.path)
+                    // Finishes even when the screen closes meanwhile.
+                    withContext(NonCancellable) {
+                        val removed = withContext(AppDispatchers.io) { ShareRemoval.remove(app, id, dropLibrary) }
+                        when {
+                            owner.isDestroyed -> Unit
+                            removed -> (owner as? Host)?.onSharesChanged()
+                            else -> inUse()
+                        }
+                        if (removed) withContext(AppDispatchers.io) { ShareRemoval.clearCaches(app, id) }
                     }
-                    (owner as? Host)?.onSharesChanged()
                 }
             }
             .setNegativeButton(R.string.cancel, null)

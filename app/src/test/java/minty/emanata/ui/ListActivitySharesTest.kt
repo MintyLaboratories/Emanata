@@ -21,11 +21,15 @@ import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.ShareRemoval
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
+import minty.emanata.data.Thumbs
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.DavUrl
+import minty.emanata.files.BookUris
+import minty.emanata.files.FileWork
 import minty.emanata.files.ShareUpload
 import minty.emanata.files.UploadJournal
 import minty.emanata.net.FakeRemoteFs
@@ -36,6 +40,7 @@ import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareSpeeds
 import minty.emanata.net.ShareStore
 import minty.emanata.net.SpeedMeter
+import minty.emanata.util.CacheFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -439,8 +444,8 @@ class ListActivitySharesTest {
         assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
     }
 
-    /** Removes "Share A" from the location picker, ticking "forget its library" when [forget]. */
-    private fun removeShare(activity: ListActivity, forget: Boolean) {
+    /** Taps Remove in the menu of "Share A" in the location picker. */
+    private fun tapRemove(activity: ListActivity) {
         openSheet(activity)
         row("Share A").performLongClick()
         idle()
@@ -449,6 +454,11 @@ class ListActivitySharesTest {
         val remove = labels.indexOf(activity.getString(R.string.share_remove))
         menu.listView.performItemClick(null, remove, remove.toLong())
         idle()
+    }
+
+    /** Removes "Share A" from the location picker, ticking "forget its library" when [forget]. */
+    private fun removeShare(activity: ListActivity, forget: Boolean) {
+        tapRemove(activity)
         val confirm = ShadowDialog.getLatestDialog() as AlertDialog
         val check = confirm.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!
         assertFalse("not ticked at first", check.isChecked)
@@ -483,6 +493,42 @@ class ListActivitySharesTest {
         assertEquals("its library stays unless asked", 2, library.favorites().size)
         assertEquals(1, library.history().size)
         assertEquals(1, library.bookmarks().size)
+    }
+
+    @Test
+    fun aRemovedShareTakesItsThumbnailsAndLinksAlongUnasked() {
+        val thumbs = Thumbs.dirIn(context.cacheDir).apply { mkdirs() }
+        val (gone, stays) = listOf("/net/s1/Series|0|1|true", "/books/attic|0|1|true").map { File(thumbs, CacheFiles.nameOf(it, "k", ends = '|') + ".webp") }
+        for (f in listOf(gone, stays)) f.writeBytes(ByteArray(10))
+        val link = BookUris.of(context, loose.path)
+        val activity = launch()
+        removeShare(activity, forget = false)
+        idleUntil("its thumbnails gone") { !gone.exists() }
+        assertTrue(stays.exists())
+        assertEquals(null, BookUris.pathOf(context, link))
+    }
+
+    @Test
+    fun aShareAFileOperationUsesIsNotRemoved() {
+        val go = java.util.concurrent.Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "Loose.cbz", paths = listOf(loose.path)) {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        try {
+            val library = fillLibrary()
+            tapRemove(launch())
+            assertEquals(context.getString(R.string.share_remove_in_use, "Share A"), ShadowToast.getTextOfLatestToast())
+            assertEquals("nothing asked", null, ShadowDialog.getLatestDialog().findViewById<View>(R.id.dialog_check))
+            // Started while the question was open.
+            assertFalse(ShareRemoval.remove(context, "s1", dropLists = true))
+            assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
+            assertEquals(1, library.history().size)
+        } finally {
+            go.release()
+            FileWork.reset()
+        }
+        assertTrue(ShareRemoval.remove(context, "s1", dropLists = false))
     }
 
     @Test

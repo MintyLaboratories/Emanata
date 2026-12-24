@@ -65,7 +65,7 @@ class CatalogThumbs(private val cacheDir: File, private val shareId: String) {
 
     /** The cover's bytes, kept on disk or asked for now; null where it may not be, or there is none. */
     private fun bytesOf(address: String): ByteArray? {
-        val file = File(dirIn(cacheDir), Hashes.sha256Hex(address))
+        val file = File(dirIn(cacheDir), CacheFiles.shareTag(Remotes.rootOf(shareId)) + Hashes.sha256Hex(address))
         if (file.isFile) return file.readBytes().also { CacheFiles.touch(file) }
         if (!NetPolicy.may(NetWork.COVER, shareId) || !Remotes.thumbnails(Remotes.rootOf(shareId))) return null
         // Told apart from the catalog failing: many covers are asked for, each on its own. A sign-in

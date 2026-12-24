@@ -39,6 +39,20 @@ class CacheFilesTest {
     }
 
     @Test
+    fun filesOfOneShareAreFoundByTheirNames() {
+        val dir = tmp.newFolder("store")
+        fun put(book: String) = CacheFiles.nameOf(book, "k", ends = '|').also { File(dir, it).writeBytes(ByteArray(1)) }
+        put("/net/s1/Series|0|5|true")
+        put("/net/s1/a.cbz|10|5")
+        val stay = listOf(put("/net/s10/a.cbz|10|5"), put("/net/s/a.cbz|10|5"), put("/books/s1/a.cbz|10|5"), put("id:00000000000000aa"))
+        assertFalse("no path in a name", dir.list()!!.any { "Series" in it })
+        CacheFiles.forget(dir) { CacheFiles.ofShare(it, "s1") }
+        assertEquals(stay.sorted(), dir.list()!!.sorted())
+        CacheFiles.forget(dir, keep = { it.name == stay[3] }) { true }
+        assertEquals(listOf(stay[3]), dir.list()!!.toList())
+    }
+
+    @Test
     fun aStoreNotThereIsLeftBe() {
         CacheFiles.trim(File(tmp.root, "absent"), maxBytes = 0)
     }

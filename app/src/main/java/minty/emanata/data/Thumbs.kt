@@ -342,6 +342,8 @@ object Thumbs {
             val front = pageOf(entry.file, bookPage(context, entry), charset, context.cacheDir, Target(w, h, Fit.INSIDE, linear = style.linear, scaling = style.scaling))
             if (front == null) cover else CoverArt.withPage(cover, front).also { front.recycle() }
         }
+        // Its share was removed meanwhile: kept nowhere.
+        if (Remotes.isOrphan(entry.path)) return Cover(bitmap, full = true)
         if (lasting) provisional.remove(k) else provisional[k] = arrivedBefore
         memory.put(k, bitmap)
         if (lasting || waiting) runCatching {
@@ -542,6 +544,23 @@ object Thumbs {
         provisional.clear()
     }
 
+    /**
+     * Forgets the covers of [books] and of everything on share [shareId], in memory and on disk,
+     * and what was found on them. Blocking.
+     */
+    fun forget(context: Context, books: Set<BookId>, shareId: String) {
+        val hexes = books.mapTo(HashSet()) { it.hex }
+        val goes = { prefix: String -> prefix in hexes || CacheFiles.ofShare(prefix, shareId) }
+        val goesKey = { key: String -> goes(CacheFiles.prefixOf(key, ends = '|')) }
+        for (cache in listOf<LruCache<String, out Any>>(memory, quicks, inners, barcodes, fronts, focuses)) {
+            cache.snapshot().keys.filter(goesKey).forEach { cache.remove(it) }
+        }
+        CacheFiles.forget(dirIn(context.cacheDir), goes = goes)
+        synchronized(this) {
+            context.cacheDir.listFiles { f -> f.name.startsWith(FOCUS_PREFIX) }?.forEach { (focusStores[it.path] ?: FocusStore(it)).forget(goes) }
+        }
+    }
+
     fun clear(context: Context) {
         memory.evictAll()
         provisional.clear()
@@ -693,8 +712,9 @@ object Thumbs {
         return null
     }
 
+    /** Where the cover keyed [key] ([coverKeys]) is kept, named after its book ([CacheFiles.prefixOf]), so [forget] finds it. */
     private fun diskFile(context: Context, key: String): File =
-        File(File(context.cacheDir, DISK_DIR), Hashes.sha256Hex(key) + if (LOSSLESS == Bitmap.CompressFormat.PNG) ".png" else ".webp")
+        File(File(context.cacheDir, DISK_DIR), CacheFiles.nameOf(key, key, ends = '|') + if (LOSSLESS == Bitmap.CompressFormat.PNG) ".png" else ".webp")
 
     private const val WAITING = "-waiting"
 

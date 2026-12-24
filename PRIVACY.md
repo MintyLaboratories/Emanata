@@ -37,6 +37,8 @@ Metered connections have their own limits: Settings → Network. They do not cov
 - Your shares and catalogs. Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - AI processing: pages and covers are never uploaded.
 
+Removing a share or catalog also deletes what was cached of it.
+
 Android's cloud backup is off for the app. A direct transfer to a new device may copy its data, but not shares and catalogs.
 
 ## Backups

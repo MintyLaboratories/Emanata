@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
-import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Traces
@@ -159,8 +158,8 @@ class PreviewStore(
             }
         }
 
-        /** Deletes the previews of book [id] in [dir]. */
-        fun forget(dir: File, id: BookId) = CacheFiles.forget(dir, id.hex)
+        /** Deletes the previews in [dir] of the books whose files' prefix [goes] ([CacheFiles.forget]). */
+        fun forget(dir: File, goes: (String) -> Boolean) = CacheFiles.forget(dir, goes = goes)
 
         /** The file in [dir] of the preview keyed [key] ([keyOf]). */
         private fun fileIn(dir: File, key: String) = File(dir, CacheFiles.nameOf(key, key, ends = '|') + ".jpg")

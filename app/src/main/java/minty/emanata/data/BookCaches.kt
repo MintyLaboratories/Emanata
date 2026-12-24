@@ -89,7 +89,24 @@ object BookCaches {
         val known = BookIds.knownUnder(path)
         val books = known - BookIds.elsewhere(known, path).keys - setOfNotNull(again)
         library.removePathsUnder(path, again)
-        for (id in books) forget(context, id)
+        forget(context, books)
+    }
+
+    /**
+     * After share [id] was removed: forgets what is cached of it, thumbnails too, and of the books
+     * found on it, unless a copy elsewhere keeps them ([BookIds.elsewhere]); what an open book
+     * uses stays until trimmed. What [library] keeps stays. Blocking.
+     */
+    fun shareRemoved(context: Context, library: Library, id: String) {
+        val app = context.applicationContext
+        val root = Remotes.rootOf(id)
+        val known = BookIds.knownUnder(root) + library.seenUnder(root)
+        val books = known - BookIds.elsewhere(known, root).keys
+        BookIds.removed(root)
+        FileEnds.forget(root)
+        forget(app, books, id)
+        Thumbs.forget(app, books, id)
+        CacheFiles.forget(CatalogThumbs.dirIn(app.cacheDir)) { CacheFiles.ofShare(it, id) }
     }
 
     /**
@@ -166,16 +183,22 @@ object BookCaches {
      * copy, page sizes, seams, previews, pages processed by AI, nested archives and what the
      * similar-books search read of it. Blocking.
      */
-    fun forget(context: Context, id: BookId) {
+    fun forget(context: Context, id: BookId) = forget(context, setOf(id))
+
+    /** [forget], for all of books [ids] together, and for what is kept by path of files on share [shareId]. */
+    fun forget(context: Context, ids: Set<BookId>, shareId: String? = null) {
+        if (ids.isEmpty() && shareId == null) return
         val app = context.applicationContext
         val cacheDir = app.cacheDir
-        BookFactsCache(app).remove(id)
-        RemoteCache.forget(id, cacheDir)
-        PageSizes.forget(PageSizes.dirIn(cacheDir), id)
-        PageSeams.forget(PageSeams.dirIn(cacheDir), id)
-        PreviewStore.forget(PreviewStore.dirIn(cacheDir), id)
-        ProcessedStore.forget(ProcessedStore.dirIn(cacheDir), id)
-        NestedArchives.forget(NestedArchives.dirIn(cacheDir), id)
-        SimilarStore.of(cacheDir).forget(id)
+        val hexes = ids.mapTo(HashSet()) { it.hex }
+        val goes = { prefix: String -> prefix in hexes || shareId != null && CacheFiles.ofShare(prefix, shareId) }
+        BookFactsCache(app).remove(ids)
+        RemoteCache.forget(ids, cacheDir, shareId)
+        PageSizes.forget(PageSizes.dirIn(cacheDir), goes)
+        PageSeams.forget(PageSeams.dirIn(cacheDir), goes)
+        PreviewStore.forget(PreviewStore.dirIn(cacheDir), goes)
+        ProcessedStore.forget(ProcessedStore.dirIn(cacheDir), goes)
+        NestedArchives.forget(NestedArchives.dirIn(cacheDir), goes)
+        SimilarStore.of(cacheDir).forget(ids)
     }
 }

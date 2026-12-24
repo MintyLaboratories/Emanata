@@ -171,6 +171,8 @@
     <!-- %1$s: a share. -->
     <string name="share_remove_msg">%1$s is removed from Locations; its files stay</string>
     <string name="share_remove_library">Also forget its favorites, history and bookmarks</string>
+    <!-- %1$s: a share. "File operation": a copy, move, conversion and so on, running or waiting. -->
+    <string name="share_remove_in_use">A file operation is using %1$s: remove it once that ends</string>
     <string name="share_connecting">Connecting…</string>
     <string name="share_unreachable">Not reachable</string>
     <string name="share_denied">Sign-in failed</string>

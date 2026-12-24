@@ -113,6 +113,8 @@ Long-press a share in the sheet to edit or remove it.
 - **Password:** a blank password keeps the saved one only on the same server. "Clear password" removes it.
 - **"Load covers"** (on by default) can be turned off per share for slow drives. Covers already made still show.
 - **Removing** a share can also forget its favorites, history and bookmarks (not ticked by default).
+- What was cached of a removed share goes without asking: listings, copies, pages and thumbnails, also of books that were only there. Books with a copy elsewhere, by [Book ID](file-operations.md#book-id), keep theirs. What an open book is using stays until the cache is next trimmed. Links to its books shared to other apps stop working.
+- A share that a file operation is using, or one waiting in the queue, can't be removed until it ends.
 
 ### Browsing a share
 

@@ -113,12 +113,25 @@ class BookFactsCache(context: Context) {
     }
 
     /** Forgets the facts of book [id], as when what they were read from changes. Blocking. */
-    fun remove(id: BookId) {
+    fun remove(id: BookId) = remove(setOf(id))
+
+    /** Forgets the facts of books [ids], together. Blocking. */
+    fun remove(ids: Set<BookId>) {
+        if (ids.isEmpty()) return
         load()
         synchronized(store) {
-            store.loaded?.remove(id.value)
-            store.listed.remove(id.value)
-            store.helper.writableDatabase.delete(TABLE, "$ID = ?", arrayOf(id.value.toString()))
+            val db = store.helper.writableDatabase
+            db.beginTransaction()
+            try {
+                for (id in ids) {
+                    store.loaded?.remove(id.value)
+                    store.listed.remove(id.value)
+                    db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString()))
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
         }
     }
 

@@ -59,6 +59,22 @@ class FocusStoreTest {
     }
 
     @Test
+    fun oneBooksFocusIsForgottenAlone() {
+        val file = File(tmp.root, "focus.txt")
+        val (a, b) = listOf("id:00000000000000aa", "id:00000000000000bb")
+        FocusStore(file).apply {
+            put("$a|0,0,1,1", focus(0.2))
+            put("$b|0,0,1,1", focus(0.5))
+        }
+        val store = FocusStore(file)
+        store.forget { it == "00000000000000aa" }
+        for (s in listOf(store, FocusStore(file))) {
+            assertNull(s.get("$a|0,0,1,1"))
+            assertNotNull(s.get("$b|0,0,1,1"))
+        }
+    }
+
+    @Test
     fun clearForgetsAll() {
         val file = File(tmp.root, "focus.txt")
         val store = FocusStore(file)

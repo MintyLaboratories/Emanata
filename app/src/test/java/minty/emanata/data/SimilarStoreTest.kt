@@ -35,7 +35,7 @@ class SimilarStoreTest {
     fun aForgottenBookStaysForgotten() {
         val store = SimilarStore(file())
         store.put(BookId(7), entry(20))
-        store.forget(BookId(7))
+        store.forget(setOf(BookId(7)))
         assertNull(store.get(BookId(7)))
         assertNull(SimilarStore(file()).get(BookId(7)))
         store.put(BookId(7), entry(22))
@@ -83,7 +83,7 @@ class SimilarStoreTest {
         store.put(BookId(1), entry(10))
         store.put(BookId(2), entry(11))
         store.release()
-        store.forget(BookId(1))
+        store.forget(setOf(BookId(1)))
         store.put(BookId(3), entry(12))
         assertNull(store.get(BookId(1)))
         assertEquals(entry(11), store.get(BookId(2)))

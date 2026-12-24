@@ -1,14 +1,15 @@
 package minty.emanata.data
 
+import minty.emanata.util.CacheFiles
 import minty.emanata.util.Hashes
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /**
- * Covers' [CoverFocus], kept across sessions in one text [file]: a line per cover, its key's
- * hash and the focus, appended as found; read whole on first use. Past [max] covers the file
- * is rewritten with the [max] / 2 found last.
+ * Covers' [CoverFocus], kept across sessions in one text [file]: a line per cover, its book's
+ * [CacheFiles.prefixOf], its key's hash and the focus, appended as found; read whole on first
+ * use. Past [max] covers the file is rewritten with the [max] / 2 found last.
  */
 class FocusStore(private val file: File, private val max: Int = MAX) {
     private var known: LinkedHashMap<String, String>? = null
@@ -34,6 +35,12 @@ class FocusStore(private val file: File, private val max: Int = MAX) {
                 file.appendText("$h\t$line\n")
             }
         }
+    }
+
+    /** Forgets the focus of the covers of the books whose [CacheFiles.prefixOf] [goes]. */
+    @Synchronized
+    fun forget(goes: (String) -> Boolean) {
+        if (entries().keys.removeAll { goes(it.substringBefore('-')) }) runCatching { write() }
     }
 
     /** Forgets every cover's focus. */
@@ -64,7 +71,7 @@ class FocusStore(private val file: File, private val max: Int = MAX) {
         Files.move(part.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
     }
 
-    private fun hash(key: String): String = Hashes.sha256Hex(key).take(32)
+    private fun hash(key: String): String = CacheFiles.prefixOf(key, ends = '|') + "-" + Hashes.sha256Hex(key, bytes = 16)
 
     companion object {
         /** Covers kept before the file is rewritten. */

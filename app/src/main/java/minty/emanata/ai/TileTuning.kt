@@ -56,9 +56,9 @@ internal class TileTuning(
          * load until two windows agree, ranked by a page's time. 3: a looser timed bound and
          * sizes tried on pages. 4: the timing only screens; pages choose ([TileTiming]). 5: pages
          * held to 200 ms, a third exploring page when two disagree, only pages that ran out of
-         * time drop a size.
+         * time drop a size. 6: sizes with seams get a wider margin before a smaller size is taken.
          */
-        const val VERSION = 5
+        const val VERSION = 6
 
         /**
          * The key for a model whose files are [model] on [system] (the OS build: its GPU driver
@@ -620,6 +620,19 @@ internal object TileTiming {
 
     /** [sizes] in the order pages explore them: [first] (the size the cap gives) when among them, then the others smallest first. */
     fun order(sizes: List<Int>, first: Int): List<Int> = (sizes.filter { it == first } + sizes.sorted()).distinct()
+
+    /**
+     * Whether tiles of [size] at [geometry] may take a [page] through sooner than those of every
+     * larger size [passed], each at its own margin, by the screen's times per tile [tileMs]: at
+     * the time per pixel of the smallest size timed, about its best case: smaller tiles seldom
+     * run cheaper per pixel and may cost far more ([TileSizing.DEFAULT_MAX]). Only a reason to let pages try it: they rank the sizes ([commit]). False with
+     * nothing timed to compare.
+     */
+    fun maySooner(tileMs: Map<Int, Long>, size: Int, geometry: Geometry, passed: Map<Int, Geometry>, page: Dims = PAGE): Boolean {
+        val least = passed.mapNotNull { (s, g) -> tileMs[s]?.let { pageMs(it, s, g, page) } }.minOrNull() ?: return false
+        val (near, ms) = tileMs.minBy { it.key }
+        return ms.toDouble() * size * size / near / near * tilesFor(page, size, geometry) < least
+    }
 
     /**
      * The size [choice]'s pages choose, each size's tiles at [geometry] of it, of its

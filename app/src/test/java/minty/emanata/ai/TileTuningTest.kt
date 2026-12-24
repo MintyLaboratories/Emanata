@@ -843,7 +843,7 @@ class TileTuningTest {
         assertTrue(a != TileTuning.keyOf("model-a", "build-2"))
         assertTrue(a != TileTuning.keyOf("model-b", "build-1"))
         assertTrue("${TileTuning.VERSION}" in a)
-        assertEquals(5, TileTuning.VERSION)
+        assertEquals(6, TileTuning.VERSION)
     }
 
     @Test
@@ -1061,6 +1061,135 @@ class TileTuningTest {
         repeat(1 + TileTiming.EXPLORE_PAGES) { page(s, ::pageMs) }
         assertEquals(listOf(base, base), keptTimes(dir).pages[256]?.map { it.margin })
         assertEquals(listOf(base + TilePlan.ALIGN, base + TilePlan.ALIGN), keptTimes(dir).pages[384]?.map { it.margin })
+    }
+
+    /** Opens a 1x model whose fp16 rounding on the GPU shows within [noise] px of the edge of tiles past [above] px. */
+    private fun seamed(noise: Int, above: Int = 128, gpuMs: (Int) -> Long = ::lightMs) = FakeRuntime(make = { onGpu, fp16 ->
+        if (onGpu) Clocked(FakeModel(scale = 1, reach = 6, borderNoise = if (fp16) noise else 0, borderNoiseAbove = above), now, gpuMs) else FakeModel(scale = 1, reach = 6, onGpu = false)
+    })
+
+    /** The margin [seamed]'s models measure. */
+    private fun measuredMargin() = open(seamed(0), null).geometry.margin
+
+    /** Tile times recorded for a compact 1x model on the reference tablet: 192 px 140 ms, 256 px 255 ms. */
+    private fun recordedMs(width: Int): Long = if (width <= 192) 140 else 255L * width * width / (256 * 256)
+
+    /** The tile sizes [model], by default [runtime]'s last, was checked in, each with the margin it was checked at (what its tiles read past the page's edge). */
+    private fun checks(runtime: FakeRuntime, model: TileModel = runtime.opened.last()): Set<Pair<Int, Int>> =
+        (model as Clocked).inner.inputs.filter { it.x < 0 }.map { it.width to -it.x }.toSet()
+
+    @Test
+    fun sizesWithSeamsGetAWiderMarginBeforeASmallerSizeIsTaken() {
+        val base = measuredMargin()
+        val dir = tmp.newFolder()
+        // 128 px passes at the measured margin; the screened sizes at one 8 px wider, where 384 px still takes a page through sooner.
+        val runtime = seamed(base + 4)
+        val s = open(runtime, tuning(dir))
+        assertTrue(s.fp16)
+        assertEquals(TileChoice(timings = 1, order = listOf(192, 256, 384, 512)), kept(dir))
+        assertEquals(512, s.size)
+        for (size in TileSizing.CANDIDATES) assertEquals(base + TilePlan.ALIGN, s.geometryFor(size).margin)
+        assertTrue("128 px not checked", checks(runtime).none { it.first == 128 })
+    }
+
+    @Test
+    fun pagesDecideBetweenAWiderMarginAndASmallerSizeThatMayBeSooner() {
+        val base = measuredMargin()
+        val wide = base + TilePlan.ALIGN
+        // The recorded case: at the wider margin 256 px takes a page through no sooner than 128 px may at the measured one.
+        fun chosen(ms128: Long): Int {
+            val dir = tmp.newFolder()
+            val first = seamed(base + 4, gpuMs = ::recordedMs)
+            val s = open(first, tuning(dir))
+            assertEquals(TileChoice(timings = 1, order = listOf(192, 256, 128)), kept(dir))
+            assertEquals(listOf(wide, wide, base), listOf(192, 256, 128).map { s.geometryFor(it).margin })
+            assertEquals("one check more for each size with seams, one for 128 px", setOf(192 to base, 256 to base, 192 to wide, 256 to wide, 128 to base), checks(first))
+            val ran = List(9) { page(s, { if (it == 128) ms128 else recordedMs(it) }) }
+            assertEquals(listOf(192, 192, 192, 256, 256, 256, 128, 128, 128), ran)
+            // Later opens check the chosen size alone, at the margin its pages ran at.
+            val size = kept(dir).size
+            val again = seamed(base + 4, gpuMs = ::recordedMs)
+            assertEquals(size, open(again, tuning(dir)).size)
+            assertEquals(setOf(size to if (size == 128) base else wide), checks(again))
+            return size
+        }
+        assertEquals("128 px tiles at the time per pixel of 192 px", 128, chosen(62))
+        assertEquals("128 px tiles that cost more per pixel", 192, chosen(100))
+    }
+
+    @Test
+    fun aSmallerSizeWithSeamsTooIsNotWidenedBesideLargerOnesThatPass() {
+        val base = measuredMargin()
+        val wide = base + TilePlan.ALIGN
+        val dir = tmp.newFolder()
+        repeat(2) {
+            val runtime = seamed(base + 4, above = 0, gpuMs = ::recordedMs)
+            open(runtime, tuning(dir))
+            assertEquals("open ${it + 1}", setOf(192 to base, 256 to base, 192 to wide, 256 to wide, 128 to base), checks(runtime))
+            assertEquals(TileChoice(timings = 1, order = listOf(192, 256)), kept(dir))
+        }
+    }
+
+    @Test
+    fun aSizeExploredAtAWiderMarginIsCheckedFromThereOn() {
+        val base = measuredMargin()
+        val wide = base + TilePlan.ALIGN
+        val dir = tmp.newFolder()
+        val s = open(seamed(base + 4, gpuMs = ::recordedMs), tuning(dir))
+        assertEquals(List(3) { 192 }, List(3) { page(s, ::recordedMs) })
+        assertTrue("still exploring", kept(dir).exploring)
+        val again = seamed(base + 4, gpuMs = ::recordedMs)
+        assertEquals(wide, open(again, tuning(dir)).geometryFor(192).margin)
+        assertEquals(setOf(192 to wide, 256 to base, 256 to wide, 128 to base), checks(again))
+    }
+
+    @Test
+    fun everySizeWithSeamsAtEveryMarginTakesElevenChecksThenFp32() {
+        val base = measuredMargin()
+        val runtime = seamed(base + 40, above = 0, gpuMs = ::recordedMs)
+        assertFalse(open(runtime, tuning(tmp.newFolder())).fp16)
+        val margins = List(Sessions.MAX_WIDENINGS + 1) { base + it * TilePlan.ALIGN }
+        val screened = listOf(192, 256).flatMap { size -> margins.map { size to it } }
+        // At the last margin 128 px in fp16 would cost more than in fp32.
+        assertEquals((screened + margins.dropLast(1).map { 128 to it }).toSet(), checks(runtime, runtime.opened[runtime.askedFp16.indexOf(true)]))
+    }
+
+    @Test
+    fun sizesWhoseSeamsNoMarginHidesLeaveAndOnlyMemoryWaits() {
+        val base = measuredMargin()
+        val seams = { seamed(base + 40) }
+        val dir = tmp.newFolder()
+        val first = seams()
+        val s = open(first, tuning(dir))
+        assertTrue(s.fp16)
+        assertEquals(128, s.size)
+        assertEquals("the smaller size keeps the measured margin", base, s.geometry.margin)
+        assertTrue((192 to base + Sessions.MAX_WIDENINGS * TilePlan.ALIGN) in checks(first))
+        assertEquals("chosen at once, nothing blamed on memory", TileChoice(128, timings = 1), kept(dir))
+        val again = seams()
+        assertEquals(128, open(again, tuning(dir)).size)
+        assertEquals(setOf(128 to base), checks(again))
+        // 512 px is past this open's memory: it alone waits.
+        val low = tmp.newFolder()
+        TileChoices(low).put("Test GPU|fp16|model-a", TileChoice(timings = 1, order = listOf(192, 256, 512)))
+        assertEquals(128, open(seams(), tuning(low), memoryBytes = 80L shl 20).size)
+        assertEquals(TileChoice(timings = 1, order = listOf(512), waited = 1), kept(low))
+    }
+
+    @Test
+    fun aSmallerSizeIsTriedOnlyWhereItMayTakeAPageThroughSooner() {
+        val at8 = Geometry(1, 0, 8)
+        val at16 = Geometry(1, 0, 16)
+        val recorded = mapOf(192 to 140L, 256 to 255L)
+        // The larger sizes at 16 px: 70 tiles of 140 ms, 35 of 255; 128 px at 8 px: 126 of about 62 ms.
+        assertEquals(listOf(9800L, 8925L), listOf(192, 256).map { TileTiming.pageMs(recorded.getValue(it), it, at16) })
+        assertEquals(126, TileTiming.tilesFor(TileTiming.PAGE, 128, at8))
+        assertTrue(TileTiming.maySooner(recorded, 128, at8, mapOf(192 to at16, 256 to at16)))
+        // At 8 px 192 px takes 7.6 s: no reason to try 128 px.
+        assertFalse(TileTiming.maySooner(recorded, 128, at8, mapOf(192 to at8, 256 to at16)))
+        // Larger tiles that cost less per pixel win by more than their margin.
+        assertFalse(TileTiming.maySooner(mapOf(192 to 42L, 384 to 97L), 128, at8, mapOf(192 to at16, 384 to at16)))
+        assertFalse("nothing timed", TileTiming.maySooner(emptyMap(), 128, at8, mapOf(192 to at16)))
     }
 
     @Test

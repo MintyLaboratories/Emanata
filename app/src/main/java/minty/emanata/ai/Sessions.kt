@@ -247,7 +247,7 @@ object TileSizing {
  * - seams of rounding noise in fp16 (content past the measured reach, too faint to count in
  *   fp32, rounds differently in each tile): a margin wider by [TilePlan.ALIGN], up to
  *   [MAX_WIDENINGS] times while that keeps fp16 the cheaper per pixel ([FP16_SPEEDUP]), else
- *   fp32;
+ *   a smaller size at the measured margin where pages explore sizes, else fp32;
  * - any other seams, or output unlike the CPU's (a feature map past what the GPU addresses,
  *   broken arithmetic): the next smaller size, then fp32.
  * A model no GPU setup passes runs on the CPU. With [TileTuning.engines], the first GPU setup that
@@ -601,6 +601,11 @@ internal object Sessions {
      * [attempt] says (while pages explore them, every one checked and the session's pages run in
      * the size [TileTiming.sizeToRun] gives), and fp16 skipped where it failed its checks before
      * ([TileTuning.fp16Fails]): where checks ran in fp16 and none passed, that is kept for later opens.
+     *
+     * Sizes to explore with fp16 seams are checked at wider margins before a smaller size is.
+     * Where every one that passes needed a wider margin, a smaller size that may still take a
+     * page through sooner ([TileTiming.maySooner]) is checked at the measured margin and, once
+     * passed, explored too. A size whose pages ran at a wider margin is checked from there on.
      */
     private fun onGpu(
         runtime: InferenceRuntime, files: ModelFiles, threads: Int, info: GpuInfo, geometry: Geometry, widest: Int,
@@ -639,13 +644,21 @@ internal object Sessions {
                 var anyFailed = false
                 var g = geometry
                 var widenings = 0
+                // Whether an fp16 margin of [at], widened [times] times, may widen once more for [size]: tiles fit it and still cost less than fp32's.
+                fun widens(size: Int, at: Geometry, times: Int): Boolean {
+                    val wider = at.copy(context = at.margin + TilePlan.ALIGN)
+                    return times < MAX_WIDENINGS && TilePlan.fits(size, wider) && TileSizing.kept(size, wider) * FP16_SPEEDUP >= TileSizing.kept(size, geometry)
+                }
                 // Sizes to explore whose check passed, each at the margin it passed at, and those that failed.
                 val passed = LinkedHashMap<Int, Geometry>()
                 // Of those, the sizes whose pooled buffers may pass the budget.
                 val tight = HashSet<Int>()
                 val failed = ArrayList<Int>()
-                // Sizes to explore whose fp16 check showed seams at the last margin, checked again at a wider one.
+                // Sizes to explore checked in the next round: those whose fp16 check showed seams at the last margin, or a smaller size; none: the usual sizes.
                 var pending: List<Int>? = null
+                // Sizes to explore checked at this open, and whether a smaller one was considered.
+                val checked = HashSet<Int>()
+                var smallerSeen = false
                 while (true) {
                     val element = info.mapElementBytes(half, widest)
                     val usual = TileSizing.candidates(budget, widest, g, maxTile, info.maxBufferBytes, element, measured * element / 4, untiled)
@@ -656,7 +669,7 @@ internal object Sessions {
                     }.orEmpty()
                     // The sizes this open's pages explore, all checked (none once a size is chosen).
                     var explore = emptyList<Int>()
-                    val sizes = if (slot == null) usual else {
+                    val sizes = if (slot == null) usual else if (pending?.isEmpty() == true) usual.filter { it !in checked } else {
                         val c = slot.choice
                         if (c.size > 0) {
                             (wide.filter { it <= c.size } + usual).distinct()
@@ -689,13 +702,24 @@ internal object Sessions {
                             (explore + usual).distinct()
                         }
                     }
-                    if (sizes.isEmpty()) Log.w(TAG, "$name: no $precision tile fits $g in ${budget shr 20} MB")
-                    var noisy = false
+                    if (sizes.isEmpty() && checked.isEmpty()) Log.w(TAG, "$name: no $precision tile fits $g in ${budget shr 20} MB")
+                    // The usual size whose fp16 check showed seams at this margin; 0: none.
+                    var noisy = 0
                     // Sizes to explore whose fp16 check showed seams at this margin.
                     val seams = ArrayList<Int>()
                     for (size in sizes) {
-                        // Once a size to explore passed, the usual sizes are not needed.
-                        if (passed.isNotEmpty() && size !in explore) break
+                        // Once a size to explore passed, the usual sizes are not needed; while a wider margin may help one, they wait for the measured margin.
+                        if (size !in explore && (passed.isNotEmpty() || explore.isNotEmpty() && (g != geometry || seams.any { widens(it, g, widenings) }))) break
+                        if (size in explore) checked += size
+                        // Its pages ran at a wider margin: seams showed at this one.
+                        if (half && slot != null && (slot.choice.margin(size) ?: 0) > g.margin && widens(size, g, widenings)) {
+                            if (size in explore) {
+                                seams += size
+                                continue
+                            }
+                            noisy = size
+                            break
+                        }
                         // A size past the cap not yet known to run on this device (in a timing or on pages): marked while it first runs.
                         val unproven = slot != null && size > maxTile && size > slot.choice.size && size !in slot.choice.tileMs && slot.choice.pages[size].isNullOrEmpty()
                         if (unproven) slot?.trying(size)
@@ -731,7 +755,8 @@ internal object Sessions {
                         }
                         if (check.passes) {
                             model.trim()
-                            // No size to explore passed: those whose check failed leave the exploration; with none left, this size is chosen.
+                            // No size to explore passed: those whose check failed leave the exploration, those short of memory wait; with none left, this size is chosen.
+                            if (failed.isNotEmpty()) Log.i(TAG, "$name: $precision, ${failed.distinct().joinToString { "$it px" }} failed the check at every margin tried: left out")
                             if (slot != null && failed.isNotEmpty()) slot.update { c -> c.copy(order = c.order - failed.toSet(), pages = c.pages - failed.toSet(), stopped = c.stopped - failed.toSet()) }
                             val at = g
                             // This size at its checked margin; the others at the margin their pages ran at.
@@ -759,22 +784,43 @@ internal object Sessions {
                         }
                         // fp16 rounding past the margin: the margin widens; a size to explore is checked again at it.
                         if (half && check.seams.noisy) {
-                            noisy = true
-                            if (size in explore) seams += size else break
+                            if (size in explore) seams += size else {
+                                noisy = size
+                                break
+                            }
                         }
                     }
                     if (slot != null && explore.isNotEmpty()) {
                         // Each size whose seams showed is checked again at a wider margin while that pays for it, as below for one size.
-                        val wider = g.copy(context = g.margin + TilePlan.ALIGN)
-                        val again = seams.filter {
-                            widenings < MAX_WIDENINGS && TilePlan.fits(it, wider) && TileSizing.kept(it, wider) * FP16_SPEEDUP >= TileSizing.kept(it, geometry)
-                        }
+                        val again = seams.filter { widens(it, g, widenings) }
                         failed += seams - again.toSet()
                         if (again.isNotEmpty()) {
                             pending = again
-                            g = wider
+                            g = g.copy(context = g.margin + TilePlan.ALIGN)
                             widenings++
                             continue
+                        }
+                        if (passed.isEmpty()) {
+                            // None passed at any margin: the usual sizes from here on, from the measured margin.
+                            pending = emptyList()
+                            if (g != geometry) {
+                                g = geometry
+                                widenings = 0
+                                continue
+                            }
+                        } else if (!smallerSeen && passed.values.all { it.margin > geometry.margin }) {
+                            // Every size needs a wider margin: a smaller one may do with the measured one, and pages compare them.
+                            smallerSeen = true
+                            val least = (slot.choice.order + passed.keys).min()
+                            val smaller = wide.firstOrNull { it < least && TilePlan.fits(it, geometry) }
+                            if (smaller != null && TileTiming.maySooner(slot.choice.tileMs, smaller, geometry, passed)) {
+                                Log.i(TAG, "$name: $precision, $smaller px tiles at margin ${geometry.margin} may take a page through sooner than larger ones at theirs: checked too")
+                                slot.update { it.copy(order = it.order + smaller) }
+                                pending = listOf(smaller)
+                                g = geometry
+                                widenings = MAX_WIDENINGS
+                                continue
+                            }
                         }
                     }
                     if (slot != null && passed.isNotEmpty()) {
@@ -799,12 +845,8 @@ internal object Sessions {
                             tight = tight
                         ).also { kept = true }
                     }
-                    val size = sizes.firstOrNull() ?: break
-                    val wider = g.copy(context = g.margin + TilePlan.ALIGN)
-                    if (!noisy || widenings == MAX_WIDENINGS || !TilePlan.fits(size, wider) ||
-                        TileSizing.kept(size, wider) * FP16_SPEEDUP < TileSizing.kept(size, geometry)
-                    ) break
-                    g = wider
+                    if (noisy == 0 || !widens(noisy, g, widenings)) break
+                    g = g.copy(context = g.margin + TilePlan.ALIGN)
                     widenings++
                 }
                 if (slot != null && slot.choice.exploring && anyFailed && !anyPassed) {

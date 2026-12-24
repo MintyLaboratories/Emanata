@@ -370,6 +370,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** A folder handed in by another app, browsed by the first [startUp] instead of the startup location. */
     private var incomingDir: File? = null
+
+    /** True while the file or folder another app handed in by path waits to be seen, until there is access to storage. */
+    private var handedInWaits = false
     /** The options menu shown, so searching can hide the other toolbar buttons without rebuilding it. */
     private var menu: Menu? = null
 
@@ -667,6 +670,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             appStart = intent.data == null && !intent.hasExtra(EXTRA_DROP_DELETE)
             handleDropDelete(intent)
         } else {
+            handedInWaits = savedInstanceState.getBoolean(STATE_HANDED_IN)
             openIncoming()
         }
 
@@ -679,17 +683,34 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(STATE_MODE, mode)
-        currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
-        trail?.let { outState.putString(STATE_TRAIL, it) }
-        if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
-        selection.keys.takeIf { it.isNotEmpty() }?.let { outState.putStringArrayList(STATE_SELECTED, ArrayList(it)) }
+        if (started) {
+            outState.putInt(STATE_MODE, mode)
+            currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
+            trail?.let { outState.putString(STATE_TRAIL, it) }
+            if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
+            selection.keys.takeIf { it.isNotEmpty() }?.let { outState.putStringArrayList(STATE_SELECTED, ArrayList(it)) }
+        } else {
+            saveWaiting(outState)
+        }
         if (searching) {
             outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
             searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
             outState.putBoolean(STATE_SEARCH_TYPING, searchView?.hasFocus() == true)
         }
         backdrop.save(outState)
+    }
+
+    /** Keeps in [out] what [startUp] is to open once there is access to storage. */
+    private fun saveWaiting(out: Bundle) {
+        val was = restored
+        // A tab picked meanwhile counts, or a share browsed.
+        val picked = mode != TAB_BROWSE || currentDir != null
+        out.putInt(STATE_MODE, if (picked) mode else was?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab))
+        (currentDir?.absolutePath ?: was?.getString(STATE_DIR) ?: incomingDir?.absolutePath)?.let { out.putString(STATE_DIR, it) }
+        (trail ?: was?.getString(STATE_TRAIL))?.let { out.putString(STATE_TRAIL, it) }
+        if (appStart || was?.getBoolean(STATE_OFFER) == true) out.putBoolean(STATE_OFFER, true)
+        was?.getStringArrayList(STATE_SELECTED)?.let { out.putStringArrayList(STATE_SELECTED, it) }
+        out.putBoolean(STATE_HANDED_IN, handedInWaits)
     }
 
     override fun onResume() {
@@ -891,19 +912,24 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun startUp() {
         val state = restored
         restored = null
+        val waited = handedInWaits
+        if (waited) {
+            handedInWaits = false
+            incomingDir = handleIncoming(intent)
+        }
+        val handedIn = incomingDir
+        incomingDir = null
         val savedDir = state?.getString(STATE_DIR)?.let { Remotes.file(it) }?.takeIf { it.isDirectory }
         trail = state?.getString(STATE_TRAIL)
         // Selected again once listed.
         state?.getStringArrayList(STATE_SELECTED)?.let { selection.restore(it) }
-        val tab = state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
+        val tab = if (handedIn != null) TAB_BROWSE else state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
         startTab = null
         started = true
-        val dir = savedDir ?: incomingDir
-        incomingDir = null
-        if (appStart || state?.getBoolean(STATE_OFFER) == true) {
-            appStart = false
-            offerResume()
-        }
+        val dir = handedIn ?: savedDir
+        val offers = appStart || state?.getBoolean(STATE_OFFER) == true
+        appStart = false
+        if (offers && !waited) offerResume()
         if (tab == TAB_BROWSE) {
             if (dir != null) loadDirectory(dir) else openStartDirectory()
             keepTryingBehind()
@@ -3471,7 +3497,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun handleIncoming(intent: Intent): File? {
         val uri = intent.data ?: return null
         when (uri.scheme) {
-            "file" -> return uri.path?.let { handleIncomingFile(File(it)) }
+            "file" -> {
+                // Not to be seen before: looked at as the screen starts up.
+                handedInWaits = !hasStorageAccess()
+                return if (handedInWaits) null else uri.path?.let { handleIncomingFile(File(it)) }
+            }
             "content" -> {
                 // A book this app shared, handed back: opened where it is, as a path would be;
                 // a URI of ours it never issued opens nothing.
@@ -4361,6 +4391,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_DIR = "dir"
         private const val STATE_TRAIL = "trail"
         private const val STATE_OFFER = "resume_offer"
+        private const val STATE_HANDED_IN = "handed_in"
         private const val STATE_SELECTED = "selected"
         private const val STATE_SEARCH = "search"
         private const val STATE_SEARCH_SITE = "search_site"

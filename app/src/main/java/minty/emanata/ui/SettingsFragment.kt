@@ -560,7 +560,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_restore")?.setOnPreferenceClickListener {
             AlertDialog.Builder(requireContext())
                 .setMessage(R.string.restore_confirm)
-                .setPositiveButton(R.string.ok) { _, _ ->
+                .setPositiveButton(R.string.restore_choose) { _, _ ->
                     importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
                 }
                 .setNegativeButton(R.string.cancel, null)

@@ -2309,7 +2309,9 @@ Built into the app; nothing to download. %2$s</string>
     <string name="backup_export">Export</string>
     <string name="restore_done">Backup restored</string>
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
-    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with this backup? Its network shares and online catalogs are added.</string>
+    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
+    <!-- The button beside it: picks the backup to restore. -->
+    <string name="restore_choose">Choose file…</string>
     <string name="pref_clear_history">Clear all history</string>
     <string name="pref_clear_bookmarks">Clear all bookmarks</string>
     <string name="pref_clear_favorites">Clear all favorites</string>

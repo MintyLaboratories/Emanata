@@ -204,6 +204,12 @@ class ListActivityAskedWritesTest {
         assertEquals(1, library.readSet().size)
     }
 
+    /** Time for a write that wrongly does not wait for an earlier one to be made. */
+    private fun letLaterWritesRun() = repeat(25) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(20)
+    }
+
     @Test
     fun theLastOfTwoTapsWinsThoughTheFirstTakesLonger() {
         val fake = share()
@@ -214,11 +220,7 @@ class ListActivityAskedWritesTest {
         idleUntil("the share asked") { fake.held.get() > 0 }
         fake.slow = null
         activity.markAll(R.id.menu_mark_all_unread)
-        // Time for the second to end first, were it not to wait.
-        repeat(25) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
+        letLaterWritesRun()
         slow.countDown()
         awaitLeftoverWork()
         assertEquals(emptySet<BookId>(), library.readSet())
@@ -229,6 +231,7 @@ class ListActivityAskedWritesTest {
         val activity = launch()
         withHeldWrite(AskedWrites.Kind.FAVORITES, one.absolutePath) {
             activity.onOptionsItemSelected(activity.item(R.id.menu_bar_favorite))
+            letLaterWritesRun()
             assertFalse("kept before the earlier change", library.isFavoriteFolder(shelf.absolutePath))
         }
         idleUntil("the folder a favorite") { library.isFavoriteFolder(shelf.absolutePath) }

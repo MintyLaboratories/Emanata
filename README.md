@@ -111,7 +111,7 @@ Emanata goes online only for:
 - image processing models, and a small cover text detector,
 - the icons of search sites, six of them [on at first](docs/settings.md#search-sites).
 
-Who is asked, and for what: [Privacy](PRIVACY.md).
+Who is asked, and for what: [Privacy](PRIVACY.md). Found a security hole? [Report it privately](SECURITY.md).
 
 ## Building
 

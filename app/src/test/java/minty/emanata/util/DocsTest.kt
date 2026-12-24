@@ -44,7 +44,7 @@ class DocsTest {
     @Test
     fun theReadmeLinksEveryDocumentAndEveryManualPage() {
         val readme = localTargets(File("../README.md").readText())
-        for (doc in listOf("PRIVACY.md", "THIRD-PARTY-NOTICES.md")) assertTrue(doc, doc in readme)
+        for (doc in listOf("PRIVACY.md", "SECURITY.md", "THIRD-PARTY-NOTICES.md")) assertTrue(doc, doc in readme)
         for (page in File("../docs").list { _, n -> n.endsWith(".md") }!!) assertTrue(page, "docs/$page" in readme)
     }
 }

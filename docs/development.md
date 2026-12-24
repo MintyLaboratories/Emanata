@@ -76,6 +76,7 @@ Requirements:
 - A JDK to run Gradle: 17 or newer (JDK 25 verified). The app and its Kotlin compile for Java 17.
 - Gradle 9.9.3 (the wrapper downloads it) and the Android Gradle plugin 9.4.1, which compiles Kotlin itself (Kotlin 2.3.21).
 - The Android SDK (platform 37, build-tools 36.0.0; the build installs both once the SDK licenses are accepted), with NDK 30.0.16248370 and CMake 4.1.2.
+- Memory: up to 3 GB for Gradle and 5 GB for the Kotlin compiler (`gradle.properties`), 2 GB for each test JVM.
 
 The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
@@ -143,10 +144,30 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 
 GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.
 
-- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug`, `testDebugUnitTest` and `lintDebug` on JDK 25 (the test task may take 90 minutes, `-PtestTimeoutMin`; 30 by default), with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test and lint reports are uploaded when a run fails.
+- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug`, `testDebugUnitTest` and `lintDebug` on JDK 25 (the test task may take 90 minutes, `-PtestTimeoutMin`; 30 by default), with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test and lint reports are uploaded when a run fails or is cut off (the job may take 150 minutes).
 - `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.0.0`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
 - The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
 - The job fails when the tag is not `v` + the contents of `VERSION`.
+
+### Library checksums
+
+`gradle/verification-metadata.xml` holds the SHA-256 of every library, plugin and tool Gradle downloads. A build stops at one that is missing or different.
+
+After changing a version:
+
+1. Write the new checksums, with an empty Gradle home so that nothing already downloaded is skipped:
+
+   ```bash
+   GRADLE_USER_HOME=build/gradle-home ./gradlew --write-verification-metadata sha256 :app:assembleDebug :app:lintDebug :app:assembleBench :app:assembleRelease :app:testDebugUnitTest --tests '*DocsTest'
+   ```
+
+2. After a new Android Gradle plugin, give `aapt2Systems` in `app/build.gradle.kts` the aapt2 version just written, and run it again: that adds the aapt2 of the other systems.
+3. Check the diff: only what you changed, and what it needs, may be new. Delete the entries of old versions.
+
+- Dependabot's pull requests for libraries fail until this is done on their branch.
+- POM and module files are not checked: what they add is a library without a checksum, which stops the build.
+- Sources and Javadoc, which only an IDE downloads, are trusted.
+- Robolectric's Android JARs and the native sources are not Gradle's: CMake checks the sources against SHA-256 sums in the repository, Robolectric the JARs against sums from the same server.
 
 ### Version
 

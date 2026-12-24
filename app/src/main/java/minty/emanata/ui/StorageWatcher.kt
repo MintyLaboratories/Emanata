@@ -9,6 +9,7 @@ import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.awaitCancellation
 
 /**
  * Calls [onChange] on the main thread whenever a storage volume is mounted, ejected
@@ -57,8 +58,20 @@ class StorageWatcher(private val context: Context, private val onChange: () -> U
 
     private fun manager(): StorageManager? = context.getSystemService(StorageManager::class.java)
 
-    private companion object {
-        val MEDIA_ACTIONS = listOf(
+    companion object {
+        /** Runs [onChange] now and whenever a volume comes or goes, until canceled. */
+        suspend fun follow(context: Context, onChange: () -> Unit) {
+            val watcher = StorageWatcher(context, onChange)
+            watcher.start()
+            try {
+                onChange()
+                awaitCancellation()
+            } finally {
+                watcher.stop()
+            }
+        }
+
+        private val MEDIA_ACTIONS = listOf(
             Intent.ACTION_MEDIA_MOUNTED, Intent.ACTION_MEDIA_UNMOUNTED, Intent.ACTION_MEDIA_EJECT,
             Intent.ACTION_MEDIA_REMOVED, Intent.ACTION_MEDIA_BAD_REMOVAL
         )

@@ -56,7 +56,7 @@ Picking a folder (a library's Location, or "Other folder…" of Startup location
 
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
-- At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there. A card or drive plugged in or out shows at once; when the folder shown was on it, the picker goes back to `Storage` with a note.
+- At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there. A card or drive plugged in or out shows at once; when the folder shown was on it, the picker goes back to `Storage` with a note. The list with "Other folder…" follows them too.
 - Online catalogs are never offered: they are no place to start in or keep files.
 - Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
 - **OK** picks the folder shown; **Cancel** closes.

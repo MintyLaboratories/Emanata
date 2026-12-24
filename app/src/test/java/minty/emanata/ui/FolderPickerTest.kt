@@ -562,6 +562,37 @@ class FolderPickerTest {
     }
 
     @Test
+    fun aDrivePluggedInOrOutShowsInTheFirstList() {
+        val a = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB)
+        val b = drive("5E6F-7A8B", "Drive B", StorageRoot.Kind.USB)
+        Library(context).toggleFavorite(File(root, "Alpha").apply { mkdirs() })
+        val device = StorageRoots.list(context)
+        var mounted = device + a
+        var listed = 0
+        var picked: String? = null
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope, listRoots = { listed++; mounted }) { picked = it }.show()
+        val dialog = dialogAfter("the picker", null)
+        assertEquals(listOf("Alpha", "Device", "Drive A", "Other folder…"), dialog.items())
+
+        mounted = device
+        volumesChange()
+        idleUntil("the drive gone") { dialog.items() == listOf("Alpha", "Device", "Other folder…") }
+        mounted = device + b
+        volumesChange()
+        idleUntil("the other drive there") { dialog.items() == listOf("Alpha", "Device", "Drive B", "Other folder…") }
+        assertTrue(dialog.isShowing)
+
+        dialog.listView.performItemClick(null, 2, 2)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("a row picks what it says", b.path, picked)
+        assertFalse(dialog.isShowing)
+        val before = listed
+        volumesChange()
+        assertEquals("closed, it no longer listens", before, listed)
+    }
+
+    @Test
     fun aDrivePluggedInOrOutShowsInTheOpenPicker() {
         File(root, "Alpha").mkdirs()
         val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "Scans")

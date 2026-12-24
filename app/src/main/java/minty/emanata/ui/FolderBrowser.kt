@@ -23,7 +23,6 @@ import androidx.appcompat.app.AlertDialog
 import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -208,7 +207,7 @@ class FolderBrowser(
         home.visibility = if (path == storage) View.GONE else View.VISIBLE
         if (dialog == null) {
             dialog = create().also { it.show() }
-            watching = scope.launch { followVolumes() }
+            watching = scope.launch { StorageWatcher.follow(context, ::volumesChanged) }
         }
         updateButtons()
         suggest(dir, folders)
@@ -251,18 +250,6 @@ class FolderBrowser(
             }
             atVolumes -> rows.items = volumes.map { Row.Volume(it) }
             else -> shown?.let { bindRows(it, rows.items.filterIsInstance<Row.Folder>()) }
-        }
-    }
-
-    /** Runs [volumesChanged] now and on every change until canceled, with the dialog or [scope]. */
-    private suspend fun followVolumes() {
-        val watcher = StorageWatcher(context, ::volumesChanged)
-        watcher.start()
-        try {
-            volumesChanged()
-            awaitCancellation()
-        } finally {
-            watcher.stop()
         }
     }
 

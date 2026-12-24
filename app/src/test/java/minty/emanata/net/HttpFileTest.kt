@@ -23,7 +23,7 @@ class HttpFileTest {
     }
 
     private fun open(path: String = "/b.cbz", listed: () -> Long = { throw IOException("Length unknown") }) =
-        HttpFile(client, web.https("books.example", path), path, keepsAddress = true, listed = listed)
+        HttpFile(client, web.https("books.example", path), path, keepsAddress = true) { listed() }
 
     private fun RemoteInput.at(position: Int, count: Int): ByteArray {
         val out = ByteArray(count)
@@ -106,5 +106,18 @@ class HttpFileTest {
             okhttp3.mockwebserver.MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-399999/400000").setBody(okio.Buffer().write(bytes))
         }
         assertThrows(IOException::class.java) { open() }
+    }
+
+    @Test
+    fun aFileSentWholeAgainAsAnotherVersionFails() {
+        web.file("books.example", "/b.cbz", bytes, ranges = false, etag = { version })
+        open().use { file ->
+            assertArrayEquals(bytes.copyOfRange(200_000, 201_000), file.at(200_000, 1000))
+            // The same version is sent again for a read behind.
+            assertArrayEquals(bytes.copyOfRange(100_000, 101_000), file.at(100_000, 1000))
+            version = "\"v2\""
+            val e = assertThrows(IOException::class.java) { file.at(1_000, 1000) }
+            assertTrue(e.message!!, e.message!!.startsWith("Changed on Books"))
+        }
     }
 }

@@ -6,8 +6,8 @@ import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
 import java.io.File
 
-/** A single image file is a one-page book. */
-class ImageSource(private val file: File) : PageSource {
+/** A single image file is a one-page book, opened anew for each read; [onClose] hears of its closing. */
+class ImageSource(private val file: File, private val onClose: () -> Unit = {}) : PageSource {
     override val pageCount: Int get() = 1
 
     override fun loadPage(index: Int, target: Target): Bitmap =
@@ -46,7 +46,5 @@ class ImageSource(private val file: File) : PageSource {
         (if (file is RemoteFile) Remotes.inputStream(file.path) else file.inputStream()).use { BitmapUtils.readHead(it, ImageHeaders.PREFIX_BYTES) }
     }.getOrNull()
 
-    override fun close() {
-        // Intentionally empty: pages are decoded on demand and no file handle is kept open.
-    }
+    override fun close() = onClose()
 }

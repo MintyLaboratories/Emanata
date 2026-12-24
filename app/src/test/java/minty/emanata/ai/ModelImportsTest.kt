@@ -203,6 +203,36 @@ class ModelImportsTest {
     }
 
     @Test
+    fun aSaveCanceledKeepsNothing() {
+        val other = ModelStore(tmp.newFolder())
+        fun fit(): ImportState.Fit {
+            ModelImports.start(context, pair())
+            settle("the import")
+            ModelImports.previewed()
+            return ModelImports.state.value as ImportState.Fit
+        }
+        val waiting = fit()
+        // The imports' thread waits for this object, so the save is canceled before it starts.
+        synchronized(ModelImports) {
+            ModelImports.tidyAtStart(other)
+            ModelImports.save(context, "Lines", AiStep.UPSCALE)
+            ModelImports.cancel()
+        }
+        settle("the canceled save")
+        assertEquals(ImportState.Idle, ModelImports.state.value)
+        assertFalse(store.staging(waiting.id).exists())
+        assertEquals(emptyList<UserModel>(), store.userModels())
+        // Canceled while it is under way.
+        val under = fit()
+        assertThrows(CancellationException::class.java) { ModelImports.saveNow(store, under, "Lines", AiStep.UPSCALE) { true } }
+        assertEquals(emptyList<UserModel>(), store.userModels())
+        // Not canceled, it is taken in.
+        ModelImports.save(context, "Lines", AiStep.UPSCALE)
+        settle("the save")
+        assertEquals("Lines", (ModelImports.state.value as ImportState.Imported).model.name)
+    }
+
+    @Test
     fun aFitModelReplacedByAnotherImportKeepsNothing() {
         slow()
         ModelImports.start(context, pair("Slow lines"))

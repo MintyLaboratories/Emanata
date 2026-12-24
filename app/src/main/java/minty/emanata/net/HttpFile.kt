@@ -34,7 +34,8 @@ class LengthUnknown(path: String) : IOException("Length unknown: $path")
  *
  * With [keepsAddress], later requests go straight to the address a redirect ended at
  * ([landed]; [start] when one was found before), and back to [url] once when that fails.
- * [path] names the file in messages; [listed] gives its length when no answer tells it.
+ * [path] names the file in messages; [listed] gives its length when no answer tells it, or throws
+ * [LengthUnknown], told whether the file is coming whole.
  */
 class HttpFile(
     private val server: Server,
@@ -42,7 +43,7 @@ class HttpFile(
     private val path: String,
     private val keepsAddress: Boolean = false,
     start: HttpUrl = url,
-    private val listed: () -> Long
+    private val listed: (whole: Boolean) -> Long
 ) : RemoteInput {
     /** The connection the file is read over, and what its answers mean. */
     interface Server {
@@ -86,10 +87,14 @@ class HttpFile(
     private var going: Call? = null
 
     /** The file's first bytes, fetched on opening. */
+    @Volatile
     private var head = ByteArray(0)
 
     /** The bytes a ranged read fetched last, from [runStart]. */
+    @Volatile
     private var run = ByteArray(0)
+
+    @Volatile
     private var runStart = 0L
 
     /** Where the last read ended, and how far the last fetch reached ahead. */
@@ -104,7 +109,7 @@ class HttpFile(
 
     /**
      * The version the first answer named, by its ETag and Last-Modified: later ranges of
-     * another fail instead of mixing. Only a strong ETag is also sent as If-Range: servers
+     * another, or the whole file sent again as another, fail instead of mixing. Only a strong ETag is also sent as If-Range: servers
      * answer another one, or the date of a file just written, with the whole file.
      */
     private var version = Version(null, null)
@@ -118,14 +123,15 @@ class HttpFile(
                 206 -> {
                     val range = contentRange(response)
                     if (range == null || range.first != 0L || range.second >= HEAD_BYTES) throw IOException("Unasked range from ${server.name}")
-                    length = if (range.third >= 0) range.third else listed()
+                    length = if (range.third >= 0) range.third else listed(false)
                     head = readBody(response, (range.second + 1).toInt())
-                    version = Version(response.header("ETag"), response.header("Last-Modified"))
+                    version = versionOf(response)
                     ranged = true
                     rangeless = false
                 }
                 200 -> {
-                    length = response.body?.contentLength()?.takeIf { it >= 0 } ?: listed()
+                    length = response.body?.contentLength()?.takeIf { it >= 0 } ?: listed(true)
+                    version = versionOf(response)
                     if (length <= HEAD_BYTES) {
                         // A small file may come whole either way: it tells nothing of ranges, and it is all here.
                         head = readBody(response, length.toInt())
@@ -139,7 +145,7 @@ class HttpFile(
                     }
                 }
                 416 -> {
-                    length = contentRange(response)?.third?.takeIf { it >= 0 } ?: listed()
+                    length = contentRange(response)?.third?.takeIf { it >= 0 } ?: listed(false)
                     rangeless = false
                 }
                 else -> throw server.failure(response)
@@ -166,6 +172,14 @@ class HttpFile(
         }
     }
 
+    /** Asked beside a read under way, it may tell of the bytes before it. */
+    override fun holds(position: Long, count: Int): Boolean {
+        val end = minOf(position + count, length)
+        val run = run
+        val start = runStart
+        return end <= head.size || position >= start && end <= start + run.size
+    }
+
     /** What reading a closed file throws: the share's closing, or this file's. */
     private fun closedFailure(): IOException =
         if (server.closed) RemoteException(RemoteException.Reason.UNKNOWN_SHARE) else IOException("Closed: $path")
@@ -188,8 +202,7 @@ class HttpFile(
                 if (response.code == 200 && version.strong != null) throw IOException("Changed on ${server.name}: $path")
                 if (response.code != 206) throw server.failure(response)
                 val range = contentRange(response)
-                val same = version.holds(Version(response.header("ETag"), response.header("Last-Modified")))
-                if (!same || range != null && range.third >= 0 && range.third != length) throw IOException("Changed on ${server.name}: $path")
+                if (!version.holds(versionOf(response)) || range != null && range.third >= 0 && range.third != length) throw IOException("Changed on ${server.name}: $path")
                 if (range == null || range.first != position || range.second > end) throw IOException("Unasked range from ${server.name}")
                 run = readBody(response, (range.second - range.first + 1).toInt())
                 runStart = position
@@ -208,6 +221,11 @@ class HttpFile(
             if (answer.response.code != 200) {
                 answer.close()
                 throw server.failure(answer.response)
+            }
+            val size = answer.response.body?.contentLength() ?: -1
+            if (!version.holds(versionOf(answer.response)) || size >= 0 && size != length) {
+                answer.close()
+                throw IOException("Changed on ${server.name}: $path")
             }
             stream = answer
             answer.kept()
@@ -301,6 +319,8 @@ class HttpFile(
         head = ByteArray(0)
         run = ByteArray(0)
     }
+
+    private fun versionOf(response: Response) = Version(response.header("ETag"), response.header("Last-Modified"))
 
     /** One version of a file, by the headers it came with. */
     private class Version(private val tag: String?, private val modified: String?) {

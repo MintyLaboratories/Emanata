@@ -1,0 +1,110 @@
+package minty.emanata.net
+
+import minty.emanata.net.FakeSmbServer.Answer
+import minty.emanata.net.FakeSmbServer.Drop
+import minty.emanata.testing.Waits
+import minty.emanata.testing.awaitUntil
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
+
+/** Files on SMB shares read by the real client against [FakeSmbServer] while they are replaced there. */
+class SmbFsReadTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    @get:Rule
+    val limit: Timeout = Timeout(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+
+    private lateinit var dir: File
+    private lateinit var files: FakeSmbFiles
+    private lateinit var server: FakeSmbServer
+    private lateinit var fs: SmbFs
+
+    @Before
+    fun setUp() {
+        dir = tmp.newFolder("share")
+        files = FakeSmbFiles(dir)
+        server = FakeSmbServer(listOf(FakeSmbServer.SMB_2_1), sessions = { Answer() }, files = files)
+        fs = SmbFs(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret"))
+    }
+
+    @After
+    fun tearDown() {
+        fs.close()
+        server.close()
+    }
+
+    private fun put(path: String, bytes: ByteArray) = File(dir, path).apply { writeBytes(bytes) }.setLastModified(TIME)
+
+    /** Drops the connection at the next read. */
+    private fun dropNextRead() {
+        val once = AtomicBoolean(true)
+        server.drop = { if (it.startsWith("read ") && once.getAndSet(false)) Drop.BEFORE else Drop.NONE }
+    }
+
+    private fun RemoteInput.at(position: Long, count: Int) = ByteArray(count).also { assertEquals(count, readFully(position, it, 0, count)) }
+
+    @Test
+    fun aFileIsReadOnAfterTheConnectionDrops() {
+        val bytes = Random(1).nextBytes(10_000)
+        put("a.cbz", bytes)
+        fs.open("a.cbz").use { input ->
+            assertArrayEquals(bytes.copyOf(100), input.at(0, 100))
+            dropNextRead()
+            assertArrayEquals(bytes.copyOfRange(5_000, 5_100), input.at(5_000, 100))
+        }
+        assertEquals(2, server.connections.get())
+    }
+
+    @Test
+    fun aFileReplacedWhileTheConnectionWasDownIsNotReadOnAsTheOneBefore() {
+        val bytes = Random(1).nextBytes(10_000)
+        for ((size, time) in listOf(10_000 to TIME + 60_000, 9_000 to TIME)) {
+            put("a.cbz", bytes)
+            fs.open("a.cbz").use { input ->
+                assertArrayEquals(bytes.copyOf(100), input.at(0, 100))
+                files.replace("a.cbz", Random(2).nextBytes(size), time)
+                dropNextRead()
+                assertThrows(IOException::class.java) { input.at(5_000, 100) }
+                assertThrows(IOException::class.java) { input.at(5_000, 100) }
+            }
+            // Opened anew, it is the file there now.
+            fs.open("a.cbz").use { assertEquals(size.toLong(), it.length) }
+        }
+    }
+
+    @Test
+    fun aFileReplacedWhileReadIsReadToItsEndThoughTheSecondConnectionFindsAnother() {
+        val bytes = Random(1).nextBytes(SmbFs.STRIPE_FROM_BYTES + 500_000)
+        put("a.cbz", bytes)
+        fs.open("a.cbz").use { input ->
+            files.replace("a.cbz", Random(2).nextBytes(bytes.size), TIME + 60_000)
+            // The second connection is made while the first reads, and opens the file by its name.
+            awaitUntil("the file opened over the second connection") {
+                assertTrue("other bytes", bytes.contentEquals(input.at(0, bytes.size)))
+                server.events.count { it == "open a.cbz" } >= 2
+            }
+            assertTrue("other bytes", bytes.contentEquals(input.at(0, bytes.size)))
+            // Found to be another once, it is not looked at again.
+            assertEquals(2, server.events.count { it == "open a.cbz" })
+        }
+    }
+
+    private companion object {
+        const val TIME = 1_600_000_000_000L
+    }
+}

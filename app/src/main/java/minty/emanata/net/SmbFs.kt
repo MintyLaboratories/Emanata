@@ -141,8 +141,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     }
 
     override fun open(path: String): RemoteInput {
-        val (file, length) = openFile(path)
-        return SmbInput(path, file, length).also { synchronized(lock) { inputs += it } }
+        return SmbInput(path, call { d -> opened(d, path) }).also { synchronized(lock) { inputs += it } }
     }
 
     override fun space(): Pair<Long, Long>? = call { d ->
@@ -374,12 +373,22 @@ class SmbFs(private val share: Share) : RemoteFs {
         disconnect()
     }
 
-    private fun openFile(path: String): Pair<SmbFile, Long> = call { d ->
+    /** A [file] open for reading, and what tells its version: its [length] and when it was [written] last. */
+    private class Opened(val file: SmbFile, val length: Long, val written: Long)
+
+    /** The file at [path] opened for reading on [d], a connection's share. */
+    private fun opened(d: DiskShare, path: String): Opened {
         val file = d.openFile(
             smbPath(path), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL,
             SMB2CreateDisposition.FILE_OPEN, null
         )
-        file to file.getFileInformation(FileStandardInformation::class.java).endOfFile
+        try {
+            val info = file.getFileInformation()
+            return Opened(file, info.standardInformation.endOfFile, millis(info.basicInformation.lastWriteTime))
+        } catch (e: Exception) {
+            runCatching { file.close() }
+            throw e
+        }
     }
 
     /** [path] inside the share, with the share's folder in front and `\` between names. */
@@ -803,18 +812,31 @@ class SmbFs(private val share: Share) : RemoteFs {
     }
 
     /**
-     * A file open for reading; it opens again on a new connection when the old one dropped.
+     * A file open for reading; it opens again on a new connection when the old one dropped, and
+     * fails to read when another version of it is there by then. One replaced by another file goes on
+     * being read as it was; one written over in place is not noticed while it stays open.
      * Once closed it never opens again: reads still under way fail as closed, never as a
      * dropped connection, so they leave no handle behind and never drop the connection.
      */
-    private inner class SmbInput(private val path: String, private var file: SmbFile?, override val length: Long) : RemoteInput {
+    private inner class SmbInput(private val path: String, private val first: Opened) : RemoteInput {
+        private var file: SmbFile? = first.file
+
+        override val length: Long get() = first.length
+
         @Volatile
         private var closed = false
 
         /** The file open now, opened again when it was let go; throws once closed. Under this input's monitor. */
         private fun fileNow(): SmbFile = synchronized(this) {
             if (closed) throw IOException("Closed")
-            file ?: openFile(path).first.also { file = it }
+            file ?: (sameAsFirst(call { d -> opened(d, path) }) ?: throw IOException("Changed on ${share.name}: $path")).also { file = it }
+        }
+
+        /** [again]'s file when it is of the version opened first; null, closed, when it is not. */
+        private fun sameAsFirst(again: Opened): SmbFile? {
+            if (again.length == first.length && again.written == first.written) return again.file
+            runCatching { again.file.close() }
+            return null
         }
 
         /** Why a read failed: [e] sorted ([translate]), or closed when this input was closed meanwhile. */
@@ -857,8 +879,12 @@ class SmbFs(private val share: Share) : RemoteFs {
         private var laneFile: SmbFile? = null
         private var laneOf: Lane? = null
 
+        /** True when [laneOf] was found to open another version of the file: reads of this one keep off it. */
+        private var laneOther = false
+
         /**
-         * Reads of the file on the lane, opened there first; null without a lane, or when
+         * Reads of the file on the lane, opened there first; null without a lane, when another
+         * version of the file is there by now, or when
          * opening fails: the lane is dropped as failed only when its connection did.
          */
         private fun laneReads(): Pair<Lane, Reads>? {
@@ -870,11 +896,13 @@ class SmbFs(private val share: Share) : RemoteFs {
                         runCatching { laneFile?.close() }
                         laneFile = null
                         laneOf = l
+                        laneOther = false
                     }
-                    laneFile ?: l.disk.openFile(
-                        smbPath(path), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL,
-                        SMB2CreateDisposition.FILE_OPEN, null
-                    ).also { laneFile = it }
+                    if (laneFile == null && !laneOther) {
+                        laneFile = sameAsFirst(opened(l.disk, path))
+                        laneOther = laneFile == null
+                    }
+                    laneFile ?: return null
                 }
                 l to Reads(f) { closed }
             } catch (e: Exception) {

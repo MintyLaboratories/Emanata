@@ -33,7 +33,8 @@ internal class RefusedRar(message: String) : IOException(message)
  * - Paths use "/" whatever made the archive (RAR 4 stores "\"), as the other formats' do.
  * - A RAR 5 file stored as a reference to an identical one reads as that one. libarchive lists it
  *   without a size and gives it no contents, so such an archive too is listed by its headers.
- * - A header that cannot be read ends the listing, keeping the entries before it ([incomplete]).
+ * - A header that cannot be read ends the listing, keeping the entries before it ([incomplete]);
+ *   a share failing on the way fails it instead.
  *   libarchive takes a RAR 5 header reaching past the file's end for the archive's end, so what
  *   follows the last entry it lists is walked by its headers too.
  *   An archive without any, or with an encrypted entry, does not open (IOException).
@@ -121,12 +122,12 @@ class RarReader private constructor(
                 if (m.end <= head.size) head.copyOf(m.end.toInt()) else readAt(0, m.end.toInt()).takeIf { it.size.toLong() == m.end }
             }
             val headers = ArrayList<Rar5Headers.Header>()
-            // Runs one of the listings; false when it ended at a header that cannot be read.
+            // Runs one of the listings; false when it ended at a header that cannot be read. The share failing is no damage.
             fun toTheEnd(listing: () -> Unit): Boolean = try {
                 listing()
                 true
             } catch (e: IOException) {
-                if (e is RefusedRar || headers.none { it.file }) throw e
+                if (e is RefusedRar || remote?.failed == true || headers.none { it.file }) throw e
                 false
             }
             var whole = toTheEnd { if (main?.version == 5 && main.solid) Rar5Headers.list(channel, headers) else list(headers, main?.version == 5) }

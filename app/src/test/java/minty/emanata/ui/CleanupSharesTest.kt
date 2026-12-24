@@ -23,6 +23,8 @@ import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
+import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
 import minty.emanata.reader.Fixtures
@@ -296,5 +298,39 @@ class CleanupSharesTest {
         const val W = 120
         const val H = 180
         const val BIG = 5 shl 19
+    }
+
+    @Test
+    fun aShareOutOfReachIsSaidRatherThanNothingFound() {
+        fake.offline = true
+        val (activity, list) = launch()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.cleanup_empty).visibility)
+        assertEquals(context.getString(R.string.share_unreachable_named, "Share A"), activity.findViewById<TextView>(R.id.similar_text).text.toString())
+        // Back in reach, Compare searches it.
+        fake.offline = false
+        activity.findViewById<View>(R.id.similar_compare).performClick()
+        settle(activity)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.similar_bar).visibility)
+        assertEquals(4, list.adapter!!.itemCount)
+    }
+
+    @Test
+    fun aShareGoingOutOfReachAsItsBooksAreReadIsSaid() {
+        fake.step = { what, _ -> if (what.startsWith("open ")) fake.offline = true }
+        val (activity, _) = launch()
+        assertTrue(activity.findViewById<TextView>(R.id.similar_text).text.toString().startsWith(context.getString(R.string.share_unreachable_named, "Share A")))
+    }
+
+    @Test
+    fun aFolderTheShareKeepsClosedDoesNotCountAsOutOfReach() {
+        val fs = fake
+        Remotes.serve(listOf(FakeRemoteFs.share())) {
+            object : RemoteFs by fs {
+                override fun list(path: String) = if (path == "third") throw RemoteException(RemoteException.Reason.DENIED) else fs.list(path)
+            }
+        }
+        val (activity, list) = launch()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.similar_bar).visibility)
+        assertEquals(4, list.adapter!!.itemCount)
     }
 }

@@ -1,6 +1,7 @@
 package minty.emanata.net
 
 import android.app.Application
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.files.Transfer
 import minty.emanata.testing.awaitUntil
@@ -218,5 +219,15 @@ class DocFsTest {
         assertEquals(2, opened)
         assertEquals(-1, input.read(1000, buffer, 0, 10))
         input.close()
+    }
+
+    @Test
+    fun aFileComingThroughAPipeWithoutASizeIsFetchedAsItComes() {
+        provider.sizes = false
+        Remotes.serve(listOf(docs())) { DocFs(context.contentResolver, Uri.parse(provider.treeUri().toString()), anyPosition = { false }) }
+        val file = Remotes.file("/net/d1/Series/001.cbz") as RemoteFile
+        assertFalse(Remotes.seekable(file.path))
+        assertArrayEquals(book, RemoteCache.fetch(file, tmp.newFolder("cache")).readBytes())
+        assertFalse(Remotes.unreachable("d1"))
     }
 }

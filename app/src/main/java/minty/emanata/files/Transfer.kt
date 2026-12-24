@@ -323,9 +323,17 @@ class Transfer(
             }
         }
         val read = checked(from.open(source))
-        read.use { to.create(target, it, node.size, node.modified) }
+        var size = node.size
+        read.use {
+            // Opening a catalog's book told its size now, which its list may be behind.
+            if (Remotes.isCatalog(source)) from.stat(source)?.let { now ->
+                size = now.size
+                total += size.coerceAtLeast(0) - node.size.coerceAtLeast(0)
+            }
+            to.create(target, it, size, node.modified)
+        }
         checkAlive()
-        if (node.size >= 0 && read.count != node.size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
+        if (size >= 0 && read.count != size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
         val was = node.copy(size = read.count)
         checkUnchanged(from, source, was, must = verify)

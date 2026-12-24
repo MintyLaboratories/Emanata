@@ -27,8 +27,8 @@ import java.util.Collections
  * Covers of what catalog share [shareId] lists, by their addresses: from memory, from a small
  * disk cache under [cacheDir], else asked for, [AT_ONCE] at a time, as covers of share books
  * are ([NetWork.COVER]: not where the network rules or the share's "Load thumbnails" skip
- * them). A cover that fails leaves the catalog as it is; one the server does not have is not
- * asked for again by this object.
+ * them). A cover that fails leaves the catalog as it is; one the server does not have, or that is
+ * too large or somewhere not followed, is not asked for again by this object.
  */
 class CatalogThumbs(private val cacheDir: File, private val shareId: String) {
     private val gate = Semaphore(AT_ONCE)
@@ -71,7 +71,10 @@ class CatalogThumbs(private val cacheDir: File, private val shareId: String) {
         // Told apart from the catalog failing: many covers are asked for, each on its own. A sign-in
         // turned down is the catalog's all the same: no other cover may try it again.
         val asked = Remotes.catalog(shareId) { fs -> runCatching { fs.catalog.cover(address) }.onFailure { if ((it as? RemoteException)?.lasting == true) throw it } }
-        val missing = (asked.exceptionOrNull() as? RemoteException)?.reason.let { it == RemoteException.Reason.MISSING || it == RemoteException.Reason.DENIED }
+        val missing = when (val error = asked.exceptionOrNull()) {
+            is RemoteException -> error.reason == RemoteException.Reason.MISSING || error.reason == RemoteException.Reason.DENIED
+            else -> error is WebClient.TooLong || error is WebClient.Refused
+        }
         val bytes = if (missing) null else asked.getOrThrow()
         if (bytes == null || ImageKind.sniff(bytes) !in KINDS) {
             none += address

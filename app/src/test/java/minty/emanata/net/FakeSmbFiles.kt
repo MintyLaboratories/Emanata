@@ -33,6 +33,18 @@ internal class FakeSmbFiles(private val dir: File) {
     /** Files marked read-only, by their paths: renamed, but not deleted. */
     val marked = ConcurrentHashMap.newKeySet<String>()
 
+    private val aside = AtomicLong()
+
+    /** Puts [bytes] at [path] as another file, modified at [time]: handles open on the one before go on reading that, as on a server renaming one over the other. */
+    fun replace(path: String, bytes: ByteArray, time: Long) {
+        val file = File(dir, path)
+        val old = File(dir.parentFile, "gone-${aside.incrementAndGet()}")
+        file.copyTo(old)
+        for (o in open.values) if (o.file == file) o.file = old
+        file.writeBytes(bytes)
+        file.setLastModified(time)
+    }
+
     /** Free and total bytes the share tells. */
     @Volatile
     var space = 3_000_000_000L to 8_000_000_000L

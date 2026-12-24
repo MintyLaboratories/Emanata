@@ -9,6 +9,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import java.io.FileInputStream
 import java.io.FileNotFoundException
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -23,7 +24,8 @@ import java.util.concurrent.TimeUnit
  * on the way, the ids the serving app gave them remembered. A folder the app still
  * loads (a cloud folder) is waited for up to [answerMs], then taken as it is. A file
  * the app hands over as a plain file is read at any position; one handed over as a
- * pipe is read front to back ([seekable] false). Read-only; its free space is unknown.
+ * pipe is read front to back ([seekable] false), and one whose size the app does not tell
+ * either only as it comes ([stream]). Read-only; its free space is unknown.
  * The serving app taking the access back fails as [RemoteException.Reason.DENIED]
  * until the folder is picked again; the tree gone (or the app) as
  * [RemoteException.Reason.NO_SHARE].
@@ -31,7 +33,9 @@ import java.util.concurrent.TimeUnit
 class DocFs(
     private val resolver: ContentResolver,
     private val tree: Uri,
-    private val answerMs: () -> Long = { Remotes.answerMs }
+    private val answerMs: () -> Long = { Remotes.answerMs },
+    /** True when a file handed over can be read at any position; tests, whose pipes are files, stand in their own. */
+    private val anyPosition: (FileChannel) -> Boolean = ::isSeekable
 ) : RemoteFs {
     private val rootId: String = DocumentsContract.getTreeDocumentId(tree)
 
@@ -55,21 +59,23 @@ class DocFs(
     override fun open(path: String): RemoteInput = guard {
         val fd = openFd(path)
         val channel = FileInputStream(fd.fileDescriptor).channel
-        if (isSeekable(channel)) {
+        if (anyPosition(channel)) {
             seeks[path] = true
             FdInput(fd, channel)
         } else {
             seeks[path] = false
             val length = stat(path)?.size?.takeIf { it >= 0 }
             fd.close()
-            length ?: throw IOException("The serving app gives no size for $path")
+            length ?: throw LengthUnknown(path)
             StreamInput(length) { ParcelFileDescriptor.AutoCloseInputStream(guard { openFd(path) }) }
         }
     }
 
     override fun seekable(path: String): Boolean = seeks[path] ?: guard {
-        openFd(path).use { isSeekable(FileInputStream(it.fileDescriptor).channel) }
+        openFd(path).use { anyPosition(FileInputStream(it.fileDescriptor).channel) }
     }.also { seeks[path] = it }
+
+    override fun stream(path: String): InputStream = Piped(guard { openFd(path) })
 
     override fun space(): Pair<Long, Long>? = null
 
@@ -179,6 +185,8 @@ class DocFs(
         block()
     } catch (e: RemoteException) {
         throw e
+    } catch (e: LengthUnknown) {
+        throw e
     } catch (e: SecurityException) {
         throw RemoteException(RemoteException.Reason.DENIED, e.message, e, lasting = true)
     } catch (e: IOException) {
@@ -194,6 +202,19 @@ class DocFs(
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
             if (count == 0) return 0
             return channel.read(ByteBuffer.wrap(buffer, offset, count), position)
+        }
+
+        override fun close() = fd.close()
+    }
+
+    /** What the serving app sends of a file through [fd], to its end; the app failing on the way fails the read. */
+    private class Piped(private val fd: ParcelFileDescriptor) : FilterInputStream(FileInputStream(fd.fileDescriptor)) {
+        override fun read(): Int = super.read().also(::heard)
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also(::heard)
+
+        private fun heard(n: Int) {
+            if (n < 0) fd.checkError()
         }
 
         override fun close() = fd.close()

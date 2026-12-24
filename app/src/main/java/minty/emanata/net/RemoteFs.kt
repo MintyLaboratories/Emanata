@@ -196,6 +196,12 @@ interface RemoteInput : Closeable {
     }
 
     /**
+     * True when the [count] bytes at [position], those up to the file's end, are here already:
+     * reading them asks the share for nothing, and tells nothing of how soon it answers.
+     */
+    fun holds(position: Long, count: Int): Boolean = false
+
+    /**
      * This file for background work, as reads fetched ahead: its requests never count as
      * a reader's own ([Remotes.silentFor]), though its answers coming in count as heard
      * while the reader waits on them ([awaiting]).

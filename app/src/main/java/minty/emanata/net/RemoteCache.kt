@@ -5,9 +5,11 @@ import minty.emanata.data.BookIds
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Local copies of files on shares, for what cannot be read in place: PDFs, loose images,
@@ -29,7 +31,7 @@ object RemoteCache {
     @Volatile
     var limitBytes: Long = DEFAULT_LIMIT_BYTES
 
-    /** Copies being written and page folders in use now, by path, each with its users, so trimming leaves them be. */
+    /** Copies being written or [held] and page folders in use now, by path, each with its users, so trimming leaves them be. */
     private val writing = HashMap<String, Int>()
 
     private fun hold(path: String) = synchronized(writing) { writing[path] = (writing[path] ?: 0) + 1 }
@@ -84,19 +86,36 @@ object RemoteCache {
         }
     }
 
+    /**
+     * Keeps [copy], a local copy, from trimming until closed, for a reader that opens it anew for each read; null when it
+     * is gone already.
+     */
+    fun held(copy: File): Closeable? {
+        hold(copy.path)
+        if (!copy.isFile) {
+            letGo(copy.path)
+            return null
+        }
+        val open = AtomicBoolean(true)
+        return Closeable { if (open.compareAndSet(true, false)) letGo(copy.path) }
+    }
+
     private fun whole(copy: File, stat: RemoteStat): Boolean = copy.isFile && (stat.size < 0 || copy.length() == stat.size)
 
     /**
      * The local copy of [file], fetched first when there is none: written aside and
      * renamed when whole. [progress] hears bytes done and the total; fetching stops,
-     * throwing, once [canceled] turns true. Blocking.
+     * throwing, once [canceled] turns true. A file found to be of another size as it opens, or of
+     * none told, as one replaced since its catalog listed it, is looked at anew, once. Blocking.
      */
     fun fetch(
         file: RemoteFile,
         cacheDir: File,
         canceled: () -> Boolean = { false },
         progress: (Long, Long) -> Unit = { _, _ -> }
-    ): File {
+    ): File = fetch(file, cacheDir, canceled, progress, again = true)
+
+    private fun fetch(file: RemoteFile, cacheDir: File, canceled: () -> Boolean, progress: (Long, Long) -> Unit, again: Boolean): File {
         val stat = file.fresh() ?: throw IOException("Not found: ${file.name}")
         val dir = dirIn(cacheDir)
         val target = copyOf(file, stat, dir, read = true)
@@ -113,6 +132,11 @@ object RemoteCache {
                 Remotes.open(file.path)
             } catch (e: LengthUnknown) {
                 null
+            }
+            if (stat.size >= 0 && opened?.length != stat.size) {
+                opened?.close()
+                if (again) return fetch(file, cacheDir, canceled, progress, again = false)
+                if (opened != null) throw IOException("Changed: ${file.name}")
             }
             // Read front to back in growing runs, the next fetched while one is written.
             if (opened == null) streamInto(part, file, stat, canceled, progress) else RemoteChannel(opened, minBlock = CHUNK_BYTES, toEnd = true).use { input ->

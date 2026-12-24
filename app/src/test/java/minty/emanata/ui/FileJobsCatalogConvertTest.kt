@@ -115,6 +115,15 @@ class FileJobsCatalogConvertTest {
     }
 
     @Test
+    fun booksReplacedSinceTheyWereListedAreConvertedAtOnce() {
+        share.store.put(share.store.get("f")!!.let { f -> f.copy(books = f.books.map { it.copy(size = 1_000) }) })
+        web.file("books.example", "/a.cbt", tar(0))
+        web.file("books.example", "/b.cbt", tar(10), ranges = false)
+        web.on("books.example", "/c.cbt") { MockResponse().setChunkedBody(Buffer().write(tar(20)), 5000) }
+        assertRepacked(repack(), listOf(0, 10, 20))
+    }
+
+    @Test
     fun aBookWhoseSizeIsLearnedWhileItWaitsIsTheSameBook() {
         web.file("books.example", "/a.cbt", tar(0))
         val path = paths().take(1)

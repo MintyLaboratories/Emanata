@@ -85,7 +85,7 @@ class ViewerActivityAiShapeTest {
 
         override fun enhance(
             source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
-            detailBytes: Long, remake: Boolean, canceled: () -> Boolean
+            making: (Long) -> Unit, detailBytes: Long, remake: Boolean, canceled: () -> Boolean
         ): AiOutcome {
             asked += index
             this@ViewerActivityAiShapeTest.canceled[index] = canceled

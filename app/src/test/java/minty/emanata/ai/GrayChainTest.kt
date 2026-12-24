@@ -171,8 +171,10 @@ class GrayChainTest {
             setHasAlpha(true)
             setPixel(30, 80, 0x80404040.toInt())
         }
-        val run = AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 1, tint = TINT))), src, plan)
+        var outputs = 0
+        val run = AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 1, tint = TINT))), src, plan, onOutput = { outputs++ })
         assertEquals(Fallback.TRANSLUCENT, run.fallback)
+        assertEquals("no output begun", 0, outputs)
     }
 
     @Test

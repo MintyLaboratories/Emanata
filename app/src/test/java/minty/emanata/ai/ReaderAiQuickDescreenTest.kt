@@ -140,6 +140,17 @@ class ReaderAiQuickDescreenTest {
     private fun enhance(page: ByteArray) = ai.enhance(Book(page), 0, Target(W, H), W, H) { false }
 
     @Test
+    fun aDetailIsToldOfOnlyForAPageTheFilterChanges() {
+        val told = ArrayList<Long>()
+        fun outcome(page: ByteArray) = ai.enhance(Book(page), 0, Target(W, H), W, H, making = { told += it }, detailBytes = Long.MAX_VALUE) { false }
+        assertEquals(Fallback.UNNEEDED, (outcome(plain) as AiOutcome.Skipped).why)
+        assertEquals("no dot screen: no detail comes", emptyList<Long>(), told)
+        val detail = (outcome(screened) as AiOutcome.Done).detail!!
+        assertEquals(listOf(detail.byteCount), told)
+        detail.release()
+    }
+
+    @Test
     fun descreenStaysNoneUntilPickedAndListsTheFilter() {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         val fresh = Prefs(context)

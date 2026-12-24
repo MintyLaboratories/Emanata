@@ -217,16 +217,15 @@ class ReaderAiTest {
         val b = bookOf()
         val s = upscale.scale
         assertNull("none unless asked for", (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).detail)
-        assertEquals("told ahead", 30L * s * 45 * s * 4, ai.detailSize(b, 0, target, 40, 60, Long.MAX_VALUE))
-        assertEquals("within its share", 1_000L, ai.detailSize(b, 0, target, 40, 60, 1_000L))
-        assertEquals("its size not read yet", 0L, ai.detailSize(b, 1, target, 40, 60, Long.MAX_VALUE))
         val other = bookOf(id = BookId(0xcc))
         // Zoomed in: its details are kept on disk.
         ai.zoomed(other, 0)
-        val made = ai.enhance(other, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        val told = ArrayList<Long>()
+        val made = ai.enhance(other, 0, target, 40, 60, making = { told += it }, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
         val detail = made.detail!!
         assertTrue(detail is ProcessedDetail)
         assertEquals(30L * s * 45 * s * 4, detail.byteCount)
+        assertEquals("told as it was made", setOf(detail.byteCount), told.toSet())
         // A model's output is never sharpened, zoomed in either.
         val whole = Region(0.0, 0.0, 1.0, 1.0)
         val sharp = detail.render(whole, 70, 105, false, Scaling(sharpen = 100))
@@ -235,9 +234,13 @@ class ReaderAiTest {
         val output = pixelsOf(detail.render(whole, 30 * s, 45 * s, false))
         detail.release()
 
-        val back = ai.enhance(other, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        told.clear()
+        val back = ai.enhance(other, 0, target, 40, 60, making = { told += it }, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
         assertTrue(back.stored)
         assertEquals("read back, not decoded", 1, other.loads.get())
+        assertEquals("nor made", emptyList<Long>(), told)
+        (ai.enhance(bookOf(id = BookId(0xcd)), 0, target, 40, 60, making = { told += it }, detailBytes = 1_000) { false } as AiOutcome.Done).detail!!.release()
+        assertEquals("within its share", setOf(1_000L), told.toSet())
         val kept = back.detail!!
         assertTrue(kept is ProcessedDetail)
         assertEquals(30L * s * 45 * s * 4, kept.byteCount)
@@ -1497,11 +1500,12 @@ class ReaderAiTest {
         assertEquals(AiOutcome.Later, ai.enhance(b, 0, target, 40, 60) { false })
         assertEquals("its 2x choice is downloaded", listOf(two.id), downloads)
         install(two)
-        val made = ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        val told = ArrayList<Long>()
+        val made = ai.enhance(b, 0, target, 40, 60, making = { told += it }, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
         assertEquals(40, made.bitmap.width)
         val detail = made.detail!!
         assertEquals("the 2x output", 60L * 90 * 4, detail.byteCount)
-        assertEquals(detail.byteCount, ai.detailSize(b, 0, target, 40, 60, Long.MAX_VALUE))
+        assertEquals(setOf(detail.byteCount), told.toSet())
         detail.release()
         assertEquals("not the model it replaces", setOf("${two.id}.param"), scaled.opened.toSet())
         assertEquals(listOf<AiModel>(four), ai.note(b, 0)!!.half)

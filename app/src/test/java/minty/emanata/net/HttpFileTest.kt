@@ -23,7 +23,7 @@ class HttpFileTest {
     }
 
     private fun open(path: String = "/b.cbz", listed: () -> Long = { throw IOException("Length unknown") }) =
-        HttpFile(client, web.https("books.example", path), path, keepsAddress = true, listed = listed)
+        HttpFile(client, web.https("books.example", path), path, keepsAddress = true) { listed() }
 
     private fun RemoteInput.at(position: Int, count: Int): ByteArray {
         val out = ByteArray(count)

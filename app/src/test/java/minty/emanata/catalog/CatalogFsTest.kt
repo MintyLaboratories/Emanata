@@ -582,4 +582,15 @@ class CatalogFsTest {
             assertArrayEquals(name, now, RemoteCache.cached(remote(name), cacheDir)!!.readBytes())
         }
     }
+
+    @Test
+    fun aFileSentWithoutItsLengthIsFetchedWholeWhateverSizeItHadBefore() {
+        for ((name, size) in listOf("longer.cbt" to 100_000L, "shorter.cbt" to 300_000L)) {
+            val now = Fixtures.tarBytes(entry("1.jpg", image(1)))
+            web.on("books.example", "/$name") { MockResponse().setChunkedBody(Buffer().write(now), 4096) }
+            keep(CatalogBook(name, name, name, url("/$name"), size = size))
+            assertArrayEquals(name, now, RemoteCache.fetch(remote(name), cacheDir).readBytes())
+            assertArrayEquals(name, now, RemoteCache.cached(remote(name), cacheDir)!!.readBytes())
+        }
+    }
 }

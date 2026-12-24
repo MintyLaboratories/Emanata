@@ -34,7 +34,8 @@ class LengthUnknown(path: String) : IOException("Length unknown: $path")
  *
  * With [keepsAddress], later requests go straight to the address a redirect ended at
  * ([landed]; [start] when one was found before), and back to [url] once when that fails.
- * [path] names the file in messages; [listed] gives its length when no answer tells it.
+ * [path] names the file in messages; [listed] gives its length when no answer tells it, or throws
+ * [LengthUnknown], told whether the file is coming whole.
  */
 class HttpFile(
     private val server: Server,
@@ -42,7 +43,7 @@ class HttpFile(
     private val path: String,
     private val keepsAddress: Boolean = false,
     start: HttpUrl = url,
-    private val listed: () -> Long
+    private val listed: (whole: Boolean) -> Long
 ) : RemoteInput {
     /** The connection the file is read over, and what its answers mean. */
     interface Server {
@@ -122,14 +123,14 @@ class HttpFile(
                 206 -> {
                     val range = contentRange(response)
                     if (range == null || range.first != 0L || range.second >= HEAD_BYTES) throw IOException("Unasked range from ${server.name}")
-                    length = if (range.third >= 0) range.third else listed()
+                    length = if (range.third >= 0) range.third else listed(false)
                     head = readBody(response, (range.second + 1).toInt())
                     version = versionOf(response)
                     ranged = true
                     rangeless = false
                 }
                 200 -> {
-                    length = response.body?.contentLength()?.takeIf { it >= 0 } ?: listed()
+                    length = response.body?.contentLength()?.takeIf { it >= 0 } ?: listed(true)
                     version = versionOf(response)
                     if (length <= HEAD_BYTES) {
                         // A small file may come whole either way: it tells nothing of ranges, and it is all here.
@@ -144,7 +145,7 @@ class HttpFile(
                     }
                 }
                 416 -> {
-                    length = contentRange(response)?.third?.takeIf { it >= 0 } ?: listed()
+                    length = contentRange(response)?.third?.takeIf { it >= 0 } ?: listed(false)
                     rangeless = false
                 }
                 else -> throw server.failure(response)

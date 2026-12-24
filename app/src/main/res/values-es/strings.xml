@@ -1731,6 +1731,7 @@
     <string name="ai_blurb_artifact_removal">Para páginas con bloques y muy comprimidas; sin efecto visible en las limpias</string>
     <string name="ai_blurb_artifact_removal_v3">Para páginas comprimidas; conserva el detalle del fondo; procesa la página de una vez si la memoria lo permite</string>
     <string name="ai_blurb_lsdir">El mejor para restaurar dibujos borrosos o con muchos artefactos; lento, puede reinventar detalles</string>
+    <string name="ai_blurb_nomosuni">Quita artefactos JPEG y conserva los colores y casi todo el detalle; más lento que waifu2x, menos nítido que LSDIR o Real-ESRGAN</string>
     <string name="ai_blurb_cunny">Para páginas poco nítidas o con poca compresión, más limpio que ArtCNN; menos fiel que waifu2x</string>
     <string name="ai_blurb_artcnn">Para páginas poco nítidas o con poca compresión, más nítido que CuNNy; menos fiel que waifu2x</string>
     <string name="ai_blurb_anime4k_a">Para dibujos limpios que necesitan líneas más nítidas; también realza los artefactos de compresión</string>

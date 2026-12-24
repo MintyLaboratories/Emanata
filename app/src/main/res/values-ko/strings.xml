@@ -1506,6 +1506,7 @@
     <string name="ai_blurb_artifact_removal">블록이 보일 만큼 심하게 압축된 페이지용. 깨끗한 페이지에는 눈에 띄는 효과가 없습니다.</string>
     <string name="ai_blurb_artifact_removal_v3">압축된 페이지용. 배경의 세부 묘사를 유지합니다. 메모리가 충분하면 페이지를 한 번에 처리합니다.</string>
     <string name="ai_blurb_lsdir">압축 흔적이 심하거나 흐릿한 그림을 복원하는 데 가장 좋습니다. 느리고 세부 묘사를 새로 그려 낼 수 있습니다.</string>
+    <string name="ai_blurb_nomosuni">색상과 대부분의 세부 묘사를 유지하면서 JPEG 압축 흔적을 제거합니다. waifu2x보다 느리고 LSDIR이나 Real-ESRGAN보다 덜 선명합니다.</string>
     <string name="ai_blurb_cunny">흐릿하거나 가볍게 압축된 페이지용. ArtCNN보다 깨끗하지만 waifu2x보다 원본 충실도가 낮습니다.</string>
     <string name="ai_blurb_artcnn">흐릿하거나 가볍게 압축된 페이지용. CuNNy보다 선명하지만 waifu2x보다 원본 충실도가 낮습니다.</string>
     <string name="ai_blurb_anime4k_a">선을 더 선명하게 하고 싶은 깨끗한 그림용. 압축 흔적도 함께 선명해집니다.</string>

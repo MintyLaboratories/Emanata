@@ -337,6 +337,7 @@ Models are downloaded on demand, never bundled, all fetched unchanged at a pinne
 - OpenComic AI's (CC BY 4.0), and others under MIT, BSD, CC BY or LGPL licenses.
 - They come from OpenComic AI's model repository.
 - The ncnn conversions made for this app (CuNNy, ArtCNN, waifu2x vgg_7) come from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) instead, which also holds their originals and the conversion scripts.
+- So does Helaman's 2xNomosUni compact multijpg (CC BY 4.0), the author's own ncnn files, which OpenComic AI's repository does not have.
 
 `ShaderCatalog` lists Anime4K's GLSL shaders (MIT), fetched from [bloc97/Anime4K](https://github.com/bloc97/Anime4K) at the v4.0.1 commit and run as chains on the GPU. Shader files two chains share download once and are copied between them.
 

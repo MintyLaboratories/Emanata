@@ -38,7 +38,7 @@ class ModelCatalogTest {
             assertTrue(m.param.name, m.param.name.endsWith(".param"))
             assertTrue(m.bin.name, m.bin.name.endsWith(".bin"))
             assertEquals(m.param.url.removeSuffix(".param"), m.bin.url.removeSuffix(".bin"))
-            val base = if (m.source.repository == ModelCatalog.HOSTED_REPOSITORY) ModelCatalog.HOSTED_BASE else ModelCatalog.BASE
+            val base = if (m.repository == ModelCatalog.HOSTED_REPOSITORY) ModelCatalog.HOSTED_BASE else ModelCatalog.BASE
             for (f in m.files) {
                 assertTrue(f.url, f.url.startsWith(base) && f.url.endsWith("/" + f.name))
                 assertTrue(f.sha256, f.sha256.matches(Regex("[0-9a-f]{64}")))
@@ -116,14 +116,16 @@ class ModelCatalogTest {
             ShaderCatalog.REPOSITORY to ShaderCatalog.BASE
         )
         for (s in ModelSource.entries) {
-            val base = pinned[s.repository]
-            assertNotNull(s.name, base)
             assertTrue(s.name, s.models.isNotEmpty())
-            for (m in s.models) for (f in (m as FileSet).files) assertTrue(f.url, f.url.startsWith(base!!))
+            for (m in s.models) for (f in (m as FileSet).files) assertTrue(f.url, f.url.startsWith(pinned.getValue(s.repositoryOf(m))))
+            assertEquals(s.name, s.models.map(s::repositoryOf).toSet(), s.repositories.toSet())
             // Conversions made for the app come from the repository that also holds their sources.
             assertEquals(s.name, s.repository == ModelCatalog.HOSTED_REPOSITORY, s.conversion != null)
         }
         assertEquals(listOf(ModelSource.CUNNY, ModelSource.ARTCNN, ModelSource.WAIFU2X_VGG7), ModelSource.entries.filter { it.conversion != null })
+        // Helaman's come from two: NomosUni from the app's, the other model repository lacks it.
+        assertEquals(listOf(ModelSource.HELAMAN), ModelSource.entries.filter { it.repositories.size > 1 })
+        assertEquals(setOf(ModelCatalog.REPOSITORY, ModelCatalog.HOSTED_REPOSITORY), ModelSource.HELAMAN.repositories.toSet())
     }
 
     @Test
@@ -235,7 +237,7 @@ class ModelCatalogTest {
             listOf(
                 "waifu2x-upconv7-2x", "waifu2x-upconv7-2x-denoise0", "waifu2x-upconv7-2x-denoise1", "waifu2x-upconv7-2x-denoise2",
                 "waifu2x-upconv7-2x-denoise3", "opencomic-ai-upscale-2x-compact-v2", "opencomic-ai-upscale-3x-compact-v2",
-                "opencomic-ai-upscale-4x-compact-v2", "artcnn-c4f16-ds", "artcnn-c4f32-ds", "cunny-faster-ds-rp", "cunny-fast-ds-rp",
+                "opencomic-ai-upscale-4x-compact-v2", "2x-nomosuni-compact-multijpg", "artcnn-c4f16-ds", "artcnn-c4f32-ds", "cunny-faster-ds-rp", "cunny-fast-ds-rp",
                 "cunny-4x12-ds-rp", "cunny-4x16-ds-rp", "cunny-4x24-ds-rp", "cunny-4x32-ds-rp", "cunny-8x32-ds-rp", "realesr-animevideov3-x2", "realesr-animevideov3-x3", "realesr-animevideov3-x4",
                 "4x-lsdir-compact-c3"
             ),
@@ -277,6 +279,7 @@ class ModelCatalogTest {
         for (size in ModelCatalog.CUNNY_LEVELS) assertEquals(ModelBlurb.CUNNY, blurbOf("cunny-$size-ds-rp"))
         for (size in ModelCatalog.ARTCNN_LEVELS) assertEquals(ModelBlurb.ARTCNN, blurbOf("artcnn-${size.lowercase()}-ds"))
         assertEquals(ModelBlurb.LSDIR, blurbOf("4x-lsdir-compact-c3"))
+        assertEquals(ModelBlurb.NOMOSUNI, blurbOf("2x-nomosuni-compact-multijpg"))
     }
 
     @Test
@@ -290,6 +293,23 @@ class ModelCatalogTest {
         val descreens = listOf("opencomic-ai-descreen-hard-compact-v2", "opencomic-ai-descreen-hard-fast-v3-256")
         assertEquals(descreens, ModelCatalog.offered(AiStep.DESCREEN, true, null).map { it.id })
         assertEquals(descreens, ModelCatalog.offered(AiStep.DESCREEN, false, null).map { it.id })
+    }
+
+    @Test
+    fun nomosUniIsHelamansTwoTimesUpscalerAndNoDefault() {
+        val m = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        assertEquals(AiStep.UPSCALE, m.step)
+        assertEquals(2, m.scale)
+        assertEquals(ModelSource.HELAMAN, m.source)
+        assertEquals(ModelCatalog.HOSTED_BASE + "2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.bin", m.bin.url)
+        assertEquals(1_205_752L + 3_940L, m.bytes)
+        // Estimated: OpenComic 2x's time, times 1.27 to 1.30 as on a PC's GPU, rounded to 100 ms.
+        val openComic = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs
+        assertTrue("${m.pageMs}", m.pageMs in openComic * 127 / 100..openComic * 130 / 100)
+        assertFalse(ModelCatalog.isDefault(m.id))
+        assertTrue(m in ModelCatalog.offered(AiStep.UPSCALE, keepSimple = true, current = null))
+        // Another network than LSDIR 4x: it does not run in its place by itself.
+        assertNull(ModelCatalog.twoX(ModelCatalog.byId("4x-lsdir-compact-c3")!!))
     }
 
     @Test

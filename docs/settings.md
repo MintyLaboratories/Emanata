@@ -147,6 +147,7 @@ Upscaling also offers:
 | Anime4K's GPU shaders | Modes A, B and C, Upscale, Upscale + Denoise, in every size from S to UL |
 | CuNNy DS | Seven sizes: faster, fast, 4x12, 4x16, 4x24, 4x32, 8x32 |
 | ArtCNN DS | Two sizes: C4F16, C4F32 |
+| NomosUni | 2×; removes JPEG artifacts while it upscales |
 | [xBRZ](ai-engine.md#xbrz-for-pixel-art), for pixel art | 2×, 4×; built in |
 
 xBRZ is only used where you pick it: for a book, a folder or a default chain. The app does not tell pixel art from other pages. Pick it for lossless pages (PNG, GIF, lossless WebP); on JPEG pages it does much less, and so it does after an Artifact removal or Descreen model.

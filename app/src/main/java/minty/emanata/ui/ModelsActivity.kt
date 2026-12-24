@@ -159,6 +159,7 @@ object ModelText {
         ModelBlurb.WAIFU2X_ART -> R.string.ai_blurb_waifu2x_art
         ModelBlurb.WAIFU2X_ART_AUTO -> R.string.ai_blurb_waifu2x_art_auto
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir
+        ModelBlurb.NOMOSUNI -> R.string.ai_blurb_nomosuni
         ModelBlurb.CUNNY -> R.string.ai_blurb_cunny
         ModelBlurb.ARTCNN -> R.string.ai_blurb_artcnn
         ModelBlurb.ANIME4K_A -> R.string.ai_blurb_anime4k_a
@@ -268,7 +269,7 @@ object ModelText {
 
     /** Who made [m], from [source], its license, where it is from and where it downloads from; then, for a conversion made for the app, what it is. */
     fun attribution(context: Context, m: AiModel, source: ModelSource): String {
-        val info = context.getString(R.string.ai_model_info, details(context, m), source.credits(context), source.license, source.url, source.repository)
+        val info = context.getString(R.string.ai_model_info, details(context, m), source.credits(context), source.license, source.url, source.repositoryOf(m))
         return source.conversion?.let { info + "\n\n" + context.getString(it) } ?: info
     }
 

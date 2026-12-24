@@ -422,6 +422,10 @@ Findings:
 - Balanced v3 in one go took 3.0 s at 1000x1500 and 3.1 s at 1203x1799, and 2.8 to 2.9 s a page in the reader (synthetic JPEG pages of both sizes); its graphics memory peaked at 297 and 414 MB, against 109 MB in tiles. Past one GPU buffer, pages run in pieces (medians of 5, bench build): 2000x3000 took 16.0 s in 4 pieces, against 53.5 s in 512 px tiles, and 2480x3508 16.5 s in 5; graphics memory peaked at 334 and 436 MB. In the reader, 2000x3000 pages took 16.4 to 17.9 s each (synthetic JPEG pages, debug build).
 - Warm, models took up to 1.5 times as long as cool (single pages of the download check reached 21.4 s), still within the page time; the AI gate stops runs once the forecast headroom reaches 0.9.
 - Real-ESRGAN AnimeVideo v3 and LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16 (more than rounding), so they run in fp32.
+- 2xNomosUni compact multijpg is not timed on the tablet yet. Its 7.1 s is an estimate within the 6.1 to 7.5 s its tiles would take at the pace of OpenComic AI Upscale Fast v2 2x, a network of the same size (5.5 s, 70 tiles).
+  - With the app's tile plan on a PC's GPU, its fp16 seams in noise reach 3 codes at 22 px (77 tiles) and stay within 2 at 30 px (96 tiles). The OpenComic model needs 20 px (70 tiles) there, as on the tablet.
+  - Their ratio on that GPU, 1.27 to 1.30, is from their fp32 margins (14 and 12 px, 70 and 54 tiles), so it doesn't carry over to the tablet's 5.5 s.
+  - fp16 differs from the CPU's fp32 by a mean of 0.2 codes, 4 at most, on a 1000x1500 page: rounding, so fp16 fits it.
 - 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and a model whose output would pass 32 MP runs as its 2x version or as the fallback upscaler says, never on a reduced input ([AI engine](ai-engine.md#output-over-32-mp)).
 - Chosen models add up: Settings show the chain and warn when the catalog times of its models together pass the same two thirds of the page time (Artifact Removal Fast v2, Descreen Hard Fast v3 and LSDIR Compact C3 4x: 34.5 s).
 - All 15 downloaded from the repository, stopped after 0.5 MB and resumed, matched their SHA-256 and finished a page within the page time.
@@ -452,6 +456,7 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | waifu2x CUnet | MIT | [waifu2x](https://github.com/nagadomi/waifu2x) | refused: global pooling (tiles would show) |
 | waifu2x vgg_7 art, noise 0 to 3 (JSON, converted to ncnn for this app) | MIT | [waifu2x](https://github.com/nagadomi/waifu2x) | catalog |
 | LSDIR Compact C3 4x | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog |
+| 2xNomosUni compact multijpg (the author's own ncnn files) | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog, page time estimated |
 | CuNNy DS 2x: faster, fast, 4x12, 4x16, 4x24, 4x32, 8x32 (mpv shaders, converted to ncnn for this app) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | catalog |
 | CuNNy DS 2x: 2x12, 3x12 (between fast and 4x12 in size) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | not converted: the seven sizes above step about twice in work each |
 | ArtCNN C4F16 DS and C4F32 DS 2x (ONNX, converted to ncnn for this app) | MIT | [ArtCNN](https://github.com/Artoriuz/ArtCNN) | catalog |

@@ -1505,6 +1505,7 @@
     <string name="ai_blurb_artifact_removal">ブロックノイズが目立つ、強く圧縮されたページ向け。ノイズのないページには目立った効果はありません</string>
     <string name="ai_blurb_artifact_removal_v3">圧縮されたページ向け。背景の細部を保ちます。メモリに余裕があれば、ページ全体を一度に処理します</string>
     <string name="ai_blurb_lsdir">圧縮ノイズやぼけのひどい絵の復元に最適です。低速で、細部を描き直すことがあります</string>
+    <string name="ai_blurb_nomosuni">色と大部分の細部を保ちながら、JPEGの圧縮ノイズを除去します。waifu2xより低速で、くっきり感はLSDIRやReal-ESRGANに劣ります</string>
     <string name="ai_blurb_cunny">輪郭が甘い、または軽く圧縮されたページ向け。ArtCNNよりすっきりします。忠実さはwaifu2xに劣ります</string>
     <string name="ai_blurb_artcnn">輪郭が甘い、または軽く圧縮されたページ向け。CuNNyよりくっきりします。忠実さはwaifu2xに劣ります</string>
     <string name="ai_blurb_anime4k_a">ノイズがなく、線をくっきりさせたい絵向け。圧縮ノイズも強調されます</string>

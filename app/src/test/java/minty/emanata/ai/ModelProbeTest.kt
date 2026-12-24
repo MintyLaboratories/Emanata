@@ -127,6 +127,23 @@ class ModelProbeTest {
     }
 
     @Test
+    fun tilesGoneWrongWhenTheyShareGpuBuffersShowAsSeams() {
+        val reference = FakeModel(onGpu = false)
+        val g = ModelProbe.measure(reference)
+        val broken = FakeModel(breaksShared = true)
+        val check = ModelProbe.verify(broken, reference, g, 96, 96)
+        assertTrue(check.seams.toString(), check.seams.wrong)
+        assertFalse(check.vsReference.wrong)
+        // The page's tiles from the pool, then the shifted one's shared; put back after, also when a run fails.
+        assertEquals(listOf(false, true), broken.shared.zipWithNext().filter { (a, b) -> a != b }.map { it.first } + broken.shared.last())
+        assertFalse(broken.sharing)
+        val failing = FakeModel(failAt = broken.shared.indexOf(true))
+        assertThrows(ModelProbe.Unfit::class.java) { ModelProbe.verify(failing, reference, g, 96, 96) }
+        assertEquals(true, failing.shared.last())
+        assertFalse(failing.sharing)
+    }
+
+    @Test
     fun outputUnlikeTheReferenceIsWrong() {
         val reference = FakeModel(onGpu = false)
         val check = ModelProbe.verify(FakeModel(wrong = true), reference, ModelProbe.measure(reference), 96, 96)

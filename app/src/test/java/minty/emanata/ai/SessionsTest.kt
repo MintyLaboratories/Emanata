@@ -444,6 +444,12 @@ class SessionsTest {
     }
 
     @Test
+    fun aGpuThatGoesWrongWithSharedBuffersIsLeftForTheCpu() {
+        val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(onGpu = onGpu, breaksShared = true) })
+        assertFalse(Sessions.open(runtime, fakeFiles(tmp.root), threads = 4)!!.model.onGpu)
+    }
+
+    @Test
     fun tilesWhosePooledBuffersMayPassTheBudgetShareThem() {
         // The 128 tile's 312 MiB fit both budgets, 512 and 400 MiB; the 500 the pool may hold for it only the first.
         fun open(memoryBytes: Long): Session {

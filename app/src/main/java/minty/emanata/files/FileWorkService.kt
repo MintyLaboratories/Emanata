@@ -183,9 +183,11 @@ class FileWorkService : Service() {
         fun whatOf(context: Context, status: FileWork.Status): String {
             val res = context.resources
             val count = status.count
-            val doing = when (status.kind) {
-                FileWork.Kind.COPY -> res.getQuantityString(R.plurals.op_copying, count, count)
-                FileWork.Kind.MOVE -> res.getQuantityString(R.plurals.op_moving, count, count)
+            fun moved(plain: Int, into: Int) =
+                status.into?.let { res.getQuantityString(into, count, count, it) } ?: res.getQuantityString(plain, count, count)
+            return when (status.kind) {
+                FileWork.Kind.COPY -> moved(R.plurals.op_copying, R.plurals.op_copying_into)
+                FileWork.Kind.MOVE -> moved(R.plurals.op_moving, R.plurals.op_moving_into)
                 FileWork.Kind.DELETE -> res.getQuantityString(R.plurals.op_deleting, count, count)
                 FileWork.Kind.RENAME -> context.getString(R.string.op_renaming, status.name)
                 FileWork.Kind.COMPACT -> res.getQuantityString(R.plurals.op_compacting, count, count)
@@ -195,7 +197,6 @@ class FileWorkService : Service() {
                 FileWork.Kind.EMBED -> res.getQuantityString(R.plurals.op_embedding, count, count)
                 FileWork.Kind.UPSCALE -> res.getQuantityString(R.plurals.op_upscaling, count, count)
             }
-            return status.into?.let { context.getString(R.string.op_into, doing, it) } ?: doing
         }
 
         /** The notification's icon for an operation of [kind]. */

@@ -961,7 +961,7 @@
         <item quantity="one">%1$d more waiting</item>
         <item quantity="other">%1$d more waiting</item>
     </plurals>
-    <!-- An operation bubble's card: what it does, as "Copying 3 items into Comics". -->
+    <!-- The titles of an operation's card and notification, down to op_upscaling: what it is doing now. -->
     <plurals name="op_copying">
         <item quantity="one">Copying %1$d item</item>
         <item quantity="other">Copying %1$d items</item>
@@ -969,6 +969,16 @@
     <plurals name="op_moving">
         <item quantity="one">Moving %1$d item</item>
         <item quantity="other">Moving %1$d items</item>
+    </plurals>
+    <!-- %1$d: how many items; %2$s: the folder they go to. -->
+    <plurals name="op_copying_into">
+        <item quantity="one">Copying %1$d item into %2$s</item>
+        <item quantity="other">Copying %1$d items into %2$s</item>
+    </plurals>
+    <!-- %1$d: how many items; %2$s: the folder they go to. -->
+    <plurals name="op_moving_into">
+        <item quantity="one">Moving %1$d item into %2$s</item>
+        <item quantity="other">Moving %1$d items into %2$s</item>
     </plurals>
     <plurals name="op_deleting">
         <item quantity="one">Deleting %1$d item</item>
@@ -1125,8 +1135,8 @@
     <string name="embed_reading">Reading %1$s…</string>
     <string name="embed_direction">Reading direction</string>
     <string name="embed_direction_none">Don\'t embed a direction</string>
-    <!-- %1$s: a direction_from_… text, as "the cover". In parentheses after a direction: "Right to left (detected from the cover)". -->
-    <string name="embed_source_detected">detected from %1$s</string>
+    <!-- In parentheses after a reading direction, here and in the next: "Right to left (detected from the cover)". %1$s: a direction_from_… text, as "from the cover". -->
+    <string name="embed_source_detected">detected %1$s</string>
     <string name="embed_source_parent">set for its folder</string>
     <string name="embed_source_none">No direction set or detected</string>
     <!-- %1$d: a page's number. -->
@@ -1264,8 +1274,6 @@
     </plurals>
     <!-- %1$s: a book; %2$s: its pages. -->
     <string name="reencoded_book">%1$s: %2$s</string>
-    <!-- %1$s: what it does, as "Copying 3 items"; %2$s: the folder. -->
-    <string name="op_into">%1$s into %2$s</string>
     <!-- An operation told of once it ended. %1$s: what it did, as "Compacting"; %2$s: the item's name. -->
     <string name="op_named">%1$s: %2$s</string>
     <!-- How far: "2 of 3". -->
@@ -1395,7 +1403,7 @@
     <string name="info_size">Size</string>
     <string name="info_pages">Pages</string>
     <string name="info_comic_info" translatable="false">ComicInfo</string>
-    <!-- %1$s: a reading direction; %2$s: where it comes from, as "set for this book". -->
+    <!-- %1$s: a reading direction; %2$s: where it comes from, as "set for this book" or a direction_from_… text. -->
     <string name="direction_info">%1$s (%2$s)</string>
     <!-- After a reading direction, in parentheses. -->
     <string name="direction_source_folder">set for this folder</string>
@@ -1411,8 +1419,8 @@
     <string name="direction_update">Update…</string>
     <!-- As direction_info; %3$s: the direction set for the folder. -->
     <string name="direction_info_over">%1$s (%2$s; the folder\'s is %3$s)</string>
-    <!-- As direction_info; %3$s: the reading direction it overrides; %4$s: where that one comes from, a direction_from_… text, as "the cover". -->
-    <string name="direction_info_overriding">%1$s (%2$s, overriding %3$s from %4$s)</string>
+    <!-- As direction_info; %3$s: the reading direction it overrides; %4$s: where that one comes from, a direction_from_… text, as "from the cover". -->
+    <string name="direction_info_overriding">%1$s (%2$s, overriding %3$s %4$s)</string>
     <string name="menu_keep_on">Keep the screen lit</string>
     <!-- A warm tint over the pages. -->
     <string name="menu_night">Night filter</string>
@@ -1875,20 +1883,20 @@
     <string name="pref_reading_dir">Default reading direction</string>
     <string name="pref_detect_direction">Detect reading direction</string>
     <string name="pref_detect_direction_desc">Reads webtoon slices top to bottom and manga right to left, going by page shapes and seams, ComicInfo, the cover or the publisher. A folder\'s own direction comes first.</string>
-    <!-- %1$s: a reading direction; %2$s: a direction_from_… text, as "the cover". -->
-    <string name="direction_detected">%1$s (from %2$s)</string>
     <!-- Stands before "(from the cover)". -->
     <string name="direction_rtl">Right to left</string>
     <string name="direction_ltr">Left to right</string>
     <string name="direction_ttb">Top to bottom</string>
-    <string name="direction_from_comic_info" translatable="false">ComicInfo</string>
-    <!-- After "from", here and in embed_source_detected. -->
-    <string name="direction_from_cover">the cover</string>
-    <string name="direction_from_publisher" translatable="false">%1$s</string>
-    <string name="direction_from_shape">page shapes</string>
+    <!-- What told the app a reading direction: fragments for direction_info, direction_info_overriding and embed_source_detected, as "Right to left (from the cover)". ComicInfo is a name. -->
+    <string name="direction_from_comic_info">from ComicInfo</string>
+    <string name="direction_from_cover">from the cover</string>
+    <!-- %1$s: a publisher's name. -->
+    <string name="direction_from_publisher">from %1$s</string>
+    <string name="direction_from_shape">from page shapes</string>
     <!-- Seams: where a picture runs on from one page into the next. -->
-    <string name="direction_from_seams">page shapes and seams</string>
-    <string name="direction_from_embedded">the book\'s embedded data</string>
+    <string name="direction_from_seams">from page shapes and seams</string>
+    <!-- What Emanata wrote into the book's own file. -->
+    <string name="direction_from_embedded">from the book\'s embedded data</string>
     <string name="pref_page_mode">Default page flow</string>
     <string name="pref_fit">Default fit</string>
     <string name="pref_filter">Default page filter</string>

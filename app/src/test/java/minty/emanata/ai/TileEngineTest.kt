@@ -321,11 +321,11 @@ class TileEngineTest {
             assertEquals("$w x $h", count, p.size)
             return s.shares(w, h, 512, p)
         }
-        // The pool may hold 675, 679 and 816 MB for these, though 1.6 times their largest buffers would pass one buffer.
+        // The pool may hold 677, 681 and 818 MB for these, though 1.6 times their largest buffers would pass one buffer.
         assertFalse(shares(1000, 1500, 1))
         assertFalse(shares(1350, 2000, 2))
         assertFalse(shares(2000, 3000, 4))
-        // One piece of 2.3 MP: 646 MB used at once, up to 1,033 in the pool.
+        // One piece of 2.3 MP: 648 MB used at once, up to 1,037 in the pool.
         assertTrue(shares(1350, 1700, 1))
     }
 

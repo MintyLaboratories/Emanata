@@ -678,4 +678,18 @@ class ListActivityDropTest {
         assertEquals("two.cbz", activity.holder(two.absolutePath).thumb.contentDescription?.toString())
         assertEquals("${one.name}, ${activity.getString(R.string.dropped_note)}", activity.holder(one.absolutePath).thumb.contentDescription?.toString())
     }
+
+    @Test
+    fun aDroppedBookSaysSoOnceInEveryDetailMode() {
+        library.setDropped(listOf(ref(one)), true)
+        val note = context.getString(R.string.dropped_note)
+        for (detail in DetailDisplay.entries) {
+            prefs.setDetail(Prefs.TAB_BROWSE, detail)
+            val activity = launch()
+            activity.awaitDropped(one.absolutePath)
+            val holder = activity.holder(one.absolutePath)
+            val said = listOfNotNull(holder.thumb.contentDescription, holder.title.contentDescription, holder.subtitle.text.takeIf { holder.subtitle.visibility == View.VISIBLE }).joinToString("\n")
+            assertEquals("$detail: $said", 1, said.split(note).size - 1)
+        }
+    }
 }

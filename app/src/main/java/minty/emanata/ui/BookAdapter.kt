@@ -567,15 +567,15 @@ class BookAdapter(
 
     /**
      * A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its
-     * type icon in that red; others as they are. The cover reads "Dropped" to screen readers in
-     * every detail mode, after the title where none shows.
+     * type icon in that red; others as they are. The cover reads the title to screen readers where
+     * none shows, and "Dropped" while the details, which say it too, are hidden.
      */
     private fun tintDropped(holder: BookHolder, item: BookEntry) {
         val context = holder.itemView.context
         val dropped = if (item.dropped) MaterialColors.getColor(holder.itemView, R.attr.colorDropped) else null
         holder.thumb.colorFilter = dropped?.let { PorterDuffColorFilter(ColorUtils.setAlphaComponent(it, DROPPED_ALPHA), PorterDuff.Mode.SRC_ATOP) }
         val unseen = holder.title.text.takeIf { holder.title.visibility == View.GONE }
-        val note = if (item.dropped) context.getString(R.string.dropped_note) else null
+        val note = if (item.dropped && options.detail == DetailDisplay.HIDDEN) context.getString(R.string.dropped_note) else null
         holder.thumb.contentDescription = listOfNotNull(unseen, note).listed(context).ifEmpty { null }
         holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(context, item))
     }

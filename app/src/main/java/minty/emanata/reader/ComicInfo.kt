@@ -85,8 +85,8 @@ data class ComicInfo(
          */
         const val COMIC_BOOK_NAME = "ComicBook.xml"
 
-        /** Largest ComicInfo.xml read; real ones are a few kilobytes. */
-        const val MAX_BYTES = 256 * 1024
+        /** Largest ComicInfo.xml read; most are a few kilobytes, but with embedded data every page takes some 400 bytes, more with a long name. */
+        const val MAX_BYTES = 4 * 1024 * 1024
 
         private val PLAUSIBLE_YEARS = 1800..2200
 

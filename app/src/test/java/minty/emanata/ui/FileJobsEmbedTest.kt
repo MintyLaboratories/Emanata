@@ -380,6 +380,22 @@ class FileJobsEmbedTest {
         }
     }
 
+    @Test
+    fun whatIsEmbeddedInALongBookIsReadAgain() {
+        val names = (1..1_500).map { "Sample Omnibus - page %04d.png".format(it) }
+        val book = zip("Long.cbz", names.map { it to page(it.hashCode()).copyOf(50) })
+        library.setCoverPage(ref(book), 5)
+        storeSeams(book, names)
+        val paths = listOf(book.absolutePath)
+        repeat(2) {
+            val outcome = jobs.embedInPlace(paths, emptyMap(), jobs.look(paths), Going) as FileWork.Outcome.Done
+            assertEquals(emptyList<String>(), outcome.summary!!.infoKept)
+            val data = ArchiveReader.open(book, "UTF-8")!!.use { ComicInfo.read(it) }!!.emanata!!
+            assertEquals(names[5], data.cover)
+            assertEquals(names.size - 2, data.seams.size)
+        }
+    }
+
     /** Stores a verdict for every seam between [names] in [book] but the last, which stays unchecked. */
     private fun storeSeams(book: File, names: List<String>) {
         val found = PageSeams.Found(names.size)

@@ -140,6 +140,26 @@ class DavFsWriteTest {
         }
     }
 
+    /** DELETE takes a folder with everything inside: also what the server lists without telling of it. */
+    @Test
+    fun aFolderMovedOffTheShareStaysWithWhatTheServerDoesNotTellOf() {
+        for (name in listOf("001.cbz", "002.cbz")) File(dir, "Series/$name").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(5_000)) }
+        server.unread["002.cbz"] = 403
+        Remotes.serve(listOf(server.share())) { fs }
+        try {
+            val moved = Transfer().run("/net/d1/Series", tmp.newFolder("device").path, "Series", move = true, replace = false)
+            assertEquals(listOf("001.cbz"), File(moved.path).list()!!.toList())
+            assertTrue(moved.sourceLeft)
+            assertEquals(listOf("002.cbz"), File(dir, "Series").list()!!.toList())
+            // One the server says is gone, as a link to nothing, keeps no folder.
+            server.unread["002.cbz"] = 404
+            fs.remove("Series")
+            assertFalse(File(dir, "Series").exists())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
     /** Looked at as it is found, once read, and before it goes. */
     @Test
     fun aFileMovedOffTheShareIsNotAskedForAgainToBeDeleted() {

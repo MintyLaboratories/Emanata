@@ -98,6 +98,9 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     /** Released by [close]: ends a [spinUp] hold. */
     private val closing = CountDownLatch(1)
 
+    /** The status listings tell of files and folders instead of anything about them, by name, as of ones the server may not read. */
+    val unread = ConcurrentHashMap<String, Int>()
+
     /** Status codes to answer with instead, by path below [prefix]. */
     val errors = ConcurrentHashMap<String, Int>()
 
@@ -173,7 +176,7 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
         if (request.getHeader("Depth") == "1" && file.isDirectory) {
             for (child in file.listFiles()!!.sortedBy { it.name }) {
                 val href = self + encode(child.name) + if (child.isDirectory) "/" else ""
-                xml.append(entry(href, child, body))
+                xml.append(unread[child.name]?.let { "<D:response><D:href>$href</D:href><D:status>HTTP/1.1 $it Failed</D:status></D:response>" } ?: entry(href, child, body))
             }
         }
         xml.append("</D:multistatus>")

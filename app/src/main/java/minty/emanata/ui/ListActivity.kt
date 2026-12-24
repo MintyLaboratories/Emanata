@@ -1961,15 +1961,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val chosen = LibrarySort.comparator(sort, order)
         val comparator = if (match == null) chosen else compareBy<BookEntry> { ranks[it.path] ?: NameMatch.NONE }.then(chosen)
         shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
-        // What is still listed stays selected, as listed now.
+        val groups = if (sorting.grouped) FavoriteSections.arrange(shown) { favoriteKinds[it.path] } else null
+        val collapsed = closedSections()
+        // What is still listed stays selected, as listed now; a collapsed section lists nothing.
         val selecting = selection.active
-        if (listing > 0) selection.retain(shown, more = moreToList())
+        if (listing > 0) selection.retain(groups?.filter { it.kind !in collapsed }?.flatMap { it.entries } ?: shown, more = moreToList())
         filterChip.visibility = if (filter.isActive) View.VISIBLE else View.GONE
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
-        if (sorting.grouped) {
-            val groups = FavoriteSections.arrange(shown) { favoriteKinds[it.path] }
-            val collapsed = closedSections()
+        if (groups != null) {
             sectionItems = groups.map { if (it.kind in collapsed) 0 else it.entries.size }
             adapter.submit(FavoriteSections.rows(groups, collapsed) { sectionTitle(it) })
         } else {

@@ -18,6 +18,7 @@ import minty.emanata.data.FavoriteKindCache
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -166,6 +167,22 @@ class ListActivityFavoritesTest {
         search.collapseActionView()
         activity.settle()
         assertEquals(listOf("Sets", "Solo", "Comics"), rows(recycler))
+    }
+
+    /** No action takes what is out of view. */
+    @Test
+    fun collapsingASectionLetsGoOfWhatIsSelectedInIt() {
+        val activity = launchWithSections()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        for (title in listOf("Solo", "Tale.cbz")) {
+            recycler.getChildAt(rows(recycler).indexOf(title)).performLongClick()
+            activity.settle()
+        }
+        assertEquals(setOf("Solo", "Tale.cbz"), activity.selection.entries.map { it.file.name }.toSet())
+        activity.tap("Comics")
+        assertEquals(listOf("Solo"), activity.selection.entries.map { it.file.name })
+        activity.tap("Sets")
+        assertFalse(activity.selection.active)
     }
 
     @Test

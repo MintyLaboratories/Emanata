@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteDatabase
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
+import minty.emanata.data.OpenBooks
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
@@ -22,6 +23,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -345,5 +347,52 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         paste(series, shelf, move = true, replace = true)
         assertEquals(listOf("open Other/Series/01.cbz"), opened.distinct())
         assertKeptFor(id, "$shelf/Series/01.cbz")
+    }
+
+    /** The reader reads on from where the book was, and keeps its place there. */
+    @Test
+    fun aBookOpenInTheReaderIsNeitherMovedRenamedDeletedNorReplaced() = places { from, to ->
+        val series = Transfer.child(folder("Library", from), "Series")
+        val book = write(series, "01.cbz", 1)
+        val shelf = folder("Shelf", to)
+        val there = write(shelf, "01.cbz", 2)
+        val inside = File(at(shelf), "Series/01.cbz")
+        fun move(path: String, over: Boolean = false): FileWork.Outcome {
+            val item = FileClipboard.Item(path, at(path).isDirectory)
+            val node = if (over) FileSpaces.of(there).stat(there) else null
+            return jobs.transfer(FileClipboard.Clip(listOf(item), move = !over), shelf, listOf(FileJobs.Plan(item, item.name, over, node)), Heard())
+        }
+        fun refused(outcome: FileWork.Outcome) {
+            assertEquals(ChangeRefused.Why.IN_READER, ((outcome as FileWork.Outcome.Failed).error as ChangeRefused).why)
+            assertArrayEquals(bytes(1), at(book).readBytes())
+            assertArrayEquals(bytes(2), at(there).readBytes())
+            assertEquals("nothing half made", listOf("01.cbz"), at(shelf).list()!!.toList())
+        }
+        fun open(path: String, block: () -> Unit) {
+            // The reader's paths have the device's separators.
+            val file = Remotes.file(path).absolutePath
+            OpenBooks.opened(file)
+            try {
+                block()
+            } finally {
+                OpenBooks.closed(file)
+            }
+        }
+        open(book) {
+            refused(move(series))
+            assertEquals(ChangeRefused.Why.IN_READER, assertThrows(ChangeRefused::class.java) { jobs.rename(series, "Series 1", jobs.look(listOf(series))) }.why)
+            refused(jobs.delete(listOf(FileClipboard.Item(series, true)), jobs.look(listOf(series)), Heard()))
+        }
+        open(there) { refused(move(book, over = true)) }
+        // Opened only as it is copied.
+        if (!from && to) {
+            fake.step = { what, done -> if (done && what.startsWith("create")) OpenBooks.opened(Remotes.file(book).absolutePath) }
+            refused(move(series))
+            fake.step = { _, _ -> }
+            OpenBooks.closed(Remotes.file(book).absolutePath)
+        }
+        assertTrue(move(series) is FileWork.Outcome.Done)
+        assertArrayEquals(bytes(1), inside.readBytes())
+        FileClipboard.clear()
     }
 }

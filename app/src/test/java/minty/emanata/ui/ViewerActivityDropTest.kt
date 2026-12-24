@@ -19,6 +19,7 @@ import minty.emanata.data.DropChoice
 import minty.emanata.data.DropDoes
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
@@ -30,6 +31,7 @@ import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -191,6 +193,34 @@ class ViewerActivityDropTest {
         assertNotEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
         assertTrue("deleted only once confirmed there", book.exists())
         assertFalse(library.isDropped(bookId(book)))
+    }
+
+    @Test
+    fun aBookLeftIsLetGoBeforeTheReaderEnds() {
+        val viewer = launch()
+        val id = bookId(book)
+        viewer.finish()
+        controller.pause()
+        assertFalse(OpenBooks.isOpen(book.absolutePath))
+        assertEquals("its place is kept", book.absolutePath, library.historyFor(id)?.path)
+        // Deleted from the library, which shows before the reader ends.
+        library.removePathsUnder(book.absolutePath)
+        controller.stop().destroy()
+        assertNull(library.historyFor(id))
+    }
+
+    @Test
+    fun theLibraryKeepsTrackOfABookRenamedWhileItIsRead() {
+        // Loose images: no page is held open, which storage here may not let be renamed.
+        val series = File(book.parentFile, "Zorp Tales").apply { mkdirs() }
+        val image = File(series, "p00.png").apply { writeBytes(byteArrayOf(0)) }
+        File(series, "p01.png").writeBytes(byteArrayOf(1))
+        launch(image.absolutePath)
+        val id = bookId(image)
+        val jobs = FileJobs(context, library, prefs)
+        runCatching { jobs.rename(series.absolutePath, "Zorp Tales 1", jobs.look(listOf(series.absolutePath))) }
+        controller.pause().stop()
+        assertTrue(library.historyFor(id)!!.path, File(library.historyFor(id)!!.path).exists())
     }
 
     @Test

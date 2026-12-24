@@ -32,7 +32,9 @@ class Transfer(
     private val stoppable: (Boolean) -> Unit = {},
     private val stamp: () -> String = { System.currentTimeMillis().toString(36) },
     /** Waits between tries to delete what a failure left ([discard]). */
-    private val pause: (Long) -> Unit = { Thread.sleep(it) }
+    private val pause: (Long) -> Unit = { Thread.sleep(it) },
+    /** Runs the step that puts the item in place and takes its source away; throws to have both left as they are. */
+    private val placing: (() -> Result?) -> Result? = { it() }
 ) {
     /**
      * Where the item ended up; [sourceLeft] when a move copied it but any of the source is still
@@ -93,7 +95,7 @@ class Transfer(
         if (existing != null && isWithin(source, target, ignoreCase = true)) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
         if (move && from.sameAs(to)) {
             stoppable(false)
-            renamed(from, source, targetDir, name, existing != null)?.let { return it }
+            placing { renamed(from, source, targetDir, name, existing != null) }?.let { return it }
             stoppable(true)
         }
 
@@ -113,8 +115,16 @@ class Transfer(
             discard(to, part)
             throw e
         }
-        commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
-        return if (move) removeCopied(from, target) else Result(target, copied = copied)
+        var placed = false
+        try {
+            return placing {
+                placed = true
+                commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
+                if (move) removeCopied(from, target) else Result(target, copied = copied)
+            }!!
+        } finally {
+            if (!placed) discard(to, part)
+        }
     }
 
     /**

@@ -8,17 +8,16 @@ import minty.emanata.net.ChangeRefused
 
 /**
  * The books open in the reader, by path. Rebuilding one would leave the reader saving
- * progress for its old file, so a rebuild leaves them alone ([unlessOpen]). Telling a book
+ * progress for its old file, so a rebuild leaves them alone ([unlessOpen]), as do a move, a
+ * rename and a delete ([unlessOpenUnder]). Telling a book
  * open never waits, however slow a file taking its place is (on a share, say): the reader
  * waits before it reads the book ([whenPlaced]).
  */
 object OpenBooks {
     private val open = HashMap<String, Int>()
 
-    /** A book, or with [folder] every book right in a folder, whose file is being replaced. */
-    private class Claim(val path: String, val folder: Boolean) {
-        fun covers(book: String) = if (folder) Transfer.parentOf(book) == path else book == path
-    }
+    /** The books, by path, whose files are being replaced or taken away. */
+    private class Claim(val covers: (String) -> Boolean)
 
     private val claims = MutableStateFlow<List<Claim>>(emptyList())
 
@@ -50,14 +49,17 @@ object OpenBooks {
      * Runs [block] unless the book at [path] is open; throws [ChangeRefused] (in use) when it is.
      * A reader opening it meanwhile waits for it ([whenPlaced]).
      */
-    fun <T> unlessOpen(path: String, block: () -> T): T = claimed(Claim(path, folder = false), block)
+    fun <T> unlessOpen(path: String, block: () -> T): T = claimed(Claim { it == path }, block)
 
     /** [unlessOpen] for every book in the folder at [dir] (not in its subfolders). */
-    fun <T> unlessOpenIn(dir: String, block: () -> T): T = claimed(Claim(dir, folder = true), block)
+    fun <T> unlessOpenIn(dir: String, block: () -> T): T = claimed(Claim { Transfer.parentOf(it) == dir }, block)
+
+    /** [unlessOpen] for the books at [paths], and every book below those that are folders. */
+    fun <T> unlessOpenUnder(paths: List<String>, block: () -> T): T = claimed(Claim { book -> paths.any { Transfer.isWithin(book, it) } }, block)
 
     private fun <T> claimed(claim: Claim, block: () -> T): T {
         synchronized(this) {
-            if (open.keys.any(claim::covers)) throw ChangeRefused(ChangeRefused.Why.IN_READER)
+            if (open.keys.any(claim.covers)) throw ChangeRefused(ChangeRefused.Why.IN_READER)
             claims.update { it + claim }
         }
         try {

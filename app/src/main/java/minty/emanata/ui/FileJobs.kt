@@ -227,9 +227,6 @@ internal class FileJobs(
             generateSequence(error) { it.cause }.take(8).any { it is RemoteException && it.reason == RemoteException.Reason.UNREACHABLE }
     }
 
-    /** The lookups of [chosen] once done, none when they failed. */
-    private fun settled(chosen: Future<List<Result<Node?>>>): List<Result<Node?>>? = runCatching { chosen.get() }.getOrNull()
-
     /**
      * The deletes asked for and not done yet, and the items that operations before them failed to
      * copy, move or convert: whoever deletes an original behind its copy counts on the copy.
@@ -263,19 +260,23 @@ internal class FileJobs(
             left.any { (since, it) -> since < asked && (Transfer.isWithin(it, path) || Transfer.isWithin(path, it)) }
     }
 
-    /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]), a folder whatever it holds by now. */
+    /** The lookups of [chosen] once done, none when they failed. */
+    private fun settled(chosen: Future<List<Result<Node?>>>): List<Result<Node?>>? = runCatching { chosen.get() }.getOrNull()
+
+    /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]), a folder whatever it holds by now, or is or holds a book open in the reader. */
     fun rename(path: String, name: String, chosen: Future<List<Result<Node?>>>): FileWork.Outcome {
         val target = Transfer.child(Transfer.parentOf(path), name)
         changed(path, settled(chosen)?.firstOrNull(), itself = true)?.let { throw it }
-        Transfer().rename(path, name)
+        OpenBooks.unlessOpenUnder(listOf(path)) { Transfer().rename(path, name) }
         followMove(path, target)
         return FileWork.Outcome.Done(target, gone = listOf(path))
     }
 
     /**
      * Deletes [items] one at a time, going on past one that fails; one no longer what was
-     * [chosen] ([look]), or that an operation asked for before this delete [asked] failed to
-     * copy, move or convert ([WaitingDeletes]), is left alone, and said.
+     * [chosen] ([look]), open in the reader or holding a book that is, or that an operation
+     * asked for before this delete [asked] failed to copy, move or convert ([WaitingDeletes]),
+     * is left alone, and said.
      */
     fun delete(items: List<FileClipboard.Item>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, asked: Long? = null): FileWork.Outcome {
         val seen = settled(chosen)
@@ -296,7 +297,7 @@ internal class FileJobs(
                 continue
             }
             val space = FileSpaces.of(path)
-            val error = attempt { space.delete(path) }
+            val error = attempt { OpenBooks.unlessOpenUnder(listOf(path)) { space.delete(path) } }
             // Even a partial failure may have removed it.
             val removed = runCatching { space.stat(path) == null }.getOrDefault(false)
             if (removed) {
@@ -313,7 +314,8 @@ internal class FileJobs(
     /**
      * Pastes [plans] of [clip] into [targetDir] one at a time, going on past one that fails;
      * what a move failed at or never reached is picked up again ([giveBack]). An item that may
-     * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]).
+     * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]), as does
+     * one that would take away a book open in the reader.
      */
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
@@ -354,8 +356,11 @@ internal class FileJobs(
             if (first == null) first = Transfer.child(targetDir, plan.name)
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
+            val taking = listOfNotNull(source.takeIf { move }, target.takeIf { plan.replace })
             val result = try {
-                Transfer(alive = { p.alive }, progress = p::report, stoppable = p::stoppable)
+                // Before all of it is copied, and again as it goes.
+                OpenBooks.unlessOpenUnder(taking) {}
+                Transfer(alive = { p.alive }, progress = p::report, stoppable = p::stoppable, placing = { OpenBooks.unlessOpenUnder(taking, it) })
                     .run(source, targetDir, plan.name, move, plan.replace)
             } catch (e: CancellationException) {
                 return ended(FileWork.Outcome.Canceled(done, plans.size, gone))
@@ -765,6 +770,8 @@ internal class FileJobs(
         val broken = LinkedHashMap<String, List<String>>()
         val stopped = ArrayList<Exception>()
         var failure: Exception? = null
+        // Books without a new file beside them (yet).
+        val without = if (inPlace) HashSet() else paths.toHashSet()
         fun summary() = FileWork.Summary(
             saved, unchanged, reencoded, failedPages, nested, already = already, infoKept = infoKept,
             onDevice = rebuilder.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) },
@@ -772,8 +779,6 @@ internal class FileJobs(
         )
         try {
             for ((i, path) in paths.withIndex()) {
-        // Books without a new file beside them (yet).
-        val without = if (inPlace) HashSet() else paths.toHashSet()
                 if (!p.alive) return FileWork.Outcome.Canceled(done, paths.size, gone, summary())
                 if (down.blocks(path)) continue
                 val name = File(path).name
@@ -810,6 +815,7 @@ internal class FileJobs(
                             val new = made.path ?: result.file.absolutePath
                             val newName = File(new).name
                             done++
+                            without -= path
                             saved += result.before - result.after
                             last = new
                             made.gone?.let { gone += it }
@@ -817,7 +823,6 @@ internal class FileJobs(
                             if (made.originalKept) originalsKept += name
                             if (result.reencoded.isNotEmpty()) reencoded[newName] = result.reencoded
                             if (result.failed.isNotEmpty()) failedPages[newName] = result.failed
-                            without -= path
                             if (result.broken.isNotEmpty()) broken[newName] = result.broken
                             if (result.infoKept) infoKept += newName
                         }
@@ -840,6 +845,7 @@ internal class FileJobs(
                 }
             }
         } finally {
+            WaitingDeletes.left(without)
             scratch.deleteRecursively()
             ConvertRates.save(app)
         }
@@ -847,7 +853,6 @@ internal class FileJobs(
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
     }
 
-            WaitingDeletes.left(without)
     /** What rebuilding one book came to: its new file at [path], where that is not where the compactor put it; [gone], the book's own file when that went; [originalKept] when it should have and did not. */
     private class Made(val result: Compactor.Result, val path: String? = null, val gone: String? = null, val originalKept: Boolean = false)
 
@@ -2026,8 +2031,9 @@ internal class FileJobs(
         return replaced
     }
 
-    /** Picks [items] of a move's [clip] up again, as a new pick; a copy's are let go. Returns how many were picked up. */
+    /** Picks [items] of a move's [clip], which it left where they were, up again, as a new pick; a copy's are let go. Returns how many were picked up. */
     fun giveBack(clip: FileClipboard.Clip, items: List<FileClipboard.Item>): Int {
+        WaitingDeletes.left(items.map { it.path }, clip.id)
         if (!clip.move || items.isEmpty()) return 0
         FileClipboard.add(clip.copy(items = items, id = FileWork.nextOrder()))
         return items.size
@@ -2035,7 +2041,6 @@ internal class FileJobs(
 
     /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */
     private fun followMove(old: String, new: String) {
-        WaitingDeletes.left(items.map { it.path }, clip.id)
         library.replacePath(old, new)
         prefs.followPath(old, new)
         FileClipboard.edit { items -> items.map { if (Transfer.isWithin(it.path, old)) it.copy(path = new + it.path.removePrefix(old)) else it } }

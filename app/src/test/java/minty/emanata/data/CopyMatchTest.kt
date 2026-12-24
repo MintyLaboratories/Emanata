@@ -75,7 +75,7 @@ class CopyMatchTest {
         library.addBookmark(Bookmark(old.path, "Night Owls 003.cbr", 0, "start", 6, old.id))
         library.setAdjustments(old, Adjustments(10, 0, 0))
         library.setIgnoreSeams(old, true)
-        // The copy opened once already: what it kept goes.
+        // The copy opened once already: the place further on counts.
         library.addHistory(HistoryItem(copy.path, "Night Owls 003.cbz", 0, 4, 7, copy.id))
 
         CopyMatch.carryOver(store, library, store.get(old.id)!!, copy, copyLike, 4)
@@ -96,6 +96,26 @@ class CopyMatchTest {
         assertEquals(0, library.bookmarks().single().page)
         assertEquals(copy.path, library.pathOf(copy.id))
         assertNull(library.pathOf(old.id))
+    }
+
+    /** The question may come late, as for a solid archive on a share: the copy is read meanwhile. */
+    @Test
+    fun whatTheCopyGotBeforeTheAnswerStays() {
+        CopyMatch.note(store, library, old.id, oldLike, "Night Owls 003.cbr", fresh = false)
+        library.addHistory(HistoryItem(old.path, "Night Owls 003.cbr", 1, 4, 5, old.id))
+        library.addBookmark(Bookmark(old.path, "Night Owls 003.cbr", 3, "old", 5, old.id))
+        library.addHistory(HistoryItem(copy.path, "Night Owls 003.cbz", 2, 4, 7, copy.id))
+        library.addBookmark(Bookmark(copy.path, "Night Owls 003.cbz", 2, "new", 7, copy.id))
+        library.setRead(copy, true)
+        library.setAdjustments(copy, Adjustments(5, 0, 0))
+
+        CopyMatch.carryOver(store, library, store.get(old.id)!!, copy, copyLike, 4)
+
+        assertEquals(listOf("new", "old"), library.bookmarksFor(copy.id).map { it.note })
+        assertEquals(2, library.history().single().page)
+        assertTrue(library.isRead(copy.id))
+        assertEquals(Adjustments(5, 0, 0), library.adjustmentsFor(copy.id))
+        assertFalse(library.hasData(old.id))
     }
 
     @Test

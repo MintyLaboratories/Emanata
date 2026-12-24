@@ -890,6 +890,8 @@ Each book opened keeps a likeness:
 
 ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no value for, so the copy it moved into still matches.
 
+Kept of it are a hash, the page names and the file name.
+
 - A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over.
 - What is kept by page follows the page of the same name, else of the same place.
 - It is never automatic.

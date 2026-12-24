@@ -39,7 +39,8 @@ object FlatNames {
      * should even that change the order, each page also takes its place in it in front
      * (`07_sub_001.jxl`), other files keeping their names (`ComicInfo.xml`) unless a page
      * took one. The ComicInfo.xml ([comicInfoOf]) always keeps its bare name, so the reader
-     * still finds it; any other ComicInfo.xml is prefixed like any file.
+     * still finds it; any other ComicInfo.xml is prefixed like any file. A hidden file's folder
+     * goes in after its dot, so it stays hidden and never becomes a page.
      */
     fun of(paths: List<String>, names: List<String>, pages: List<Int> = Compactor.pagesOf(paths.map { it to 1L })): List<String> {
         require(paths.size == names.size)
@@ -48,7 +49,12 @@ object FlatNames {
         val bare = setOfNotNull(info)
         val prefixed = paths.indices.map { i ->
             val folders = parts(paths[i]).dropLast(1)
-            if (folders.isEmpty() || i == info) names[i] else folders.joinToString("_") + "_" + names[i]
+            val before = folders.joinToString("_") + "_"
+            when {
+                folders.isEmpty() || i == info -> names[i]
+                ArchiveJunk.isHidden(names[i]) -> "." + before.trimStart('.') + names[i].drop(1)
+                else -> before + names[i]
+            }
         }
         val unique = distinct(prefixed, bare)
         if (keepsOrder(pages, paths, unique)) return unique

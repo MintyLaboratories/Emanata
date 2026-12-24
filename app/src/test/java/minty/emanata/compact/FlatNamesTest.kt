@@ -35,6 +35,14 @@ class FlatNamesTest {
     }
 
     @Test
+    fun aHiddenFileStaysHiddenUnderItsFoldersName() {
+        assertEquals(
+            listOf(".a_cover.jpg", "a_1.jpg", "b_1.jpg", "b_...more.jpg", ".More_cover.jpg"),
+            FlatNames.of(listOf("a/.cover.jpg", "a/1.jpg", "b/1.jpg", "b/...more.jpg", "...More/.cover.jpg"), listOf(".cover.jpg", "1.jpg", "1.jpg", "...more.jpg", ".cover.jpg"))
+        )
+    }
+
+    @Test
     fun foldersArePrefixedWhenBareNamesWouldChangeTheReadingOrder() {
         // Unique names, but "Part B/01" would come before "Part A/02".
         assertEquals(

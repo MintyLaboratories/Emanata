@@ -1,6 +1,8 @@
 package minty.emanata.ui
 
 import android.app.Activity
+import android.view.ViewGroup
+import androidx.core.view.children
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
@@ -27,8 +29,8 @@ private fun leftoverScreens(): List<Activity> {
     return Stage.values().flatMap { monitor.getActivitiesInStage(it) }
 }
 
-/** True while [this] works in the background: a library screen listing, reading facts, planning file work or making covers; a cleanup screen searching or making covers. */
-private fun Activity.working(): Boolean = when (this) {
+/** True while [this] works in the background: a library screen listing, reading facts, planning file work or making covers; a cleanup screen searching or making covers; either one's peek loading. */
+private fun Activity.working(): Boolean = peeking() || when (this) {
     is ListActivity -> {
         val busy = if (lifecycle.currentState == Lifecycle.State.DESTROYED) {
             // All canceled with the screen: each still runs until its blocking step returns.
@@ -47,3 +49,7 @@ private fun Activity.working(): Boolean = when (this) {
     is CleanupActivity -> lifecycleScope.coroutineContext[Job]!!.children.any { !it.isCompleted }
     else -> false
 }
+
+/** True while [this] screen's peek, open or closed since, still loads. */
+private fun Activity.peeking(): Boolean =
+    findViewById<ViewGroup>(android.R.id.content)?.children.orEmpty().filterIsInstance<PeekOverlay>().any { it.busy }

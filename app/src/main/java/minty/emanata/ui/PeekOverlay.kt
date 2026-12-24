@@ -36,6 +36,7 @@ import minty.emanata.util.AppDispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -77,6 +78,14 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
     private var adapter: ThumbAdapter? = null
     private var covers: CoverPeekAdapter? = null
     private var loadJob: Job? = null
+
+    /** Holds the cover grids' loads; a closed grid's stay in it until the blocking step each is in returns. */
+    private val coverLoads = SupervisorJob()
+
+    /** True while it opens a book, lists a folder or looks up or makes covers, those told to stop included until they have; tests wait for none. */
+    internal val busy: Boolean
+        get() = loadJob?.isCompleted == false || covers?.busy == true || coverLoads.children.any { it.isCancelled }
+
     private var animator: ValueAnimator? = null
     private var tile = Box(0f, 0f, 0f, 0f)
     private var full = Box(0f, 0f, 0f, 0f)
@@ -226,7 +235,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
                 entries == null -> return@launch showMessage(R.string.peek_folder_unreadable)
                 entries.isEmpty() -> return@launch showMessage(R.string.peek_folder_empty)
             }
-            val a = CoverPeekAdapter(context, entries, cells.width, cells.height, folder.style, charset, folder.showCovers, folder.makeCovers) { picked ->
+            val a = CoverPeekAdapter(context, entries, cells.width, cells.height, folder.style, charset, folder.showCovers, folder.makeCovers, coverLoads) { picked ->
                 onOpen?.invoke(picked, -1)
                 hide()
             }
@@ -317,7 +326,6 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
         animator?.cancel()
         animator = null
         loadJob?.cancel()
-        loadJob = null
         grid.adapter = null
         adapter?.release()
         adapter = null

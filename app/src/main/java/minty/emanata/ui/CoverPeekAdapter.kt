@@ -33,6 +33,7 @@ import minty.emanata.util.AppDispatchers
  * [GENERATORS] at a time, those nearest the middle of the view first ([NearestFirst]).
  * Without [showCovers] (the library's covers setting off) cells show type icons only;
  * without [makeCovers] (a share whose thumbnails are off) only covers already made show.
+ * Covers load within [parent], if any.
  */
 class CoverPeekAdapter(
     context: Context,
@@ -43,11 +44,12 @@ class CoverPeekAdapter(
     private val charset: String,
     private val showCovers: Boolean,
     private val makeCovers: Boolean = true,
+    parent: Job? = null,
     private val onPick: (BookEntry) -> Unit
 ) : RecyclerView.Adapter<CoverPeekAdapter.Holder>() {
 
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + AppDispatchers.main)
+    private val scope = CoroutineScope(SupervisorJob(parent) + AppDispatchers.main)
 
     /** True while a cover is looked up or made, one told to stop included until it has; tests wait for none. */
     internal val busy: Boolean get() = scope.coroutineContext.job.children.any { !it.isCompleted }

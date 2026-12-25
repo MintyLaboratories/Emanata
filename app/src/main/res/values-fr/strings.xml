@@ -234,9 +234,8 @@
     <string name="brightness_indicator">Luminosité de l\'écran : %1$d %%</string>
     <string name="menu_show_hidden">Afficher les fichiers cachés</string>
     <string name="menu_hide_hidden">Masquer les fichiers cachés</string>
-    <string name="grid_size">Dimensions de la grille</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Colonnes de la grille</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Détails</string>
     <string name="detail_hidden">Masqués</string>
     <string name="detail_comfortable">Aérés</string>

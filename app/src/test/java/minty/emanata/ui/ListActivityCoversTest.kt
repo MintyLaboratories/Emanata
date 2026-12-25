@@ -16,6 +16,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.ai.CoverTextDetectors
 import minty.emanata.data.Bookmark
 import minty.emanata.data.CoverShape
+import minty.emanata.data.DetailDisplay
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.ListDensity
@@ -34,7 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
 
-/** Cover boxes take the thumbnail shape inside grid cells and the density's size in list rows. */
+/** Cover boxes take the thumbnail shape at a grid cell's width and the density's size in list rows. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w800dp-h1280dp")
 class ListActivityCoversTest {
@@ -90,7 +91,7 @@ class ListActivityCoversTest {
 
     @Test
     fun gridCoversAreTwoByThreeByDefault() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 3, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 3)
         val boxes = boxes()
         assertEquals(3, boxes.size)
         boxes.forEach { assertTrue("${it.width}x${it.height}", abs(ratio(it) - 2f / 3f) < 0.01f) }
@@ -98,34 +99,43 @@ class ListActivityCoversTest {
 
     @Test
     fun gridAndListTakeEveryShape() {
-        for (shape in CoverShape.entries - CoverShape.AUTO) {
+        for (shape in CoverShape.entries) {
             prefs.coverShape = shape
             prefs.setGrid(Prefs.TAB_BROWSE, true)
-            // Free rows, then set ones.
-            for (rows in listOf(0, 3)) {
-                prefs.setGridSize(Prefs.TAB_BROWSE, 3, rows)
-                boxes().also { assertEquals(3, it.size) }.forEach { assertTrue("$shape, $rows rows: ${it.width}x${it.height}", abs(ratio(it) - shape.ratio) < 0.01f) }
-            }
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 3)
+            boxes().also { assertEquals(3, it.size) }.forEach { assertTrue("$shape: ${it.width}x${it.height}", abs(ratio(it) - shape.ratio) < 0.01f) }
             prefs.setGrid(Prefs.TAB_BROWSE, false)
             boxes().forEach { assertTrue("$shape in a list: ${it.width}x${it.height}", abs(ratio(it) - shape.ratio) < 0.02f) }
         }
     }
 
+    /** From the card's edge to the cover, from the cover to the text, and from the text to the card's end: only the set paddings. */
     @Test
-    fun fixedRowsCenterTheShapeInTheCell() {
-        prefs.coverShape = CoverShape.DIGITAL
-        prefs.setGridSize(Prefs.TAB_BROWSE, 2, 3)
-        val box = boxes().first()
-        val cover = box.parent as View
-        assertTrue(abs(ratio(box) - 0.75f) < 0.01f)
-        // The largest 3:4 box in a wide cover area: full height, centered across.
-        assertEquals(cover.height, box.height)
-        assertTrue(abs((cover.width - box.width) / 2 - box.left) <= 1)
+    fun aCellIsAsHighAsItsCoverAndText() {
+        val res = ApplicationProvider.getApplicationContext<Application>().resources
+        val pad = res.getDimensionPixelSize(R.dimen.space_1)
+        for (columns in listOf(2, 6)) for (shape in CoverShape.entries) for (detail in DetailDisplay.entries) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            prefs.coverShape = shape
+            prefs.setDetail(Prefs.TAB_BROWSE, detail)
+            val what = "$columns columns, $shape, $detail"
+            for (card in rows()) {
+                val box = card.findViewById<View>(R.id.box)
+                val title = card.findViewById<View>(R.id.title)
+                val last = card.findViewById<View>(R.id.subtitle).takeIf { it.visibility != View.GONE } ?: title
+                assertEquals(what, detail == DetailDisplay.COMFORTABLE, last !== title)
+                assertEquals(what, pad to card.width - pad, box.left to box.right)
+                assertEquals(what, pad, box.top)
+                assertEquals(what, res.getDimensionPixelSize(R.dimen.space_2), title.top - box.bottom)
+                // Cells of a row share the height of its widest, a pixel wider at most.
+                assertTrue("$what: ${card.height - last.bottom}", card.height - last.bottom in pad..pad + 2)
+            }
+        }
     }
 
     @Test
     fun coverSpacingSetsTheGapBetweenCells() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 3, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 3)
         prefs.coverSpacing = 20
         val cards = rows()
         val dp = cards[0].resources.displayMetrics.density
@@ -133,7 +143,7 @@ class ListActivityCoversTest {
         assertEquals((10 * dp).toInt(), cards[0].left)
         assertEquals((20 * dp).toInt(), cards[1].left - cards[0].right)
         // The cover sits 4 dp inside its card.
-        assertEquals((4 * dp).toInt(), (cards[0].findViewById<View>(R.id.cover).parent as View).paddingLeft)
+        assertEquals((4 * dp).toInt(), (cards[0].findViewById<View>(R.id.box).parent as View).paddingLeft)
     }
 
     @Test

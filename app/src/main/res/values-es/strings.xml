@@ -234,9 +234,8 @@
     <string name="brightness_indicator">Brillo de la pantalla: %1$d\u00A0%%</string>
     <string name="menu_show_hidden">Mostrar archivos ocultos</string>
     <string name="menu_hide_hidden">No mostrar archivos ocultos</string>
-    <string name="grid_size">Dimensiones de la cuadrícula</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Columnas de la cuadrícula</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Detalles</string>
     <string name="detail_hidden">Ocultos</string>
     <string name="detail_comfortable">Cómodos</string>

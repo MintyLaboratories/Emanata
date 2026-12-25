@@ -232,9 +232,8 @@
     <string name="brightness_indicator">画面の明るさ %1$d%%</string>
     <string name="menu_show_hidden">隠しファイルを表示</string>
     <string name="menu_hide_hidden">隠しファイルを表示しない</string>
-    <string name="grid_size">グリッドの列数と行数</string>
-    <string name="grid_size_auto">自動</string>
-    <string name="grid_size_auto_mark">自</string>
+    <string name="grid_columns">グリッドの列数</string>
+    <string name="grid_columns_auto">自動</string>
     <string name="detail_display">詳細情報</string>
     <string name="detail_hidden">非表示</string>
     <string name="detail_comfortable">ゆったり</string>

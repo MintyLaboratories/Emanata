@@ -235,9 +235,8 @@
     <string name="brightness_indicator">Jasność ekranu: %1$d%%</string>
     <string name="menu_show_hidden">Pokaż ukryte pliki</string>
     <string name="menu_hide_hidden">Nie pokazuj ukrytych plików</string>
-    <string name="grid_size">Wymiary siatki</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Kolumny siatki</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Szczegóły</string>
     <string name="detail_hidden">Ukryte</string>
     <string name="detail_comfortable">Luźne</string>

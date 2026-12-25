@@ -234,9 +234,8 @@
     <string name="brightness_indicator">Bildschirmhelligkeit %1$d %%</string>
     <string name="menu_show_hidden">Versteckte Dateien anzeigen</string>
     <string name="menu_hide_hidden">Versteckte Dateien ausblenden</string>
-    <string name="grid_size">Rastergröße</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Rasterspalten</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Details</string>
     <string name="detail_hidden">Ohne</string>
     <string name="detail_comfortable">Luftig</string>

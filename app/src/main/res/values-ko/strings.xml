@@ -233,9 +233,8 @@
     <string name="brightness_indicator">화면 밝기 %1$d%%</string>
     <string name="menu_show_hidden">숨김 파일 표시</string>
     <string name="menu_hide_hidden">숨김 파일 숨기기</string>
-    <string name="grid_size">그리드 크기</string>
-    <string name="grid_size_auto">자동</string>
-    <string name="grid_size_auto_mark">자</string>
+    <string name="grid_columns">그리드 열 수</string>
+    <string name="grid_columns_auto">자동</string>
     <string name="detail_display">세부정보</string>
     <string name="detail_hidden">숨김</string>
     <string name="detail_comfortable">여유롭게</string>

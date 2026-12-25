@@ -26,6 +26,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
+import minty.emanata.data.TabView
 import minty.emanata.data.ToolbarButton
 import minty.emanata.data.ToolbarButtons
 import minty.emanata.reader.Fixtures
@@ -49,7 +50,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The library on phones: everything shows whole, clear of the floating button; a tablet keeps its layout. */
+/** The library on phones: everything shows whole, its end clear of the floating button; a tablet keeps its layout. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -288,21 +289,6 @@ class ListActivityNarrowTest {
 
     private fun ListActivity.button() = findViewById<View>(R.id.fab).onScreen()
 
-    /** The names and details shown now that the floating button covers. */
-    private fun ListActivity.covered(): List<String> = cells().filter { cell ->
-        val text = cell.title.onScreen().apply { if (cell.subtitle.visibility != View.GONE) union(cell.subtitle.onScreen()) }
-        Rect.intersects(text, button())
-    }.map { it.entry!!.name }
-
-    @Test
-    fun theFloatingButtonCoversNoLabelOfAPhonesGridAtRest() {
-        for (phone in phones + land) for (scale in listOf(1f, 1.3f, 2f)) {
-            val controller = screen(phone, scale)
-            assertEquals("$phone at $scale", emptyList<String>(), controller.get().covered())
-            controller.close()
-        }
-    }
-
     @Test
     fun theLastRowScrollsClearOfTheFloatingButton() {
         for (phone in phones + land) for (grid in listOf(true, false)) {
@@ -344,6 +330,22 @@ class ListActivityNarrowTest {
     fun theCalibrationOfferPutsItsButtonsUnderTheTextOnAPhone() {
         assertEquals(LinearLayout.VERTICAL, library(phones[0]).findViewById<LinearLayout>(R.id.calibration_banner).orientation)
         for (wide in listOf(land, tablet)) assertEquals(LinearLayout.HORIZONTAL, library(wide).findViewById<LinearLayout>(R.id.calibration_banner).orientation)
+    }
+
+    @Test
+    fun theGridColumnsStandSideBySideOnAPhone() {
+        for (language in listOf("en-rUS", "de", "es", "fr", "pl", "uk", "ko", "ja", "zh-rCN")) {
+            val activity = open(SettingsActivity::class.java, "$language-${phones[0]}")
+            for (dialog in listOf(TabViewDialogs.showColumns(activity, prefs, Prefs.TAB_BROWSE), TabViewDialogs.showTabView(activity, prefs, Prefs.TAB_BROWSE))) {
+                shadowOf(Looper.getMainLooper()).idle()
+                val choices = dialog.findViewById<SegmentGroup>(R.id.grid_columns)!!
+                assertEquals(language, LinearLayout.HORIZONTAL, choices.orientation)
+                assertEquals(TabView.MAX_COLUMNS + 1, choices.childCount)
+                for (choice in choices.children) assertTrue("$language: ${(choice as TextView).text}", choice.isShown && whole(choice) && choice.lineCount == 1)
+                dialog.dismiss()
+            }
+            activity.finish()
+        }
     }
 
     private fun <T : Activity> open(type: Class<T>, qualifiers: String, fontScale: Float = 1f): T {

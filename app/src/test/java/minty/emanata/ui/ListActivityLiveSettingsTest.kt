@@ -7,12 +7,14 @@ import android.view.Gravity
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.view.children
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.slider.Slider
 import minty.emanata.data.CoverShape
@@ -78,7 +80,7 @@ class ListActivityLiveSettingsTest {
         list.pause().stop()
         // As if changed in the settings screen on top of the list.
         prefs.setGrid(Prefs.TAB_BROWSE, true)
-        prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 5)
         list.start().resume()
         idle()
         val lm = list.recycler().layoutManager
@@ -88,23 +90,23 @@ class ListActivityLiveSettingsTest {
 
     @Test
     fun columnsApplyLive() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 3, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 3)
         val list = launch()
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         idle()
         assertEquals(4, (list.recycler().layoutManager as GridLayoutManager).spanCount)
     }
 
     @Test
     fun cellsTakeColumnWidth() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         val list = launch()
         idle()
         val recycler = list.recycler()
         val adapter = recycler.adapter as BookAdapter
         assertTrue(recycler.width > 0)
         assertEquals((recycler.width - recycler.paddingLeft - recycler.paddingRight) / 4, adapter.cellWidth)
-        prefs.setGridSize(Prefs.TAB_BROWSE, 2, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 2)
         idle()
         assertEquals((recycler.width - recycler.paddingLeft - recycler.paddingRight) / 2, adapter.cellWidth)
     }
@@ -120,34 +122,27 @@ class ListActivityLiveSettingsTest {
     }
 
     @Test
-    @Config(qualifiers = "w800dp-h1280dp")
-    fun rowsFitAboveTheBottomPadding() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 0, 2)
-        val list = launch()
-        idle()
-        val recycler = list.recycler()
-        val adapter = recycler.adapter as BookAdapter
-        assertTrue(adapter.cellHeight > 0)
-        // Both rows fit in the space the floating button's padding leaves.
-        assertTrue(2 * adapter.cellHeight <= recycler.height - recycler.paddingTop - recycler.paddingBottom)
-    }
-
-    @Test
-    fun gridDimensionsAreInTheMenu() {
+    fun gridColumnsAreInTheMenuAndApplyLive() {
         val list = launch()
         val activity = list.get()
         activity.invalidateOptionsMenu()
         idle()
-        val item = activity.findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_grid_size)
+        val item = activity.findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_grid_columns)
         assertTrue(item.isVisible)
         activity.onOptionsItemSelected(item)
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-        val picker = dialog.findViewById<GridPicker>(R.id.grid_size)!!
-        picker.onPick!!.invoke(4, 3)
-        idle()
-        assertEquals(4, prefs.view(Prefs.TAB_BROWSE).columns)
-        assertEquals(3, prefs.view(Prefs.TAB_BROWSE).rows)
-        assertFalse(dialog.isShowing)
+        val choices = dialog.findViewById<SegmentGroup>(R.id.grid_columns)!!.children.map { it as MaterialButton }.toList()
+        assertEquals(listOf("Auto", "1", "2", "3", "4", "5", "6"), choices.map { it.text.toString() })
+        assertEquals(listOf("Auto", "1 column", "2 columns"), choices.take(3).map { it.contentDescription.toString() })
+        assertEquals(listOf("Auto"), choices.filter { it.isChecked }.map { it.text.toString() })
+        for (columns in listOf(4, 2, 0)) {
+            choices[columns].performClick()
+            idle()
+            assertEquals(columns, prefs.view(Prefs.TAB_BROWSE).columns)
+            if (columns > 0) assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            assertEquals(listOf(choices[columns]), choices.filter { it.isChecked })
+            assertTrue(dialog.isShowing)
+        }
     }
 
     @Test

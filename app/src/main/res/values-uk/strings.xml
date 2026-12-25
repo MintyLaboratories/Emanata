@@ -236,9 +236,8 @@
     <string name="brightness_indicator">Яскравість екрана: %1$d%%</string>
     <string name="menu_show_hidden">Показати приховані файли</string>
     <string name="menu_hide_hidden">Сховати приховані файли</string>
-    <string name="grid_size">Розміри сітки</string>
-    <string name="grid_size_auto">Авто</string>
-    <string name="grid_size_auto_mark">А</string>
+    <string name="grid_columns">Стовпці сітки</string>
+    <string name="grid_columns_auto">Авто</string>
     <string name="detail_display">Деталі</string>
     <string name="detail_hidden">Приховано</string>
     <string name="detail_comfortable">Вільно</string>

@@ -86,7 +86,8 @@ import kotlin.random.Random
  * at once. After each step the library holds what a small model of it ([LibraryModel]) says, for each book and
  * folder, no more and no less. A failure prints its seed and its steps, cut down to those it takes.
  *
- * Run longer with `-Demanata.library.runs=500` (from `-Demanata.library.seed=1000`, each of
+ * A full suite plays a few seeds, each picked as it noticed faults put in on purpose. Run longer with
+ * `-Demanata.library.runs=500` (from `-Demanata.library.seed=1000`, each of
  * `-Demanata.library.steps=60`, told as it goes in the file `-Demanata.library.log` names, for at most
  * `-Demanata.library.minutes=11`); one again with `-Demanata.library.replay="7: SET:12 RENAME:4"`.
  */
@@ -152,15 +153,16 @@ internal class RandomLibraryDataTest {
             Play(text.substringBefore(':').trim().toLong(), trace = true).use { it.run(steps) }
             return
         }
-        val runs = given("runs")?.toInt() ?: RUNS
-        val from = given("seed")?.toLong() ?: 1L
+        val runs = given("runs")?.toInt()
+        val from = given("seed")?.toLong()
+        val seeds = if (runs == null && from == null) SEEDS else List(runs ?: 1) { (from ?: 1L) + it }
         val count = given("steps")?.toInt() ?: STEPS
         val until = System.nanoTime() + (given("minutes")?.toLong() ?: 11L) * 60_000_000_000L
         val found = LinkedHashMap<String, String>()
         val log = given("log")?.let(::File)
         var ran = 0
         tally.clear()
-        for (seed in from until from + runs) {
+        for (seed in seeds) {
             if (System.nanoTime() > until) break
             val steps = Random(seed).let { r -> List(count) { Step.random(r) } }
             val broken = broken(seed, steps)
@@ -170,7 +172,7 @@ internal class RandomLibraryDataTest {
             found[broken.rule] = "${broken(seed, least)?.message}\n  -Demanata.library.replay=\"$seed: ${least.joinToString(" ")}\""
             log?.appendText("FOUND ${found[broken.rule]}\n")
         }
-        log?.appendText("$ran runs of $count steps from seed $from: ${found.size} kinds of failures\n" + tally.entries.joinToString("") { "${it.value} ${it.key}\n" })
+        log?.appendText("$ran runs of $count steps from seed ${seeds.first()}: ${found.size} kinds of failures\n" + tally.entries.joinToString("") { "${it.value} ${it.key}\n" })
         if (found.isNotEmpty()) throw AssertionError(found.values.joinToString("\n\n", "\n"))
     }
 
@@ -1199,8 +1201,8 @@ internal class RandomLibraryDataTest {
     }
 
     private companion object {
-        /** Runs and steps of each in a full suite. */
-        const val RUNS = 10
+        /** The worlds of a full suite, and the steps in each. */
+        val SEEDS = listOf(11L, 22L, 25L, 33L, 159L, 224L, 260L, 347L, 487L, 1201L)
         const val STEPS = 60
         const val SHRINK_MS = 90_000L
         const val DEVICE_ID = "device-1"

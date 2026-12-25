@@ -491,13 +491,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun applyLook(app: Context, remakeShown: Boolean): Boolean {
         val prefs = Prefs(app)
         val language = prefs.localeTag
-        LiveTheme.reload(app, remakeShown)
+        val remade = Locales.changes(app, language)
+        LiveTheme.reload(app, remakeShown, allRemade = remade)
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
-        if (!Locales.changes(app, language)) {
+        if (!remade) {
             Locales.apply(app, language)
             return false
         }
-        // Only after the screens the theme and dark mode have just asked to recreate.
+        // Only after the screens dark mode has just asked to recreate.
         Handler(Looper.getMainLooper()).post { Locales.apply(app, language) }
         return true
     }

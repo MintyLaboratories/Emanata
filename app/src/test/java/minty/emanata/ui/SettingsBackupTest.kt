@@ -51,6 +51,8 @@ import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.whileNotStored
 import minty.emanata.testing.whileOnItsWay
+import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.ThemePresets
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import org.junit.After
@@ -100,6 +102,7 @@ class SettingsBackupTest {
     fun tearDown() {
         ShareStore.defaultBox = before
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        LiveTheme.resetForTest()
     }
 
     /** The settings, opened. */
@@ -463,8 +466,8 @@ class SettingsBackupTest {
 
     private val locales get() = context.getSystemService(LocaleManager::class.java)
 
-    /** Restores a backup made with [settings] over the defaults: the app's language each time the screen was made again meanwhile, and at the end. */
-    private fun languagesOnRestoring(settings: Prefs.() -> Unit): List<String> {
+    /** Restores a backup made with [settings] over the defaults, then does [next]: the app's language each time a screen was made again meanwhile, and at the end. */
+    private fun languagesOnRestoring(next: () -> Unit = {}, settings: Prefs.() -> Unit): List<String> {
         val prefs = Prefs(context).apply(settings)
         val backup = Backup.export(context, deviceId = "elsewhere", password = null)
         prefs.reset()
@@ -482,6 +485,8 @@ class SettingsBackupTest {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
         awaitRestored()
+        shadowOf(Looper.getMainLooper()).idle()
+        next()
         shadowOf(Looper.getMainLooper()).idle()
         return made + locales.applicationLocales.toLanguageTags()
     }
@@ -504,6 +509,21 @@ class SettingsBackupTest {
             localeTag = "pl"
         })
     }
+
+    /** A screen lies behind the settings, which are left right after the restore. */
+    private fun languagesOnRestoringATheme(tag: String): List<String> {
+        Robolectric.buildActivity(AboutActivity::class.java).setup().pause().stop()
+        return languagesOnRestoring(next = { controller.pause() }) {
+            themePreset = ThemePresets.INK
+            localeTag = tag
+        }
+    }
+
+    @Test
+    fun aRestoredThemeMakesTheScreenBehindAgainAsTheSettingsAreLeft() = assertEquals(listOf("", "", ""), languagesOnRestoringATheme("system"))
+
+    @Test
+    fun aRestoredThemeAndLanguageLeaveTheScreenBehindToTheSystem() = assertEquals(listOf("pl"), languagesOnRestoringATheme("pl"))
 
     @Test
     fun aWrongPasswordIsSaidAndRestoresNothingThenTheRightOneRestoresAll() {

@@ -308,6 +308,20 @@ class MissingBooksTest {
     }
 
     @Test
+    fun aLooseImageOfUnknownSizeIsNoArchiveThatCouldNotBeRead() = onShare { dir, fs, locations ->
+        File(dir, "b.cbz").writeBytes(ByteArray(800) { 4 })
+        val book = BookRef(BookId(0xbeef), File(shelf, "gone.cbz").path)
+        val image = BookRef(BookId(0xcafe), File(shelf, "page.png").path)
+        library.setReadMany(listOf(book, image), true)
+        fs.step = { what, done -> if (!done && what.startsWith("open ")) throw IOException("Refused") }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertEquals(mapOf(book.id to MissingBooks.Why.UNREAD, image.id to MissingBooks.Why.GONE), result.missing.associate { it.id to it.why })
+        assertEquals(listOf(image.id), result.missing.filter(result::ticked).map { it.id })
+    }
+
+    @Test
     fun aBookWhosePathHoldsAnotherFileNowIsListedUnticked() {
         val edited = keep(File(shelf, "edited.cbz"), 300, 3)
         File(edited.path).writeBytes(ByteArray(320) { 9 })

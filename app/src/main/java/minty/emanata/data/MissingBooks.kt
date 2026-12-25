@@ -218,7 +218,7 @@ class MissingBooks(
             }
             val why = when {
                 id in changed -> Why.CHANGED
-                id in unsure || (sizes[id]?.let { it in unread } ?: unread.isNotEmpty()) || links.any { s.path.startsWith("$it/") } -> Why.UNREAD
+                id in unsure || !FolderReads.isLooseImage(s.path) && (sizes[id]?.let { it in unread } ?: unread.isNotEmpty()) || links.any { s.path.startsWith("$it/") } -> Why.UNREAD
                 else -> Why.GONE
             }
             missing += Missing(id, s, kept.getValue(id), why)

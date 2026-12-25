@@ -656,9 +656,12 @@ internal class RandomFileOperationsTest {
             changedBy(path) {
                 when {
                     file.isDirectory && r.nextBoolean() -> file.deleteRecursively()
-                    file.isDirectory -> File(file, "9.jpg").let { if (!it.exists()) it.writeBytes(MadeUp.page(next++)) }
+                    // At times of their own: some servers tell seconds alone, and no sizes.
+                    file.isDirectory -> File(file, "9.jpg").takeIf { !it.exists() }?.let {
+                        old(it, MadeUp.page(next++))
+                        file.setLastModified(it.lastModified())
+                    }
                     existed && r.nextInt(3) == 0 -> file.delete()
-                    // At a time of its own: some servers tell seconds alone, and no sizes.
                     file.parentFile?.isDirectory == true -> old(file, fresh(file.name))
                 }
             }

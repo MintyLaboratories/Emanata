@@ -127,6 +127,17 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 - Servers: Samba (`oldsamba` over SMB 2.0.2 alone), Apache mod_dav, nginx with its dav-ext module, and rclone.
 - `LiveServer` takes no address but 127.0.0.1. What the servers print about refusals is in the test report's standard output.
 
+### Random library data
+
+`RandomLibraryDataTest` reads, marks, moves, converts, forgets, backs up and restores made-up books at random, by the app and behind its back, while a share and storage come and go, writes fail, the app ends and two threads write at once. After each step the library must hold what a small model of it says, no more and no less. The suite plays a few fixed seeds; these search longer, and repeat a failure by the line it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomLibraryDataTest' -Demanata.library.runs=500 -Demanata.library.seed=1000
+./gradlew :app:testDebugUnitTest --tests '*RandomLibraryDataTest' '-Demanata.library.replay=7: SET:12 RENAME:4'
+```
+
+A search ends after 11 minutes unless `-Demanata.library.minutes` says otherwise; `-Demanata.library.log` names a file that is told what it finds and did.
+
 ### Test catalog
 
 `tools/test-catalog/opds_server.py` (Python 3, standard library) serves a folder of comics as an OPDS 1.2 catalog on 127.0.0.1, to check online catalogs on a device: `adb reverse tcp:4453 tcp:4453` lets the device reach it there. It can ask for a password, list a series page by page, answer slowly, send files whole and leave books out of its latest list. See its `--help`; its tests run with `py -m unittest discover tools/test-catalog`.

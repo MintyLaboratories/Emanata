@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import minty.emanata.data.BookId
+import minty.emanata.data.Prefs
 import org.json.JSONObject
 import java.util.TreeMap
 import java.util.TreeSet
@@ -134,6 +135,16 @@ internal class LibraryModel(private val pagesOf: (BookId) -> List<String>) {
         if (value == null) all.remove(folder) else all[folder] = value
     }
 
+    /** The folder each place opens at, where one is set. */
+    private fun starts(): Map<String, String> = (settings[STARTS] as String?)?.let { text -> JSONObject(text).let { o -> o.keys().asSequence().associateWith(o::getString) } }.orEmpty()
+
+    /** Has [root] open at [folder], or at its top. */
+    fun start(root: String, folder: String?) {
+        val all = TreeMap(starts())
+        if (folder != null) all[root] = folder else all.remove(root)
+        settings = settings + mapOf(STARTS to JSONObject(all as Map<*, *>).toString())
+    }
+
     /** Leaves book [id] on [page]. */
     fun left(id: BookId, page: String) {
         val shown = shown(id)
@@ -169,6 +180,10 @@ internal class LibraryModel(private val pagesOf: (BookId) -> List<String>) {
         fun stale(path: String) = within(path, new) && !within(path, old)
         favorites.removeAll { !it.startsWith(TOKEN) && stale(it) }
         favorites.replaceAll { if (it.startsWith(TOKEN)) it else at(it) }
+        // Settings hold paths as Android spells them.
+        fun follows(path: String) = if (path == old || path.startsWith("$old/")) new + path.removePrefix(old) else path
+        settings = settings.mapValues { (name, value) -> if (name == Prefs.KEY_OUTPUT_LOCATION) follows(value as String) else value }
+        starts().filterValues { it != follows(it) }.forEach { (root, folder) -> start(root, follows(folder)) }
         for ((document, all) in folders.toMap()) folders[document] = all.filterKeys { !stale(it) }.mapKeysTo(TreeMap()) { at(it.key) }
     }
 
@@ -250,6 +265,8 @@ internal class LibraryModel(private val pagesOf: (BookId) -> List<String>) {
 
     companion object {
         private const val TOKEN = "id:"
+
+        const val STARTS = "pref_location_starts"
 
         /** Documents by folder. */
         const val READ = "read_folders"

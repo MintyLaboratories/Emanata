@@ -31,6 +31,7 @@ import minty.emanata.data.MissingBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.ShareRemoval
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.StorageRoot
 import minty.emanata.files.FileClipboard
@@ -98,7 +99,7 @@ internal class RandomLibraryDataTest {
     val tmp = TemporaryFolder()
 
     private enum class Op {
-        SET, TWO, DIE, READ, UNLIST, CLEAR_LIST, CLEAR_MISSING, CLEAR_ALL, CLEAR_STATS, CLEAR_CACHE, FORGET, ANSWER, RENAME, MOVE, COPY, DELETE, CONVERT, EMBED, PACK,
+        SET, SETTING, TWO, DIE, READ, UNLIST, CLEAR_LIST, CLEAR_MISSING, CLEAR_ALL, CLEAR_STATS, CLEAR_CACHE, FORGET, ANSWER, RENAME, MOVE, COPY, DELETE, CONVERT, EMBED, PACK,
         OTHER, COPY_READ, LIST, OFFLINE, ACCESS, SHARE_REMOVED, SHARE_ADDED, EXPORT, RESTORE, INSTALL, FULL, RESTART
     }
 
@@ -108,7 +109,7 @@ internal class RandomLibraryDataTest {
 
         companion object {
             private val OPS = listOf(
-                Op.SET to 26, Op.TWO to 5, Op.DIE to 5, Op.READ to 14, Op.UNLIST to 3, Op.CLEAR_LIST to 1, Op.CLEAR_MISSING to 2, Op.CLEAR_ALL to 1, Op.CLEAR_STATS to 1, Op.CLEAR_CACHE to 1,
+                Op.SET to 26, Op.SETTING to 5, Op.TWO to 5, Op.DIE to 5, Op.READ to 14, Op.UNLIST to 3, Op.CLEAR_LIST to 1, Op.CLEAR_MISSING to 2, Op.CLEAR_ALL to 1, Op.CLEAR_STATS to 1, Op.CLEAR_CACHE to 1,
                 Op.FORGET to 3, Op.ANSWER to 8, Op.RENAME to 5, Op.MOVE to 5, Op.COPY to 3, Op.DELETE to 3, Op.CONVERT to 4, Op.EMBED to 5, Op.PACK to 2, Op.COPY_READ to 6, Op.OTHER to 11, Op.LIST to 4,
                 Op.OFFLINE to 2, Op.ACCESS to 2, Op.SHARE_REMOVED to 1, Op.SHARE_ADDED to 1, Op.EXPORT to 3, Op.RESTORE to 3, Op.INSTALL to 2, Op.FULL to 2, Op.RESTART to 2
             ).flatMap { (op, times) -> List(times) { op } }
@@ -219,8 +220,8 @@ internal class RandomLibraryDataTest {
     /** What "Embed metadata" put into a file. */
     private data class Embedded(val direction: String?, val cover: String?, val spreads: KeptBook.Spreads, val first: Boolean?)
 
-    /** A change to the library: [app] makes it, [model] says what it comes to. It is about books [on]; [reads] tells it goes by what it read before. */
-    private class Write(val what: String, val on: Set<BookId>, val reads: Boolean, val app: (Library) -> Unit, val model: LibraryModel.() -> Unit)
+    /** A change to the library: [app] makes it, [model] says what it comes to. It is about books [on]; [reads] tells it goes by what it read before, [whole] that it is one change. */
+    private class Write(val what: String, val on: Set<BookId>, val reads: Boolean, val app: (Library) -> Unit, val whole: Boolean = true, val model: LibraryModel.() -> Unit)
 
     /** The question whether [to] takes over what is kept for the book of [row], shown and not answered yet. */
     private class Offer(val row: LikenessStore.Row, val to: BookRef, val likeness: Likeness, val pageCount: Int)
@@ -421,6 +422,7 @@ internal class RandomLibraryDataTest {
                     write.app(library)
                     write.model(model)
                 }
+                Op.SETTING -> setting(r, all)
                 Op.TWO -> two(r, all)
                 Op.DIE -> if (!disk.full) die(r, all)
                 Op.READ -> books(all).randomOrNull(r)?.let { (path, _) -> read(path, r) }
@@ -480,6 +482,27 @@ internal class RandomLibraryDataTest {
 
         // ---------------------------------------------------------------- what the user sets
 
+        /** A setting changed, some of them naming a folder. */
+        private fun setting(r: Random, all: TreeMap<String, Found?>) {
+            val folders = all.filterValues { it == null }.keys
+            val before = model.settings
+            when (r.nextInt(3)) {
+                0 -> r.nextInt(1, 40).let { gap ->
+                    prefs.pageSpacing = gap
+                    model.settings = before + mapOf("pref_page_spacing" to gap)
+                }
+                1 -> folders.filter { !Remotes.isRemote(it) }.randomOrNull(r)?.let { folder ->
+                    prefs.outputLocation = folder
+                    model.settings = before + mapOf(Prefs.KEY_OUTPUT_LOCATION to folder)
+                }
+                else -> folders.filter { Remotes.isRemote(it) && !isTop(it) }.randomOrNull(r)?.let { folder ->
+                    prefs.setLocationStart(Remotes.rootOf(Remotes.idOf(folder)!!), folder)
+                    model.start(Remotes.rootOf(Remotes.idOf(folder)!!), folder)
+                }
+            }
+            did("setting ${model.settings - before.keys}")
+        }
+
         /** Two changes made at once by two windows, one going on only where the other is done or cannot. */
         private fun two(r: Random, all: TreeMap<String, Found?>) {
             val first = change(r, all) ?: return
@@ -509,7 +532,7 @@ internal class RandomLibraryDataTest {
 
         /** The app ends while it makes a change: that is made whole or not at all. */
         private fun die(r: Random, all: TreeMap<String, Found?>) {
-            val write = (if (r.nextInt(3) == 0) sweep(r) else change(r, all)) ?: return
+            val write = (if (r.nextInt(3) == 0) sweep(r) else change(r, all))?.takeIf { it.whole } ?: return
             did("died in ${write.what}")
             val after = model.copy().also(write.model)
             var left = r.nextInt(1 shl r.nextInt(8))
@@ -645,13 +668,14 @@ internal class RandomLibraryDataTest {
             if (books.isEmpty()) return null
             val refs = books.map { (path, _) -> refOf(path) }
             val images = folder?.let { inFolder(all, it) }?.filter { Formats.isImageName(it.first) }?.map { it.second.id }
-            return Write("read: $on of ${refs.map { it.path }}", refs.mapTo(HashSet()) { it.id }, folder != null, { l ->
+            // Whether all images of a folder are read is found out, and stored, after the mark.
+            return Write("read: $on of ${refs.map { it.path }}", refs.mapTo(HashSet()) { it.id }, folder != null, whole = folder == null, app = { l ->
                 l.setReadMany(refs, on)
                 if (folder != null) FolderReads.update(l, Remotes.file(folder))
-            }) {
+            }, model = {
                 for (ref in refs) read(ref.id, on, counts = !Formats.isImageName(ref.path))
                 if (images != null) folderRead(folder, images.isNotEmpty() && images.all { this.books[it]?.read == true })
-            }
+            })
         }
 
         // ---------------------------------------------------------------- reading
@@ -997,8 +1021,9 @@ internal class RandomLibraryDataTest {
             val id = model.shares.keys.randomOrNull(r) ?: return
             val root = Remotes.rootOf(id)
             did("remove share $id")
-            ShareStore(disk).remove(id)
+            if (!ShareRemoval.remove(disk, id)) throw Broken("share kept", now)
             model.shares.remove(id)
+            if (LibraryModel.STARTS in model.settings) model.start(root, null) else model.settings = prefs.exportAll()
             if (r.nextBoolean()) {
                 val gone = library.seenUnder(root)
                 val copies = BookIds.elsewhere(gone, root)

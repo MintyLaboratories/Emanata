@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -552,6 +553,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     internal var bookRoots: List<StorageRoot> = emptyList()
 
     private val storageWatcher = StorageWatcher(this) { checkStorage() }
+
+    /** The dialog last opened that holds pages by the numbers they had then; closed with the book ([closeSource]). */
+    private var pageDialog: Dialog? = null
 
     /** The reader settings sheet's content while it is open. */
     private var sheet: View? = null
@@ -2298,6 +2302,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             it.setOnDismissListener(null)
             it.dismiss()
         }
+        // Its pages may be others once the book is open again.
+        pageDialog?.dismiss()
+        pageDialog = null
         likenessJob?.cancel()
         likenessJob = null
         slicesJob?.cancel()
@@ -2548,7 +2555,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val dontAsk = extra.findViewById<CheckBox>(R.id.resume_dont_ask)
         fun answer(resume: Boolean) {
             prefs.resumeMode = prefs.resumeMode.afterAnswer(resume, dontAsk.isChecked)
-            goTo(if (resume) saved else 0)
+            // Already there, or where the book, opened again meanwhile, puts that page now.
+            goTo(if (resume) currentIndex else 0)
         }
         AlertDialog.Builder(this)
             .setTitle(chapterLabel(file!!))
@@ -6094,6 +6102,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Two rows of context above the current chapter.
         if (current > 2) lm.scrollToPositionWithOffset(current - 2, 0)
         Immersive.follow(dialog).show()
+        pageDialog = dialog
     }
 
     // ------------------------------------------------------------------ book info
@@ -6257,6 +6266,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setTitle(getString(R.string.page_actions_title, page + 1))
             .setView(view)
             .showKeepingFullscreen()
+        pageDialog = dialog
     }
 
     /** Makes [page] the open book's thumbnail in the library, or gives it back its first page when [page] is already its thumbnail. Never writes to the book. */
@@ -6386,7 +6396,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val pages = layout.slots(layout.itemOf(currentIndex), src.pageCount).filter { it != PageLayout.NONE }.distinct()
         if (pages.size < 2) return hidePage(currentIndex)
         stopAutoScroll()
-        AlertDialog.Builder(this)
+        pageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.hide_which_page)
             .setItems(pages.map { getString(R.string.page_number, it + 1) }.toTypedArray()) { _, which -> hidePage(pages[which]) }
             .showKeepingFullscreen()
@@ -6446,13 +6456,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setTitle(R.string.unhide_pages_title)
             .setView(grid)
             .setPositiveButton(R.string.unhide) { _, _ ->
-                applyHidden(hidden.filterIndexed { i, _ -> i !in picked }.toSet())
+                // Of those hidden now: another window may have hidden more.
+                applyHidden(library.hiddenPages(bookId) - picked.mapTo(HashSet()) { hidden[it] })
             }
             .setNeutralButton(R.string.unhide_all) { _, _ -> applyHidden(emptySet()) }
             .setNegativeButton(R.string.cancel, null)
             .setOnDismissListener { thumbs.release() }
             .showKeepingFullscreen()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
+        pageDialog = dialog
     }
 
     private fun savePage(page: Int = currentIndex) = pictures.whenAllowed { exportPage(share = false, page) }
@@ -6505,9 +6517,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     // ------------------------------------------------------------------ bookmarks
 
-    /** Bookmarks [page], or removes its bookmark. */
-    private fun toggleBookmark(page: Int = currentIndex) {
+    /** Bookmarks the page [shown], or removes its bookmark. */
+    private fun toggleBookmark(shown: Int = currentIndex) {
         val ref = keptBook() ?: return
+        val src = source ?: return
+        // In another order now, the book opens again before a page of it is meant.
+        val (page, _) = countedNow(src, ref.id, shown) ?: return followLibrary()
         if (library.isBookmarked(ref.id, page)) {
             library.removeBookmark(ref.id, page)
             toast(R.string.bookmark_removed)
@@ -6530,13 +6545,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // One on a scanner tag page hidden now stands for the last page shown.
         val pages = marks.map { it.page.coerceIn(0, (count - 1).coerceAtLeast(0)) }
         val labels = pages.map { pageNumber(it, pageToItem(it)) }.toTypedArray()
-        AlertDialog.Builder(this)
+        pageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.menu_bookmark_list)
             .setItems(labels) { _, which -> goTo(pages[which]) }
             .setNeutralButton(R.string.clear) { _, _ ->
                 val message = getString(R.string.confirm_clear_book_bookmarks_msg, f.name)
                 confirm(this, R.string.confirm_clear_book_bookmarks_title, message, R.string.clear) {
-                    marks.forEach { library.removeBookmark(it.id, it.page) }
+                    library.removeBookmarks(library.bookmarksFor(marks.first().id).map { it.id to it.page })
                     invalidateOptionsMenu()
                 }
             }
@@ -6544,7 +6559,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun showJumpDialog() {
-        val count = source?.pageCount ?: return
+        if (source == null) return
         stopAutoScroll()
         val input = EditText(this)
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -6564,6 +6579,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setView(container)
             .setPositiveButton(R.string.ok) { _, _ ->
                 val n = input.text.toString().toIntOrNull() ?: return@setPositiveButton
+                val count = source?.pageCount ?: return@setPositiveButton
                 if (itemNumbers()) goToItem((n - 1).coerceIn(0, layout.itemCount(count) - 1))
                 else goTo((n - 1).coerceIn(0, count - 1))
             }

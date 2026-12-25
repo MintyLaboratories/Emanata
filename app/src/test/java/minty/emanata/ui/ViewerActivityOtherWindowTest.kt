@@ -3,12 +3,17 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Looper
+import android.view.View
 import android.widget.SeekBar
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButtonToggleGroup
 import minty.emanata.R
 import minty.emanata.data.FolderLayout
+import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReaderLayout
@@ -20,6 +25,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
@@ -126,6 +132,60 @@ class ViewerActivityOtherWindowTest {
         first.turnTo()
         ReaderSheet(first.get()).tap(R.id.btn_dir_rtl)
         assertEquals(FolderLayout.Frozen(ReaderLayout(fit = "width", dir = "rtl"), dirChosen = true), library.folderLayout(book.parent!!))
+    }
+
+    @Test
+    fun aBookmarkFromAMenuLeftOpenLandsOnThePagePressed() {
+        val first = window(page = 4)
+        first.get().showPageActions(4)
+        val menu = latestDialogOf(first.get())
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        menu.findViewById<View>(R.id.page_action_bookmark)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(3), library.bookmarksFor(ref(book).id).map { it.page })
+    }
+
+    @Test
+    fun aPageMenuClosesWithTheBookOpenedAgainUnderIt() {
+        val first = window(page = 4)
+        first.get().showPageActions(4)
+        val menu = latestDialogOf(first.get())
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        first.topActivityResumed(false).topActivityResumed(true)
+        first.settle()
+        assertFalse(menu.isShowing)
+        assertEquals(5, first.get().pageAdapter!!.itemCount)
+    }
+
+    @Test
+    fun unhidingAPageLeavesOneHiddenElsewhereMeanwhile() {
+        library.setHiddenPages(ref(book), setOf(2), 6)
+        val first = window()
+        shadowOf(first.get()).clickMenuItem(R.id.menu_unhide_pages)
+        shadowOf(Looper.getMainLooper()).idle()
+        val unhide = latestDialogOf(first.get()) as AlertDialog
+        val grid = unhide.findViewById<RecyclerView>(R.id.hidden_pages_grid)!!
+        grid.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+        grid.layout(0, 0, 800, grid.measuredHeight)
+        grid.findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+        library.setHiddenPages(ref(book), setOf(2, 4), 6)
+        unhide.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        first.settle()
+        assertEquals(setOf(4), library.hiddenPages(ref(book).id))
+    }
+
+    @Test
+    fun resumingABookOpenedAgainUnderTheQuestionStaysOnItsPage() {
+        prefs.resumeMode = ResumeMode.ASK
+        library.addHistory(HistoryItem(book.path, book.name, 3, 6, 1, ref(book).id))
+        val first = window(page = -1)
+        val ask = latestDialogOf(first.get()) as AlertDialog
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        first.topActivityResumed(false).topActivityResumed(true)
+        first.settle()
+        ask.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, first.get().findViewById<SeekBar>(R.id.viewer_seek).progress)
     }
 
     @Test

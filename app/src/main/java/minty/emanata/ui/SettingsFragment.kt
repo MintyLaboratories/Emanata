@@ -1008,20 +1008,19 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** AI steps' pickers spaced for their multi-line choices ([AiChoiceDialog]); the rest as usual. */
+    /** AI steps' pickers spaced for their multi-line choices ([AiChoiceDialog]), other lists' choices ([ChoiceDialog]); the rest as usual. */
     @Suppress("DEPRECATION") // setTargetFragment: how a preference dialog finds its preference.
     override fun onDisplayPreferenceDialog(preference: Preference) {
-        if (preference.key == LanguageDialog.KEY) {
-            if (parentFragmentManager.findFragmentByTag(LanguageDialog.TAG) == null) LanguageDialog.of().also { it.setTargetFragment(this, 0) }.show(parentFragmentManager, LanguageDialog.TAG)
-            return
-        }
+        if (preference !is ListPreference) return super.onDisplayPreferenceDialog(preference)
         val step = ChainKind.entries.firstNotNullOfOrNull { kind -> AiStep.entries.firstOrNull { Prefs.aiKey(it, kind) == preference.key } }
-        if (preference !is ListPreference || step == null) {
-            super.onDisplayPreferenceDialog(preference)
-            return
+        val (dialog, tag) = when {
+            preference.key == LanguageDialog.KEY -> LanguageDialog.of() to LanguageDialog.TAG
+            step != null -> AiChoiceDialog.of(preference.key, step) to AiChoiceDialog.TAG
+            else -> ChoiceDialog.of(preference.key) to ChoiceDialog.TAG
         }
-        if (parentFragmentManager.findFragmentByTag(AiChoiceDialog.TAG) != null) return
-        AiChoiceDialog.of(preference.key, step).also { it.setTargetFragment(this, 0) }.show(parentFragmentManager, AiChoiceDialog.TAG)
+        if (parentFragmentManager.findFragmentByTag(tag) != null) return
+        dialog.setTargetFragment(this, 0)
+        dialog.show(parentFragmentManager, tag)
     }
 
     /** A default chain's picker of one step, in Settings. */

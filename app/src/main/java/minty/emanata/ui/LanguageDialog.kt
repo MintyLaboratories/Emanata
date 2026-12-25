@@ -4,12 +4,11 @@ import android.app.Dialog
 import android.os.Bundle
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
-import androidx.preference.ListPreferenceDialogFragmentCompat
 import minty.emanata.R
 import minty.emanata.util.Languages
 
 /** The Language setting's list, ending in a line that says what a machine translation's asterisk means. */
-class LanguageDialog : ListPreferenceDialogFragmentCompat() {
+class LanguageDialog : ChoiceDialog() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = super.onCreateDialog(savedInstanceState) as AlertDialog
         if (Languages.shipped.none { it.machine }) return dialog

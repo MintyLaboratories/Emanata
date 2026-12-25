@@ -138,6 +138,17 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 
 A search ends after 11 minutes unless `-Demanata.library.minutes` says otherwise; `-Demanata.library.log` names a file that is told what it finds and did.
 
+### Random walks through the screens
+
+`RandomScreensTest` taps, holds and types on whatever the app shows, from the library to the reader and Settings, turns, resizes and darkens the device, changes its language, leaves and ends the app, and has other apps answer late. After each step nothing may have crashed, logged an exception or changed place, a tap must do something, and all that shows must be named for screen readers and in the app's language; closed screens must be let go of. The suite walks a few fixed seeds; these search longer, listing what they find in the file named, and repeat a failure from a file holding the seed and steps it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomScreensTest' -Demanata.screens.minutes=13 -Demanata.screens.seed=1000 -Demanata.screens.log=found.txt
+./gradlew :app:testDebugUnitTest --tests '*RandomScreensTest' -Demanata.screens.replay=steps.txt
+```
+
+When a screen is made again, dialogs held by a `DialogFragment`, those the walk lists as opened again (`KEPT`, such as Rename), and what was typed in any must come back. The app closes its other dialogs with their screen: the search counts them as "closes" and fails for none. A replay fails too where a step's view is not there.
+
 ### Test catalog
 
 `tools/test-catalog/opds_server.py` (Python 3, standard library) serves a folder of comics as an OPDS 1.2 catalog on 127.0.0.1, to check online catalogs on a device: `adb reverse tcp:4453 tcp:4453` lets the device reach it there. It can ask for a password, list a series page by page, answer slowly, send files whole and leave books out of its latest list. See its `--help`; its tests run with `py -m unittest discover tools/test-catalog`.

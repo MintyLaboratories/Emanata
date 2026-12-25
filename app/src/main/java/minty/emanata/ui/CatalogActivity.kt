@@ -234,7 +234,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val entered = level !== shown
         if (entered) {
             // What was typed to search it goes as the list is left; a folder's filter stays.
-            shown?.let { if (!it.isFolder) it.typed = "" }
+            shown?.let { if (!it.isFolder) model.type(it, "") }
             shown = level
         }
         if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) fitMenu(entered)
@@ -552,7 +552,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     @VisibleForTesting
     internal fun filter(text: String) {
         if (model.top.typed == text) return
-        model.top.typed = text
+        model.type(model.top, text)
         if (model.top.isFolder) render()
     }
 

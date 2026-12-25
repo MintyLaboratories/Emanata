@@ -226,7 +226,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         selectButton.setOnClickListener { selectExtras() }
         deleteButton.visibility = if (readOnly) View.GONE else View.VISIBLE
         deleteButton.setOnClickListener { confirmDelete() }
-        updateDeleteButton()
+        updateButtons()
 
         // Share folders are offered only while the setting is on: one reopened after it was turned off reads nothing.
         if (readOnly && !prefs.similarShares) {
@@ -322,6 +322,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         rows.clear()
         rows.addAll(found)
         tickAgain()
+        updateButtons()
         progress.visibility = View.GONE
         empty.setText(R.string.cleanup_nothing)
         updateEmpty()
@@ -544,7 +545,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         }
         adapter.notifyDataSetChanged()
         updateEmpty()
-        updateDeleteButton()
+        updateButtons()
     }
 
     /** Shows the similar-books bar saying [text]: with progress and Stop while [running], else with Compare. */
@@ -616,7 +617,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         for (group in books) group.files.drop(1).forEach { selected.add(it.absolutePath) }
         if (images.isNotEmpty()) Toast.makeText(this, R.string.dupes_images_left, Toast.LENGTH_LONG).show()
         adapter.notifyDataSetChanged()
-        updateDeleteButton()
+        updateButtons()
     }
 
     /** Ticks the files listed now that were ticked before the screen was made again; never one not listed. */
@@ -625,7 +626,6 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         val back = sizes().keys.filter { it in ticks.waiting }
         selected += back
         ticks.waiting -= back.toSet()
-        updateDeleteButton()
     }
 
     /** Ticks [file] or clears it, and shows it so in every other row listing it. */
@@ -633,7 +633,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         val path = file.absolutePath
         if (!selected.add(path)) selected.remove(path)
         for ((i, row) in rows.withIndex()) if (row !== from && path in sizesOf(row)) adapter.notifyItemChanged(i)
-        updateDeleteButton()
+        updateButtons()
     }
 
     /** The files [row] lists, with their sizes. */
@@ -647,7 +647,9 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /** Every file listed, with its size. */
     private fun sizes(): Map<String, Long> = buildMap { for (row in rows) putAll(sizesOf(row)) }
 
-    private fun updateDeleteButton() {
+    /** The buttons follow what is listed and ticked. */
+    private fun updateButtons() {
+        selectButton.isEnabled = rows.any { it is Row.Group }
         val sizes = sizes()
         val bytes = selected.sumOf { sizes[it] ?: 0L }
         deleteButton.isEnabled = selected.isNotEmpty()
@@ -700,7 +702,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             forget(deleted)
             updateEmpty()
             adapter.notifyDataSetChanged()
-            updateDeleteButton()
+            updateButtons()
         }
     }
 

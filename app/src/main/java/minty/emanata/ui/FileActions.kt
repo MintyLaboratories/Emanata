@@ -145,6 +145,7 @@ internal class FileActions(
     fun rename(file: File, typed: String? = null) {
         val input = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_TEXT
+            hint = activity.getString(R.string.page_info_name)
             if (typed != null) {
                 setText(typed)
                 setSelection(typed.length)

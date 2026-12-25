@@ -22,6 +22,7 @@ import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -193,6 +194,46 @@ class BookShareManyTest {
         } finally {
             BookShare.coverHold = {}
             taps.release()
+        }
+    }
+
+    @Test
+    fun shareTappedOnceSendsOnce() {
+        for (entries in listOf(listOf(book("first.cbz", 100)), listOf(book("first.cbz", 100), book("second.cbz", 50)))) {
+            val taps = Semaphore(0)
+            BookShare.coverHold = { taps.acquire() }
+            try {
+                Prefs(context).shareChoice = ShareChoice(title = true, cover = true, file = true)
+                var sent = 0
+                share.show(entries) { sent++ }
+                idle()
+                val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+                val button = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+                button.performClick()
+                idle()
+                // While the covers are made nothing is picked anew, and Share stays off.
+                for (id in listOf(R.id.share_title_row, R.id.share_title_check, R.id.share_cover_row, R.id.share_cover_check, R.id.share_file_row, R.id.share_file_check)) {
+                    assertFalse(context.resources.getResourceEntryName(id), dialog.findViewById<View>(id)!!.isEnabled)
+                }
+                dialog.findViewById<View>(R.id.share_file_row)!!.performClick()
+                assertFalse(button.isEnabled)
+                var turnedOn = false
+                taps.release(entries.size)
+                idleUntil("shared", step = {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    turnedOn = turnedOn || dialog.isShowing && button.isEnabled
+                }) { sent > 0 }
+                assertFalse("Share on again as the cover came", turnedOn)
+                awaitChooser()
+                awaitShareWork()
+                idle()
+                assertEquals(1, sent)
+                assertNotNull(shadowOf(context).nextStartedActivity)
+                assertNull(shadowOf(context).nextStartedActivity)
+            } finally {
+                BookShare.coverHold = {}
+                taps.release(2)
+            }
         }
     }
 

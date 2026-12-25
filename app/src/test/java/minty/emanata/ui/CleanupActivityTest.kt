@@ -146,8 +146,16 @@ class CleanupActivityTest {
     }
 
     @Test
+    fun withNoCopiesKeepOneOfEachIsOff() {
+        copies.drop(1).forEach { assertTrue(it.delete()) }
+        val (activity, _) = launch()
+        assertFalse(activity.findViewById<View>(R.id.cleanup_select).isEnabled)
+    }
+
+    @Test
     fun keepOneOfEachDeletesTheOtherCopies() {
         val (activity, list) = launch()
+        assertTrue(activity.findViewById<View>(R.id.cleanup_select).isEnabled)
         activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
         val delete = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
         assertTrue(delete.isEnabled)
@@ -158,6 +166,7 @@ class CleanupActivityTest {
         assertFalse(copies[2].exists())
         // Nothing left to compare: the group and its header are gone.
         assertEquals(0, list.adapter!!.itemCount)
+        assertFalse(activity.findViewById<View>(R.id.cleanup_select).isEnabled)
     }
 
     /** Taps Delete, confirms it and gives what is said of files left. */

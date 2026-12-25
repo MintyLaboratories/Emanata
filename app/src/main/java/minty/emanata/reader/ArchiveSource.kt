@@ -11,6 +11,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.Charset
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -201,6 +202,8 @@ class ArchiveSource(
             if (!loadedSizes.containsKey(index)) sizeOf(bytes)?.let { loadedSizes[index] = it }
             if (loadedSides.containsKey(index)) return Decoders.decode(bytes, target)
             return Decoders.findingSides({ loadedSides[index] = it }) { Decoders.decode(bytes, target) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to load archive entry ${page.path} (index $index)", t)
             throw t

@@ -719,6 +719,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The page the crop screen opened from here reads: this reader's own copy, known again after a restore. */
     private var cropSource: File? = null
 
+    /** The dialog asking for the page to go to, and its field. */
+    private var jump: Pair<AlertDialog, EditText>? = null
+
+    /** What was typed there before the reader was made again, until its book is open. */
+    private var jumpTyped: String? = null
+
     private val cropLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { deleteCropSource() }
 
@@ -760,6 +766,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         surround = ReaderSurround(this, findViewById(R.id.viewer_root), pager)
         applySurround()
         loadPrefs()
+        jumpTyped = savedInstanceState?.getString(STATE_JUMP)
         // A recreated reader (theme or language change, process death) continues at the book
         // page it showed, wherever the hidden pages and name charset stored now put it, turned as it
         // was; one still opening its book opens it as asked.
@@ -991,6 +998,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(STATE_JUMP, jump?.takeIf { (dialog, _) -> dialog.isShowing }?.second?.text?.toString() ?: jumpTyped)
         outState.putIntArray(STATE_ROTATION, spreadRotation.save())
         outState.putIntArray(STATE_IMAGE_TURN, imageTurn.save())
         outState.putString(STATE_CROP, cropSource?.path)
@@ -1169,6 +1177,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     override fun onDestroy() {
         super.onDestroy()
+        jump?.first?.dismiss()
         storageWatcher.stop()
         aiDot.release()
         handler.removeCallbacks(hideHint)
@@ -1959,6 +1968,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
             sayIncomplete(src)
+            jumpTyped?.let(::showJumpDialog)
         }
     }
 
@@ -6666,12 +6676,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .showKeepingFullscreen()
     }
 
-    private fun showJumpDialog() {
+    /** Asks for the page to go to; [typed] is what was in the field already. */
+    private fun showJumpDialog(typed: String = "") {
         if (source == null) return
+        jumpTyped = null
         stopAutoScroll()
         val input = EditText(this)
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         input.hint = getString(R.string.jump_hint)
+        input.append(typed)
         val container = LinearLayout(this).apply {
             setPadding(48, 24, 48, 0)
             addView(
@@ -6682,7 +6695,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 )
             )
         }
-        AlertDialog.Builder(this)
+        jump = AlertDialog.Builder(this)
             .setTitle(R.string.menu_jump)
             .setView(container)
             .setPositiveButton(R.string.ok) { _, _ ->
@@ -6692,7 +6705,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 else goTo((n - 1).coerceIn(0, count - 1))
             }
             .setNegativeButton(R.string.cancel, null)
-            .showTyping(input)
+            .showTyping(input) to input
     }
 
     // ------------------------------------------------------------------ crop / pages
@@ -6753,6 +6766,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"
         private const val STATE_CROP = "state_crop"
+        private const val STATE_JUMP = "state_jump"
 
         /** What processes the reader's pages, given its AI: that AI; tests put work they control in its place. */
         @VisibleForTesting

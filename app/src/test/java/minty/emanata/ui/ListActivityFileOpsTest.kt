@@ -1019,6 +1019,7 @@ class ListActivityFileOpsTest {
         assertFalse(dialog.check(R.id.share_file_check).isChecked)
         // Not a real book: no cover, so it cannot be picked.
         settle { !dialog.check(R.id.share_cover_check).isEnabled }
+        assertFalse(dialog.findViewById<View>(R.id.share_cover_row)!!.isEnabled)
         assertFalse(dialog.check(R.id.share_cover_check).isChecked)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.share_cover_none)!!.visibility)
 
@@ -1274,6 +1275,7 @@ class ListActivityFileOpsTest {
         activity.act(book.absolutePath, R.id.selection_rename)
         idle()
         val ask = latest()
+        assertEquals("Name", ask.edit().hint.toString())
         ask.edit().setText("two.cbz")
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         val renamed = File(shelf, "two.cbz")

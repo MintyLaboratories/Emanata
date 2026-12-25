@@ -2050,7 +2050,7 @@
     <string name="confirm_clear_favorites_title">Effacer tous les favoris ?</string>
     <string name="confirm_clear_favorites_msg">Retire tous les livres et dossiers favoris. Les fichiers sont conservés, tout comme l\'historique, les signets et les marques de lecture.</string>
     <string name="confirm_clear_cache_title">Vider le cache ?</string>
-    <string name="confirm_clear_cache_msg">Libère %1$s : miniatures, aperçus de pages, pages traitées, copies de fichiers réseau et d\'archives imbriquées, et informations lues dans les livres. Tout est recréé au besoin en relisant les livres, y compris sur les partages.</string>
+    <string name="confirm_clear_cache_msg">Libère %1$s : miniatures, aperçus de pages, pages traitées, copies de fichiers réseau et d\'archives imbriquées, informations lues dans les livres et icônes des sites de recherche. Tout est recréé au besoin en relisant les livres, y compris sur les partages.</string>
     <string name="confirm_clear_library_title">Effacer les données de la bibliothèque ?</string>
     <string name="confirm_clear_library_msg">Supprime tout ce qui est conservé sur vos livres et dossiers : favoris, marques de lecture et d\'abandon, historique, signets, pages masquées, paramètres propres à chaque livre et dossier, et liens des livres que vous avez partagés. Cette action est irréversible : pour garder ces données, exportez d\'abord une sauvegarde. Les statistiques de lecture, les paramètres et les partages réseau sont conservés.</string>
     <string name="confirm_clear_library_check">Les supprimer définitivement</string>

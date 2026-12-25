@@ -1818,7 +1818,7 @@
     <string name="confirm_clear_favorites_title">お気に入りをすべて消去しますか？</string>
     <string name="confirm_clear_favorites_msg">すべての本とフォルダがお気に入りから外れます。ファイル、履歴、しおり、既読マークは残ります。</string>
     <string name="confirm_clear_cache_title">キャッシュを消去しますか？</string>
-    <string name="confirm_clear_cache_msg">%1$sの空き容量を増やします。サムネイル、ページのプレビュー、処理済みのページ、ネットワーク上のファイルと入れ子のアーカイブのコピー、本から読み取った情報が消去されます。必要になると、共有フォルダの本も含めて本を読み取り直し、再作成します。</string>
+    <string name="confirm_clear_cache_msg">%1$sの空き容量を増やします。サムネイル、ページのプレビュー、処理済みのページ、ネットワーク上のファイルと入れ子のアーカイブのコピー、本から読み取った情報、検索サイトのアイコンが消去されます。必要になると、共有フォルダの本も含めて本を読み取り直し、再作成します。</string>
     <string name="confirm_clear_library_title">ライブラリのデータを消去しますか？</string>
     <string name="confirm_clear_library_msg">本とフォルダに関するすべての記録が削除されます: お気に入り・既読・断念のマーク、履歴、しおり、非表示ページ、本やフォルダごとの設定、共有した本のリンク。この操作は元に戻せません。残しておきたい場合は、先にバックアップをエクスポートしてください。読書統計、設定、ネットワーク共有フォルダは残ります。</string>
     <string name="confirm_clear_library_check">完全に削除する</string>

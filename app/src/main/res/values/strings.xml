@@ -2606,7 +2606,7 @@
     <string name="confirm_clear_favorites_msg">Removes every favorite book and folder. The files stay, as do history, bookmarks and read marks.</string>
     <string name="confirm_clear_cache_title">Clear cache?</string>
     <!-- %1$s: the size freed. -->
-    <string name="confirm_clear_cache_msg">Frees %1$s: thumbnails, page previews, processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
+    <string name="confirm_clear_cache_msg">Frees %1$s: thumbnails, page previews, processed pages, copies of network files and nested archives, facts read from books, and search sites\' icons. All are made again as needed, reading books again, on shares too.</string>
     <string name="confirm_clear_library_title">Clear library data?</string>
     <string name="confirm_clear_library_msg">Deletes everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages, every book\'s and folder\'s own settings, and the links of books you shared. This can\'t be undone: export a backup first to keep them. Reading statistics, settings and network shares stay.</string>
     <string name="confirm_clear_library_check">Delete them for good</string>

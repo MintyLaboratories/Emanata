@@ -2048,7 +2048,7 @@
     <string name="confirm_clear_favorites_title">¿Borrar todos los favoritos?</string>
     <string name="confirm_clear_favorites_msg">Quita todos los libros y carpetas favoritos. Se conservan los archivos, el historial, los marcadores y las marcas de leído.</string>
     <string name="confirm_clear_cache_title">¿Borrar la caché?</string>
-    <string name="confirm_clear_cache_msg">Libera %1$s: miniaturas, vistas previas de páginas, páginas procesadas, copias de archivos de red y de comprimidos anidados, y datos leídos de los libros. Todo se vuelve a crear cuando hace falta, leyendo los libros de nuevo, también los de carpetas de red.</string>
+    <string name="confirm_clear_cache_msg">Libera %1$s: miniaturas, vistas previas de páginas, páginas procesadas, copias de archivos de red y de comprimidos anidados, datos leídos de los libros e iconos de los sitios de búsqueda. Todo se vuelve a crear cuando hace falta, leyendo los libros de nuevo, también los de carpetas de red.</string>
     <string name="confirm_clear_library_title">¿Borrar los datos de la biblioteca?</string>
     <string name="confirm_clear_library_msg">Elimina todo lo que se guarda sobre tus libros y carpetas: favoritos, marcas de leído y abandonado, historial, marcadores, páginas ocultas, los ajustes propios de cada libro y carpeta, y los enlaces de los libros que has compartido. Esto no se puede deshacer: para conservarlos, exporta antes una copia de seguridad. Se conservan las estadísticas de lectura, los ajustes y las carpetas de red.</string>
     <string name="confirm_clear_library_check">Eliminarlos para siempre</string>

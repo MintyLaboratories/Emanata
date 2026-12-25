@@ -2163,7 +2163,7 @@
     <string name="confirm_clear_favorites_title">Usunąć wszystkie ulubione?</string>
     <string name="confirm_clear_favorites_msg">Wszystkie komiksy i foldery znikną z ulubionych. Pliki pozostaną, podobnie jak historia, zakładki i oznaczenia przeczytania.</string>
     <string name="confirm_clear_cache_title">Wyczyścić pamięć podręczną?</string>
-    <string name="confirm_clear_cache_msg">Zwolni się %1$s miejsca: usunięte zostaną miniatury, podglądy stron, przetworzone strony, kopie plików z sieci i zagnieżdżonych archiwów oraz dane odczytane z komiksów. W razie potrzeby wszystko zostanie utworzone ponownie, co wymaga ponownego odczytania komiksów, także z udziałów.</string>
+    <string name="confirm_clear_cache_msg">Zwolni się %1$s miejsca: usunięte zostaną miniatury, podglądy stron, przetworzone strony, kopie plików z sieci i zagnieżdżonych archiwów, dane odczytane z komiksów oraz ikony witryn do wyszukiwania. W razie potrzeby wszystko zostanie utworzone ponownie, co wymaga ponownego odczytania komiksów, także z udziałów.</string>
     <string name="confirm_clear_library_title">Wyczyścić dane biblioteki?</string>
     <string name="confirm_clear_library_msg">Usunięte zostanie wszystko, co aplikacja pamięta o komiksach i folderach: ulubione, oznaczenia przeczytania i porzucenia, historia, zakładki, ukryte strony, własne ustawienia komiksów i folderów oraz linki do udostępnionych komiksów. Tego nie można cofnąć: aby zachować te dane, najpierw wyeksportuj kopię zapasową. Statystyki czytania, ustawienia i udziały sieciowe pozostaną.</string>
     <string name="confirm_clear_library_check">Usuń je na zawsze</string>

@@ -1819,7 +1819,7 @@
     <string name="confirm_clear_favorites_title">要清空收藏吗？</string>
     <string name="confirm_clear_favorites_msg">移除所有收藏的书籍和文件夹。文件会保留，历史记录、书签和已读标记也会保留。</string>
     <string name="confirm_clear_cache_title">要清除缓存吗？</string>
-    <string name="confirm_clear_cache_msg">将释放 %1$s：包括缩略图、页面预览、处理过的页面、网络文件和嵌套压缩包的副本，以及从书籍中读取的信息。这些内容都会在需要时重新生成，届时会再次读取书籍，包括共享上的书籍。</string>
+    <string name="confirm_clear_cache_msg">将释放 %1$s：包括缩略图、页面预览、处理过的页面、网络文件和嵌套压缩包的副本、从书籍中读取的信息，以及搜索网站的图标。这些内容都会在需要时重新生成，届时会再次读取书籍，包括共享上的书籍。</string>
     <string name="confirm_clear_library_title">要清除书库数据吗？</string>
     <string name="confirm_clear_library_msg">删除应用保存的有关您的书籍和文件夹的所有内容：收藏、已读和弃读标记、历史记录、书签、隐藏的页面、每本书和每个文件夹的单独设置，以及您所分享书籍的链接。此操作无法撤消：如需保留，请先导出备份。阅读统计、设置和网络共享会保留。</string>
     <string name="confirm_clear_library_check">永久删除这些内容</string>

@@ -1934,7 +1934,7 @@
     <string name="confirm_clear_favorites_title">Alle Favoriten löschen?</string>
     <string name="confirm_clear_favorites_msg">Entfernt alle Bücher und Ordner aus den Favoriten. Die Dateien bleiben erhalten, ebenso Verlauf, Lesezeichen und Gelesen-Markierungen.</string>
     <string name="confirm_clear_cache_title">Cache leeren?</string>
-    <string name="confirm_clear_cache_msg">Gibt %1$s frei: Vorschaubilder, Seitenvorschauen, verarbeitete Seiten, Kopien von Netzwerkdateien und verschachtelten Archiven sowie aus Büchern gelesene Daten. Alles wird bei Bedarf neu erstellt; dafür werden Bücher erneut gelesen, auch auf Freigaben.</string>
+    <string name="confirm_clear_cache_msg">Gibt %1$s frei: Vorschaubilder, Seitenvorschauen, verarbeitete Seiten, Kopien von Netzwerkdateien und verschachtelten Archiven, aus Büchern gelesene Daten sowie Symbole von Such-Websites. Alles wird bei Bedarf neu erstellt; dafür werden Bücher erneut gelesen, auch auf Freigaben.</string>
     <string name="confirm_clear_library_title">Bibliotheksdaten löschen?</string>
     <string name="confirm_clear_library_msg">Löscht alles, was zu deinen Büchern und Ordnern gespeichert ist: Favoriten, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten, die eigenen Einstellungen aller Bücher und Ordner und die Links geteilter Bücher. Das kann nicht rückgängig gemacht werden: Exportiere vorher eine Sicherung, um diese Daten zu behalten. Lesestatistik, Einstellungen und Netzwerkfreigaben bleiben erhalten.</string>
     <string name="confirm_clear_library_check">Endgültig löschen</string>

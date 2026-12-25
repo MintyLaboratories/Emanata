@@ -21,7 +21,7 @@ enum class Presence {
 
 /**
  * Finds the [Presence] of items by path. [quick] never uses the network: a device item
- * by whether it exists, one not seen on a volume not mounted or without access to files as unreachable, one on a share removed
+ * by whether it exists, one on a volume not mounted, or not seen or not readable without access to files, as unreachable, one on a share removed
  * from the app as missing at once, one on a share failing now as unreachable, else from
  * what was last found there (a check made since nothing changed, its folder listed from
  * the share within [MEMO_MS], the stat kept, the listing of its folder kept). An item its folder does not
@@ -66,6 +66,9 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         /** True when something is at device [path]. */
         fun exists(path: String): Boolean
+
+        /** True when the app may read what is at device [path], asking Android anew. */
+        fun readable(path: String): Boolean = true
 
         /** True when the app may see the files on the device ([StorageAccess]). */
         fun seesFiles(): Boolean = true
@@ -113,10 +116,11 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         }
     }
 
-    /** What [quick] looked up for one list, kept for its next items: folder listings and whether volumes are mounted. */
+    /** What [quick] looked up for one list, kept for its next items: folder listings, whether volumes are mounted, and the access to files. */
     class Seen {
         internal val names = HashMap<String, Set<String>?>()
         internal val mounted = HashMap<String, Boolean>()
+        internal var seesFiles: Boolean? = null
     }
 
     /** The presence of [path] from what is known now; never asks a share. What it looks up goes in [seen], when given. */
@@ -207,9 +211,12 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
             val mounted = if (seen != null) seen.mounted.getOrPut(volume) { world.mounted(volume) } else world.mounted(volume)
             if (!mounted) return Found(Presence.UNREACHABLE, settled = true)
         }
+        val there = world.exists(path)
+        val sees = seen?.seesFiles ?: world.seesFiles().also { seen?.seesFiles = it }
+        // Without the access Android tells of names all the same; the app's own files, and those it made, are read without it.
         val found = when {
-            world.exists(path) -> Presence.PRESENT
-            world.seesFiles() -> Presence.MISSING
+            there && (sees || world.readable(path)) -> Presence.PRESENT
+            sees -> Presence.MISSING
             else -> Presence.UNREACHABLE
         }
         return Found(found, settled = true)
@@ -259,6 +266,8 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         }
 
         override fun exists(path: String): Boolean = File(path).exists()
+
+        override fun readable(path: String): Boolean = File(path).canRead()
 
         override fun mounted(root: String): Boolean = File(root).list() != null
 

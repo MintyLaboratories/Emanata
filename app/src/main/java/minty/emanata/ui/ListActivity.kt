@@ -2310,13 +2310,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ actions
 
-    /** Opens [entry]: a folder is browsed, a book read where the reader picks up ([ResumeMode]), a bookmark at its page. */
+    /** Opens [entry]: a folder is browsed, a book read where the reader picks up ([ResumeMode]), a bookmark at its page; one the app has no access to asks for it. */
     private fun openEntry(entry: BookEntry) {
         val presence = if (mode == TAB_BROWSE) entry.presence else presenceNow(entry)
         when {
             mode != TAB_BROWSE && presence == Presence.MISSING -> showMissing(entry)
             // Storage not mounted: nothing to try.
-            mode != TAB_BROWSE && presence == Presence.UNREACHABLE && !Remotes.isRemote(entry.path) -> toast(R.string.share_unreachable)
+            mode != TAB_BROWSE && presence == Presence.UNREACHABLE && !Remotes.isRemote(entry.path) ->
+                if (hasStorageAccess() || StorageRoots.unmounted(this, entry.path)) toast(R.string.share_unreachable) else requestStorageAccess()
             entry.isDir -> loadDirectory(entry.file)
             mode == TAB_HISTORY -> {
                 // The reader decides where to start (ResumeMode.start).

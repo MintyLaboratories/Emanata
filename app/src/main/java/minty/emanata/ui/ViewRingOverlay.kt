@@ -415,8 +415,10 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         hint?.let(root::removeView)
         this.items = items
         val room = room(root.parent as View)
+        val window = root.rootView
+        val most = RingPlan.most(min(window.width, window.height) / density)
         val text = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, RingPlan.TEXT_DP, activity.resources.displayMetrics)
-        val plan = RingPlan.of(items.size, left = room.left + room.right < 0, room, density, text, min(text, RingPlan.TEXT_DP * density)) { size, max, lines -> measure(items, size, max, lines) }
+        val plan = RingPlan.of(items.size, left = room.left + room.right < 0, room, density, text, min(text, RingPlan.TEXT_DP * density), most) { size, max, lines -> measure(items, size, max, lines) }
         this.plan = plan
         ring = RingView(activity, plan.shape, colors, onRing).also {
             it.bind(items)

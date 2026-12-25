@@ -16,6 +16,8 @@ import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.AccessibilityDelegateCompat
@@ -1103,12 +1105,13 @@ class PageAdapter(
         return listOf(context.getString(if (chapter.first > read.first) R.string.open_next_chapter else R.string.open_prev_chapter), number).listed(context)
     }
 
-    /** Names a page's image ([pageName]) to accessibility services, with what its placeholder says when it could not be loaded; their click is a tap in the middle, clear of the tap zones. */
+    /** Names a page's image ([pageName]) to accessibility services, with what its placeholder says when it could not be loaded, said at once to who is on it; their click is a tap in the middle, clear of the tap zones. */
     private inner class PageAccess(private val image: ZoomImageView) : AccessibilityDelegateCompat() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
             super.onInitializeAccessibilityNodeInfo(host, info)
             val card = image.drawable as? ErrorPageDrawable
             pageName(image)?.let { info.contentDescription = listOfNotNull(it, card?.title, card?.reason).listed(image.context) }
+            if (card != null && image.isAccessibilityFocused) info.liveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             info.isClickable = true
             info.addAction(AccessibilityActionCompat.ACTION_CLICK)
             if (onLongPress != null) info.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)
@@ -1778,7 +1781,17 @@ class PageAdapter(
         holder.shown[slot] = NO_PAGE
         holder.rough[slot] = false
         fillAround(holder)
+        tellAnew(image)
         ReadProbes.current?.shown(image, pageOf[image] ?: NO_PAGE, exact = true)
+    }
+
+    /** Tells accessibility services that [image] is described anew ([PageAccess]). */
+    private fun tellAnew(image: ZoomImageView) {
+        if (image.context.getSystemService(AccessibilityManager::class.java)?.isEnabled != true) return
+        @Suppress("DEPRECATION")
+        val event = AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        event.contentChangeTypes = AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION
+        image.sendAccessibilityEventUnchecked(event)
     }
 
     // ------------------------------------------------------------------ decoding

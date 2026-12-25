@@ -1,10 +1,17 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.os.Looper
 import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -18,7 +25,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -85,6 +94,40 @@ class PageAdapterFailureTest {
         val why = PageFailureText.of(context, DecodeException("Could not decode this JXL image"))
         assertEquals("Page 2, ${context.getString(R.string.error_load)}, $why", said(1))
         assertEquals("Page 1", said(0))
+        adapter.release()
+    }
+
+    /** Whoever is on a page as it fails hears why; a page beside it says so only once asked. */
+    @Test
+    fun aScreenReaderIsToldAsThePageItIsOnFails() {
+        shadowOf(context.getSystemService(AccessibilityManager::class.java)).apply {
+            setEnabled(true)
+            setTouchExplorationEnabled(true)
+        }
+        val adapter = PageAdapter(source = BrokenPageSource(), mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 0)
+        val why = "Page 2, ${context.getString(R.string.error_load)}, ${PageFailureText.of(context, DecodeException("Could not decode this JXL image"))}"
+        // Views tell only while they are on screen.
+        val screen = Robolectric.buildActivity(Activity::class.java).setup().get()
+        for (on in listOf(true, false)) {
+            val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)
+            val image = holder.images[0]
+            screen.setContentView(holder.itemView)
+            shadowOf(Looper.getMainLooper()).idle()
+            if (on) assertTrue(image.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+            // What a service finds as it hears that the page is described anew.
+            val told = ArrayList<Pair<String, Int>>()
+            (image.parent as View).accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+                    if (event.contentChangeTypes and AccessibilityEvent.CONTENT_CHANGE_TYPE_CONTENT_DESCRIPTION != 0) {
+                        told += child.createAccessibilityNodeInfo().let { it.contentDescription.toString() to it.liveRegion }
+                    }
+                    return true
+                }
+            }
+            adapter.onBindViewHolder(holder, 1)
+            idleUntil("page 1 failed") { image.drawable is ErrorPageDrawable }
+            assertEquals(listOf(why to if (on) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE), told)
+        }
         adapter.release()
     }
 

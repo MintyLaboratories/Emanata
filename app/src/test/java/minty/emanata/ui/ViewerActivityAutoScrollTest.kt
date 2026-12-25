@@ -372,6 +372,62 @@ class ViewerActivityAutoScrollTest {
     }
 
     @Test
+    fun aSwipePausesItWithTheChipInViewAndEndsItWithout() {
+        prefs.detectDirection = false
+        prefs.autoSpeed = 45f
+        prefs.keepScreenOn = false
+        prefs.autoNext = false
+        book = Fixtures.zip(File(tmp.root, "Long.cbz"), *(0 until 12).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(0)) }.toTypedArray())
+        for (strip in listOf(false, true)) for (chip in listOf(true, false)) {
+            val name = "strip: $strip, chip: $chip"
+            prefs.readingDir = if (strip) "ttb" else "ltr"
+            prefs.pageMode = if (strip) "continuous" else "paged"
+            val viewer = launch()
+            viewer.scrollWithoutBars()
+            // No picture decodes in a strip to tap.
+            fun showBars() = viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            if (chip) {
+                showBars()
+                viewer.tap(R.id.auto_play)
+                assertTrue(name, viewer.running())
+            }
+            pass(200)
+            val list = viewer.findViewById<RecyclerView>(R.id.viewer_vertical)
+            fun at() = if (strip) list.computeVerticalScrollOffset() else page(viewer)
+            val from = at()
+            val root = viewer.findViewById<View>(R.id.viewer_root)
+            val t = SystemClock.uptimeMillis()
+            // From right to left, or upward from above the chip.
+            fun touch(action: Int, part: Float) {
+                val x = root.width * if (strip) 0.5f else part
+                val y = root.height * if (strip) part - 0.15f else 0.4f
+                viewer.dispatchTouchEvent(MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, x, y, 0))
+            }
+            touch(MotionEvent.ACTION_DOWN, 0.7f)
+            for (i in 1..8) {
+                pass(10)
+                touch(MotionEvent.ACTION_MOVE, 0.7f - 0.06f * i)
+            }
+            touch(MotionEvent.ACTION_UP, 0.22f)
+            pass(2_000)
+            val landed = at()
+            assertTrue("$name: from $from to $landed", landed > from)
+            pass(3 * AutoScroll.pageMs(45f))
+            assertEquals(name, landed, at())
+            assertFalse(name, flagged(viewer))
+            if (!chip) showBars()
+            assertEquals(name, chip, viewer.chipShown())
+            if (chip) {
+                assertFalse(name, viewer.running())
+                viewer.tap(R.id.auto_play)
+                pass(AutoScroll.pageMs(45f) + 100)
+                assertTrue(name, at() > landed)
+            }
+            viewer.finish()
+        }
+    }
+
+    @Test
     fun aJumpPausesItWithTheChipInView() {
         prefs.autoSpeed = 45f
         val viewer = launch()

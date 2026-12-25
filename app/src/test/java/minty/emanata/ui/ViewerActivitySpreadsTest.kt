@@ -889,6 +889,27 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun pagesPairOnceTheScreenStaysInLandscapeAfterAWidePage() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-003")), 2)
+        viewer.sizesRead()
+        try {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, viewer.requestedOrientation)
+            viewer.turn("land")
+            viewer.next()
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, viewer.requestedOrientation)
+            // It may turn back to portrait yet.
+            assertEquals(8, viewer.items())
+            idleFor(1_000)
+            // The device held in landscape too, it stays: [1] [2] [3] [4 5] [6 7] [8].
+            assertEquals(6, viewer.items())
+            assertEquals("4 / 8", viewer.indicator())
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
+    }
+
+    @Test
     fun turningTheScreenThereAndBackKeepsTheHalfRead() {
 
         prefs.twoPage = TwoPage.LANDSCAPE

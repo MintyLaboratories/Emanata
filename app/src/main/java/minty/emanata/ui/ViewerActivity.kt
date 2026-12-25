@@ -1177,6 +1177,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         handler.removeCallbacks(seekHoldUp)
         handler.removeCallbacks(checkShareWait)
         handler.removeCallbacks(releaseScans)
+        handler.removeCallbacks(stayedTurned)
         handler.removeCallbacks(followDownloads)
         stopAutoScroll()
         openJob?.cancel()
@@ -3206,10 +3207,29 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         adapter?.refreshTurns()
         // A lock let go first: a turn to landscape asked for after it wins.
         updateImageLock()
+        val held = spreadRotation.held >= 0
         spreadRotation.show(widePageShown(), prefs.widePages == WidePages.ORIENTATION, landscape(), screenOrientation(), unsure)?.let { requestTurn(it) }
+        if (held && spreadRotation.held < 0) awaitTurnBack()
         adapter?.turned = spreadRotation.held >= 0
         watchUpright()
         placeAiDot()
+    }
+
+    /**
+     * The screen no longer held for a wide page, pages are laid out for the way it turns back ([useSpread]).
+     * The device turned meanwhile, or its orientation picked, it stays: they are laid out for that in [TURN_BACK_MS].
+     */
+    private fun awaitTurnBack() {
+        handler.removeCallbacks(stayedTurned)
+        handler.postDelayed(stayedTurned, TURN_BACK_MS)
+    }
+
+    private val stayedTurned = Runnable {
+        if (source == null || useSpread() == spread) return@Runnable
+        // As a layout of its own ([relayout]), not under a finger.
+        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || brightnessDragged) return@Runnable awaitTurnBack()
+        attach()
+        syncSheet()
     }
 
     /** Locks the screen while the page on screen is drawn turned ([imageTurn]); lets it go back to the reader's own orientation otherwise. */
@@ -4958,7 +4978,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun setOrientationLock(value: Int) {
         imageTurn.choose()
+        val held = spreadRotation.held >= 0
         requestedOrientation = spreadRotation.choose(value)
+        if (held) awaitTurnBack()
         adapter?.let {
             it.turned = false
             // The page the screen was turned for is declined: it shows at the size the reader picked.
@@ -6726,7 +6748,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** How long [learnSize] gathers sizes before laying the book out again. */
         private const val LEARN_DELAY_MS = 300L
 
+        /** How long the screen may take to turn back once no longer held for a wide page ([awaitTurnBack]). */
+        private const val TURN_BACK_MS = 1_000L
+
         /** How long the open book's scans wait at most for its first page to show ([startScans]). */
+
         private const val SCAN_HOLD_MS = 2_000L
 
         /** [timeShareWait]'s item while a book opens. */

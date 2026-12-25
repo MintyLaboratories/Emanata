@@ -216,6 +216,7 @@
     <string name="docs_edit_title">Ordner aus anderer App bearbeiten</string>
     <string name="docs_remove_title">Ordner aus anderer App entfernen?</string>
     <string name="docs_denied">Kein Zugriff: Füge ihn neu hinzu</string>
+    <string name="docs_refused">Kein Zugriff: Die App, aus der es stammt, hat ihn verweigert</string>
     <string name="docs_missing">Ordner nicht gefunden</string>
     <string name="docs_denied_named">%1$s ist nicht mehr lesbar: Füge den Ordner neu hinzu</string>
     <string name="docs_missing_named">%1$s gibt es nicht mehr</string>
@@ -234,9 +235,8 @@
     <string name="brightness_indicator">Bildschirmhelligkeit %1$d %%</string>
     <string name="menu_show_hidden">Versteckte Dateien anzeigen</string>
     <string name="menu_hide_hidden">Versteckte Dateien ausblenden</string>
-    <string name="grid_size">Rastergröße</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Rasterspalten</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Details</string>
     <string name="detail_hidden">Ohne</string>
     <string name="detail_comfortable">Luftig</string>
@@ -378,6 +378,8 @@
     <string name="missing_skipped">Nicht erreicht: %1$s. Bücher, die zuletzt dort waren, werden behalten.</string>
     <string name="missing_maybe_moved">Nicht ausgewählt: Es könnte an einen nicht erreichten Speicherort verschoben worden sein</string>
     <string name="missing_changed">Nicht ausgewählt: Unter diesem Pfad liegt jetzt eine andere Datei, vielleicht dieses Buch nach einer Bearbeitung</string>
+    <string name="missing_unread">Nicht ausgewählt: Die Datei unter seinem Pfad konnte nicht gelesen werden</string>
+    <string name="missing_linked">Nicht ausgewählt: Es lag zuletzt in einem verknüpften Ordner, der nicht durchsucht wird</string>
     <string name="missing_bare">Nicht ausgewählt: Am Speicherort sind derzeit keine Bücher, vielleicht fehlt ein Laufwerk</string>
     <string name="missing_unknown_title">Unbekanntes Buch %1$s</string>
     <string name="missing_unknown_place">Nicht ausgewählt: Wo es war, ist nicht bekannt</string>
@@ -680,6 +682,7 @@
     <string name="file_gone">%1$s ist nicht mehr vorhanden</string>
     <string name="file_altered">%1$s wurde nach der Auswahl geändert und daher nicht angerührt</string>
     <string name="file_kept">%1$s wurde behalten: Der Vorgang davor wurde nicht abgeschlossen</string>
+    <string name="file_kept_needless">%1$s wurde behalten: Für den Vorgang davor gab es nichts zu tun</string>
     <string name="file_unrestored">%1$s wurde nach dem unterbrochenen Einbetten noch nicht wiederhergestellt; versuche es später noch einmal</string>
     <string name="file_damaged">%1$s ist beschädigt und enthält vielleicht mehr Seiten, als auffindbar sind; daher blieb alles unverändert</string>
     <string name="file_in_read_only">%1$s liegt an einem schreibgeschützten Speicherort</string>
@@ -998,6 +1001,10 @@
         <item quantity="one">%1$s; %3$s konnte nicht vollständig gelöscht werden, der Rest liegt noch neben der neuen Datei</item>
         <item quantity="other">%1$s; %2$d Ordner konnten nicht vollständig gelöscht werden, der Rest liegt noch neben den neuen Dateien: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s wurde neben der neuen Datei behalten, da Favorit und Lesestellen nicht gespeichert werden konnten; prüfe den freien Speicherplatz</item>
+        <item quantity="other">%1$s; %2$d Ordner (%3$s) wurden neben ihren neuen Dateien behalten, da ihre Favoriten und Lesestellen nicht gespeichert werden konnten; prüfe den freien Speicherplatz</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d neue Datei liegt in %3$s</item>
         <item quantity="other">%1$s; %2$d neue Dateien liegen in %3$s</item>
@@ -1244,6 +1251,7 @@
     <string name="page_info_ai_held">Wartet auf deine Zustimmung zum Download: %1$s</string>
     <string name="page_info_ai_allow">Zulassen</string>
     <string name="page_info_ai_done">Verarbeitet</string>
+    <string name="page_info_ai_failed">Auf dieser Seite fehlgeschlagen: %1$s</string>
     <string name="ai_plain_timeout">würde zu lange dauern</string>
     <string name="ai_plain_too_large">zu groß (Ergebnisse sind auf %1$d MP begrenzt)</string>
     <string name="ai_plain_translucent">enthält Transparenz</string>
@@ -1896,7 +1904,7 @@
     <string name="restore_done">Sicherung wiederhergestellt</string>
     <string name="restore_partly">Sicherung nur teils wiederhergestellt; prüfe den freien Speicherplatz</string>
     <string name="restore_failed">Diese Datei ist keine Emanata-Sicherung</string>
-    <string name="restore_confirm">Favoriten, Verlauf, Lesezeichen, Gelesen-Markierungen, Statistik und Einstellungen durch die aus einer Sicherungsdatei ersetzen? Ihre Netzwerkfreigaben und Onlinekataloge werden hinzugefügt.</string>
+    <string name="restore_confirm">Favoriten, Verlauf, Lesezeichen, Gelesen-Markierungen, Statistik und Einstellungen durch die aus einer Sicherungsdatei ersetzen? Ihre Netzwerkfreigaben und Onlinekataloge werden hinzugefügt. Deine eigenen Designs werden ersetzt, falls die Datei welche enthält.</string>
     <string name="restore_choose">Datei auswählen…</string>
     <string name="backup_locked_title">Passwort der Sicherung eingeben</string>
     <string name="backup_locked_msg">Es entschlüsselt die Passwörter der Freigaben und die Katalogadressen. Wenn du es überspringst, fragen Freigaben beim Öffnen nach ihrem Passwort und OPDS-Kataloge nach ihrer Adresse.</string>
@@ -1925,7 +1933,7 @@
     <string name="confirm_clear_favorites_title">Alle Favoriten löschen?</string>
     <string name="confirm_clear_favorites_msg">Entfernt alle Bücher und Ordner aus den Favoriten. Die Dateien bleiben erhalten, ebenso Verlauf, Lesezeichen und Gelesen-Markierungen.</string>
     <string name="confirm_clear_cache_title">Cache leeren?</string>
-    <string name="confirm_clear_cache_msg">Gibt %1$s frei: Vorschaubilder, Seitenvorschauen, verarbeitete Seiten, Kopien von Netzwerkdateien und verschachtelten Archiven sowie aus Büchern gelesene Daten. Alles wird bei Bedarf neu erstellt; dafür werden Bücher erneut gelesen, auch auf Freigaben.</string>
+    <string name="confirm_clear_cache_msg">Gibt %1$s frei: Vorschaubilder, Seitenvorschauen, verarbeitete Seiten, Kopien von Netzwerkdateien und verschachtelten Archiven, aus Büchern gelesene Daten sowie Symbole von Such-Websites. Alles wird bei Bedarf neu erstellt; dafür werden Bücher erneut gelesen, auch auf Freigaben.</string>
     <string name="confirm_clear_library_title">Bibliotheksdaten löschen?</string>
     <string name="confirm_clear_library_msg">Löscht alles, was zu deinen Büchern und Ordnern gespeichert ist: Favoriten, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten, die eigenen Einstellungen aller Bücher und Ordner und die Links geteilter Bücher. Das kann nicht rückgängig gemacht werden: Exportiere vorher eine Sicherung, um diese Daten zu behalten. Lesestatistik, Einstellungen und Netzwerkfreigaben bleiben erhalten.</string>
     <string name="confirm_clear_library_check">Endgültig löschen</string>

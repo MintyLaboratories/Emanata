@@ -51,7 +51,8 @@ internal class RingView(context: Context, private val shape: RingShape, private 
         fun onHeld(i: Int)
     }
 
-    private val dp = resources.displayMetrics.density
+    /** A dp at the ring's usual size, larger with the ring. */
+    private val dp = resources.displayMetrics.density * shape.scale
 
     /** Half this view's side: the ring's outer edge, lit, and its shadow. */
     private val half = shape.outer + shape.grow + SHADOW_DP * dp

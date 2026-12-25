@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Activity
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
@@ -16,6 +17,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
@@ -49,6 +51,8 @@ import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.whileNotStored
 import minty.emanata.testing.whileOnItsWay
+import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.ThemePresets
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import org.junit.After
@@ -97,6 +101,8 @@ class SettingsBackupTest {
     @After
     fun tearDown() {
         ShareStore.defaultBox = before
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        LiveTheme.resetForTest()
     }
 
     /** The settings, opened. */
@@ -457,6 +463,67 @@ class SettingsBackupTest {
         idleUntil("the backup told restored") { ShadowToast.getTextOfLatestToast() != null }
         assertEquals(context.getString(told), ShadowToast.getTextOfLatestToast())
     }
+
+    private val locales get() = context.getSystemService(LocaleManager::class.java)
+
+    /** Restores a backup made with [settings] over the defaults, then does [next]: the app's language each time a screen was made again meanwhile, and at the end. */
+    private fun languagesOnRestoring(next: () -> Unit = {}, settings: Prefs.() -> Unit): List<String> {
+        val prefs = Prefs(context).apply(settings)
+        val backup = Backup.export(context, deviceId = "elsewhere", password = null)
+        prefs.reset()
+        restore(backup.byteInputStream())
+        val made = ArrayList<String>()
+        (context as Application).registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                made += locales.applicationLocales.toLanguageTags()
+            }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        awaitRestored()
+        shadowOf(Looper.getMainLooper()).idle()
+        next()
+        shadowOf(Looper.getMainLooper()).idle()
+        return made + locales.applicationLocales.toLanguageTags()
+    }
+
+    /** From Android 13 the system does, which Robolectric's does not; one recreated here beside that would keep the old language. */
+    @Test
+    fun aRestoredLanguageLeavesMakingTheScreenAgainToTheSystem() = assertEquals(listOf("pl"), languagesOnRestoring { localeTag = "pl" })
+
+    @Test
+    fun aRestoreInTheLanguageShownMakesTheScreenAgain() {
+        assertEquals(listOf("", ""), languagesOnRestoring { volumeKeys = true })
+        // The device's own, by name: the texts stay as they are.
+        assertEquals(listOf("en-US", "en-US"), languagesOnRestoring { localeTag = "en-US" })
+    }
+
+    @Test
+    fun aRestoredLanguageComesOnlyAfterDarkModeMadeTheScreenAgain() {
+        assertEquals(listOf("", "pl"), languagesOnRestoring {
+            theme = "dark"
+            localeTag = "pl"
+        })
+    }
+
+    /** A screen lies behind the settings, which are left right after the restore. */
+    private fun languagesOnRestoringATheme(tag: String): List<String> {
+        Robolectric.buildActivity(AboutActivity::class.java).setup().pause().stop()
+        return languagesOnRestoring(next = { controller.pause() }) {
+            themePreset = ThemePresets.INK
+            localeTag = tag
+        }
+    }
+
+    @Test
+    fun aRestoredThemeMakesTheScreenBehindAgainAsTheSettingsAreLeft() = assertEquals(listOf("", "", ""), languagesOnRestoringATheme("system"))
+
+    @Test
+    fun aRestoredThemeAndLanguageLeaveTheScreenBehindToTheSystem() = assertEquals(listOf("pl"), languagesOnRestoringATheme("pl"))
 
     @Test
     fun aWrongPasswordIsSaidAndRestoresNothingThenTheRightOneRestoresAll() {

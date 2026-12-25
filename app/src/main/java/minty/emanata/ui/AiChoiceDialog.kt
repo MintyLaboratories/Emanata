@@ -7,6 +7,7 @@ import androidx.preference.ListPreference
 import androidx.preference.PreferenceDialogFragmentCompat
 import minty.emanata.R
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.Models
 import minty.emanata.data.Prefs
 
 /**
@@ -42,7 +43,7 @@ class AiChoiceDialog : PreferenceDialogFragmentCompat() {
         super.onPrepareDialogBuilder(builder)
         val pref = list
         val step = AiStep.valueOf(requireArguments().getString(ARG_STEP)!!)
-        val current = pref.value?.takeIf { it != Prefs.AI_NONE }
+        val current = Models.at(step, pref.value)?.id
         val keepSimple = Prefs(requireContext()).keepSimple
         val open = saved?.getStringArrayList(STATE_OPEN).orEmpty()
         val y = saved?.takeIf { it.containsKey(STATE_Y) }?.getInt(STATE_Y)

@@ -1,8 +1,12 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.app.LocaleManager
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Bundle
 import android.os.LocaleList
 import android.os.Looper
 import android.widget.TextView
@@ -12,6 +16,7 @@ import androidx.core.os.LocaleListCompat
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
@@ -32,6 +37,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
@@ -133,6 +139,76 @@ class SettingsLanguageTest {
         assertEquals("en-US", context.getSystemService(LocaleManager::class.java).applicationLocales.toLanguageTags())
         assertEquals("en-US", Prefs(context).exportAll()["pref_locale"])
         assertEquals("en-US", settings().list("pref_locale").value)
+    }
+
+    /** The settings, and every screen made from now on. */
+    private fun watched(): Pair<ActivityController<SettingsActivity>, List<Activity>> {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        val made = ArrayList<Activity>()
+        context.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                made += activity
+            }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        return controller to made
+    }
+
+    private fun ActivityController<SettingsActivity>.fragment() =
+        get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+
+    /** The system makes the screens again, which Robolectric's does not. */
+    @Test
+    fun aChoiceLeavesMakingTheScreenAgainToTheSystem() {
+        val (controller, made) = watched()
+        for (tag in listOf("pl", "en-US", "system")) {
+            assertTrue(controller.fragment().list("pref_locale").callChangeListener(tag))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(tag, Locales.chosen(context))
+        }
+        assertEquals(emptyList<Activity>(), made)
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun beforeAndroid13AChoiceMakesTheScreenAgainOnceInTheNewLanguage() {
+        val (controller, made) = watched()
+        controller.fragment().list("pref_locale").callChangeListener("pl")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf<Activity>(controller.get()), made)
+        assertEquals("Ustawienia", controller.get().title.toString())
+        assertEquals("Anuluj", controller.fragment().list("pref_locale").negativeButtonText)
+    }
+
+    @Test
+    fun theSettingsStayScrolledAsTheLanguageChanges() {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        fun rows() = controller.fragment().listView.layoutManager as LinearLayoutManager
+        rows().scrollToPositionWithOffset(12, 0)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(12, rows().findFirstVisibleItemPosition())
+        RuntimeEnvironment.setQualifiers("+pl-rPL")
+        controller.configurationChange()
+        // Robolectric puts the new screen in no window yet.
+        if (!controller.fragment().listView.isAttachedToWindow) controller.visible()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Anuluj", controller.fragment().list("pref_locale").negativeButtonText)
+        assertEquals(12, rows().findFirstVisibleItemPosition())
+    }
+
+    /** So the screens behind the settings, the reader too, are made again in it as they show. */
+    @Test
+    fun noScreenKeepsThroughAChangeOfLanguage() {
+        val screens = context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_ACTIVITIES).activities!!.filter { it.name.startsWith("minty.emanata.ui.") }
+        assertTrue(screens.any { it.name == ViewerActivity::class.java.name })
+        assertEquals(emptyList<String>(), screens.filter { it.configChanges and ActivityInfo.CONFIG_LOCALE != 0 }.map { it.name })
     }
 
     @Test

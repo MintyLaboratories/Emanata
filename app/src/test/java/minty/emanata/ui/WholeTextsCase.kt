@@ -228,7 +228,7 @@ abstract class WholeTextsCase {
         SortFilterDialog.create(activity, prefs, tab, SortFilterDialog.SORT, {}, {}).apply { show() }.look("sort and filter", found)
         TabViewDialogs.showTabView(activity, prefs, tab).look("view", found)
         TabViewDialogs.showDetail(activity, prefs, tab).look("details", found)
-        TabViewDialogs.showGridSize(activity, prefs, tab).look("grid size", found)
+        TabViewDialogs.showColumns(activity, prefs, tab).look("grid columns", found)
         TabViewDialogs.showDensity(activity, prefs, tab).look("density", found)
         ToolbarButtonsDialog.show(activity, prefs).look("toolbar buttons", found)
         MoreActionsDialog.show(activity, prefs).look("more actions", found)

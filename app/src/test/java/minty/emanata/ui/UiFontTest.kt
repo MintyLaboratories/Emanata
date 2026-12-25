@@ -461,10 +461,6 @@ class UiFontTest {
             assertTrue("$i drawn alike twice", drawn(make(narrow)).sameAs(drawn(make(narrow))))
             assertFalse("$i", drawn(make(narrow)).sameAs(drawn(make(system))))
         }
-        val grids = listOf(system, narrow).map { a ->
-            Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888).also { GridPicker(a).run { layout(0, 0, 900, 1200); draw(Canvas(it)) } }
-        }
-        assertFalse(grids[0].sameAs(grids[1]))
     }
 
     // ------------------------------------------------------------------ the reader

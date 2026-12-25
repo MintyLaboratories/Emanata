@@ -48,8 +48,12 @@ class MissingBooks(
      */
     data class Progress(val location: String, val folders: Int, val books: Int, val checked: Int = 0, val checking: Int = 0)
 
-    /** Why a book is listed: [GONE] from where it was last seen, a [CHANGED] file there now, maybe the file there or one found elsewhere that could not be read ([UNREAD]), or no place known ([UNKNOWN]). */
-    enum class Why { GONE, CHANGED, UNREAD, UNKNOWN }
+    /**
+     * Why a book is listed: [GONE] from where it was last seen, a [CHANGED] file there now, one
+     * there that could not be read ([UNREAD]), last seen in a folder on a share listed as a link, which
+     * is not walked ([LINKED]), maybe a file found elsewhere that could not be read ([ELSEWHERE]), or no place known ([UNKNOWN]).
+     */
+    enum class Why { GONE, CHANGED, UNREAD, LINKED, ELSEWHERE, UNKNOWN }
 
     /** A book kept for, found nowhere: its [id], where it was last [seen] (null when not known), what is [kept] for it, [why]. */
     data class Missing(val id: BookId, val seen: Library.Seen?, val kept: Library.Kept, val why: Why = Why.GONE)
@@ -224,7 +228,9 @@ class MissingBooks(
             }
             val why = when {
                 id in changed -> Why.CHANGED
-                id in unsure || !FolderReads.isLooseImage(s.path) && (sizes[id]?.let { it in unread } ?: unread.isNotEmpty()) || links.any { s.path.startsWith("$it/") } -> Why.UNREAD
+                id in unsure -> Why.UNREAD
+                links.any { s.path.startsWith("$it/") } -> Why.LINKED
+                !FolderReads.isLooseImage(s.path) && (sizes[id]?.let { it in unread } ?: unread.isNotEmpty()) -> Why.ELSEWHERE
                 else -> Why.GONE
             }
             missing += Missing(id, s, kept.getValue(id), why)
@@ -254,7 +260,8 @@ class MissingBooks(
                 when {
                     at !is AtPath -> skipped += nameOf(seen.getValue(book.id).location)
                     at.id == book.id -> Unit
-                    !at.present -> still[book.id] = book.why
+                    // What could not be read went since: it may have been the book, moved.
+                    !at.present -> still[book.id] = if (book.why == Why.UNREAD) Why.ELSEWHERE else book.why
                     else -> still[book.id] = if (at.read) Why.CHANGED else Why.UNREAD
                 }
             }

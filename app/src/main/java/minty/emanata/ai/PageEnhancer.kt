@@ -540,14 +540,15 @@ class ReaderAi internal constructor(
 
     /**
      * What [enhanceNow] judged of a page: its sizes as the thresholds see them, and the models
-     * that run; null each while unknown. The chain's [models] as the steps saw them, and the
-     * upscalers [skipped] for the output cap.
+     * that run; null each while unknown. The chain's [models] as the steps saw them, the
+     * upscalers [skipped] for the output cap, and the filters that [failed] on it.
      */
     private class Judgment {
         var sizes: Judged? = null
         var steps: List<ChainStep>? = null
         var models: List<ChainModel> = emptyList()
         var skipped: List<Int> = emptyList()
+        val failed = LinkedHashSet<AiModel>()
     }
 
     /** What [outcome] of a page [judged] says for its Page info, [chain] running on it; null when there is nothing new to say (put off). */
@@ -568,7 +569,7 @@ class ReaderAi internal constructor(
         val fallback = steps.firstOrNull { it.fallback }?.let { (judged.models.getOrNull(it.index)?.over as? Oversize.TwoX)?.model }
         return AiNote(
             sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half },
-            skipped.map { chain[it] }, named { it.fallback }, fallback, named { it.shrunk }
+            skipped.map { chain[it] }, named { it.fallback }, fallback, named { it.shrunk }, if (why == null) judged.failed.toList() else emptyList()
         )
     }
 
@@ -668,8 +669,8 @@ class ReaderAi internal constructor(
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                var failed = false
-                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { failed = true }, ::limitsFor)
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { judged.failed += it }, ::limitsFor)
+                val failed = judged.failed.isNotEmpty()
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
                     else -> AiOutcome.Skipped(whyNone(run, failed))
@@ -751,11 +752,11 @@ class ReaderAi internal constructor(
      * [limits] gives its time from the models that run, the steps and each step's work in pixels.
      * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
      * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made,
-     * [filterFailed] that a filter failed on the page, which went on without it.
+     * [filterFailed] about a filter that failed on the page, which went on without it.
      */
     private fun runSteps(
         ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
-        making: (Long) -> Unit, filterFailed: () -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
+        making: (Long) -> Unit, filterFailed: (AiModel) -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
     ): ChainRun {
         val runs = ready.runs
         val sessions = ready.sessions
@@ -764,7 +765,7 @@ class ReaderAi internal constructor(
         val filters = runs.withIndex().mapNotNull { (i, m) ->
             val variant = (m as? BuiltInModel)?.variant
             when {
-                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen, failed = filterFailed) } }
+                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen) { filterFailed(m) } } }
                 m is BuiltInModel && m.scale > 1 -> i to PageFilter { p, gray, stop ->
                     val (w, h) = AiPages.outputSize(p.width, p.height, m.scale, cap)
                     Traces.section("pixel art") { PixelArt.scale(p, w, h, gray, threads, stop) }

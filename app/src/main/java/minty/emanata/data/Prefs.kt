@@ -386,8 +386,7 @@ class Prefs(context: Context) {
         val def = TabView.defaultFor(tab)
         return TabView(
             grid = bool(viewKey(tab, VIEW_GRID), def.grid),
-            columns = integer(viewKey(tab, VIEW_COLUMNS), def.columns).coerceIn(0, TabView.MAX_CELLS),
-            rows = integer(viewKey(tab, VIEW_ROWS), def.rows).coerceIn(0, TabView.MAX_CELLS),
+            columns = integer(viewKey(tab, VIEW_COLUMNS), def.columns).coerceIn(0, TabView.MAX_COLUMNS),
             density = ListDensity.of(sp.getString(viewKey(tab, VIEW_DENSITY), null)),
             detail = DetailDisplay.of(sp.getString(viewKey(tab, VIEW_DETAIL), null))
         )
@@ -468,16 +467,8 @@ class Prefs(context: Context) {
 
     fun setGrid(tab: String, grid: Boolean) = put(viewKey(tab, VIEW_GRID), grid)
 
-    /** Grid [columns] across and [rows] per screen height; 0 is auto. */
-    fun setGridSize(tab: String, columns: Int, rows: Int) {
-        sp.edit()
-            .putInt(viewKey(tab, VIEW_COLUMNS), columns.coerceIn(0, TabView.MAX_CELLS))
-            .putInt(viewKey(tab, VIEW_ROWS), rows.coerceIn(0, TabView.MAX_CELLS))
-            .apply()
-    }
-
-    /** Grid [columns] across, 0 auto; rows stay as they are. */
-    fun setGridColumns(tab: String, columns: Int) = put(viewKey(tab, VIEW_COLUMNS), columns.coerceIn(0, TabView.MAX_CELLS))
+    /** Grid [columns] across; 0 is auto. */
+    fun setGridColumns(tab: String, columns: Int) = put(viewKey(tab, VIEW_COLUMNS), columns.coerceIn(0, TabView.MAX_COLUMNS))
 
     /** How [tab] orders its entries. */
     fun sort(tab: String): TabSort {
@@ -932,7 +923,6 @@ class Prefs(context: Context) {
 
         private const val VIEW_GRID = "grid"
         private const val VIEW_COLUMNS = "columns"
-        private const val VIEW_ROWS = "rows"
         private const val VIEW_DENSITY = "density"
         private const val VIEW_DETAIL = "detail"
 
@@ -1114,7 +1104,7 @@ class Prefs(context: Context) {
         private val INT_KEYS = setOf(
             KEY_SPACING, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONE_WIDTH, KEY_ADJUST_BRIGHTNESS, KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION,
             KEY_COVER_SPACING, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_SCREEN_BRIGHTNESS
-        ) + TABS.flatMap { listOf(viewKey(it, VIEW_COLUMNS), viewKey(it, VIEW_ROWS)) }
+        ) + TABS.map { viewKey(it, VIEW_COLUMNS) }
 
         private val STRING_KEYS = setOf(
             KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_UI_FONT, KEY_LOCALE, KEY_CHARSET, KEY_READING_DIR, KEY_PAGE_MODE, KEY_FIT, KEY_FILTER,

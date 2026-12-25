@@ -218,6 +218,7 @@
     <string name="docs_edit_title">Змінити папку з іншого застосунку</string>
     <string name="docs_remove_title">Прибрати папку з іншого застосунку?</string>
     <string name="docs_denied">Немає доступу: додайте ще раз</string>
+    <string name="docs_refused">Немає доступу: відмовив застосунок, з якого це взято</string>
     <string name="docs_missing">Папку не знайдено</string>
     <string name="docs_denied_named">«%1$s» більше не вдається прочитати: додайте цю папку ще раз</string>
     <string name="docs_missing_named">«%1$s» більше немає</string>
@@ -236,9 +237,8 @@
     <string name="brightness_indicator">Яскравість екрана: %1$d%%</string>
     <string name="menu_show_hidden">Показати приховані файли</string>
     <string name="menu_hide_hidden">Сховати приховані файли</string>
-    <string name="grid_size">Розміри сітки</string>
-    <string name="grid_size_auto">Авто</string>
-    <string name="grid_size_auto_mark">А</string>
+    <string name="grid_columns">Стовпці сітки</string>
+    <string name="grid_columns_auto">Авто</string>
     <string name="detail_display">Деталі</string>
     <string name="detail_hidden">Приховано</string>
     <string name="detail_comfortable">Вільно</string>
@@ -390,6 +390,8 @@
     <string name="missing_skipped">Не вдалося перевірити: %1$s. Книги, які востаннє були там, залишено.</string>
     <string name="missing_maybe_moved">Не вибрано: можливо, її переміщено туди, куди зараз немає доступу</string>
     <string name="missing_changed">Не вибрано: за цим шляхом тепер інший файл, можливо, ця сама книга після змін</string>
+    <string name="missing_unread">Не вибрано: не вдалося прочитати файл за її шляхом</string>
+    <string name="missing_linked">Не вибрано: востаннє вона була в папці-посиланні, а такі папки не переглядаються</string>
     <string name="missing_bare">Не вибрано: у її розташуванні зараз немає жодної книги, можливо, не підключено диск</string>
     <string name="missing_unknown_title">Невідома книга %1$s</string>
     <string name="missing_unknown_place">Не вибрано: невідомо, де вона була</string>
@@ -758,6 +760,7 @@
     <string name="file_gone">«%1$s» там більше немає</string>
     <string name="file_altered">Вміст «%1$s» змінився після вибору, тому нічого не зроблено</string>
     <string name="file_kept">«%1$s» залишено: попередню операцію не завершено</string>
+    <string name="file_kept_needless">«%1$s» залишено: попередній операції не було чого робити</string>
     <string name="file_unrestored">«%1$s» ще не відновлено після перерваного вбудовування; спробуйте пізніше</string>
     <string name="file_damaged">Файл «%1$s» пошкоджено, і в ньому може бути більше сторінок, ніж вдається знайти, тому його не змінено</string>
     <string name="file_in_read_only">«%1$s» лежить у розташуванні лише для читання</string>
@@ -1178,6 +1181,12 @@
         <item quantity="many">%1$s; %2$d папок не вдалося видалити повністю, тому решта лежить поруч із новим файлом: %3$s</item>
         <item quantity="other">%1$s; %2$d папки не вдалося видалити повністю, тому решта лежить поруч із новим файлом: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %2$d папку (%3$s) залишено поруч із новим файлом, бо не вдалося зберегти улюблене й прогрес читання; перевірте вільне місце</item>
+        <item quantity="few">%1$s; %2$d папки (%3$s) залишено поруч із новими файлами, бо не вдалося зберегти улюблене й прогрес читання; перевірте вільне місце</item>
+        <item quantity="many">%1$s; %2$d папок (%3$s) залишено поруч із новими файлами, бо не вдалося зберегти улюблене й прогрес читання; перевірте вільне місце</item>
+        <item quantity="other">%1$s; %2$d папки (%3$s) залишено поруч із новими файлами, бо не вдалося зберегти улюблене й прогрес читання; перевірте вільне місце</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d новий файл — у «%3$s»</item>
         <item quantity="few">%1$s; %2$d нові файли — у «%3$s»</item>
@@ -1446,6 +1455,7 @@
     <string name="page_info_ai_held">Чекає на ваш дозвіл завантажити: %1$s</string>
     <string name="page_info_ai_allow">Дозволити</string>
     <string name="page_info_ai_done">Оброблено</string>
+    <string name="page_info_ai_failed">Не вдалося на цій сторінці: %1$s</string>
     <string name="ai_plain_timeout">це тривало б надто довго</string>
     <string name="ai_plain_too_large">завелика (межа результату — %1$d Мп)</string>
     <string name="ai_plain_translucent">має прозорі ділянки</string>
@@ -2124,7 +2134,7 @@
     <string name="restore_done">Дані відновлено з резервної копії</string>
     <string name="restore_partly">Резервну копію відновлено лише частково; перевірте вільне місце</string>
     <string name="restore_failed">Цей файл не є резервною копією Emanata</string>
-    <string name="restore_confirm">Замінити улюблене, історію, закладки, позначки про прочитання, статистику й налаштування тими, що у файлі резервної копії? Мережеві папки й онлайн-каталоги з неї буде додано.</string>
+    <string name="restore_confirm">Замінити улюблене, історію, закладки, позначки про прочитання, статистику й налаштування тими, що у файлі резервної копії? Мережеві папки й онлайн-каталоги з неї буде додано. Ваші власні теми буде замінено, якщо у файлі є якісь теми.</string>
     <string name="restore_choose">Вибрати файл…</string>
     <string name="backup_locked_title">Введіть пароль резервної копії</string>
     <string name="backup_locked_msg">Він відкриває паролі мережевих папок і адреси каталогів. Якщо пропустити, мережеві папки питатимуть пароль, а каталоги OPDS — адресу, коли ви їх відкриєте.</string>
@@ -2153,7 +2163,7 @@
     <string name="confirm_clear_favorites_title">Очистити все улюблене?</string>
     <string name="confirm_clear_favorites_msg">З улюбленого буде прибрано всі книги й папки. Файли залишаться, як і історія, закладки й позначки про прочитання.</string>
     <string name="confirm_clear_cache_title">Очистити кеш?</string>
-    <string name="confirm_clear_cache_msg">Буде звільнено %1$s: мініатюри, ескізи сторінок, оброблені сторінки, копії мережевих файлів і вкладених архівів, а також дані, прочитані з книг. За потреби все це буде створено знову, а книги, також у мережевих папках, прочитано ще раз.</string>
+    <string name="confirm_clear_cache_msg">Буде звільнено %1$s: мініатюри, ескізи сторінок, оброблені сторінки, копії мережевих файлів і вкладених архівів, дані, прочитані з книг, а також значки сайтів для пошуку. За потреби все це буде створено знову, а книги, також у мережевих папках, прочитано ще раз.</string>
     <string name="confirm_clear_library_title">Очистити дані бібліотеки?</string>
     <string name="confirm_clear_library_msg">Буде видалено все, що збережено про ваші книги й папки: улюблене, позначки «Прочитано» й «Закинуто», історію, закладки, приховані сторінки, власні налаштування кожної книги й папки та посилання на книги, якими ви поділилися. Цю дію неможливо відмінити: щоб зберегти ці дані, спершу експортуйте резервну копію. Статистика читання, налаштування й мережеві папки залишаться.</string>
     <string name="confirm_clear_library_check">Видалити їх назавжди</string>

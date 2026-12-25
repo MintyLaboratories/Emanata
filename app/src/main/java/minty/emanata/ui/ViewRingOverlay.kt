@@ -415,8 +415,10 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         hint?.let(root::removeView)
         this.items = items
         val room = room(root.parent as View)
+        val window = root.rootView
+        val most = RingPlan.most(min(window.width, window.height) / density)
         val text = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, RingPlan.TEXT_DP, activity.resources.displayMetrics)
-        val plan = RingPlan.of(items.size, left = room.left + room.right < 0, room, density, text, min(text, RingPlan.TEXT_DP * density)) { size, max, lines -> measure(items, size, max, lines) }
+        val plan = RingPlan.of(items.size, left = room.left + room.right < 0, room, density, text, min(text, RingPlan.TEXT_DP * density), most) { size, max, lines -> measure(items, size, max, lines) }
         this.plan = plan
         ring = RingView(activity, plan.shape, colors, onRing).also {
             it.bind(items)
@@ -509,7 +511,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         /** How long a tapped section's new value shows. */
         const val DONE_MS = 1500L
 
-        /** How long a section is held for its long press: long enough to read its hint first; longer where the system's own long press is. */
-        fun holdMs(): Long = max(1000L, ViewConfiguration.getLongPressTimeout() + 500L)
+        /** How long a section is held for its long press: long enough to read its hint first, and no shorter than the system's own [longPress]. */
+        fun holdMs(longPress: Int = ViewConfiguration.getLongPressTimeout()): Long = max(600L, longPress.toLong())
     }
 }

@@ -111,12 +111,9 @@ internal class RingLabels(private val context: Context) {
     private fun steps(view: TabView, columns: Int, step: (TabView, Int) -> TabView?): List<Pair<TabView, Int>> =
         generateSequence(view to columns) { (v, c) -> step(v, c)?.let { it to it.columns } }.toList()
 
-    /** A grid's [columns] (by rows, when set) or a list's density, fullest first. */
-    private fun size(view: TabView, columns: Int): List<String> = when {
-        !view.grid -> density(view.density)
-        view.rows > 0 -> listOf(context.getString(R.string.view_ring_grid, columns, view.rows), context.getString(R.string.view_ring_grid_short, columns, view.rows))
-        else -> listOf(context.resources.getQuantityString(R.plurals.view_ring_columns, columns, columns))
-    }
+    /** A grid's [columns] or a list's density, fullest first. */
+    private fun size(view: TabView, columns: Int): List<String> =
+        if (view.grid) listOf(TabViewDialogs.columnsLabel(context, columns)) else density(view.density)
 
     private fun layout(grid: Boolean) = context.getString(if (grid) R.string.layout_grid else R.string.layout_list)
 

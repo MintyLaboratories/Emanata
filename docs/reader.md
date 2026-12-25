@@ -422,6 +422,7 @@ For a book whose pages are processed, it also shows what was last done with the 
 - the models not needed at that size
 - the models run at 2x, left out, replaced by the fallback upscaler, or with their results reduced to keep them within 32 MP
 - why it shows unprocessed: too slow, a model that would not open, and so on
+- the model that failed on a page the others processed
 
 #### Show alone / Pair with next
 

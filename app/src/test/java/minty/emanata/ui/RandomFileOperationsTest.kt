@@ -1529,6 +1529,6 @@ internal class RandomFileOperationsTest {
         val FOLDERS = listOf("Series", "Loose", "Extras", "Old")
         val FILES = listOf("Book.cbz", "Loose.cbz", "Series.cbz", "Book (2).cbz", "Issue.zip", "Tape.cbt", "Book.cbt", "notes.txt", "Cover.jpg")
 
-        val EXPLAINED = setOf(FileProblem.Kind.GONE, FileProblem.Kind.ALTERED, FileProblem.Kind.KEPT, FileProblem.Kind.HOLDS_SOURCE)
+        val EXPLAINED = setOf(FileProblem.Kind.GONE, FileProblem.Kind.ALTERED, FileProblem.Kind.KEPT, FileProblem.Kind.NEEDLESS, FileProblem.Kind.HOLDS_SOURCE)
     }
 }

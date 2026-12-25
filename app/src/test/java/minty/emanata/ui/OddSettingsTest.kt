@@ -113,7 +113,7 @@ class OddSettingsTest {
         "theme_customs" to """[{"format":"emanata-theme","version":1,"id":"custom-odd","name":"","light":{"keys":{}}},{"id":""}]""",
         "pref_theme_backgrounds" to """{"infinity":{"image":"art/ink","opacity":99999,"adjust":{"dx":1e308,"dy":-1e308,"scale":0,"angle":1e300}},"ink":[]}""",
         "pref_search_sites" to """[{"name":"${"x".repeat(5_000)}","url":"{q}"},{"name":"b","url":"https://\u0000/{q}"}]""",
-        "pref_view_browse_grid" to true, "pref_view_browse_columns" to Int.MAX_VALUE, "pref_view_browse_rows" to Int.MIN_VALUE, "pref_cover_spacing" to Int.MAX_VALUE
+        "pref_view_browse_grid" to true, "pref_view_browse_columns" to Int.MAX_VALUE, "pref_cover_spacing" to Int.MAX_VALUE
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

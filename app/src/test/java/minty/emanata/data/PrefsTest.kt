@@ -107,12 +107,11 @@ class PrefsTest {
     @Test
     fun tabViewsAreBackedUp() {
         val prefs = Prefs(context)
-        prefs.setGridSize(Prefs.TAB_BOOKMARKS, 3, 1)
+        prefs.setGridColumns(Prefs.TAB_BOOKMARKS, 3)
         val saved = prefs.exportAll()
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         prefs.importAll(saved)
         assertEquals(3, prefs.view(Prefs.TAB_BOOKMARKS).columns)
-        assertEquals(1, prefs.view(Prefs.TAB_BOOKMARKS).rows)
     }
 
     @Test

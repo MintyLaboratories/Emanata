@@ -37,6 +37,7 @@ import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DetectorModel
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.Downloads
@@ -232,7 +233,7 @@ object ModelText {
         }
     }
 
-    /** Why the reader could not open [m] ([why]), naming it by its short name ([ModelNames.short]). */
+    /** Why the reader could not open [m], or this device can't run it ([why]), naming it by its short name ([ModelNames.short]). */
     fun refused(context: Context, m: AiModel, why: ModelRefusal): String = context.getString(
         if (why == ModelRefusal.MEMORY) R.string.ai_model_short_of_memory else R.string.ai_model_does_not_open, ModelNames.short(context, m)
     )
@@ -605,7 +606,7 @@ class ModelsActivity : ThemedActivity() {
             val action = row.findViewById<MaterialButton>(R.id.action)
             if (m is BuiltInModel) {
                 status.isVisible = true
-                status.setText(R.string.ai_builtin)
+                status.text = if (DeviceModels.runs(m)) getString(R.string.ai_builtin) else ModelText.refused(this, m, ModelRefusal.DOES_NOT_RUN)
                 progress.isVisible = false
                 action.isVisible = false
                 continue

@@ -92,29 +92,24 @@ class ViewRingTest {
         // The shorter side's last form repeats.
         assertEquals(listOf(RingValue("Comfortable", "Dense"), RingValue("Comfy", "Dense")), ringForms(listOf("Comfortable", "Comfy"), listOf("Dense")))
         // At the end: the current value alone.
-        assertEquals(listOf(RingValue("6 × 4", null), RingValue("6×4", null)), ringForms(listOf("6 × 4", "6×4"), null))
+        assertEquals(listOf(RingValue("Extra large", null), RingValue("XL", null)), ringForms(listOf("Extra large", "XL"), null))
     }
 
     @Test
-    fun gridStepsFromTheColumnsShownAndRowsWhenSet() {
+    fun gridStepsFromTheColumnsShown() {
         val auto = TabView(grid = true)
         assertEquals(auto.copy(columns = 4), ViewRing.larger(auto, columns = 5))
         assertEquals(auto.copy(columns = 6), ViewRing.smaller(auto, columns = 5))
-        val set = TabView(grid = true, columns = 4, rows = 3)
-        assertEquals(set.copy(columns = 3, rows = 2), ViewRing.larger(set, 4))
-        assertEquals(set.copy(columns = 5, rows = 4), ViewRing.smaller(set, 4))
+        val set = TabView(grid = true, columns = 4)
+        assertEquals(set.copy(columns = 3), ViewRing.larger(set, 4))
+        assertEquals(set.copy(columns = 5), ViewRing.smaller(set, 4))
     }
 
     @Test
     fun gridStopsAtItsEnds() {
         assertNull(ViewRing.larger(TabView(grid = true, columns = 1), 1))
         assertNull(ViewRing.smaller(TabView(grid = true), 6))
-        assertNull(ViewRing.smaller(TabView(grid = true, columns = 6, rows = 6), 6))
-        // One side at its end stops both, keeping the shape.
-        assertNull(ViewRing.larger(TabView(grid = true, columns = 1, rows = 3), 1))
-        assertNull(ViewRing.smaller(TabView(grid = true, columns = 6, rows = 3), 6))
-        assertNull(ViewRing.larger(TabView(grid = true, columns = 3, rows = 1), 3))
-        assertEquals(TabView(grid = true, columns = 2, rows = 2), ViewRing.larger(TabView(grid = true, columns = 3, rows = 3), 3))
+        assertNull(ViewRing.smaller(TabView(grid = true, columns = 6), 6))
     }
 
     @Test
@@ -249,8 +244,8 @@ class ViewRingTest {
         }
     }
 
-    private fun plan(count: Int, left: Boolean, room: RingBox, scale: Float = 1f, chars: Int = 24) =
-        RingPlan.of(count, left, room, 1f, 16f * scale, 16f, words(chars))
+    private fun plan(count: Int, left: Boolean, room: RingBox, scale: Float = 1f, chars: Int = 24, most: Float = 1f) =
+        RingPlan.of(count, left, room, 1f, 16f * scale, 16f, most, words(chars))
 
     /** The hint, at every height, lies inside the window and clear of the ring, lit sections included. */
     private fun assertClear(what: String, plan: RingPlan, room: RingBox) {
@@ -276,6 +271,56 @@ class ViewRingTest {
             // 14 dp over the ring, at the edge the hand is at, whatever the section.
             assertEquals(what, -178f, plan.hint.box.bottom, 0.01f)
             if (left) assertEquals(what, room.right, plan.hint.box.right, 0.01f) else assertEquals(what, room.left, plan.hint.box.left, 0.01f)
+        }
+    }
+
+    @Test
+    fun theRingGrowsWithTheWindowsSmallerSide() {
+        for ((side, most) in listOf(320f to 1f, 411f to 1f, 600f to 1f, 720f to 1.2f, 900f to 1.5f, 910f to 1.5f, 1480f to 1.5f)) {
+            assertEquals("$side dp", most, RingPlan.most(side), 0.001f)
+        }
+        // A larger ring starts half as much farther out, a smaller one in proportion.
+        for ((share, inner) in listOf(0.5f to 41f, 1f to 82f, 1.2f to 90.2f, 1.5f to 102.5f)) assertEquals("$share", inner, RingPlan.inner(share), 0.01f)
+    }
+
+    /** Upright, on its side, split, and a smaller tablet's: windows with room for a larger ring. */
+    private val roomy = listOf(910f to 1480f, 1480f to 910f, 740f to 910f, 800f to 1280f, 1280f to 800f)
+
+    @Test
+    fun aRoomyWindowsRingIsLargerAndKeepsTheHintAboveIt() {
+        for ((width, height) in roomy) for (left in listOf(true, false)) for (n in RingOptions.MIN..RingOptions.MAX) for (scale in listOf(1f, 1.3f, 2f)) {
+            val what = "$width x $height, $n, ${if (left) "right" else "left"}-handed, $scale"
+            val room = room(width, height, left)
+            val most = RingPlan.most(minOf(width, height))
+            val plan = plan(n, left, room, scale, chars = 40, most = most)
+            assertClear(what, plan, room)
+            val s = plan.shape
+            assertEquals(what, most, s.scale, 0.001f)
+            assertEquals(what, 164f * most, s.outer, 0.01f)
+            assertEquals(what, 5f * most, s.grow, 0.01f)
+            assertTrue(what, plan.hint.above)
+            assertEquals(what, 16f * scale, plan.text, 0f)
+            assertEquals(what, -178f * most, plan.hint.box.bottom, 0.01f)
+            if (left) assertEquals(what, room.right, plan.hint.box.right, 0.01f) else assertEquals(what, room.left, plan.hint.box.left, 0.01f)
+            // Each section is wider than at the usual size, where it is narrowest too.
+            val narrowest = { r: RingShape -> 2 * r.inner * sin(r.span / 2) }
+            assertTrue(what, narrowest(s) > narrowest(shape(n)))
+        }
+    }
+
+    @Test
+    fun aRaisedButtonsRingGrowsOnlyAsFarAsTheHintLeavesRoom() {
+        for (left in listOf(true, false)) for (n in RingOptions.MIN..RingOptions.MAX) {
+            val outer = listOf(0f, 480f, 520f, 540f, 560f).map { raised ->
+                val room = room(910f, 910f, left, raised = raised)
+                val plan = plan(n, left, room, most = 1.5f)
+                assertClear("$raised, $n, $left", plan, room)
+                assertTrue("$raised, $n, $left", plan.shape.outer in 164f..246f)
+                plan.shape.outer
+            }
+            assertEquals(246f, outer.first(), 0.01f)
+            assertEquals(outer.sortedDescending(), outer)
+            assertTrue("$outer", outer.last() < 246f)
         }
     }
 
@@ -328,9 +373,9 @@ class ViewRingTest {
 
     @Test
     fun theHintIsNeverUnderTheFingerExceptAtTheScreensTop() {
-        for ((width, height) in listOf(320f to 640f, 384f to 720f, 924f to 1480f, 640f to 360f, 800f to 360f)) for (left in listOf(true, false)) for (n in RingOptions.MIN..RingOptions.MAX) {
+        for ((width, height) in listOf(320f to 640f, 384f to 720f, 924f to 1480f, 640f to 360f, 800f to 360f) + roomy) for (left in listOf(true, false)) for (n in RingOptions.MIN..RingOptions.MAX) {
             val room = room(width, height, left)
-            val plan = plan(n, left, room, scale = if (height == 360f) 2f else 1f, chars = 40)
+            val plan = plan(n, left, room, scale = if (height == 360f) 2f else 1f, chars = 40, most = RingPlan.most(minOf(width, height)))
             val hint = plan.hint
             for (tall in listOf(56f, hint.box.height).distinct()) {
                 // On every icon, the hint is in its own place.

@@ -184,6 +184,22 @@ class ViewRingHintTest {
         }
     }
 
+    /** Its icons too; the button and the hint's text keep their size. */
+    @Test
+    fun theRingIsLargerWhereTheWindowHasTheRoom() {
+        for ((window, share) in listOf("w360dp-h800dp-xhdpi" to 1f, "w740dp-h910dp-xhdpi" to 740f / 600, "w910dp-h1480dp-xhdpi" to 1.5f, "w1480dp-h910dp-land-xhdpi" to 1.5f)) {
+            for (left in listOf(false, true)) {
+                val list = open(window, 1f, left)
+                val plan = list.viewRing.plan()!!
+                assertEquals(window, 164f * share, plan.shape.outer / 2, 0.1f)
+                assertEquals(window, share, plan.shape.scale, 0.001f)
+                assertEquals(window, 32f, plan.text, 0f)
+                assertEquals(window, list.findViewById<View>(R.id.fab).width, list.viewRing.hub()!!.width)
+                list.viewRing.close(animate = false)
+            }
+        }
+    }
+
     /** Words longer than most translations', and right to left. */
     @Test
     fun thePseudoLocalesHintsAreWhole() {

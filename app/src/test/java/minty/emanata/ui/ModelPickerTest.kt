@@ -20,6 +20,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModels
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelNames
@@ -59,7 +61,10 @@ class ModelPickerTest {
     fun setUp() = PageTimes.of(app).clear()
 
     @After
-    fun tearDown() = PageTimes.of(app).clear()
+    fun tearDown() {
+        PageTimes.of(app).clear()
+        DeviceModels.gles = 0
+    }
 
     private fun picker(step: AiStep, keepSimple: Boolean = true, current: String? = null, ctx: android.content.Context = context) =
         ModelPicker.of(ctx, step, keepSimple, current) { id, done -> picks += id to done }
@@ -332,6 +337,34 @@ class ModelPickerTest {
         assertEquals(5_000L, PageTimes.of(app).estimate(m))
         val names = rows(picker(AiStep.UPSCALE)).map(::name)
         assertEquals(names.indexOf("OpenComic 2×") - 1, names.indexOf("NomosUni 2×"))
+    }
+
+    @Test
+    fun aModelThisDeviceCannotRunSaysSoAndIsNotPicked() {
+        val descreen = BuiltInModels.QUICK_DESCREEN
+        for (runs in listOf(false, true)) {
+            picks.clear()
+            DeviceModels.gles = if (runs) 0x00030001 else 0x00030000
+            val p = picker(AiStep.DESCREEN)
+            assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(p).map(::name))
+            val row = rowOf(p, "Emanata Quick Descreen")
+            val main = row.findViewById<View>(R.id.ai_model_row)
+            val refusal = row.findViewById<TextView>(R.id.ai_model_refusal)
+            val why = "Emanata Quick Descreen doesn't run on this device, so pages show without it"
+            assertEquals(runs, main.isEnabled)
+            assertEquals(if (runs) View.GONE else View.VISIBLE, refusal.visibility)
+            assertEquals(if (runs) View.VISIBLE else View.GONE, row.findViewById<View>(R.id.ai_model_speed_line).visibility)
+            if (!runs) assertEquals(why, refusal.text.toString())
+            assertEquals(!runs, main.contentDescription.contains(why))
+            tap(row)
+            assertEquals(if (runs) listOf(descreen.id to true) else emptyList(), picks)
+            assertEquals(descreen.id.takeIf { runs }, p.picked)
+            // The rest can be picked, and what it does is still told.
+            info(row).performClick()
+            assertEquals(View.VISIBLE, details(row).visibility)
+            tap(rowOf(p, "OpenComic v2"))
+            assertEquals("opencomic-ai-descreen-hard-compact-v2", p.picked)
+        }
     }
 
     @Test

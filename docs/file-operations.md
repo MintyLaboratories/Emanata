@@ -104,7 +104,7 @@ A long press on the grid/list button opens a quarter ring of sections around it,
 
 | Option | A tap | Shown |
 | --- | --- | --- |
-| Smaller, Larger | Grid columns, and rows when set; list density. At the end it is gray, hints the size alone and does nothing | By default |
+| Smaller, Larger | Grid columns; list density. At the end it is gray, hints the size alone and does nothing | By default |
 | Details | Hidden, Comfortable, Dense in turn | By default |
 | Sort | Flips the first level's direction; holding it opens the Sort popup. Its arrow points up in the usual order, down when reversed | By default |
 | Folders first | On or off; filled when on, outlined when off | By default, Browse only |
@@ -120,7 +120,7 @@ Tap:
 
 - Pressing a section shows its hint, letting go does it. The new value then shows for 1.5 seconds, and the ring stays open.
 - Sliding off cancels. Sliding on to another section takes that one.
-- Holding Sort for about a second opens the Sort popup.
+- Holding Sort for 0.6 seconds, or as long as the system's own touch and hold where that is set longer, opens the Sort popup.
 - The X in the button's place, a tap outside or Back closes the ring.
 
 Or keep the finger down after the long press and drag:
@@ -133,6 +133,10 @@ Or keep the finger down after the long press and drag:
 With a keyboard, Tab and the arrows move along the sections, and Enter does what a tap does. The hint follows.
 
 TalkBack finds each section as a button that says its setting, value and what a tap makes it, in full words.
+
+### Size
+
+The ring grows with the window's smaller side: its usual size up to 600 dp, as on phones, then in proportion, up to 1.5 times from 900 dp, as on a large tablet. Its icons and gaps grow with it; the button and the hint's text do not. Where the hint would not fit beside it, it stays smaller.
 
 ### The hint
 
@@ -251,7 +255,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - A share found unreachable stops the items left on it, with one message.
 - Android 8 to 10 let apps only read SD cards: a change there fails, and the message says the location is read-only. Copying from a card works.
 - A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it only lost some of its files and folders by then: moved out or deleted by an operation before, say.
-- A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. The message says that the operation before it didn't finish. Asked again after that, it deletes.
+- A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. The message says that the operation before it didn't finish. What a conversion before it found nothing to do at stays too, and the message says that; for a folder, only when nothing in it was converted or changed, else that it changed. Asked again after that, it deletes.
 - A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste. Storage that ignores case counts: `book.cbz` open is not replaced by `Book.cbz`.
 - One opened only while it is copied is waited for once all is copied: "Waiting for the book to close".
 - A folder deleted only in part, as when one file in it can't be, forgets the books that went.
@@ -937,7 +941,7 @@ Kept of it are a hash, the page names and the file name.
 Books found nowhere are listed for review before anything is forgotten.
 
 - Books last seen in a location not reachable now (a share offline, also one that goes offline during the scan, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
-- Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
+- Also unticked: a book whose path holds another file now, one whose path holds a file that couldn't be read, one that may be a file elsewhere that couldn't be read, and one whose place is not known.
 - Also unticked: books last seen in a folder the server lists as a link, as Windows does. The scan doesn't go in there.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.

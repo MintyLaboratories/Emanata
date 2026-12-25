@@ -214,6 +214,7 @@
     <string name="docs_edit_title">他のアプリのフォルダを編集</string>
     <string name="docs_remove_title">他のアプリのフォルダの登録を解除しますか？</string>
     <string name="docs_denied">アクセス不可: もう一度追加してください</string>
+    <string name="docs_refused">アクセス不可: 提供元のアプリに拒否されました</string>
     <string name="docs_missing">フォルダが見つかりません</string>
     <string name="docs_denied_named">「%1$s」を読み取れなくなりました。もう一度追加してください</string>
     <string name="docs_missing_named">「%1$s」はもうありません</string>
@@ -232,9 +233,8 @@
     <string name="brightness_indicator">画面の明るさ %1$d%%</string>
     <string name="menu_show_hidden">隠しファイルを表示</string>
     <string name="menu_hide_hidden">隠しファイルを表示しない</string>
-    <string name="grid_size">グリッドの列数と行数</string>
-    <string name="grid_size_auto">自動</string>
-    <string name="grid_size_auto_mark">自</string>
+    <string name="grid_columns">グリッドの列数</string>
+    <string name="grid_columns_auto">自動</string>
     <string name="detail_display">詳細情報</string>
     <string name="detail_hidden">非表示</string>
     <string name="detail_comfortable">ゆったり</string>
@@ -371,6 +371,8 @@
     <string name="missing_skipped">接続できなかった場所: %1$s。最後にそこで見つかった本の記録は残します。</string>
     <string name="missing_maybe_moved">選択していません: 接続できなかった場所に移動した可能性があります</string>
     <string name="missing_changed">選択していません: 現在このパスには別のファイルがあります。この本が編集された可能性があります</string>
+    <string name="missing_unread">選択していません: このパスにあるファイルを読み取れませんでした</string>
+    <string name="missing_linked">選択していません: 最後にあった場所はリンクされたフォルダで、検索の対象外です</string>
     <string name="missing_bare">選択していません: この場所には現在1冊も本がありません。ドライブが接続されていない可能性があります</string>
     <string name="missing_unknown_title">不明な本 %1$s</string>
     <string name="missing_unknown_place">選択していません: 元の場所がわかりません</string>
@@ -640,6 +642,7 @@
     <string name="file_gone">「%1$s」はもうありません</string>
     <string name="file_altered">「%1$s」は選択後に変更されたため、処理しませんでした</string>
     <string name="file_kept">前の操作が完了しなかったため、「%1$s」を残しました</string>
+    <string name="file_kept_needless">前の操作では処理するものがなかったため、「%1$s」を残しました</string>
     <string name="file_unrestored">「%1$s」は、中断された埋め込みからまだ復元されていません。しばらくしてからもう一度お試しください</string>
     <string name="file_damaged">「%1$s」は破損しており、検出できないページが含まれている可能性があるため、処理しませんでした</string>
     <string name="file_in_read_only">「%1$s」は読み取り専用の場所にあります</string>
@@ -907,6 +910,9 @@
     <plurals name="pack_folders_kept">
         <item quantity="other">%1$s。%2$d個のフォルダを完全には削除できなかったため、残りが新しいファイルと一緒に残っています: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="other">%1$s。お気に入りと読書位置を保存できなかったため、%2$d個のフォルダ（%3$s）を新しいファイルと一緒に残しました。空き容量を確認してください</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="other">%1$s。%2$d個の新しいファイルを「%3$s」に保存しました</item>
     </plurals>
@@ -1142,6 +1148,7 @@
     <string name="page_info_ai_held">ダウンロードの許可待ち: %1$s</string>
     <string name="page_info_ai_allow">許可</string>
     <string name="page_info_ai_done">処理済み</string>
+    <string name="page_info_ai_failed">このページで失敗: %1$s</string>
     <string name="ai_plain_timeout">処理に時間がかかりすぎるため</string>
     <string name="ai_plain_too_large">大きすぎるため（処理結果の上限は%1$d MP）</string>
     <string name="ai_plain_translucent">透明部分があるため</string>
@@ -1781,7 +1788,7 @@
     <string name="restore_done">バックアップを復元しました</string>
     <string name="restore_partly">バックアップは一部のみ復元されました。空き容量を確認してください</string>
     <string name="restore_failed">そのファイルはEmanataのバックアップではありません</string>
-    <string name="restore_confirm">お気に入り、履歴、しおり、既読マーク、統計、設定を、バックアップファイルの内容に置き換えますか？バックアップに含まれるネットワーク共有フォルダとオンラインカタログは追加されます。</string>
+    <string name="restore_confirm">お気に入り、履歴、しおり、既読マーク、統計、設定を、バックアップファイルの内容に置き換えますか？バックアップに含まれるネットワーク共有フォルダとオンラインカタログは追加されます。自分で作ったテーマは、ファイルにテーマが含まれている場合に置き換えられます。</string>
     <string name="restore_choose">ファイルを選択…</string>
     <string name="backup_locked_title">バックアップのパスワードを入力</string>
     <string name="backup_locked_msg">共有フォルダのパスワードとカタログのアドレスを復元するために使います。スキップした場合は、共有フォルダを開くときにパスワードを、OPDSカタログを開くときにアドレスを入力する必要があります。</string>
@@ -1810,7 +1817,7 @@
     <string name="confirm_clear_favorites_title">お気に入りをすべて消去しますか？</string>
     <string name="confirm_clear_favorites_msg">すべての本とフォルダがお気に入りから外れます。ファイル、履歴、しおり、既読マークは残ります。</string>
     <string name="confirm_clear_cache_title">キャッシュを消去しますか？</string>
-    <string name="confirm_clear_cache_msg">%1$sの空き容量を増やします。サムネイル、ページのプレビュー、処理済みのページ、ネットワーク上のファイルと入れ子のアーカイブのコピー、本から読み取った情報が消去されます。必要になると、共有フォルダの本も含めて本を読み取り直し、再作成します。</string>
+    <string name="confirm_clear_cache_msg">%1$sの空き容量を増やします。サムネイル、ページのプレビュー、処理済みのページ、ネットワーク上のファイルと入れ子のアーカイブのコピー、本から読み取った情報、検索サイトのアイコンが消去されます。必要になると、共有フォルダの本も含めて本を読み取り直し、再作成します。</string>
     <string name="confirm_clear_library_title">ライブラリのデータを消去しますか？</string>
     <string name="confirm_clear_library_msg">本とフォルダに関するすべての記録が削除されます: お気に入り・既読・断念のマーク、履歴、しおり、非表示ページ、本やフォルダごとの設定、共有した本のリンク。この操作は元に戻せません。残しておきたい場合は、先にバックアップをエクスポートしてください。読書統計、設定、ネットワーク共有フォルダは残ります。</string>
     <string name="confirm_clear_library_check">完全に削除する</string>

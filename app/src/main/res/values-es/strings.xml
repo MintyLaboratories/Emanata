@@ -216,6 +216,7 @@
     <string name="docs_edit_title">Editar carpeta de otra app</string>
     <string name="docs_remove_title">¿Quitar la carpeta de otra app?</string>
     <string name="docs_denied">Sin acceso: vuelve a añadirla</string>
+    <string name="docs_refused">Sin acceso: lo rechazó la app de la que procede</string>
     <string name="docs_missing">Carpeta no encontrada</string>
     <string name="docs_denied_named">Ya no se puede leer %1$s: vuelve a añadir la carpeta</string>
     <string name="docs_missing_named">%1$s ya no existe</string>
@@ -234,9 +235,8 @@
     <string name="brightness_indicator">Brillo de la pantalla: %1$d\u00A0%%</string>
     <string name="menu_show_hidden">Mostrar archivos ocultos</string>
     <string name="menu_hide_hidden">No mostrar archivos ocultos</string>
-    <string name="grid_size">Dimensiones de la cuadrícula</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Columnas de la cuadrícula</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Detalles</string>
     <string name="detail_hidden">Ocultos</string>
     <string name="detail_comfortable">Cómodos</string>
@@ -383,6 +383,8 @@
     <string name="missing_skipped">Sin acceso a: %1$s. Se conservan los libros vistos allí por última vez.</string>
     <string name="missing_maybe_moved">Sin seleccionar: puede haberse movido a una ubicación sin acceso</string>
     <string name="missing_changed">Sin seleccionar: ahora hay otro archivo en esa ruta, quizá este mismo libro editado</string>
+    <string name="missing_unread">Sin seleccionar: no se pudo leer el archivo que hay en su ruta</string>
+    <string name="missing_linked">Sin seleccionar: se vio por última vez en una carpeta enlazada, que no se explora</string>
     <string name="missing_bare">Sin seleccionar: ahora no hay libros en su ubicación, quizá falte una unidad</string>
     <string name="missing_unknown_title">Libro desconocido %1$s</string>
     <string name="missing_unknown_place">Sin seleccionar: no se sabe dónde estaba</string>
@@ -718,6 +720,7 @@
     <string name="file_gone">%1$s ya no está ahí</string>
     <string name="file_altered">%1$s cambió después de elegirse, así que se dejó como estaba</string>
     <string name="file_kept">Se conservó %1$s: la operación anterior no terminó</string>
+    <string name="file_kept_needless">Se conservó %1$s: la operación anterior no tenía nada que hacer</string>
     <string name="file_unrestored">%1$s aún no se ha restaurado tras interrumpirse la incrustación; inténtalo más tarde</string>
     <string name="file_damaged">%1$s tiene daños y puede contener más páginas de las que se encuentran, así que se dejó como estaba</string>
     <string name="file_in_read_only">%1$s está en una ubicación de solo lectura</string>
@@ -1087,6 +1090,11 @@
         <item quantity="many">%1$s; no se pudo eliminar todo el contenido de %2$d de carpetas, así que lo que queda sigue ahí junto a sus nuevos archivos: %3$s</item>
         <item quantity="other">%1$s; no se pudo eliminar todo el contenido de %2$d carpetas, así que lo que queda sigue ahí junto a sus nuevos archivos: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s se conservó junto a su nuevo archivo, ya que no se pudieron guardar su favorito ni sus posiciones de lectura; comprueba el espacio libre</item>
+        <item quantity="many">%1$s; %2$d de carpetas (%3$s) se conservaron junto a sus nuevos archivos, ya que no se pudieron guardar sus favoritos ni sus posiciones de lectura; comprueba el espacio libre</item>
+        <item quantity="other">%1$s; %2$d carpetas (%3$s) se conservaron junto a sus nuevos archivos, ya que no se pudieron guardar sus favoritos ni sus posiciones de lectura; comprueba el espacio libre</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d nuevo archivo está en %3$s</item>
         <item quantity="many">%1$s; %2$d de nuevos archivos están en %3$s</item>
@@ -1344,6 +1352,7 @@
     <string name="page_info_ai_held">Esperando tu permiso para descargar: %1$s</string>
     <string name="page_info_ai_allow">Permitir</string>
     <string name="page_info_ai_done">Procesada</string>
+    <string name="page_info_ai_failed">Falló en esta página: %1$s</string>
     <string name="ai_plain_timeout">tardaría demasiado</string>
     <string name="ai_plain_too_large">demasiado grande (los resultados se limitan a %1$d MP)</string>
     <string name="ai_plain_translucent">tiene transparencia</string>
@@ -2009,7 +2018,7 @@
     <string name="restore_done">Copia de seguridad restaurada</string>
     <string name="restore_partly">Copia de seguridad restaurada solo en parte; comprueba el espacio libre</string>
     <string name="restore_failed">Ese archivo no es una copia de seguridad de Emanata</string>
-    <string name="restore_confirm">¿Reemplazar tus favoritos, historial, marcadores, marcas de leído, estadísticas y ajustes por los de un archivo de copia de seguridad? Sus carpetas de red y catálogos en línea se añaden.</string>
+    <string name="restore_confirm">¿Reemplazar tus favoritos, historial, marcadores, marcas de leído, estadísticas y ajustes por los de un archivo de copia de seguridad? Sus carpetas de red y catálogos en línea se añaden. Tus propios temas se reemplazan si el archivo contiene alguno.</string>
     <string name="restore_choose">Elegir archivo…</string>
     <string name="backup_locked_title">Introduce la contraseña de la copia de seguridad</string>
     <string name="backup_locked_msg">Da acceso a las contraseñas de las carpetas de red y a las direcciones de los catálogos. Si la omites, las carpetas de red piden su contraseña y los catálogos OPDS, su dirección al abrirlos.</string>
@@ -2038,7 +2047,7 @@
     <string name="confirm_clear_favorites_title">¿Borrar todos los favoritos?</string>
     <string name="confirm_clear_favorites_msg">Quita todos los libros y carpetas favoritos. Se conservan los archivos, el historial, los marcadores y las marcas de leído.</string>
     <string name="confirm_clear_cache_title">¿Borrar la caché?</string>
-    <string name="confirm_clear_cache_msg">Libera %1$s: miniaturas, vistas previas de páginas, páginas procesadas, copias de archivos de red y de comprimidos anidados, y datos leídos de los libros. Todo se vuelve a crear cuando hace falta, leyendo los libros de nuevo, también los de carpetas de red.</string>
+    <string name="confirm_clear_cache_msg">Libera %1$s: miniaturas, vistas previas de páginas, páginas procesadas, copias de archivos de red y de comprimidos anidados, datos leídos de los libros e iconos de los sitios de búsqueda. Todo se vuelve a crear cuando hace falta, leyendo los libros de nuevo, también los de carpetas de red.</string>
     <string name="confirm_clear_library_title">¿Borrar los datos de la biblioteca?</string>
     <string name="confirm_clear_library_msg">Elimina todo lo que se guarda sobre tus libros y carpetas: favoritos, marcas de leído y abandonado, historial, marcadores, páginas ocultas, los ajustes propios de cada libro y carpeta, y los enlaces de los libros que has compartido. Esto no se puede deshacer: para conservarlos, exporta antes una copia de seguridad. Se conservan las estadísticas de lectura, los ajustes y las carpetas de red.</string>
     <string name="confirm_clear_library_check">Eliminarlos para siempre</string>

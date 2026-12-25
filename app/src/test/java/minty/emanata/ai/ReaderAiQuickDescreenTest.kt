@@ -233,7 +233,7 @@ class ReaderAiQuickDescreenTest {
         gpu.lacking = false
         gpu.unusableBecause = "failed 3 pages in a row"
         assertEquals(Fallback.FAILED, (enhance(screened) as AiOutcome.Skipped).why)
-        assertEquals("Page info tells", Fallback.FAILED, ai.note(Book(screened), 0)!!.why)
+        assertEquals("Page info tells it alone, as nothing ran", Fallback.FAILED to emptyList<AiModel>(), told())
         assertEquals("needs none", Fallback.UNNEEDED, (enhance(plain) as AiOutcome.Skipped).why)
         assertTrue(gpu.runs.isEmpty())
         gpu.unusableBecause = null
@@ -241,6 +241,9 @@ class ReaderAiQuickDescreenTest {
         assertEquals(Fallback.FAILED, (enhance(screened) as AiOutcome.Skipped).why)
         assertEquals(1, gpu.runs.size)
     }
+
+    /** What Page info is told of the page: why it shows unprocessed, and what failed on one processed. */
+    private fun told() = ai.note(Book(screened), 0)!!.let { it.why to it.failed }
 
     /** [page] shown enlarged, so an upscaler runs after the descreen. */
     private fun enlarged(page: ByteArray = screened) = ai.enhance(Book(page), 0, Target(2 * W, 2 * H), 2 * W, 2 * H) { false } as AiOutcome.Done
@@ -251,6 +254,7 @@ class ReaderAiQuickDescreenTest {
         gpu.fail = true
         val without = enlarged()
         assertTrue("its other models ran", Color.red(without.bitmap.getPixel(W, H)) != GRAY)
+        assertEquals("Page info tells what failed", null to listOf(BuiltInModels.QUICK_DESCREEN), told())
         gpu.fail = false
         gpu.unusableBecause = "failed 3 pages in a row"
         assertFalse(enlarged().stored)
@@ -258,6 +262,7 @@ class ReaderAiQuickDescreenTest {
         val whole = enlarged()
         assertFalse("made again", whole.stored)
         assertEquals(GRAY, Color.red(whole.bitmap.getPixel(W, H)))
+        assertEquals(null to emptyList<AiModel>(), told())
         assertTrue("that one is kept", enlarged().stored)
     }
 

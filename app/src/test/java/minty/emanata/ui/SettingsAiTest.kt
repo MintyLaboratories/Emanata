@@ -18,8 +18,10 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.AiThresholds
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.FileSet
@@ -83,7 +85,10 @@ class SettingsAiTest {
     }
 
     @After
-    fun tearDown() = PageTimes.of(context).clear()
+    fun tearDown() {
+        PageTimes.of(context).clear()
+        DeviceModels.gles = 0
+    }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -190,6 +195,31 @@ class SettingsAiTest {
         assertFalse(dialog.isShowing)
         assertEquals("opencomic-ai-upscale-2x-compact-v2", pref.value)
         assertEquals("opencomic-ai-upscale-2x-compact-v2", PreferenceManager.getDefaultSharedPreferences(context).getString(Prefs.aiKey(AiStep.UPSCALE), null))
+    }
+
+    /** As one a restored backup brought. */
+    @Test
+    fun aModelThisDeviceCannotRunShowsAsNoneAndStaysStored() {
+        val key = Prefs.aiKey(AiStep.DESCREEN)
+        val id = BuiltInModels.QUICK_DESCREEN.id
+        val stored = { PreferenceManager.getDefaultSharedPreferences(context).getString(key, null) }
+        Prefs(context).keepSimple = false
+        Prefs(context).aiEnabled = true
+        Prefs(context).setAiModel(AiStep.DESCREEN, id)
+        for (runs in listOf(false, true)) {
+            DeviceModels.gles = if (runs) 0x00030001 else 0x00030000
+            val fragment = settings()
+            val pref = fragment.findPreference<ListPreference>(key)!!
+            awaitSummary(pref, if (runs) "Emanata Quick Descreen" else "None")
+            pref.performClick()
+            idle()
+            val shown = fragment.parentFragmentManager.findFragmentByTag(AiChoiceDialog.TAG) as AiChoiceDialog
+            val rows = ModelPickerTest.rows(shown.dialog!!)
+            assertEquals(if (runs) "Emanata Quick Descreen" else "None", ModelPickerTest.name(rows.single(ModelPickerTest::checked)))
+            shown.dismiss()
+            idle()
+            assertEquals(id, stored())
+        }
     }
 
     @Test

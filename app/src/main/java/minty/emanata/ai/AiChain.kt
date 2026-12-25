@@ -19,9 +19,9 @@ data class AiPicks(
     /** These picks with the steps not picked here as [base] has them. */
     fun over(base: AiPicks): AiPicks = AiPicks(base.ids + ids)
 
-    /** The models picked, in step order; an id no model has (a model dropped or deleted), or of another step, runs none. */
+    /** The models picked, in step order; an id no model has (a model dropped or deleted), or of another step, runs none, nor does one this device can't run. */
     val models: List<AiModel>
-        get() = AiStep.entries.mapNotNull { step -> Models.byId(ids[step])?.takeIf { it.step == step } }
+        get() = AiStep.entries.mapNotNull { step -> Models.at(step, ids[step]) }
 
     /** These picks with [step] running [id] (null: none). */
     fun with(step: AiStep, id: String?): AiPicks = copy(ids = ids + (step to id))

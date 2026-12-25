@@ -314,6 +314,8 @@
     <string name="docs_edit_title">Edit folder from another app</string>
     <string name="docs_remove_title">Remove folder from another app?</string>
     <string name="docs_denied">No access: add it again</string>
+    <!-- One folder or file in it, though the rest can be read. "It" is that one. -->
+    <string name="docs_refused">No access: the app it comes from refused it</string>
     <string name="docs_missing">Folder not found</string>
     <!-- Here and below, %1$s: the folder. -->
     <string name="docs_denied_named">%1$s can no longer be read: add it again</string>
@@ -538,6 +540,9 @@
     <string name="missing_skipped">Not reached: %1$s. Books last seen there are kept.</string>
     <string name="missing_maybe_moved">Not selected: it may have moved to a location not reached</string>
     <string name="missing_changed">Not selected: another file is at this path now, maybe this book edited</string>
+    <string name="missing_unread">Not selected: the file at its path couldn\'t be read</string>
+    <!-- A linked folder: one on a network share that its server lists as a link. -->
+    <string name="missing_linked">Not selected: it was last in a linked folder, which isn\'t searched</string>
     <!-- The location (a network share or memory card) could be listed, but holds no book at all; a server lists a drive it has not mounted as empty. -->
     <string name="missing_bare">Not selected: no books at its location now, maybe a drive is missing</string>
     <!-- %1$s: a code that tells the book apart. -->
@@ -929,6 +934,8 @@
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
     <!-- An original not deleted, as the copy, move or conversion asked for before that failed or was canceled. %1$s: a file or folder. -->
     <string name="file_kept">%1$s was kept: the operation before it didn\'t finish</string>
+    <!-- The same, where that conversion found nothing to change. %1$s: a file or folder. -->
+    <string name="file_kept_needless">%1$s was kept: the operation before it had nothing to do</string>
     <!-- Metadata was being written into the book when the app stopped. %1$s: the book. -->
     <string name="file_unrestored">%1$s hasn\'t been restored yet after embedding was cut short; try again later</string>
     <!-- %1$s: a book. -->
@@ -1335,6 +1342,11 @@
         <item quantity="one">%1$s; couldn\'t delete all of %3$s, so what\'s left is still there beside its new file</item>
         <item quantity="other">%1$s; couldn\'t delete all of %2$d folders, so what\'s left is still there beside their new files: %3$s</item>
     </plurals>
+    <!-- For folders left whole: with no space left, nothing kept for them could be stored. "Places": the page each was left on, and bookmarks. %1$s: what was done; %2$d: folders; %3$s: their names. -->
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s was kept beside its new file, as its favorite and places couldn\'t be saved; check the free space</item>
+        <item quantity="other">%1$s; %2$d folders (%3$s) were kept beside their new files, as their favorites and places couldn\'t be saved; check the free space</item>
+    </plurals>
     <!-- %1$s: what was done; %2$d: new files; %3$s: a folder on the device. -->
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d new file is in %3$s</item>
@@ -1688,6 +1700,8 @@
     <string name="page_info_ai_allow">Allow</string>
     <!-- Models ran on the page, and there is no more to say. -->
     <string name="page_info_ai_done">Processed</string>
+    <!-- The rest of the page's models ran. %1$s: models by name, as a list. -->
+    <string name="page_info_ai_failed">Failed on this page: %1$s</string>
     <!-- Here to ai_plain_unopened: why a page shows as it is, after "Shown unprocessed: ". "It" and what is too large: the page. %1$d MP: megapixels. -->
     <string name="ai_plain_timeout">it would take too long</string>
     <string name="ai_plain_too_large">too large (results stop at %1$d MP)</string>
@@ -2550,7 +2564,7 @@
     <string name="restore_partly">Backup only partly restored; check the free space</string>
     <!-- After a file was picked to restore. -->
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
-    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
+    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added. Your own themes are replaced if the file holds any.</string>
     <!-- The button beside it: picks the backup to restore. -->
     <string name="restore_choose">Choose file…</string>
     <!-- Asked while restoring a backup that was exported with a password. -->
@@ -2588,7 +2602,7 @@
     <string name="confirm_clear_favorites_msg">Removes every favorite book and folder. The files stay, as do history, bookmarks and read marks.</string>
     <string name="confirm_clear_cache_title">Clear cache?</string>
     <!-- %1$s: the size freed. -->
-    <string name="confirm_clear_cache_msg">Frees %1$s: thumbnails, page previews, processed pages, copies of network files and nested archives, and facts read from books. All are made again as needed, reading books again, on shares too.</string>
+    <string name="confirm_clear_cache_msg">Frees %1$s: thumbnails, page previews, processed pages, copies of network files and nested archives, facts read from books, and search sites\' icons. All are made again as needed, reading books again, on shares too.</string>
     <string name="confirm_clear_library_title">Clear library data?</string>
     <string name="confirm_clear_library_msg">Deletes everything kept about your books and folders: favorites, read and Dropped marks, history, bookmarks, hidden pages, every book\'s and folder\'s own settings, and the links of books you shared. This can\'t be undone: export a backup first to keep them. Reading statistics, settings and network shares stay.</string>
     <string name="confirm_clear_library_check">Delete them for good</string>

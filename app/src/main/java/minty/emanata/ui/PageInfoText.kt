@@ -48,7 +48,7 @@ object PageInfoText {
      * What AI last did with a page ([note]), a line each: the size it was read at and why, the
      * models not needed at that size, those run at 2x, left out, replaced by the fallback upscaler
      * or with their results reduced to keep them within the output cap, and why it shows without
-     * AI; "Processed" when none says more.
+     * AI; "Processed" when none says more. Last, the filters that failed on a page the others processed.
      */
     fun ai(context: Context, note: AiNote): String {
         val lines = ArrayList<String>()
@@ -67,6 +67,7 @@ object PageInfoText {
         if (note.shrunk.isNotEmpty()) lines += context.getString(R.string.page_info_ai_shrunk, capMp, note.shrunk.named())
         note.why?.let(::plainReason)?.let { lines += context.getString(R.string.page_info_ai_plain, context.getString(it, capMp)) }
         if (lines.isEmpty()) lines += context.getString(R.string.page_info_ai_done)
+        if (note.failed.isNotEmpty()) lines += context.getString(R.string.page_info_ai_failed, note.failed.named())
         return lines.joinToString("\n")
     }
 

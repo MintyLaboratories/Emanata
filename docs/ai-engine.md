@@ -685,8 +685,9 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 
 ### When it cannot run
 
-- No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
-- A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. Where no other model runs, Page info says that a model failed. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
+- No OpenGL ES 3.1: it can't be picked. The pickers and Models show it saying that it doesn't run on this device. One picked elsewhere, as in a restored backup, counts as None and stays kept (`DeviceModels`).
+- The version is the one the system tells. A device that tells none, tells more than its context offers or has no float textures to draw into is found out at the first page: that page shows as it is, and from then on, until the app restarts, the same holds.
+- A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. Page info says that it failed on the page or, where no other model runs, that a model failed. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
 - Three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts. Pages with dot screens then count as failed too; the others need none and are kept.
 - A canceled page stops within a group of 4 passes.
 

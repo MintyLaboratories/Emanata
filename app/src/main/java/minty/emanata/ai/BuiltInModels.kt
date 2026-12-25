@@ -46,7 +46,7 @@ object BuiltInModels {
 
     /**
      * The classical descreen ([QuickDescreen]), GPU passes after a screen search on the CPU, at
-     * Descreen. A page with no print screen, or where the GPU cannot run it, passes as it is.
+     * Descreen. A page with no print screen, or that the GPU fails, passes as it is. Not for devices without OpenGL ES 3.1 ([DeviceModels]).
      */
     val QUICK_DESCREEN = BuiltInModel("quick-descreen", "Emanata Quick Descreen", AiStep.DESCREEN, pageMs = 200, version = 3, blurb = ModelBlurb.QUICK_DESCREEN)
 

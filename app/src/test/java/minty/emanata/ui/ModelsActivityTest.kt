@@ -14,6 +14,7 @@ import minty.emanata.R
 import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.ModelDownloads
@@ -187,6 +188,19 @@ class ModelsActivityTest {
         row.performClick()
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
         assertTrue(text, text.contains("nothing to download") && text.contains("GPU") && !text.contains("JPEG"))
+    }
+
+    @Test
+    fun theQuickDescreenSaysWhereThisDeviceCannotRunIt() {
+        DeviceModels.gles = 0x00030000
+        try {
+            val activity = open()
+            fun status(title: String) = allRows(activity).single { title(it) == title }.findViewById<TextView>(R.id.status).text.toString()
+            assertEquals("Emanata Quick Descreen doesn't run on this device, so pages show without it", status("Emanata Quick Descreen"))
+            assertEquals(activity.getString(R.string.ai_builtin), status("Emanata Quick"))
+        } finally {
+            DeviceModels.gles = 0
+        }
     }
 
     @Test

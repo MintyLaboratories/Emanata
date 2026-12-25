@@ -23,10 +23,12 @@ import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.JpegLevelModel
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRatings
+import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import minty.emanata.util.Locales
@@ -39,7 +41,8 @@ import kotlin.math.roundToInt
  * An AI step's model picker, shared by Settings ([AiChoiceDialog]) and the reader sheet: a row
  * per choice ([PickerRows]) with a radio button, its short name (marked when it is the
  * default), its speed in stars and an info button, which shows the model's full name and size,
- * its ratings and what it does, and hides them again. A family's row has a level slider. A
+ * its ratings and what it does, and hides them again. A model this device can't run ([DeviceModels])
+ * says so in place of its speed and is not picked. A family's row has a level slider. A
  * tap on a row picks it ([onPick], done: the dialog closes); letting go of a slider picks the
  * family at that level ([onPick], not done: the picker stays open, its radio moved). A slider
  * moved by keyboard, switch or screen reader picks once it rests [SETTLE_MS], loses focus, or
@@ -150,6 +153,7 @@ class ModelPicker(
         private val name: TextView = item.findViewById(R.id.ai_model_name)
         private val speedLine: View = item.findViewById(R.id.ai_model_speed_line)
         private val speed: StarsView = item.findViewById(R.id.ai_model_speed)
+        private val refusal: TextView = item.findViewById(R.id.ai_model_refusal)
         private val info: ImageButton = item.findViewById(R.id.ai_model_info)
         private val levelBox: View = item.findViewById(R.id.ai_model_level)
         private val slider: Slider = item.findViewById(R.id.ai_model_level_slider)
@@ -175,11 +179,22 @@ class ModelPicker(
 
         private val title: String = if (row.models.any { ModelCatalog.isDefault(it.id) }) context.getString(R.string.ai_model_default, rowName) else rowName
 
+        /** Why this device can't run the row's model; null when it can. */
+        private val refused: String? =
+            row.models.singleOrNull()?.takeUnless(DeviceModels::runs)?.let { ModelText.refused(context, it, ModelRefusal.DOES_NOT_RUN) }
+
         init {
             // Rows share view ids, so a rebuilt dialog's saved view state would cross between them (a slider getting another's level); the picker restores its own.
             item.isSaveFromParentEnabled = false
             name.text = title
-            main.setOnClickListener { pick(model?.id, true) }
+            if (refused == null) {
+                main.setOnClickListener { pick(model?.id, true) }
+            } else {
+                for (v in listOf(main, check, name)) v.isEnabled = false
+                name.alpha = DISABLED_ALPHA
+                refusal.text = refused
+                refusal.visibility = View.VISIBLE
+            }
             ViewCompat.setAccessibilityDelegate(main, object : AccessibilityDelegateCompat() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                     super.onInitializeAccessibilityNodeInfo(host, info)
@@ -242,13 +257,13 @@ class ModelPicker(
 
         /** The level's name, speed and details, and what a screen reader says of the row. */
         private fun bindLevel() {
-            val halves = if (row.models.isEmpty()) null else row.speed(level, fastest, pageMs)
+            val halves = if (row.models.isEmpty() || refused != null) null else row.speed(level, fastest, pageMs)
             speed.halves = halves ?: 0
             if (row.models.isNotEmpty()) speedLine.visibility = if (halves == null) View.GONE else View.VISIBLE
             if (row.family) levelName.text = nameOf(level)
             val speedSaid = halves?.let { said(context.getString(R.string.ai_rating_speed), it) }
             val levelSaid = if (row.family) context.getString(R.string.ai_model_level_said, nameOf(level)) else null
-            main.contentDescription = listOfNotNull(title, levelSaid, speedSaid).listed(context)
+            main.contentDescription = listOfNotNull(title, levelSaid, speedSaid, refused).listed(context)
             bindDetails()
         }
 
@@ -263,7 +278,7 @@ class ModelPicker(
             fullName.text = context.getString(R.string.ai_model_entry, ModelNames.full(context, m), ModelText.size(context, m.bytes))
             ratings.removeAllViews()
             // The level's own speed, then what the family offers at its largest level, or the model's ratings.
-            row.speed(level, fastest, pageMs)?.let { ratings.addView(ratingRow(context.getString(R.string.ai_rating_speed), null, it)) }
+            if (refused == null) row.speed(level, fastest, pageMs)?.let { ratings.addView(ratingRow(context.getString(R.string.ai_rating_speed), null, it)) }
             val rated = row.ratings(level)
             if (row.sizes && rated.isNotEmpty()) {
                 ratings.addView(TextView(context).apply {
@@ -345,6 +360,9 @@ class ModelPicker(
     companion object {
         /** How long a slider moved by keys or a screen reader rests before its level is picked. */
         const val SETTLE_MS = 500L
+
+        /** How strongly the name of a model that can't be picked shows, as Material dims what is disabled. */
+        private const val DISABLED_ALPHA = 0.38f
 
         /**
          * The scroll from [y] that shows a row from [top] to [bottom] whole in a window [shown]

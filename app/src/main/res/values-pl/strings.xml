@@ -217,6 +217,7 @@
     <string name="docs_edit_title">Edytuj folder z innej aplikacji</string>
     <string name="docs_remove_title">Usunąć z lokalizacji folder innej aplikacji?</string>
     <string name="docs_denied">Brak dostępu: dodaj ponownie</string>
+    <string name="docs_refused">Brak dostępu: odmówiła aplikacja, z której pochodzi</string>
     <string name="docs_missing">Nie znaleziono folderu</string>
     <string name="docs_denied_named">Nie można już odczytać folderu %1$s: dodaj go ponownie</string>
     <string name="docs_missing_named">Folderu %1$s już nie ma</string>
@@ -388,6 +389,8 @@
     <string name="missing_skipped">Bez dostępu: %1$s. Komiksy ostatnio tam widziane zostaną zachowane.</string>
     <string name="missing_maybe_moved">Nie zaznaczono: mógł trafić do lokalizacji, do której nie ma dostępu</string>
     <string name="missing_changed">Nie zaznaczono: pod tą ścieżką jest teraz inny plik, być może ten komiks po zmianach</string>
+    <string name="missing_unread">Nie zaznaczono: nie udało się odczytać pliku pod jego ścieżką</string>
+    <string name="missing_linked">Nie zaznaczono: ostatnio był w folderze będącym linkiem, a takich się nie przeszukuje</string>
     <string name="missing_bare">Nie zaznaczono: w tej lokalizacji nie ma teraz żadnych komiksów, być może brakuje dysku</string>
     <string name="missing_unknown_title">Nieznany komiks %1$s</string>
     <string name="missing_unknown_place">Nie zaznaczono: nie wiadomo, gdzie był</string>
@@ -756,6 +759,7 @@
     <string name="file_gone">Elementu %1$s już nie ma</string>
     <string name="file_altered">Element %1$s zmienił się po wybraniu, więc pozostawiono go bez zmian</string>
     <string name="file_kept">Element %1$s zachowano: nie dokończono wcześniejszej operacji</string>
+    <string name="file_kept_needless">Element %1$s zachowano: wcześniejsza operacja nie miała nic do zrobienia</string>
     <string name="file_unrestored">Komiks %1$s nie został jeszcze przywrócony po przerwanym osadzaniu; spróbuj ponownie później</string>
     <string name="file_damaged">Komiks %1$s jest uszkodzony i może mieć więcej stron, niż da się znaleźć, więc pozostawiono go bez zmian</string>
     <string name="file_in_read_only">%1$s jest w lokalizacji tylko do odczytu</string>
@@ -1176,6 +1180,12 @@
         <item quantity="many">%1$s; nie udało się usunąć w całości %2$d folderów, więc ich reszta pozostała obok nowych plików: %3$s</item>
         <item quantity="other">%1$s; nie udało się usunąć w całości %2$d folderu, więc ich reszta pozostała obok nowych plików: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; folder %3$s pozostał obok nowego pliku, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+        <item quantity="few">%1$s; %2$d foldery (%3$s) pozostały obok nowych plików, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+        <item quantity="many">%1$s; %2$d folderów (%3$s) pozostało obok nowych plików, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+        <item quantity="other">%1$s; %2$d folderu (%3$s) pozostało obok nowych plików, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d nowy plik jest w: %3$s</item>
         <item quantity="few">%1$s; %2$d nowe pliki są w: %3$s</item>
@@ -1444,6 +1454,7 @@
     <string name="page_info_ai_held">Czeka na Twoją zgodę na pobranie: %1$s</string>
     <string name="page_info_ai_allow">Zezwól</string>
     <string name="page_info_ai_done">Przetworzono</string>
+    <string name="page_info_ai_failed">Nie powiodło się na tej stronie: %1$s</string>
     <string name="ai_plain_timeout">trwałoby to zbyt długo</string>
     <string name="ai_plain_too_large">jest za duża (wynik może mieć najwyżej %1$d MP)</string>
     <string name="ai_plain_translucent">zawiera przezroczystość</string>
@@ -2122,7 +2133,7 @@
     <string name="restore_done">Przywrócono kopię zapasową</string>
     <string name="restore_partly">Kopię zapasową przywrócono tylko częściowo; sprawdź wolne miejsce</string>
     <string name="restore_failed">Ten plik nie jest kopią zapasową aplikacji Emanata</string>
-    <string name="restore_confirm">Zastąpić ulubione, historię, zakładki, oznaczenia przeczytania, statystyki i ustawienia danymi z pliku kopii zapasowej? Zapisane w niej udziały sieciowe i katalogi online zostaną dodane.</string>
+    <string name="restore_confirm">Zastąpić ulubione, historię, zakładki, oznaczenia przeczytania, statystyki i ustawienia danymi z pliku kopii zapasowej? Zapisane w niej udziały sieciowe i katalogi online zostaną dodane. Własne motywy zostaną zastąpione, jeśli plik jakieś zawiera.</string>
     <string name="restore_choose">Wybierz plik…</string>
     <string name="backup_locked_title">Wpisz hasło kopii zapasowej</string>
     <string name="backup_locked_msg">Odblokowuje hasła udziałów i adresy katalogów. Jeśli je pominiesz, udziały zapytają przy otwieraniu o hasło, a katalogi OPDS o adres.</string>
@@ -2151,7 +2162,7 @@
     <string name="confirm_clear_favorites_title">Usunąć wszystkie ulubione?</string>
     <string name="confirm_clear_favorites_msg">Wszystkie komiksy i foldery znikną z ulubionych. Pliki pozostaną, podobnie jak historia, zakładki i oznaczenia przeczytania.</string>
     <string name="confirm_clear_cache_title">Wyczyścić pamięć podręczną?</string>
-    <string name="confirm_clear_cache_msg">Zwolni się %1$s miejsca: usunięte zostaną miniatury, podglądy stron, przetworzone strony, kopie plików z sieci i zagnieżdżonych archiwów oraz dane odczytane z komiksów. W razie potrzeby wszystko zostanie utworzone ponownie, co wymaga ponownego odczytania komiksów, także z udziałów.</string>
+    <string name="confirm_clear_cache_msg">Zwolni się %1$s miejsca: usunięte zostaną miniatury, podglądy stron, przetworzone strony, kopie plików z sieci i zagnieżdżonych archiwów, dane odczytane z komiksów oraz ikony witryn do wyszukiwania. W razie potrzeby wszystko zostanie utworzone ponownie, co wymaga ponownego odczytania komiksów, także z udziałów.</string>
     <string name="confirm_clear_library_title">Wyczyścić dane biblioteki?</string>
     <string name="confirm_clear_library_msg">Usunięte zostanie wszystko, co aplikacja pamięta o komiksach i folderach: ulubione, oznaczenia przeczytania i porzucenia, historia, zakładki, ukryte strony, własne ustawienia komiksów i folderów oraz linki do udostępnionych komiksów. Tego nie można cofnąć: aby zachować te dane, najpierw wyeksportuj kopię zapasową. Statystyki czytania, ustawienia i udziały sieciowe pozostaną.</string>
     <string name="confirm_clear_library_check">Usuń je na zawsze</string>

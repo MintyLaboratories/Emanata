@@ -759,6 +759,13 @@ class FileActionsShareConvertTest {
         fun packed(vararg left: String) = told(FileWork.Outcome.Done("/net/s1/A.cbz", count = 2, summary = FileWork.Summary(0, originalsKept = left.toList())), FileWork.Kind.PACK)
         assertEquals("Packed 2 folders; couldn't delete all of A, so what's left is still there beside its new file", packed("A"))
         assertEquals("Packed 2 folders; couldn't delete all of 2 folders, so what's left is still there beside their new files: A, B", packed("A", "B"))
+        // Whole, as their data could not be stored: on a share or the device, by Pack or Upscale.
+        fun stayed(kind: FileWork.Kind, vararg left: String) = told(FileWork.Outcome.Done("/net/s1/A.cbz", count = 2, summary = FileWork.Summary(0, unstored = left.toList())), kind)
+        assertEquals("Packed 2 folders; A was kept beside its new file, as its favorite and places couldn't be saved; check the free space", stayed(FileWork.Kind.PACK, "A"))
+        assertEquals(
+            "Upscaled 2 books; 2 folders (A, B) were kept beside their new files, as their favorites and places couldn't be saved; check the free space",
+            stayed(FileWork.Kind.UPSCALE, "A", "B")
+        )
     }
 
     private companion object {

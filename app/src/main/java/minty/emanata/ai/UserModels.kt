@@ -135,6 +135,9 @@ object Models {
     fun byId(id: String?): AiModel? =
         BuiltInModels.byId(id) ?: ModelCatalog.jpegLevels.firstOrNull { it.id == id } ?: ModelCatalog.byId(id) ?: ShaderCatalog.byId(id) ?: UserModels.byId(id)
 
+    /** The model [id] picked at [step]; null for none, for an id no model has or of another step, and for one this device can't run ([DeviceModels]). */
+    fun at(step: AiStep, id: String?): AiModel? = byId(id)?.takeIf { it.step == step && DeviceModels.runs(it) }
+
     /**
      * [m]'s 2x choice: the same network, or built-in scaler, at 2x, run in its place on a page
      * whose output at its own scale would pass the output cap ([AiPages.steps]); null for a model without one.
@@ -151,6 +154,7 @@ object Models {
      * (the user took it in themselves, slow or not), then the built-in ones, the catalog's sets in levels and
      * models ([ModelCatalog.offered]) and its shader chains, every level; each group fastest first.
      * Artifact removal's shader chains (Anime4K Restore, not JPEG cleanups) form a group of their own, after the cleanups.
+     * One this device can't run ([DeviceModels]) is among them, for the picker to say so.
      */
     fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> {
         val shaders = ShaderCatalog.forStep(step)

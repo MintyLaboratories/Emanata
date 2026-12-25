@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.AiNote
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.PageClass
@@ -65,6 +66,16 @@ class PageInfoTextTest {
         assertEquals(
             "Real-ESRGAN 2× run in its place, as results stop at 32 MP: LSDIR 4×\nResults reduced to 32 MP as they were made: Real-ESRGAN 2×",
             ai(AiNote(null, false, null, emptyList(), null, fallback = listOf(model("4x-lsdir-compact-c3")), fallbackModel = model("realesr-animevideov3-x2"), shrunk = listOf(model("realesr-animevideov3-x2"))))
+        )
+    }
+
+    @Test
+    fun aFilterThatFailedOnAPageTheOthersProcessedIsNamed() {
+        val failed = listOf(BuiltInModels.QUICK_DESCREEN)
+        assertEquals("Processed\nFailed on this page: Emanata Quick Descreen", ai(AiNote(null, false, null, emptyList(), null, failed = failed)))
+        assertEquals(
+            "Shown at 200% of its size without zoom\nFailed on this page: Emanata Quick Descreen",
+            ai(AiNote(200.0, false, null, emptyList(), null, failed = failed))
         )
     }
 

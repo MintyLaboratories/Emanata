@@ -177,7 +177,8 @@ object PageSources {
         streamSolid: Boolean,
         sampled: Boolean
     ): PageSource {
-        val opened = ArchiveReader.open(file, charsetName, kind, sampled) ?: throw IOException("Unsupported archive: ${file.name}")
+        var modified = 0L
+        val opened = ArchiveReader.open(file, charsetName, kind, sampled) { modified = it } ?: throw IOException("Unsupported archive: ${file.name}")
         val reader = if (opened.randomAccess) {
             opened
         } else {
@@ -185,7 +186,8 @@ object PageSources {
                 runCatching { opened.close() }
                 throw IOException("Not streamed: ${file.name}")
             }
-            val pages = RemoteCache.pagesOf(file, cacheDir)
+            // A catalog's list may not tell that a book's file was replaced.
+            val pages = RemoteCache.pagesOf(file, cacheDir, modified.takeIf { it > 0 && Remotes.isCatalog(file.path) })
             ExtractingReader(opened, pages) { RemoteCache.release(pages, cacheDir) }
         }
         // Failing, the source closes the reader.

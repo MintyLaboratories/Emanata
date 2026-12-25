@@ -46,13 +46,14 @@ object RemoteCache {
     fun pagesIn(cacheDir: File) = File(cacheDir, PAGES_DIR)
 
     /**
-     * The folder pages unpacked from [file] are kept in, by its Book ID ([nameOf]), marked
+     * The folder pages unpacked from [file] are kept in, by its Book ID ([nameOf]), and by when it was [modified] where given, marked
      * as just used and held from trimming until [release]d as often as asked for. Blocking:
      * an unseen file's ends are read.
      */
-    fun pagesOf(file: RemoteFile, cacheDir: File): File {
+    fun pagesOf(file: RemoteFile, cacheDir: File, modified: Long? = null): File {
         val stat = file.stat()
-        val dir = File(pagesIn(cacheDir), stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path))
+        val name = stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path)
+        val dir = File(pagesIn(cacheDir), if (modified == null) name else "$name.$modified")
         hold(dir.path)
         if (dir.isDirectory) touch(dir)
         return dir

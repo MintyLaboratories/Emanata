@@ -58,7 +58,7 @@ class MissingBooks(
      * reached ([complete]); the names of the locations [skipped]. Those last seen in one of the
      * [bare] locations are not: a share or card with no book left may be a drive not mounted at its server.
      */
-    data class Result(val missing: List<Missing>, val skipped: List<String>, val bare: Set<String> = emptySet()) {
+    data class Result(val missing: List<Missing>, val skipped: List<String>, val found: Int, val bare: Set<String> = emptySet()) {
         val complete: Boolean get() = skipped.isEmpty()
 
         fun ticked(book: Missing): Boolean = complete && book.why == Why.GONE && !inBare(book)
@@ -88,7 +88,7 @@ class MissingBooks(
 
     fun run(): Result? {
         val kept = library.kept()
-        if (kept.isEmpty()) return Result(emptyList(), emptyList())
+        if (kept.isEmpty()) return Result(emptyList(), emptyList(), 0)
         val seen = library.seenAt()
         // An online catalog is not walked: its books are left be, silently.
         val wanted = kept.keys.filterNotTo(HashSet()) { id -> seen[id]?.let { Remotes.isCatalog(it.path) } == true }
@@ -206,7 +206,7 @@ class MissingBooks(
             missing += Missing(id, s, kept.getValue(id), why)
         }
         missing.sortWith(compareBy({ it.seen == null }, { it.seen?.path?.lowercase() }))
-        return Result(missing, skippedNames.toList(), bare)
+        return Result(missing, skippedNames.toList(), foundAt.size, bare)
     }
 
     /**

@@ -1248,6 +1248,7 @@ internal class FileJobs(
             val back = Remotes.idOf(path) in writeBack
             val replaces = back && inPlace
             var id = BookIds.find(book)
+            val was = book.stat()
             // A server sending files only whole tells neither ID nor mark before the book is here.
             if ((id != null || !skipHidden) && done(book, id)) return null
             val location = ConvertRates.location(path)
@@ -1257,7 +1258,9 @@ internal class FileJobs(
             // What a book is replaced by is made from the book as it is now, never from an earlier copy.
             val fetched = delivery.fetch(book, File(scratch, "fetched"), reuse = !replaces)
             if (fetched.bytes > 0) rates.fetched(location, fetched.bytes, secondsSince(fetching))
-            if (id == null) id = BookIds.ofCopy(book, fetched.original.size, fetched.original.modified, fetched.file)
+            // Another book may have taken its place since.
+            val same = Remotes.isCatalog(path) || was?.size == fetched.original.size && was.modified == fetched.original.modified
+            if (id == null || !same) id = BookIds.ofCopy(book, fetched.original.size, fetched.original.modified, fetched.file)
             if (done(fetched.file, id)) return null
             val folder = File(scratch, "made").apply { mkdirs() }
             val result = run(fetched.file, path, id, folder = folder) { done, total -> trip.worked(done, total) }

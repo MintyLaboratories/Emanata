@@ -109,6 +109,25 @@ internal class FileJobsShareTest : ShareJobsCase() {
         }
     }
 
+    /** Its data is for the book that was there, not for the one converted. */
+    @Test
+    fun aBookReplacedJustBeforeItIsFetchedTakesNoData() {
+        for (inPlace in listOf(false, true)) {
+            fresh()
+            val path = book("Book.cbz")
+            val old = keep(path)
+            // Tried with an empty file, the share is known to take the new one.
+            fake.step = { what, done ->
+                if (done && what.startsWith("remove Shelf/~Book")) on("Book.cbz").writeBytes(zipBytes((5..6).map { "$it.jpg" to jpeg(it) }))
+            }
+            val outcome = run(path, inPlace = inPlace) as FileWork.Outcome.Done
+            fake.step = { _, _ -> }
+            assertEquals(2, pagesOf(on(outcome.path!!.substringAfterLast('/'))).count { it.endsWith(".jxl") })
+            assertFalse(library.hasData(idOf(outcome.path!!)))
+            assertTrue(library.isFavorite(old))
+        }
+    }
+
     /** Its sides outlive the work on the new file, which the share takes only after. */
     @Test
     fun aBookWrittenBackKnowsTheSeamsOfThePagesDecoded() {

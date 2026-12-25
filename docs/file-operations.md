@@ -915,6 +915,7 @@ Kept of it are a hash, the page names and the file name.
 - A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over. It warns that the two may only share their name when the other book is still there, or when that can't be checked: without access to storage, or with its card or drive not there. Shares aren't asked.
 - What is kept by page follows the page of the same name, else of the same place.
 - What the new book got before you answered stays: its own marks and bookmarks, and its progress where that is further on. Of its settings, only those the other book has none of stay.
+- Pages hidden in either stay hidden. If that would leave none to show, only those hidden in the other book do.
 - It is never automatic.
 - Backups carry the likeness of each book with data kept, so a copy still matches after a restore.
 
@@ -925,9 +926,9 @@ Kept of it are a hash, the page names and the file name.
 ### The scan
 
 - It walks archives and PDFs.
-- Known files cost no reads. An unseen file is read only when its size is a missing book's (several at once).
+- Known files cost no reads. An unseen file is read only when its size is a missing book's, or when a missing book's size isn't known and its last location can be reached (several at once).
 - A linked folder on a share is looked through where the server lists it as a folder, as Samba does; one that leads back to a folder it is in is not gone round again.
-- Loose images, books opened from outside every location and books of unknown size are looked for where they were.
+- Loose images and books opened from outside every location are looked for where they were.
 - A book found elsewhere notes where.
 
 ### The review

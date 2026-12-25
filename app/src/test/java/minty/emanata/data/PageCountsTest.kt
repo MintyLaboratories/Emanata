@@ -208,6 +208,19 @@ class PageCountsTest {
     }
 
     @Test
+    fun spreadChoicesForPagesTheFileHasNotAreBackOnline() {
+        library.setPageCounts(book.id, counts)
+        library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(4, 5), paired = setOf(0)))
+        library.countPages(book.id, 7)
+        assertEquals(SpreadOverrides(alone = setOf(3)), library.spreadOverrides(book.id))
+        assertEquals(SpreadOverrides(alone = setOf(4, 5), paired = setOf(0)), library.spreadsIn(book.id, online = true))
+        // Page 3 online is paired in the copy: page 4 there is not alone any more.
+        library.setSpreadOverrides(book, SpreadOverrides(paired = setOf(2)))
+        library.countPages(book.id, 10)
+        assertEquals(SpreadOverrides(paired = setOf(0, 3)), library.spreadOverrides(book.id))
+    }
+
+    @Test
     fun hiddenPagesByPathAreThoseOfTheVersionThere() {
         library.setHiddenPages(book, setOf(0, 2), 10)
         library.setPageCounts(book.id, counts)

@@ -167,6 +167,8 @@ android {
         // Test JVMs in parallel: -PtestForks (default 2). A run past -PtestTimeoutMin minutes (default 30)
         // fails instead of hanging.
         unitTests.all {
+            // Longer searches of RandomLibraryDataTest, as -Demanata.library.runs=500.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.library.").get())
             it.maxHeapSize = providers.gradleProperty("testHeap").getOrElse("2g")
             it.forkEvery = 100
             it.maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)

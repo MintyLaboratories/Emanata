@@ -218,6 +218,16 @@ class BackupTest {
     }
 
     @Test
+    fun aFavoriteFolderNamedLikeABookIsRestored() {
+        val folders = listOf("/books/Volume 1.cbz", "/books/attic")
+        folders.reversed().forEach { Library(context).toggleFavoriteFolder(it) }
+        val json = Backup.export(context)
+        setUp()
+        assertTrue(Backup.import(context, json))
+        assertEquals(folders, Library(context).favorites())
+    }
+
+    @Test
     fun aTypedPasswordBringsSharesToAnotherDeviceAndReadingStoresNothing() {
         val before = ShareStore.defaultBox
         ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }

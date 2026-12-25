@@ -30,6 +30,12 @@ data class SpreadOverrides(val alone: Set<Int> = emptySet(), val paired: Set<Int
     fun pairing(page: Int, next: Int = page + 1, previous: Int = page - 1) =
         SpreadOverrides(alone - page - next, paired - previous - next + page)
 
+    /** These, with those of [others] they leave room for: no page is chosen for twice, and no two pairs overlap. */
+    fun joined(others: SpreadOverrides) = SpreadOverrides(
+        alone + others.alone.filter { it !in paired && it - 1 !in paired },
+        paired + others.paired.filter { p -> p !in alone && p + 1 !in alone && (p - 1..p + 1).none { it in paired } }
+    )
+
     /** The choices as pages shown while [hidden] are left out: those of hidden pages drop. */
     fun shown(hidden: Set<Int>): SpreadOverrides =
         if (hidden.isEmpty()) this

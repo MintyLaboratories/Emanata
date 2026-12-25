@@ -13,6 +13,7 @@ import minty.emanata.net.Share
 import minty.emanata.testing.bookId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -246,8 +247,8 @@ class MissingBooksTest {
     }
 
     @Test
-    fun aBookOfUnknownSizeIsLookedForWhereItWasOnlyAndLooseImagesAreNeverRead() {
-        // Kept without a size: no file was ever read for it.
+    fun aBookOfUnknownSizeIsLookedForInEveryFileButLooseImages() {
+        // Kept without a size: no file was read for it here.
         val gone = BookRef(BookId(0xbeef), File(shelf, "gone.cbz").path)
         library.setRead(gone, true)
         val photo = File(shelf, "photo.jpg").apply { writeBytes(ByteArray(100) { 2 }) }
@@ -258,9 +259,66 @@ class MissingBooksTest {
 
         assertEquals(listOf(gone.id), result.missing.map { it.id })
         assertNull(BookIds.known(photo.path, photo.length(), photo.lastModified()))
-        assertNull(BookIds.known(other.path, other.length(), other.lastModified()))
+        assertNotNull(BookIds.known(other.path, other.length(), other.lastModified()))
         // An image book is found where it was seen, not by the walk.
         assertEquals(image.path, library.pathOf(image.id))
+    }
+
+    @Test
+    fun aBookOfUnknownSizeIsFoundWhereItWentAfterARestore() {
+        val file = File(shelf, "b.cbz").apply { writeBytes(ByteArray(300) { 3 }) }
+        val book = BookRef(BookIds.peek(file), File(shelf, "a.cbz").path)
+        library.setRead(book, true)
+
+        val result = MissingBooks(library, listOf(device)).run()!!
+
+        assertEquals(emptyList<BookId>(), result.missing.map { it.id })
+        assertEquals(file.path, library.pathOf(book.id))
+    }
+
+    @Test
+    fun aBookOfUnknownSizeLeftBeHasNoFileReadForItAlone() {
+        val file = File(shelf, "b.cbz").apply { writeBytes(ByteArray(300) { 3 }) }
+        val onCard = BookRef(BookIds.peek(file), "/storage/AAAA-1111/Comics/a.cbz")
+        library.setRead(onCard, true)
+
+        val result = MissingBooks(library, listOf(device, card)).run()!!
+
+        assertEquals(emptyList<BookId>() to listOf("Card"), result.missing.map { it.id } to result.skipped)
+        assertNull(BookIds.known(file.path, file.length(), file.lastModified()))
+
+        // Read for another book, the file is found to be it.
+        library.setRead(BookRef(BookId(0xbeef), File(shelf, "gone.cbz").path), true)
+        assertEquals(listOf(BookId(0xbeef)), MissingBooks(library, listOf(device, card)).run()!!.missing.map { it.id })
+        assertEquals(file.path, library.pathOf(onCard.id))
+    }
+
+    @Test
+    fun aBookOfUnknownSizeOnAShareGoneMeanwhileHasNoFileRead() = onShare { dir, fs, locations ->
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        val other = File(shelf, "other.cbz").apply { writeBytes(ByteArray(700) { 1 }) }
+        fs.step = { what, done -> if (!done && what.startsWith("open .kept")) fs.offline = true }
+
+        assertEquals(listOf("Share"), MissingBooks(library, locations).run()!!.skipped)
+
+        assertTrue("the share went away", fs.offline)
+        assertNull(BookIds.known(other.path, other.length(), other.lastModified()))
+    }
+
+    @Test
+    fun aLooseImageOfUnknownSizeIsNoArchiveThatCouldNotBeRead() = onShare { dir, fs, locations ->
+        File(dir, "b.cbz").writeBytes(ByteArray(800) { 4 })
+        val book = BookRef(BookId(0xbeef), File(shelf, "gone.cbz").path)
+        val image = BookRef(BookId(0xcafe), File(shelf, "page.png").path)
+        library.setReadMany(listOf(book, image), true)
+        fs.step = { what, done -> if (!done && what.startsWith("open ")) throw IOException("Refused") }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertEquals(mapOf(book.id to MissingBooks.Why.UNREAD, image.id to MissingBooks.Why.GONE), result.missing.associate { it.id to it.why })
+        assertEquals(listOf(image.id), result.missing.filter(result::ticked).map { it.id })
     }
 
     @Test

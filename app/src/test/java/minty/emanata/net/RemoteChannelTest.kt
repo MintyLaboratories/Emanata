@@ -508,6 +508,54 @@ class RemoteChannelTest {
         assertEquals(listOf(0L, 16_384L, 16_384L), input.asked)
     }
 
+    /** Reads [channel] in pieces while [refusing] what runs ahead need, then lets them come: all of [big] is read, and nothing stays counted. */
+    private fun readThroughRefusal(channel: RemoteChannel, big: ByteArray, refusing: (Boolean) -> Unit) {
+        val budget = RemoteChannel.aheadBytes
+        RemoteChannel.heapRoom = { Long.MAX_VALUE / 2 }
+        try {
+            val got = ByteArrayOutputStream()
+            val piece = ByteArray(4096)
+            channel.expect(0, big.size.toLong())
+            refusing(true)
+            got.write(piece, 0, channel.read(piece, 0, piece.size))
+            assertEquals(budget, RemoteChannel.aheadBytes)
+            // Read on where the run refused was to come from.
+            got.write(piece, 0, channel.read(piece, 0, piece.size))
+            assertEquals(budget, RemoteChannel.aheadBytes)
+            refusing(false)
+            while (true) got.write(piece, 0, channel.read(piece, 0, piece.size).takeIf { it > 0 } ?: break)
+            assertArrayEquals(big, got.toByteArray())
+            assertTrue(channel.aheads > 0)
+        } finally {
+            channel.close()
+        }
+        assertEquals(budget, RemoteChannel.aheadBytes)
+    }
+
+    @Test
+    fun aRunAheadNoThreadCanBeStartedForIsNeverWaitedFor() {
+        val big = ByteArray(30_000) { (it * 7).toByte() }
+        for (refusal in listOf(OutOfMemoryError("No thread"), java.util.concurrent.RejectedExecutionException())) {
+            var refused = false
+            val background = Executor { if (refused) throw refusal else it.run() }
+            readThroughRefusal(RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = background), big) { refused = it }
+
+            val budget = RemoteChannel.aheadBytes
+            val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = background)
+            channel.streamAt(0, big.size.toLong()).use { stream ->
+                refused = true
+                val got = ByteArrayOutputStream()
+                got.write(stream.readNBytes(5000))
+                assertEquals(budget, RemoteChannel.aheadBytes)
+                refused = false
+                got.write(stream.readBytes())
+                assertArrayEquals(big, got.toByteArray())
+            }
+            channel.close()
+            assertEquals(budget, RemoteChannel.aheadBytes)
+        }
+    }
+
     /** [big] as a file whose reads past the first run wait for [go], each giving half of what it asks; [asked] lists them. */
     private class Gated(private val big: ByteArray, private val first: Int) : RemoteInput {
         val go = CountDownLatch(1)

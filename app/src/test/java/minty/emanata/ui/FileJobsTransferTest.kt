@@ -559,6 +559,21 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         }
     }
 
+    /** By another device, before the books of a large folder are all known. */
+    @Test
+    fun aBookPutInPlaceOfOneJustCopiedIsNotTakenForIt() {
+        val book = write(folder("Here", false), "Book.cbz", 1)
+        val id = keep(book)
+        val shelf = folder("Other", true)
+        val copy = "$shelf/Book.cbz"
+        fake.step = { what, done -> if (done && what.startsWith("rename") && what.endsWith("Other/Book.cbz")) at(copy).writeBytes(bytes(900)) }
+        paste(book, shelf, move = false)
+        fake.step = { _, _ -> }
+        Remotes.list(shelf)
+        assertEquals(BookIds.peek(at(copy)), idOf(copy))
+        assertFalse(id == idOf(copy))
+    }
+
     /** One file refuses to go, and the folder stays with it. */
     @Test
     fun aFolderDeletedInPartForgetsTheBooksThatWent() {

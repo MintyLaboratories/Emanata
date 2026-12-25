@@ -233,10 +233,12 @@ object BookIds {
     /**
      * Remembers the file at [path], of [size] bytes modified at [modified], just copied from [source]
      * as that was then ([sourceSize], [sourceModified]), by [source]'s ID: the one known, else read
-     * now where [source] is on the device. Where [source] changed since, the copy itself is read.
+     * now where [source] is on the device. Where [source] changed since, or another file took the copy's
+     * place, as its size tells, what is at [path] is read itself.
      * False when none tells. Blocking.
      */
     fun copied(source: File, sourceSize: Long, sourceModified: Long, path: String, size: Long, modified: Long): Boolean {
+        if (sourceSize >= 0 && size >= 0 && size != sourceSize) return find(Remotes.file(path)) != null
         val (sizeNow, modifiedNow) = statOf(source) ?: return false
         if (modifiedNow != sourceModified || sourceSize >= 0 && sizeNow >= 0 && sizeNow != sourceSize) return find(Remotes.file(path)) != null
         val id = known(source) ?: (if (source is RemoteFile) null else find(source)) ?: return false

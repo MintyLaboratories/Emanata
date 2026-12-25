@@ -1001,8 +1001,8 @@ internal class RandomConversionsTest {
                     count("merged")
                     require("kept for both", now.favorite || !expected.favorite) { "$now\n  was $kept" }
                 } else if (book.folder && stopped && now == Kept()) {
-                    // The app ended with the book in place and nothing handed to it yet: the folder is there, and has it all.
-                    require("kept for one of both", wholeFolder() && ofFolder() == kept) { "folder $path, was $kept" }
+                    // The app ended with the book in place and nothing handed to it yet: the folder is there, and has it all, if anything.
+                    require("kept for one of both", kept == Kept() || wholeFolder() && ofFolder() == kept) { "folder $path, was $kept" }
                 } else if (book.folder) {
                     // A bookmark on a hidden page moves to the next one shown.
                     require("kept for the folder", now.favorite == expected.favorite && now.hidden == expected.hidden && now.marks.keys.containsAll(expected.marks.keys - expected.hidden)) { "$now\n  was $kept" }

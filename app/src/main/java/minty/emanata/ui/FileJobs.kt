@@ -254,12 +254,18 @@ internal class FileJobs(
      * copy, move or convert: whoever deletes an original behind its copy counts on the copy.
      */
     internal object WaitingDeletes {
-        /** By when each was asked for, what it is to leave alone, and why ([keeps]). */
-        private val waiting = HashMap<Long, HashMap<String, FileProblem.Kind>>()
+        /** What one delete is to leave alone, and why ([kept]), and what operations before it made new files of ([made]). */
+        private class Before {
+            val kept = HashMap<String, FileProblem.Kind>()
+            val made = HashSet<String>()
+        }
+
+        /** By when each was asked for, what came before it ([keeps]). */
+        private val waiting = HashMap<Long, Before>()
 
         /** A delete is asked for; returns when ([FileWork.nextOrder]). */
         @Synchronized
-        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = HashMap() }
+        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = Before() }
 
         /** The delete [asked] for then ended, or was given up. */
         @Synchronized
@@ -274,28 +280,46 @@ internal class FileJobs(
          */
         @Synchronized
         fun left(paths: Collection<String>, since: Long = 0, finished: Boolean = false) {
-            for ((asked, kept) in waiting) if (asked > since) for (path in paths) if (finished) kept.putIfAbsent(path, FileProblem.Kind.NEEDLESS) else kept[path] = FileProblem.Kind.KEPT
+            for ((asked, before) in waiting) if (asked > since) for (path in paths) {
+                if (finished) before.kept.putIfAbsent(path, FileProblem.Kind.NEEDLESS) else before.kept[path] = FileProblem.Kind.KEPT
+                if (finished) before.made -= path
+            }
+        }
+
+        /** The operation under way ends and made new files of [paths]: no delete waiting is to say it had nothing to do at a folder holding one. */
+        @Synchronized
+        fun made(paths: Collection<String>) {
+            for (before in waiting.values) before.made += paths
         }
 
         /**
          * Why the delete [asked] for then is to leave [path] alone, as an operation before it left that, or something
-         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.NEEDLESS] when all had nothing to do. Null when it may go.
+         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.NEEDLESS] when all had nothing to do,
+         * [FileProblem.Kind.ALTERED] when a new file was made of something there too. Null when it may go.
          */
         @Synchronized
         fun keeps(asked: Long, path: String): FileProblem.Kind? {
-            val why = waiting[asked].orEmpty().filterKeys { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }.values
-            return if (FileProblem.Kind.KEPT in why) FileProblem.Kind.KEPT else why.firstOrNull()
+            val before = waiting[asked] ?: return null
+            fun touches(other: String) = Transfer.isWithin(other, path) || Transfer.isWithin(path, other)
+            val why = before.kept.filterKeys(::touches).values
+            return when {
+                why.isEmpty() -> null
+                FileProblem.Kind.KEPT in why -> FileProblem.Kind.KEPT
+                before.made.any(::touches) -> FileProblem.Kind.ALTERED
+                else -> FileProblem.Kind.NEEDLESS
+            }
         }
     }
 
-    /** The originals an operation has made no new file of: those it is not done with, or failed at ([unfinished]), and those it found [nothing] to do at. */
+    /** The originals of an operation: those it is not done with, or failed at ([unfinished]), those it found [nothing] to do at, and those it made a new file of ([done]). */
     private class Without(originals: Collection<String>) {
         val unfinished = originals.toHashSet()
         val nothing = HashSet<String>()
+        val done = HashSet<String>()
 
         /** [path] got a new file. */
         fun made(path: String) {
-            unfinished -= path
+            if (unfinished.remove(path)) done += path
         }
 
         /** There was nothing to do at [path]. */
@@ -312,6 +336,7 @@ internal class FileJobs(
         } finally {
             WaitingDeletes.left(without.unfinished)
             WaitingDeletes.left(without.nothing, finished = true)
+            WaitingDeletes.made(without.done)
         }
     }
 
@@ -366,8 +391,8 @@ internal class FileJobs(
             val kept = asked?.let { WaitingDeletes.keeps(it, path) }
             val problem = when {
                 now?.kind == FileProblem.Kind.GONE -> now
-                kept != null -> FileProblem(kept, item.name)
-                else -> now?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) }
+                kept == FileProblem.Kind.KEPT -> FileProblem(kept, item.name)
+                else -> now?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) } ?: kept?.let { FileProblem(it, item.name) }
             }
             if (problem != null) {
                 if (failure == null) failure = problem

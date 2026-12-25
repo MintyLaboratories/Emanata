@@ -482,6 +482,20 @@ class UpscaleRunsTest {
     }
 
     @Test
+    fun aDeleteOfAFolderWaitingBehindARunIsNotToldItNeededNothingWhenABookInItGotANewFile() {
+        start(zip("A.cbz", 1))
+        val before = File((outcome() as FileWork.Outcome.Done).path!!)
+        val book = zip("B.cbz", 2)
+        val asked = FileJobs.WaitingDeletes.ask()
+        start(before, book)
+        awaitUntil("a second operation") { FileWork.operations.value.size == 2 }
+        val done = outcome() as FileWork.Outcome.Done
+        assertEquals(1 to 1, done.count to done.summary!!.already)
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, null, FileProblem.Kind.ALTERED), listOf(before, book, tmp.root).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
+        FileJobs.WaitingDeletes.done(asked)
+    }
+
+    @Test
     fun aRunStoppedInAWaitIsNotCountedAgainstItsPages() {
         fun tries() = runs.listFiles().orEmpty().filter { it.name.endsWith(".tries") }.map { it.readText() }
         val go = Semaphore(0)

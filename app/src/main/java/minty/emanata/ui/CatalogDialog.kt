@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
@@ -48,6 +49,7 @@ class CatalogDialog : DialogFragment() {
     /** Set once "Clear password" was tapped. */
     private var clearing = false
 
+    @SuppressLint("InflateParams") // A dialog's content has no parent yet.
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val store = ShareStore(context)

@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.text.Editable
 import android.text.InputType
@@ -151,6 +152,7 @@ object FilterDialog {
             return row
         }
 
+        @SuppressLint("SetTextI18n") // Plain digits, as the field takes them.
         private fun numberField(@StringRes hint: Int, value: Int?) = TextInputLayout(context).apply {
             setHint(hint)
             addView(TextInputEditText(this.context).apply {

@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -204,6 +205,7 @@ internal class BookShare(
      * are made only once Share is tapped, one at a time, each written and let go before the
      * next, counted as they are made; one that cannot be made is left out. Cancel stops them.
      */
+    @SuppressLint("SetTextI18n") // Joins two translated lines.
     private fun showMany(entries: List<BookEntry>, onSent: () -> Unit) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_share_book, null)
         val res = activity.resources

@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.net.Uri
@@ -86,6 +87,7 @@ class LocationSheet : BottomSheetDialogFragment() {
     /** The system's folder picker; what it gives is added as a folder from another app. */
     private val pickTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> tree?.let { addTree(it) } }
 
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.sheet_locations, null)
         list = view.findViewById(R.id.locations_list)

@@ -1,5 +1,6 @@
 package minty.emanata.debug
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -47,6 +48,7 @@ import kotlin.concurrent.thread
 class CalibrationActivity : Activity() {
     private lateinit var text: TextView
 
+    @SuppressLint("SetTextI18n") // Debug and bench builds only: English.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

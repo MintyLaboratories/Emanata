@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
@@ -59,6 +60,7 @@ class ShareDialog : DialogFragment() {
     /** True when editing a folder another app serves. */
     private var docs = false
 
+    @SuppressLint("InflateParams") // A dialog's content has no parent yet.
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val store = ShareStore(context)

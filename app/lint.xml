@@ -11,6 +11,8 @@
     <issue id="ObsoleteSdkInt">
         <ignore path="src/main/res/mipmap-anydpi-v26" />
     </issue>
+    <!-- Every image is a vector; only the launcher icon has layers of its own at low densities (tools/icon). -->
+    <issue id="IconMissingDensityFolder" severity="ignore" />
     <!-- Off: style, or version notices that change with the network and the day. -->
     <!-- core-ktx idioms: style only, the platform calls are equivalent. -->
     <issue id="UseKtx" severity="ignore" />

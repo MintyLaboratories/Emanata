@@ -4837,6 +4837,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * reader ([syncSheet]) while it is open. With [section], it opens at full height instead,
      * scrolled to that section's heading, so the heading shows wherever it falls in the sheet.
      */
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     private fun showReaderSheet(section: Int? = null) {
         val view = layoutInflater.inflate(R.layout.sheet_reader, null)
         val dialog = BottomSheetDialog(this)
@@ -5962,6 +5963,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * opens. Opened from the toolbar or the menu, as an edge swipe would clash with the
      * system back gesture.
      */
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     private fun showChapterDrawer() {
         val read = library.readSet()
         // By path alone: no stat per chapter on the main thread.

@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.os.Bundle
@@ -84,6 +85,7 @@ object SearchSitesDialog {
      * The form for the site at [index], or a new one when null: Save checks the name and URL
      * ([SearchSites.problem]) and stays open on a problem; Delete removes an existing site. [changed] runs after either.
      */
+    @SuppressLint("SetTextI18n") // The start of an address.
     fun editor(context: Context, prefs: Prefs, index: Int?, changed: () -> Unit): AlertDialog {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_search_site, null)
         val nameLayout = view.findViewById<TextInputLayout>(R.id.search_site_name_layout)

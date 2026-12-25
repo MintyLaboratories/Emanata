@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -477,6 +478,7 @@ class BookAdapter(
         val row = items[position - itemOffset]
         if (holder is SectionHolder && row is SectionRow) {
             holder.title.text = row.title
+            @SuppressLint("SetTextI18n") // A plain count.
             holder.count.text = row.count.toString()
             holder.spinner.visibility = if (row.loading) View.VISIBLE else View.GONE
             holder.chevron.rotation = if (row.collapsed) 0f else 90f

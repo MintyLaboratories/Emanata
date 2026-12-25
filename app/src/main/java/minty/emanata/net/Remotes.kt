@@ -605,7 +605,7 @@ object Remotes {
     private fun heard(id: String, by: Asker?, input: RemoteInput): RemoteInput = Measured(id, input).let { if (by == null) it else Asked(by, it) }
 
     /** False when the file at [path] can be read only front to back ([RemoteFs.seekable]). */
-    fun seekable(path: String): Boolean = call(path) { it.seekable(relOf(path)) }
+    fun seekable(path: String): Boolean = call(path, asks = false) { it.seekable(relOf(path)) }
 
     /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. One whose length is not told comes as [stream]. */
     fun inputStream(path: String): InputStream = try {
@@ -772,9 +772,10 @@ object Remotes {
 
     /**
      * Runs [block] on [path]'s share; when [eager], even while it counts as unreachable, its own memory
-     * of failing too. Failing [aside], the share does not count as unreachable for it.
+     * of failing too. Failing [aside], the share does not count as unreachable for it. Without [asks],
+     * [block] may tell without asking the share: its end is no answer of it.
      */
-    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, block: (RemoteFs) -> T): T {
+    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, asks: Boolean = true, block: (RemoteFs) -> T): T {
         val id = idOf(path) ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
         synchronized(this) { refused[id] }?.let { throw RemoteException(it.reason, it.message, it, lasting = true) }
         // A password that could not be opened is never tried: signing in with a wrong one could lock the account.
@@ -787,7 +788,7 @@ object Remotes {
         val fs = fsOf(id)
         if (eager) fs.retry()
         return try {
-            block(fs).also { answered(id) }
+            block(fs).also { if (asks) answered(id) }
         } catch (e: RemoteException) {
             synchronized(this) {
                 if (e.lasting) refused[id] = e

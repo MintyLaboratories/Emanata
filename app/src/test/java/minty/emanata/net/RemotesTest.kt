@@ -188,6 +188,9 @@ class RemotesTest {
         now += Remotes.QUIET_MS
         assertFalse(Remotes.unreachable("s1"))
         assertTrue(Remotes.failed("s1"))
+        // Told without asking the share.
+        assertTrue(Remotes.seekable("/net/s1/Series/001.cbz"))
+        assertTrue(Remotes.failed("s1"))
         fake.offline = false
         dir.entries()
         assertFalse(Remotes.failed("s1"))

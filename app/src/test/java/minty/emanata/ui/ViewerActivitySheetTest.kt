@@ -266,11 +266,11 @@ class ViewerActivitySheetTest {
     }
 
     @Test
-    fun continuousIsOfferedTopToBottomOnly() {
+    fun topToBottomLeavesOutWhatOnlyPagesSideways() {
         val viewer = launch()
         val sheet = ReaderSheet(viewer)
         assertTrue(sheet.view<View>(R.id.btn_two_on).isEnabled)
-        assertFalse(sheet.view<View>(R.id.btn_mode_continuous).isEnabled)
+        assertTrue(sheet.view<View>(R.id.btn_mode_continuous).isEnabled)
         sheet.tap(R.id.btn_dir_ttb)
         assertEquals(FolderLayout.Direction("ttb"), Library(context).folderLayout(book.parent!!))
         // Paged top to bottom: an upright pager, no two-page or split spreads.

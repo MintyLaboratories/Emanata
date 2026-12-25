@@ -46,6 +46,8 @@ internal data class MadeBook(val pages: List<MadePage>, val manga: Boolean = fal
 internal data class Choices(
     val mode: String = ReaderModes.PAGED,
     val dir: String = "ltr",
+    /** The direction from before continuous. */
+    val before: String? = null,
     val twoPage: String = "off",
     val split: Boolean = false,
     val firstAlone: Boolean = true,
@@ -62,6 +64,15 @@ internal data class Choices(
     val fronts: Boolean = false,
     val join: Boolean = true
 )
+
+/** Direction [dir] as set for a folder or book, with the one [before] continuous turned it. */
+internal data class Kept(val dir: String, val before: String? = null) {
+    /** As it reads in [mode]. */
+    fun shownIn(mode: String) = if (mode == ReaderModes.CONTINUOUS) this else Kept(before ?: dir)
+
+    /** Once [mode] is picked. */
+    fun picked(mode: String) = if (mode == ReaderModes.PAGED) shownIn(mode) else if (dir == "ttb") this else Kept("ttb", dir)
+}
 
 internal object ReaderModes {
     const val PAGED = "paged"
@@ -241,10 +252,14 @@ internal data class ReadingCase(val seed: Long, val shelf: List<MadeBook>, val c
     }
 }
 
+/** These choices with [mode] picked: continuous reads top to bottom, paged as before it. */
+internal fun Choices.inMode(mode: String): Choices =
+    if (mode == this.mode) this else Kept(dir, before).picked(mode).let { copy(mode = mode, dir = it.dir, before = it.before) }
+
 /** These choices with [key] at its value number [value]. */
 internal fun Choices.with(key: String, value: Int): Choices = when (key) {
-    "mode" -> copy(mode = if (value % 2 == 0) ReaderModes.PAGED else ReaderModes.CONTINUOUS)
-    "dir" -> copy(dir = ReadingCase.DIRS[value % 3])
+    "mode" -> inMode(if (value % 2 == 0) ReaderModes.PAGED else ReaderModes.CONTINUOUS)
+    "dir" -> ReadingCase.DIRS[value % 3].let { if (it == dir) this else copy(dir = it, mode = if (it == "ttb") mode else ReaderModes.PAGED, before = null) }
     "twoPage" -> copy(twoPage = ReadingCase.TWO[value % 3])
     "split" -> copy(split = value % 2 == 0)
     "firstAlone" -> copy(firstAlone = value % 2 == 0)

@@ -131,6 +131,9 @@ internal class RandomReader(private val context: Application, private val dir: F
         prefs.volumeKeys = true
         prefs.suggestRepack = false
         for (key in ReadingCase.SETTINGS) store(key)
+        prefs.pageMode = ReaderModes.PAGED
+        prefs.readingDir = model.c.before ?: model.c.dir
+        prefs.pageMode = model.c.mode
         prefs.resumeMode = ResumeMode.of(model.c.resume)
     }
 
@@ -1132,25 +1135,20 @@ internal class RandomReader(private val context: Application, private val dir: F
             else -> R.id.btn_dir_auto
         }
         need(sheet(id)) { "direction $to is disabled" }
-        val dir = to.takeIf { it != "auto" }
-        if (model.own[model.book] != null) {
-            model.own[model.book] = dir
-        } else {
-            model.folderDir = dir
-        }
+        model.turn(to.takeIf { it != "auto" })
     }
 
     private fun scope(folder: Boolean): Boolean = stay {
         if (model.own[model.book] != null || !sheet(if (folder) R.id.btn_scope_folder else R.id.btn_scope_all)) return@stay
         if (!folder) model.frozen = null
-        else if (model.frozen == null) model.frozen = model.c.copy(mode = if (model.paged()) model.c.mode else ReaderModes.CONTINUOUS)
+        else if (model.frozen == null) model.frozen = model.c.copy(mode = if (model.paged()) ReaderModes.PAGED else ReaderModes.CONTINUOUS)
     }
 
     private fun mode(to: String): Boolean = stay {
         val shown = if (model.paged()) ReaderModes.PAGED else ReaderModes.CONTINUOUS
         val on = sheet(if (to == ReaderModes.PAGED) R.id.btn_mode_paged else R.id.btn_mode_continuous)
-        need(on || model.sideways()) { "$to is disabled" }
-        if (on && to != shown) model.pick { copy(mode = to) }
+        need(on) { "$to is disabled" }
+        if (to != shown) model.flow(to)
     }
 
     private fun twoPages(to: String): Boolean = stay {

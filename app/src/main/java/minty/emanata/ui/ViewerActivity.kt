@@ -499,6 +499,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** True once a layout is picked for the open book, so detected slices no longer make it continuous. */
     private var layoutPicked = false
+
+    /** True once continuous is picked for the open book, until paged or a left or right direction is: what its contents tell no longer turns it ([keepPickedStrip]). */
+    private var stripPicked = false
     private var twoPage = TwoPage.OFF
 
     /** Whether the adapter on screen pairs pages; [useSpread] says whether it should. */
@@ -1468,7 +1471,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             s.twoPage != old.twoPage || s.autoCrop != old.autoCrop || s.pageSpacing != old.pageSpacing ||
             s.perSeries != old.perSeries || s.detectDirection != old.detectDirection || s.spreads != old.spreads
         ) {
-            if (s.readingDir != old.readingDir) directionChoices++
+            // Changed along with the mode, it was not the direction that was chosen.
+            if (s.readingDir != old.readingDir && s.pageMode == old.pageMode) directionChoices++
             val undetected = !old.detectDirection || folderDirection()
             if (reloadLayout()) rebuild = true
             // What the book's contents tell was not looked at so far.
@@ -1528,6 +1532,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         takeKeptLayout()
         val defaults = ReaderLayout.of(prefs)
         showLayout(folderLayout?.over(defaults) ?: defaults)
+        keepPickedStrip()
         applyDetection()
     }
 
@@ -1536,8 +1541,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val folder = layoutFolder()
         val own = if (folder != null) bookId?.let { library.bookLayout(it) } else null
         layoutOwn = own != null
-        folderLayout = own ?: folder?.let { library.folderLayout(it) }
+        folderLayout = own?.under(prefs.pageMode) ?: folder?.let(::layoutOf)
     }
+
+    /** What [folder] keeps of the layout, under the default mode. */
+    private fun layoutOf(folder: String): FolderLayout? = library.folderLayout(folder)?.under(prefs.pageMode)
 
     /**
      * What decides how a book opens by itself: the layout [own] it or its embedded data keeps, else its
@@ -1572,13 +1580,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val defaults = ReaderLayout.of(prefs)
         val kept = way.kept?.over(defaults) ?: defaults
         val thawed = way.kept !is FolderLayout.Frozen
-        val chosen = way.kept?.dirChosen == true
-        val found = if (chosen || !prefs.detectDirection) null else way.slices ?: way.detection
-        val tall = way.tall == true && thawed && !chosen
+        val settled = way.kept?.dirSettled == true
+        val found = if (settled || !prefs.detectDirection) null else way.slices ?: way.detection
+        val tall = way.tall == true && thawed && !settled
         val sliced = way.slices != null && prefs.detectDirection && thawed && way.tall == null
         val dir = if (tall) DIR_TTB else found?.direction?.key ?: kept.dir
         val mode = ReaderLayout.shownMode(kept.mode, dir, sliced || tall)
-        return kept.copy(mode = mode, dir = dir, autoCrop = kept.autoCrop && !(sliced && mode == MODE_CONTINUOUS))
+        return kept.copy(mode = mode, dir = dir, autoCrop = kept.autoCrop && !(sliced && mode == MODE_CONTINUOUS), pagedDir = null)
     }
 
     /**
@@ -1640,10 +1648,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True while the folder decides the direction, so its books do not detect one. */
     private fun folderDirection() = folderLayout?.dirChosen == true
 
-    /** Reads in the detected direction unless the folder has its own or detection is off. */
+    /**
+     * Reads in the detected direction unless the folder has its own or keeps continuous, the
+     * book reads as a strip against it, or detection is off.
+     */
     private fun applyDetection() {
         val found = found()
-        detectedActive = found != null && !folderDirection() && prefs.detectDirection
+        detectedActive = found != null && folderLayout?.dirSettled != true && prefs.detectDirection && (found.direction.key == DIR_TTB || !tallStripOn())
         if (detectedActive && found != null) readingDir = found.direction.key
         if (tallStripOn()) readingDir = DIR_TTB
         mode = shownMode()
@@ -1679,26 +1690,31 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * The direction on screen and where it comes from: the book's own (set for it, or from its
-     * embedded data), its folder, its contents, or the default. One set for the book or folder
+     * embedded data), its folder, its contents, or the default. Continuous picked for the book or
+     * folder sets top to bottom. One set for the book or folder
      * names what it overrides: the strongest of those below it that says otherwise, of the book's
      * embedded data, its folder, and what its contents tell ([told]; null when not looked at).
      */
     private fun directionInfo(told: DirectionDetection.Detected? = null): String {
         val found = found()
         val name = directionName(readingDir)
-        if (!folderDirection()) {
+        val strip = tallStripOn() && !detectedActive
+        if (folderLayout?.dirSettled != true && !strip) {
             return if (detectedActive && found != null) getString(R.string.direction_info, name, detectedFrom(found))
             else getString(R.string.direction_info, name, getString(R.string.direction_source_default))
         }
         val embedded = bookId?.let { library.embeddedDirection(it) }?.key
         val source = getString(
             when {
+                strip -> if (file?.let(::looseImage) == true) R.string.direction_source_folder else R.string.direction_source_book
                 !layoutOwn -> R.string.direction_source_folder
                 embedded == readingDir -> R.string.direction_source_embedded
                 else -> R.string.direction_source_book
             }
         )
-        val folder = if (layoutOwn) layoutFolder()?.let { library.folderLayout(it) }?.takeIf { it.dirChosen }?.dir else null
+        // Looked at already where only continuous outranks it.
+        val told = told ?: found.takeIf { !folderDirection() && prefs.detectDirection }
+        val folder = if (layoutOwn) layoutFolder()?.let(::layoutOf)?.takeIf { it.dirChosen }?.dir else null
         return when {
             embedded != null && embedded != readingDir ->
                 getString(R.string.direction_info_overriding, name, source, directionName(embedded), getString(R.string.direction_from_embedded))
@@ -1727,20 +1743,19 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Stores a layout change: with the folder's layout while it is frozen, else as the
-     * defaults. Directions are stored apart, by [setReadingDir].
+     * defaults. Their mode and direction are stored apart, by [setPageMode] and [setReadingDir].
      */
-    private fun persistLayout(dirChosen: Boolean = folderDirection()) {
+    private fun persistLayout() {
         val folder = layoutFolder()
         if (folderScope() && folder != null) {
-            setFolder(folder, FolderLayout.Frozen(keptLayout(), dirChosen))
+            setFolder(folder, FolderLayout.Frozen(keptLayout(), folderDirection()))
         } else {
-            // The defaults keep the layout chosen, not one detected slices show.
-            prefs.setLayoutDefaults(currentLayout().copy(mode = chosenMode))
+            prefs.setLayoutDefaults(currentLayout())
         }
     }
 
-    /** What a folder freezes: the layout on screen, the chosen one where a left or right direction pages. */
-    private fun keptLayout() = currentLayout().copy(mode = if (mode == MODE_CONTINUOUS) mode else chosenMode)
+    /** What a folder freezes: the layout on screen. */
+    private fun keptLayout() = currentLayout().copy(pagedDir = folderLayout?.pagedDir?.takeIf { mode == MODE_CONTINUOUS })
 
     private fun setFolder(folder: String, layout: FolderLayout?) {
         folderLayout = layout
@@ -1802,6 +1817,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         slices = null
         slicesChecked = false
         layoutPicked = false
+        stripPicked = false
         tallStrip = false
         tallJudged = false
         tallPages = emptySet()
@@ -1819,6 +1835,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val perFolder = layoutFolder() != null
             val slice = maySlice()
             val strip = mode != MODE_PAGED
+            val folderStrip = strip && folderScope()
             val charset = prefs.charset
             var readIn: String? = null
             var landing: Landing? = null
@@ -1871,7 +1888,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     }
                     known = s.getOrNull()?.let { src ->
                         val opening = startOf(src.pageCount, id, landing?.page ?: intent.getIntExtra(EXTRA_PAGE, -1)).page
-                        knownSizes(target, src, opening, strip = strip && own == null && found?.detected == null)
+                        knownSizes(target, src, opening, strip = strip && own == null && (folderStrip || found?.detected == null))
                     }
                     // Slices found before, or whose shape alone tells, read as one column from the first page; seams wait.
                     s.getOrNull()?.takeIf { slice }?.let { src ->
@@ -2313,7 +2330,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             if (source !== src || file != book || choices != directionChoices) return@launch
             if (!prefs.detectDirection || folderDirection() || found == detection) return@launch
-            if (currentIndex != openedAt) {
+            // Continuous picked meanwhile stays, wherever the reader is.
+            if (currentIndex != openedAt && !stripPicked) {
                 detectionNext = found
                 return@launch
             }
@@ -2941,6 +2959,19 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .showKeepingFullscreen()
     }
 
+    /**
+     * Keeps continuous, picked for every book, for the open one itself where its contents tell left
+     * or right: that would page it, now or on its next open.
+     */
+    private fun keepPickedStrip() {
+        val found = found()?.direction?.key
+        if (!stripPicked || chosenMode != MODE_CONTINUOUS || tallStrip || folderScope() || folderDirection()) return
+        if (!prefs.detectDirection || found == null || found == DIR_TTB) return
+        tallStrip = true
+        tallJudged = true
+        keepTallStrip(true)
+    }
+
     /** Lets the open book follow the layout the reader picks instead of reading as a strip, and keeps that. */
     private fun leaveTallStrip() {
         if (!tallStrip) return
@@ -3547,7 +3578,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 id = BookIds.find(next)
                 if (resumes(id)) return@withContext null to false
                 // Read left or right by a choice of its own, it pages: nothing to open it for.
-                if (folder != null && id?.let { library.bookLayout(it) }?.let { it.dirChosen && it.dir != DIR_TTB } == true) return@withContext null to false
+                if (folder != null && id?.let { library.bookLayout(it) }?.under(prefs.pageMode)?.let { it.dirChosen && it.dir != DIR_TTB } == true) return@withContext null to false
                 var whole: PageSource? = null
                 val s = runCatching {
                     val raw = PageSources.open(next, prefs.charset, cacheDir, canceled = { !job.isActive }, copyNested = false)
@@ -3597,8 +3628,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     ): OwnWay {
         val seed = id?.let { unreadSeed(it, raw) }
         val embedded = seed?.direction?.takeIf { it.vetted }?.let { FolderLayout.Direction(it.dir.key) }
-        val own = if (folder == null) null else id?.let { library.bookLayout(it) } ?: embedded
-        val around = folder?.let { library.folderLayout(it) }
+        val own = if (folder == null) null else id?.let { library.bookLayout(it) }?.under(prefs.pageMode) ?: embedded
+        val around = folder?.let(::layoutOf)
         val kept = own ?: around
         val detection = if (!prefs.detectDirection || kept?.dirChosen == true) null else runCatching { detectBeforeOpen(next, src, siblings).detected }.getOrNull()
         val way = OwnWay(own, around, detection, null, keptTallStrip(next, id), seed, raw.pageCount, id?.let(::orderOf))
@@ -3711,6 +3742,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Lays out the book rolled into by its own [way]; what made the [strip] one goes on where nothing of the book's own says how it reads. */
     private fun takeWay(way: OwnWay, strip: StripLook) {
         detection = way.detection
+        stripPicked = false
         if (!way.undecided || strip.slices == null && strip.tall == null) {
             slices = way.slices
             slicesChecked = way.slices != null
@@ -4959,11 +4991,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * The user's choice of direction, kept for the book's folder (with "Per-folder layout"
      * on): alone, so the folder's other options still follow the defaults, or with its
      * frozen layout. Its books no longer detect. Without a folder it is the default. Top to
-     * bottom shows the chosen layout; left and right page.
+     * bottom shows the chosen layout; left and right page, and with a frozen layout or no
+     * folder that is the layout from then on.
      */
     private fun setReadingDir(dir: String) {
         // The direction on screen may still be chosen, to keep it from detection and the defaults.
-        if (dir != DIR_TTB) leaveTallStrip()
+        if (dir != DIR_TTB) {
+            leaveTallStrip()
+            stripPicked = false
+        }
         val changed = readingDir != dir
         if (!changed && (layoutFolder() == null || folderDirection())) return
         val oldMode = mode
@@ -4974,6 +5010,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val folder = layoutFolder()
         // Without a folder to hold the choice, slices would take the direction back on the next layout.
         if (folder == null && dir != DIR_TTB) slices = null
+        if ((folder == null || folderScope()) && dir != DIR_TTB) chosenMode = MODE_PAGED
         mode = shownMode()
         if (mode != oldMode) {
             stopAutoScroll()
@@ -4981,7 +5018,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         when {
             folder == null -> prefs.readingDir = dir
-            folderScope() -> persistLayout(dirChosen = true)
+            folderScope() -> setFolder(folder, FolderLayout.Frozen(currentLayout()))
             else -> {
                 // Slices are still found in a folder read top to bottom ([maySlice]).
                 if (folderLayout == null) toast(if (dir == DIR_TTB) R.string.direction_kept_for_folder_ttb else R.string.direction_kept_for_folder)
@@ -5044,28 +5081,29 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         syncSheet()
     }
 
-    /** The layout picked in the sheet: kept, and shown while the direction allows it (continuous reads top to bottom only). */
+    /**
+     * The layout picked in the sheet, kept for the folder while its layout is frozen, else as the
+     * default. Continuous reads top to bottom: a direction chosen for the folder turns to that, and
+     * paged brings the one from before back; with none chosen, paged reads as detected again.
+     */
     private fun setPageMode(newMode: String) {
         if (newMode == chosenMode && newMode == mode) return
-        val leaves = newMode != MODE_CONTINUOUS && tallStripOn()
-        if (newMode != MODE_CONTINUOUS) leaveTallStrip()
-        chosenMode = newMode
+        stripPicked = newMode == MODE_CONTINUOUS
         layoutPicked = true
-        val oldMode = mode
-        // The strip was read top to bottom for its tall pages alone: its direction goes with it.
-        if (leaves) {
-            readingDir = ReaderLayout.of(prefs).dir
-            applyDetection()
-        } else {
-            mode = shownMode()
+        if (!stripPicked) {
+            leaveTallStrip()
+            // Found while the strip was read on in: it need not wait for the next open.
+            detectionNext?.let { detection = it }
+            detectionNext = null
         }
-        persistLayout()
-        if (mode == oldMode) return
-        stopAutoScroll()
-        // Only a continuous column lays the next chapter in behind this one.
-        if (mode == MODE_PAGED) dropStripAhead()
-        attach()
-        prepareStripAhead()
+        val folder = layoutFolder()
+        val kept = folderLayout
+        if (kept !is FolderLayout.Frozen) prefs.pageMode = newMode
+        if (folder != null && kept != null && kept.withMode(newMode) != kept) setFolder(folder, kept.withMode(newMode))
+        val oldMode = mode
+        if (reloadLayout()) attach()
+        if (mode != oldMode) prepareStripAhead()
+        invalidateOptionsMenu()
     }
 
     private fun setSpacingDp(dp: Int) {
@@ -5313,7 +5351,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             // "Fit screen" reads as fit width in a column, which reads top to bottom only; two-page and
             // spreads in one file are paged left or right only, split or merged one page a screen.
             view.findViewById<View>(R.id.btn_fit_screen).isEnabled = mode == MODE_PAGED
-            view.findViewById<View>(R.id.btn_mode_continuous).isEnabled = topToBottom()
             val sideways = mode == MODE_PAGED && !topToBottom()
             setGroupEnabled(view.findViewById(R.id.sheet_two_page), sideways)
             setGroupEnabled(view.findViewById(R.id.sheet_spreads), sideways && !spread)
@@ -5411,7 +5448,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** [aiKind] as the book's next open has it: in the direction found too late to turn this one ([detectionNext]), if any. */
     private fun aiKindNext(): ChainKind {
-        val found = detectionNext?.takeIf { prefs.detectDirection && !folderDirection() && slices == null && !tallStripOn() }
+        val found = detectionNext?.takeIf { prefs.detectDirection && folderLayout?.dirSettled != true && slices == null && !tallStripOn() }
         return aiKindIn(found?.direction?.key ?: readingDir)
     }
 
@@ -6318,7 +6355,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val hidden = hiddenCount()
         val siblings = chapters
         // Detection looked at nothing where a setting decides.
-        val set = folderDirection() && prefs.detectDirection
+        val set = folderLayout?.dirSettled == true && prefs.detectDirection
         // A frozen layout keeps slices from being looked for, whatever its direction.
         val sizes = if (folderScope()) null else pageSizes.copyOf()
         val known = bookComicInfo?.takeIf { it.first === src }

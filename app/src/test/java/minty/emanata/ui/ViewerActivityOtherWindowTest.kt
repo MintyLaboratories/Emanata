@@ -21,12 +21,15 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.data.TwoPage
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Fixtures
+import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -37,6 +40,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** Two reader windows: what one changes for a book or its folder, the other goes by once it is turned to. */
@@ -147,6 +151,34 @@ class ViewerActivityOtherWindowTest {
         first.turnTo()
         first.leave()
         assertEquals("pages 5 and 6", 2, library.stats().pages)
+    }
+
+    /** Crops the page on screen and returns the picture the crop screen was given. */
+    private fun ActivityController<ViewerActivity>.crop(): File {
+        shadowOf(get()).clickMenuItem(R.id.menu_crop)
+        var started: Intent? = null
+        idleUntil("the crop screen") { shadowOf(get()).nextStartedActivity?.also { started = it } != null }
+        return File(started!!.getStringExtra(CropActivity.EXTRA_PATH)!!)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun eachWindowCropsAPictureOfItsOwn() {
+        book = Fixtures.zip(File(tmp.newFolder("drawn"), "Book 02.cbz"), Fixtures.entry("p1.png", TestImages.png(26, 40)))
+        val first = window()
+        val second = window()
+        val one = first.crop()
+        val two = second.crop()
+        assertNotEquals(one, two)
+        // Made again below its crop screen, the first still leaves the picture there.
+        first.recreate()
+        first.settle()
+        assertTrue(one.isFile)
+        second.leave()
+        assertTrue(one.isFile)
+        first.leave()
+        assertFalse(one.exists())
+        assertFalse(two.exists())
     }
 
     @Test

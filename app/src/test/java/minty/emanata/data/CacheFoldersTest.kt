@@ -26,7 +26,7 @@ class CacheFoldersTest {
     /** What Clear cache leaves alone. */
     private val kept = mapOf(
         "cache/calibration" to "the pages calibration times, one of each size",
-        "cache/crop_src.png" to "the picture being cropped",
+        "cache/crop" to "the pictures being cropped",
         "cache/incoming" to "the document another app handed in, while it is read",
         "cache/shader-programs" to "the AI shaders' compiled programs, one file for each chain",
         "cache/shared" to "the page and thumbnail last shared, deleted at start",

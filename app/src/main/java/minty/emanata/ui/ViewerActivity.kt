@@ -713,10 +713,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** What [flushInPlace] counted, until the book is open again ([setup]). */
     private var counted: Counted? = null
 
+    /** The page the crop screen opened from here reads: this reader's own copy, known again after a restore. */
     private var cropSource: File? = null
 
     private val cropLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { runCatching { cropFile().delete() } }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { deleteCropSource() }
 
     private val pictures = PictureSaver(this)
 
@@ -761,6 +762,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // was; one still opening its book opens it as asked.
         spreadRotation.restore(savedInstanceState?.getIntArray(STATE_ROTATION))
         imageTurn.restore(savedInstanceState?.getIntArray(STATE_IMAGE_TURN))
+        cropSource = savedInstanceState?.getString(STATE_CROP)?.let(::File)
         savedInstanceState?.getString(STATE_PATH)?.let {
             intent.putExtra(EXTRA_PATH, it)
             if (savedInstanceState.containsKey(STATE_START)) intent.putExtra(EXTRA_PAGE, savedInstanceState.getInt(STATE_START))
@@ -988,6 +990,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         super.onSaveInstanceState(outState)
         outState.putIntArray(STATE_ROTATION, spreadRotation.save())
         outState.putIntArray(STATE_IMAGE_TURN, imageTurn.save())
+        outState.putString(STATE_CROP, cropSource?.path)
         val path = file?.absolutePath ?: return
         val src = source
         outState.putString(STATE_PATH, path)
@@ -1176,7 +1179,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         openJob?.cancel()
         closeSource(keepLock = true)
         note.release()
-        deleteCropSource()
+        // Made again, the reader may still have the crop screen over it.
+        if (isFinishing) deleteCropSource()
         readerAi.close()
         file = null
         // The pages' pixels go with their bitmaps, at a collection: one runs once the page in progress ends.
@@ -1214,8 +1218,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         else (0 until src.pageCount).filter { HiddenPages.bookIndex(src, it) in c.pages }.forEach(countedPages::set)
     }
 
-    /** The page being cropped; also after a restore, which forgets [cropSource]. */
-    private fun cropFile() = File(cacheDir, "crop_src.png")
+    /** A new file for a page to crop, apart from other readers'; those left by readers that never came back go. Blocking. */
+    private fun cropFile(): File {
+        val dir = File(cacheDir, "crop")
+        dir.mkdirs()
+        val stale = System.currentTimeMillis() - CROP_KEPT_MS
+        dir.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
+        return File.createTempFile("page", ".png", dir)
+    }
 
     private fun deleteCropSource() {
         cropSource?.let { runCatching { it.delete() } }
@@ -6675,6 +6685,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_START = "state_start"
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"
+        private const val STATE_CROP = "state_crop"
 
         /** What processes the reader's pages, given its AI: that AI; tests put work they control in its place. */
         @VisibleForTesting
@@ -6753,6 +6764,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val DIR_AUTO = "auto"
 
         private const val SHARE_DIR = "shared"
+
+        /** How long a page to crop stays when its reader never came back to delete it. */
+        private const val CROP_KEPT_MS = 24L * 3600 * 1000
 
         /** Columns of the hidden pages grid. */
         private const val HIDDEN_COLUMNS = 4

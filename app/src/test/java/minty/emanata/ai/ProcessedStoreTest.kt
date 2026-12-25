@@ -406,6 +406,17 @@ class ProcessedStoreTest {
     }
 
     @Test
+    fun aBookZoomedInAgainAfterTheCacheWasClearedIsRemembered() {
+        val store = ProcessedStore(tmp.root, PngPageCodec, now)
+        val book = "id:${a.hex}"
+        store.markZoomed(book)
+        ProcessedStore.clear(tmp.root)
+        assertFalse(ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
+        store.markZoomed(book)
+        assertTrue("a later run knows it", ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
+    }
+
+    @Test
     fun aBookmarkIsKeptInTheBooksOwnPageNumbers() {
         assertEquals(0, ProcessedStore.distance(5, 5))
         assertEquals(1, ProcessedStore.distance(6, 5))

@@ -159,10 +159,10 @@ class ProcessedStore(
         return zoomedFileOf(prefix).isFile.also { if (it) zoomedBooks += prefix }
     }
 
-    /** Remembers that a page of the book keyed [book] was zoomed in ([zoomed]); written in the background. */
+    /** Remembers that a page of the book keyed [book] was zoomed in ([zoomed]); written in the background, again where the cache was cleared since. */
     fun markZoomed(book: String) {
         val prefix = CacheFiles.prefixOf(book, '|')
-        if (!zoomedBooks.add(prefix)) return
+        zoomedBooks += prefix
         writer.execute {
             runCatching {
                 dir.mkdirs()

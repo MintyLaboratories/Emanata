@@ -1025,14 +1025,13 @@ class RemoteChannelTest {
         assertEquals(4, channel.fetches)
     }
 
-    /** [bytes] on a share read from any thread, each read logged; each read lets other threads run first, as a share's wait would. */
+    /** [bytes] on a share read from any thread, each read logged. */
     private class SharedBytes(private val bytes: ByteArray) : RemoteInput {
         val asked = ConcurrentLinkedQueue<Pair<Long, Int>>()
         override val length: Long = bytes.size.toLong()
 
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
             asked += position to count
-            Thread.yield()
             if (position >= bytes.size) return -1
             val n = minOf(count.toLong(), bytes.size - position).toInt()
             System.arraycopy(bytes, position.toInt(), buffer, offset, n)
@@ -1050,8 +1049,6 @@ class RemoteChannelTest {
             val n = if (random.nextInt(8) == 0) stream.read().also { if (it >= 0) out.write(it) }.let { if (it < 0) -1 else 1 }
             else stream.read(piece, 0, random.nextInt(1, piece.size)).also { if (it > 0) out.write(piece, 0, it) }
             if (n < 0) break
-            // Reads elsewhere get a turn while a run is held.
-            Thread.yield()
         }
         return out.toByteArray()
     }

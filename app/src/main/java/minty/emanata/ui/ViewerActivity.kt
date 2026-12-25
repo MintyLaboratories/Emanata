@@ -1409,7 +1409,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             s.perSeries != old.perSeries || s.detectDirection != old.detectDirection || s.spreads != old.spreads
         ) {
             if (s.readingDir != old.readingDir) directionChoices++
+            val undetected = !old.detectDirection || folderDirection()
             if (reloadLayout()) rebuild = true
+            // What the book's contents tell was not looked at so far.
+            if (undetected && s.detectDirection && !folderDirection() && source != null) redetect()
             shown = true
         }
         if (s.charset != old.charset && (source != null || openJob?.isActive == true)) {

@@ -1389,8 +1389,8 @@ class PageAdapter(
         }
     }
 
-    /** Frees the full-detail pages; zooms that settle later load them again. */
-    fun trimMemory() = details.clear()
+    /** Frees the full-detail pages, once drawn where a zoom waits for one; zooms that settle later load them again. */
+    fun trimMemory() = details.letGo()
 
     // ------------------------------------------------------------------ binding
 

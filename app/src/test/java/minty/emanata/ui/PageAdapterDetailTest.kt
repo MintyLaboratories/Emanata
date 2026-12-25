@@ -102,6 +102,26 @@ class PageAdapterDetailTest {
     }
 
     @Test
+    fun aZoomWaitingForItsDetailAsMemoryRunsLowStillGetsIt() {
+        val source = DetailSource(1)
+        val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = true, preload = 0)
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            this.adapter = adapter
+            layOut(1848, 2960)
+        }
+        val image = (rv.findViewHolderForAdapterPosition(0) as PageAdapter.PageHolder).images[0]
+        idleUntil("the page's detail") { image.detailSource != null }
+        var tile: Bitmap? = null
+        // Loading the detail is what takes the memory.
+        image.detailSource!!.render(Region(0.25, 0.25, 0.5, 0.5), 100, 100) { tile = it }
+        adapter.trimMemory()
+        idleUntil("the tile") { tile != null }
+        idleUntil("the detail freed") { source.details.all { it.released } }
+        adapter.release()
+    }
+
+    @Test
     fun loneLastPageOfASpreadHasTheWholeBudget() {
         val source = DetailSource(3)
         val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = true, twoPage = true, preload = 0)

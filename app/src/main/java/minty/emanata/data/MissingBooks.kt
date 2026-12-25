@@ -341,10 +341,12 @@ class MissingBooks(
     /**
      * The entries of folder [dir], the [top] of a location or not; throws when a share's
      * folder or a location's top cannot be listed (a device folder below it that cannot be
-     * is taken as empty). Symbolic links are left out, so a loop cannot hang the walk.
+     * is taken as empty). Symbolic links are left out, so a loop cannot hang the walk; a share's
+     * folder is asked itself, as Samba lists a link to one as that folder.
      */
     private fun list(dir: String, top: Boolean): List<Listed> {
         if (Remotes.isRemote(dir)) {
+            if (!top && Remotes.isLink(dir)) return emptyList()
             return Remotes.list(dir).mapNotNull { f ->
                 val s = f.stat() ?: return@mapNotNull null
                 if (s.isLink) null else Listed(dir, f.path, f.name, s.isDirectory, s.size, s.modified)

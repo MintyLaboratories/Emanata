@@ -35,7 +35,7 @@ internal object DirectionOffers {
     fun due(book: BookRef, library: Library, prefs: Prefs): ReadingDirection? {
         if (!prefs.perSeries || Remotes.isRemote(book.path) || Formats.ext(File(book.path).name) !in Formats.ZIP) return null
         val own = library.bookLayout(book.id)?.takeIf { it.dirChosen } ?: return null
-        val embedded = library.embeddedDirection(book.id)?.takeIf { it.key != own.dir } ?: return null
+        val embedded = library.embeddedDirection(book.id)?.takeIf { it.key != (own.pagedDir ?: own.dir) } ?: return null
         val file = File(book.path)
         return embedded.takeIf { file.canWrite() && BookIds.known(file) == book.id }
     }

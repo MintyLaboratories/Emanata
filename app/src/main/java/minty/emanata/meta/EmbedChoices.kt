@@ -88,6 +88,7 @@ object EmbedChoices {
         )
     }
 
+    /** The direction chosen, not the one continuous reads in: that is of this reader, not of the book. */
     private fun FolderLayout.direction(from: BookMetadata.From): BookMetadata.Direction? =
-        if (dirChosen) ReadingDirection.of(dir)?.let { BookMetadata.Direction(it, from) } else null
+        if (dirChosen) ReadingDirection.of(pagedDir ?: dir)?.let { BookMetadata.Direction(it, from) } else null
 }

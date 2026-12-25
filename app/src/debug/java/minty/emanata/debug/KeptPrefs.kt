@@ -58,6 +58,7 @@ internal class KeptPrefs(private val prefs: Prefs, private val file: File) {
         fun snapshot(prefs: Prefs): JSONObject = JSONObject()
             .put("pageMode", prefs.pageMode)
             .put("readingDir", prefs.readingDir)
+            .putOpt("pagedDir", prefs.pagedDir)
             .put("fit", prefs.fit)
             .put("twoPage", prefs.twoPage.key)
             .put("autoCrop", prefs.autoCrop)
@@ -81,8 +82,10 @@ internal class KeptPrefs(private val prefs: Prefs, private val file: File) {
             if (!file.exists()) return false
             val kept = runCatching { JSONObject(file.readText()) }.getOrNull()
             if (kept != null) {
+                // The direction first: continuous keeps the one it took over from.
+                prefs.pageMode = ReaderLayout.MODE_PAGED
+                prefs.readingDir = kept.optString("pagedDir").ifEmpty { kept.getString("readingDir") }
                 prefs.pageMode = kept.getString("pageMode")
-                prefs.readingDir = kept.getString("readingDir")
                 prefs.fit = kept.getString("fit")
                 prefs.twoPage = TwoPage.of(kept.getString("twoPage"))
                 prefs.autoCrop = kept.getBoolean("autoCrop")

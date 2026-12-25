@@ -151,6 +151,34 @@ class PrefsTest {
         assertEquals(filters, filters.map(Filters::of))
     }
 
+    @Test
+    fun theDefaultModeAndDirectionChangeTogether() {
+        val prefs = Prefs(context)
+        fun flow() = listOf(prefs.pageMode, prefs.readingDir, prefs.pagedDir)
+        prefs.readingDir = "rtl"
+        prefs.pageMode = "continuous"
+        assertEquals(listOf("continuous", "ttb", "rtl"), flow())
+        prefs.pageMode = "paged"
+        assertEquals(listOf("paged", "rtl", null), flow())
+        prefs.pageMode = "continuous"
+        prefs.readingDir = "ltr"
+        assertEquals(listOf("paged", "ltr", null), flow())
+        prefs.pageMode = "continuous"
+        val saved = prefs.exportAll()
+        prefs.reset()
+        assertEquals(listOf("paged", "ltr", null), flow())
+        prefs.importAll(saved)
+        assertEquals(listOf("continuous", "ttb", "ltr"), flow())
+    }
+
+    @Test
+    fun aBackupsContinuousWithLeftOrRightReadsTopToBottom() {
+        val prefs = Prefs(context)
+        prefs.importAll(mapOf("pref_page_mode" to "continuous", "pref_reading_dir" to "rtl"))
+        assertEquals(listOf("ttb", "rtl"), listOf(prefs.readingDir, prefs.pagedDir))
+        assertEquals("ttb", prefs.exportAll()["pref_reading_dir"])
+    }
+
     /** What [read] gives with [value] stored under [key]. */
     private fun <T> with(key: String, value: String, read: (Prefs) -> T): T {
         PreferenceManager.getDefaultSharedPreferences(context).edit().putString(key, value).commit()

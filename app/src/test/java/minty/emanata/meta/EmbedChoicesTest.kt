@@ -113,6 +113,15 @@ class EmbedChoicesTest {
     }
 
     @Test
+    fun continuousLeavesTheDirectionEmbeddedAsItWas() {
+        val rtl = FolderLayout.Direction(ReaderLayout.DIR_RTL)
+        library.setFolderLayout(folder, rtl.withMode(ReaderLayout.MODE_CONTINUOUS))
+        assertEquals(Direction(ReadingDirection.RTL, From.FOLDER), choices().direction)
+        library.setBookLayout(book, FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_RTL).withMode(ReaderLayout.MODE_CONTINUOUS)))
+        assertEquals(Direction(ReadingDirection.RTL, From.BOOK), choices().direction)
+    }
+
+    @Test
     fun personalDataIsNeverEmbedded() {
         library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_RTL))
         library.addBookmark(Bookmark(book.path, "Book 1.cbz", 1, "private note", 1L, book.id))

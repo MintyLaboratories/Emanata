@@ -7,6 +7,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -18,6 +19,8 @@ import org.robolectric.annotation.Config
 class FolderLayoutTest {
 
     private val defaults = ReaderLayout(fit = "width", autoCrop = true, spacing = 8)
+
+    private val column = ReaderLayout("continuous", "ttb", "width")
 
     private val frozen = ReaderLayout("paged", "rtl", "height", TwoPage.LANDSCAPE, autoCrop = false, spacing = 12)
 
@@ -40,6 +43,41 @@ class FolderLayoutTest {
     }
 
     @Test
+    fun aFolderKeptContinuousReadsTopToBottomWhateverTheDefault() {
+        val strip = FolderLayout.Frozen(frozen, dirChosen = false).withMode("continuous")
+        assertEquals("ttb", strip.over(defaults).dir)
+        assertTrue(strip.dirSettled)
+        assertFalse(strip.dirChosen)
+        // Paged again, detection and the default decide.
+        assertFalse(strip.withMode("paged").dirSettled)
+        assertEquals("ltr", strip.withMode("paged").over(defaults).dir)
+    }
+
+    @Test
+    fun aFolderKeptPagedTakesTheDefaultDirectionFromBeforeContinuous() {
+        val unchosen = FolderLayout.Frozen(frozen, dirChosen = false)
+        assertEquals("rtl", unchosen.over(defaults.withDir("rtl").withMode("continuous")).dir)
+        assertEquals("ttb", unchosen.over(defaults.withDir("ttb").withMode("continuous")).dir)
+    }
+
+    @Test
+    fun aDirectionTurnedByContinuousIsBackWhileTheDefaultPages() {
+        val turned = FolderLayout.Direction("rtl").withMode("continuous")
+        assertEquals(FolderLayout.Direction("ttb", pagedDir = "rtl"), turned)
+        assertEquals("ttb", turned.over(defaults.withMode("continuous")).dir)
+        assertEquals("rtl", turned.over(defaults).dir)
+        assertEquals(FolderLayout.Direction("rtl"), turned.withMode("paged"))
+        assertEquals(FolderLayout.Direction("ttb"), FolderLayout.Direction("ttb").withMode("continuous").withMode("paged"))
+        assertEquals(turned, FolderLayout.Frozen(frozen.withMode("continuous")).thawed())
+    }
+
+    @Test
+    fun leftOrRightStoredWithContinuousReadsAsTheDirectionFromBefore() {
+        val stored = FolderLayout.decode(JSONObject("""{"all":true,"mode":"continuous","dir":"rtl"}"""))
+        assertEquals(FolderLayout.Frozen(ReaderLayout(dir = "rtl").withMode("continuous")), stored)
+    }
+
+    @Test
     fun thawingKeepsOnlyAChosenDirection() {
         assertEquals(FolderLayout.Direction("rtl"), FolderLayout.Frozen(frozen).thawed())
         assertNull(FolderLayout.Frozen(frozen, dirChosen = false).thawed())
@@ -47,10 +85,10 @@ class FolderLayoutTest {
 
     @Test
     fun bothFormsReadBackAsWritten() {
-        val column = ReaderLayout("continuous", "ttb", "width", spacing = 0)
         val forms = listOf(
             FolderLayout.Direction("rtl"), FolderLayout.Direction("ltr"), FolderLayout.Direction("ttb"),
-            FolderLayout.Frozen(frozen), FolderLayout.Frozen(frozen, false), FolderLayout.Frozen(column)
+            FolderLayout.Frozen(frozen), FolderLayout.Frozen(frozen, false), FolderLayout.Frozen(column),
+            FolderLayout.Direction("ttb", pagedDir = "rtl"), FolderLayout.Frozen(frozen.withMode("continuous"))
         )
         for (layout in forms) {
             val stored = JSONObject(layout.encode().toString())
@@ -75,10 +113,16 @@ class FolderLayoutTest {
         library.setFolderLayout("/e", FolderLayout.Frozen(ReaderLayout("continuous", "ttb", "width")))
         assertEquals(FolderLayout.Direction("rtl"), library.folderLayout("/a"))
         assertEquals(FolderLayout.Frozen(frozen), library.folderLayout("/c"))
-        assertEquals(ReadingDirection.TTB, library.folderDirections()["/e"])
-        assertEquals(ReadingDirection.RTL, library.folderDirections()["/a"])
+        library.setFolderLayout("/f", FolderLayout.Direction("ttb", pagedDir = "rtl"))
+        library.setFolderLayout("/g", FolderLayout.Frozen(column, dirChosen = false))
+        val paged = library.folderDirections("paged")
+        assertEquals(ReadingDirection.TTB, paged["/e"])
+        assertEquals(ReadingDirection.RTL, paged["/a"])
+        assertEquals(ReadingDirection.RTL, paged["/f"])
+        assertEquals(ReadingDirection.TTB, library.folderDirections("continuous")["/f"])
+        assertEquals("continuous reads top to bottom", ReadingDirection.TTB, paged["/g"])
         library.setFolderLayout("/d", FolderLayout.Frozen(frozen, dirChosen = false))
-        assertFalse("/d" in library.folderDirections())
+        assertFalse("/d" in library.folderDirections("paged"))
         library.setFolderLayout("/a", null)
         assertNull(library.folderLayout("/a"))
     }

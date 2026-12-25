@@ -386,8 +386,13 @@ class RemoteChannel(
                 return
             }
             val start = next
-            beforeAheadArray()
-            val bytes = ByteArray(length)
+            val bytes = try {
+                beforeAheadArray()
+                ByteArray(length)
+            } catch (e: OutOfMemoryError) {
+                BUDGET.addAndGet(-length.toLong())
+                return
+            }
             val a = Ahead(start, length) { self ->
                 val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !self.dropped } }
                 if (n == length) bytes else bytes.copyOf(n)

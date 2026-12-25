@@ -556,6 +556,14 @@ class RemoteChannelTest {
         }
     }
 
+    @Test
+    fun aRunAheadWithNoMemoryForItsArrayStaysUncounted() {
+        val big = ByteArray(30_000) { (it * 7).toByte() }
+        readThroughRefusal(RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = now), big) { refused ->
+            RemoteChannel.beforeAheadArray = { if (refused) throw OutOfMemoryError("No array") }
+        }
+    }
+
     /** [big] as a file whose reads past the first run wait for [go], each giving half of what it asks; [asked] lists them. */
     private class Gated(private val big: ByteArray, private val first: Int) : RemoteInput {
         val go = CountDownLatch(1)

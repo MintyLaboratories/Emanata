@@ -286,6 +286,18 @@ class InPlaceEmbedTest {
 
     private class Failure : IOException("Failed")
 
+    /** By another program, while what the write overwrites is kept. */
+    @Test
+    fun aBookWrittenOverJustBeforeItsWriteIsNotWritten() {
+        val book = zip("Late.cbz", pages)
+        val other = zip("Other.cbz", pages.take(1)).readBytes()
+        val embedder = embedder { step -> if (step == InPlaceEmbed.Step.SAVED) book.writeBytes(other) }
+        val e = assertThrows(FileProblem::class.java) { embed(book, embedder) }
+        assertEquals(FileProblem.Kind.ALTERED, e.kind)
+        assertArrayEquals(other, book.readBytes())
+        assertEquals(emptyList<String>(), journals.list().orEmpty().toList())
+    }
+
     private fun layouts(): List<File> = listOf(
         zip("Last.cbz", pages + ("ComicInfo.xml" to info)),
         zip("First.cbz", listOf("ComicInfo.xml" to info) + pages, stored = true),

@@ -18,7 +18,6 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.slider.Slider
 import minty.emanata.R
-import minty.emanata.testing.close
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.BackgroundAdjust

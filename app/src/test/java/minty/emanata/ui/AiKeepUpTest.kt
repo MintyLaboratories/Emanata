@@ -232,8 +232,7 @@ class AiKeepUpTest {
 
     @Test
     fun aTurnToTheNextItemFollowsOneButAJumpOrTurnBackDoesNot() {
-        var at = 0L
-        val pace = TurnPace { at }
+        val pace = TurnPace { 0L }
         pace.turned(3)
         assertFalse("opened", pace.follows)
         pace.turned(4)

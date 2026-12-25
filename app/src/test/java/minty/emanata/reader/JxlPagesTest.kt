@@ -26,12 +26,12 @@ class JxlPagesTest {
 
     /** Native code as the JVM can have it: returns [result], every call recorded, painting the bitmap red when it decodes. */
     private class FakeKernel(var result: Int = LibJxl.PAGE_OPAQUE, val fail: Throwable? = null) : JxlPageKernel {
-        class Call(val out: Bitmap, val threads: Int, val cores: Long, val nice: Int, val stop: LibJxl.Stop?)
+        class Call(val out: Bitmap, val threads: Int, val cores: Long, val nice: Int)
 
         val calls = ArrayList<Call>()
 
         override fun page(jxl: ByteArray, out: Bitmap, threads: Int, cores: Long, nice: Int, stop: LibJxl.Stop?): Int {
-            calls += Call(out, threads, cores, nice, stop)
+            calls += Call(out, threads, cores, nice)
             if (stop?.stop() == true) return LibJxl.PAGE_CANCELED
             fail?.let { throw it }
             if (result > 0) out.eraseColor(0xFFFF0000.toInt())

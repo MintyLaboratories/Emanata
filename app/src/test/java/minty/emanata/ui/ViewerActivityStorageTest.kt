@@ -12,7 +12,6 @@ import minty.emanata.data.RemovalNotices
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.StorageRoot
 import minty.emanata.reader.Fixtures
-import minty.emanata.testing.close
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

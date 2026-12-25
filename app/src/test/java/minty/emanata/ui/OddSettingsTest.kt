@@ -120,11 +120,6 @@ class OddSettingsTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun <T : Activity> ActivityController<T>.close() {
-        pause().stop().destroy()
-        idle()
-    }
-
     /** Opens the three screens one by one, with what is stored now. */
     private fun openAll(round: String) {
         val library = Robolectric.buildActivity(ListActivity::class.java).setup()

@@ -157,8 +157,4 @@ class FakeArchive(private val web: FakeWeb) {
         val pages = JSONArray(labels.map { (leaf, label) -> JSONObject().put("leafNum", leaf).put("confidence", JSONObject.NULL).put("pageNumber", label) })
         serve(id, "${stem}_page_numbers.json", JSONObject().put("identifier", id).put("confidence", 31).put("pages", pages).toString().toByteArray())
     }
-
-    companion object {
-        fun plus(text: String): String = URLEncoder.encode(text, "UTF-8")
-    }
 }

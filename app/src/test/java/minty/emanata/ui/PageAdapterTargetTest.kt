@@ -315,7 +315,7 @@ class PageAdapterTargetTest {
     }
 
     /** Shows page 0 at fit screen on a portrait screen, the next decodes held by [GatedSource.gate]. */
-    private fun shownAtFitScreen(source: GatedSource, adapter: PageAdapter): Pair<RecyclerView, ZoomImageView> {
+    private fun shownAtFitScreen(adapter: PageAdapter): Pair<RecyclerView, ZoomImageView> {
         val rv = recycler(adapter, 1848, 2960)
         val image = (rv.findViewHolderForAdapterPosition(0) as PageAdapter.PageHolder).images[0]
         idleUntil("the page shown") { image.drawable != null }
@@ -326,7 +326,7 @@ class PageAdapterTargetTest {
     fun aNewPageGapRescalesTheShownBitmapThenSwapsInItsExactSize() {
         val source = GatedSource(1)
         val adapter = adapter(source)
-        val (rv, image) = shownAtFitScreen(source, adapter)
+        val (rv, image) = shownAtFitScreen(adapter)
         val holder = rv.findViewHolderForAdapterPosition(0)
         val screen = shownBitmap(image)
 
@@ -348,7 +348,7 @@ class PageAdapterTargetTest {
     fun rotatingRescalesTheShownBitmapThenSwapsInItsExactSize() {
         val source = GatedSource(1)
         val adapter = adapter(source)
-        val (rv, image) = shownAtFitScreen(source, adapter)
+        val (rv, image) = shownAtFitScreen(adapter)
         val holder = rv.findViewHolderForAdapterPosition(0)
         val portrait = shownBitmap(image)
 

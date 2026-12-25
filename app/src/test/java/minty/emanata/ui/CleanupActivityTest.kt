@@ -25,7 +25,6 @@ import minty.emanata.data.Thumbs
 import minty.emanata.files.DeviceSpace
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
-import minty.emanata.testing.close
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals

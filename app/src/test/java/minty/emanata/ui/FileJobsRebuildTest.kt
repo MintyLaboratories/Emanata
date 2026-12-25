@@ -44,6 +44,8 @@ import java.io.FileInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import minty.emanata.testing.PrefsDisk
+import org.junit.Assert.assertNull
 
 /** Compact and Make compatible as queued: each book rebuilt, and what the library keeps for it follows its new file. */
 @RunWith(RobolectricTestRunner::class)
@@ -312,6 +314,39 @@ class FileJobsRebuildTest {
         assertTrue(library.isFavorite(new))
         assertFalse(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** Its new file names its pages in UTF-8: the charset the book was read in must not come with its data. */
+    @Test
+    fun aRebuiltBookIsLeftNoCharsetWhereverTheAppStopped() {
+        class Stopped : Error()
+        val disk = PrefsDisk(context)
+        val book = sevenZip("Named.cb7", 2)
+        val old = ref(book)
+        val cbz = File(tmp.root, "Named.cbz").apply { writeBytes(ByteArray(300) { it.toByte() }) }
+        val new = BookIds.peek(cbz)
+        book.delete()
+        var at = 0
+        do {
+            val before = Library(disk)
+            before.forgetBooks(setOf(new))
+            before.setFavorite(old, true)
+            before.setNameCharset(old, "Shift_JIS")
+            val stopping = FileJobs(disk, before, prefs)
+            stopping.handovers.add(Handovers.Entry(old.id, new, book.absolutePath, cbz.absolutePath, true, intArrayOf(0, 1), 2))
+            Handovers.stopped()
+            var left = at++
+            disk.heard = { if (left-- == 0) throw Stopped() }
+            val stopped = runCatching { stopping.recover() }.exceptionOrNull()
+            disk.heard = {}
+            if (stopped != null && stopped !is Stopped) throw stopped
+            Handovers.stopped()
+            disk.restart()
+            val after = Library(disk)
+            FileJobs(disk, after, prefs).recover()
+            assertTrue("stopped at $at", after.isFavorite(new))
+            assertNull("stopped at $at", after.nameCharset(new))
+        } while (stopped != null)
     }
 
     /** What the library has on storage, as the app would find it had it stopped now. */

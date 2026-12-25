@@ -2283,8 +2283,7 @@ internal class FileJobs(
             // The same new file was made from this book before, and has its data.
             library.seen(ref)
         } else if (old != null && old != ref.id) {
-            library.carryOver(old, ref, moves, pageCount, merge = library.mayHaveData(new))
-            if (!namesKept) library.setNameCharset(ref, null)
+            library.carryOver(old, ref, moves, pageCount, merge = library.mayHaveData(new), inUtf8 = !namesKept)
             if (replaced) LikenessStore(app).remove(listOf(old))
         } else {
             library.seen(ref)

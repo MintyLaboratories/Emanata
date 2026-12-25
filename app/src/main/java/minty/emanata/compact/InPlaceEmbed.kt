@@ -177,7 +177,7 @@ class InPlaceEmbed(
         // A write stopped earlier is undone first ([recover]): another on top would be undone with it.
         if (waiting(journals, book)) throw FileProblem(FileProblem.Kind.UNRESTORED, book.name)
         val saved = RandomAccessFile(book, "r").use { raf ->
-            Saved(book.absolutePath, plan.modified, plan.length, plan.from, guard(raf, plan.from, emptyList()), regions(raf, plan))
+            Saved(book.absolutePath, plan.modified, plan.length, plan.from, guard(raf, plan.from, emptyList()), regions(raf, plan), plan.renames.map { it.new } + plan.tail)
         }
         journals.mkdirs()
         val journal = File(journals, "${System.nanoTime()}$SUFFIX")
@@ -480,9 +480,11 @@ class InPlaceEmbed(
     /**
      * What undoes a write to the book at [path]: its [regions] (position, bytes) as they were,
      * its [length] and time ([modified]); [guard] the CRC-32 of the [GUARD_BYTES] before [from]
-     * as they were, telling the same book from one put there since.
+     * as they were, telling the same book from one put there since. [written] is what goes there instead of each region.
      */
-    private class Saved(val path: String, val modified: Long, val length: Long, val from: Long, val guard: Long, val regions: List<Pair<Long, ByteArray>>)
+    private class Saved(
+        val path: String, val modified: Long, val length: Long, val from: Long, val guard: Long, val regions: List<Pair<Long, ByteArray>>, val written: List<ByteArray>
+    )
 
     /** Writes [saved] to [file] with its CRC-32 at the end, synced. */
     private fun keep(file: File, saved: Saved) {
@@ -495,10 +497,12 @@ class InPlaceEmbed(
             out.writeLong(saved.from)
             out.writeLong(saved.guard)
             out.writeInt(saved.regions.size)
-            for ((at, b) in saved.regions) {
-                out.writeLong(at)
-                out.writeInt(b.size)
-                out.write(b)
+            for ((region, new) in saved.regions zip saved.written) {
+                out.writeLong(region.first)
+                for (b in listOf(region.second, new)) {
+                    out.writeInt(b.size)
+                    out.write(b)
+                }
             }
         }
         val body = bytes.toByteArray()
@@ -523,7 +527,7 @@ class InPlaceEmbed(
          * Undoes the writes the app stopped midway, kept in [journals]: each book put back as it
          * was, unless another file is there now (then left alone). A journal not fully written
          * goes: its book was never written. One whose book is not there now (its storage not
-         * mounted, say) or cannot be put back yet stays for the next call. Returns the paths of
+         * mounted, say) or cannot be put back yet stays for the next call; one renamed in its folder since is found there ([renamed]). Returns the paths of
          * the books still waiting. Blocking.
          */
         fun recover(journals: File): Set<String> {
@@ -539,7 +543,7 @@ class InPlaceEmbed(
                 val done = saved == null || runCatching {
                     val book = File(saved.path)
                     when {
-                        !book.exists() -> false
+                        !book.exists() -> renamed(book, saved)?.let { restore(it, saved) } != null
                         !book.isFile || book.length() < saved.from || !same(book, saved) -> true
                         else -> {
                             restore(book, saved)
@@ -571,12 +575,28 @@ class InPlaceEmbed(
                 val length = input.readLong()
                 val from = input.readLong()
                 val guard = input.readLong()
-                val regions = List(input.readInt()) {
-                    val at = input.readLong()
-                    at to ByteArray(input.readInt()).also { input.readFully(it) }
-                }
-                return Saved(path, modified, length, from, guard, regions)
+                fun bytes() = ByteArray(input.readInt()).also { input.readFully(it) }
+                val written = ArrayList<ByteArray>()
+                val regions = List(input.readInt()) { (input.readLong() to bytes()).also { written += bytes() } }
+                return Saved(path, modified, length, from, guard, regions, written)
             }
+        }
+
+        /** The file beside where [book] was that is it, its write broken off: as the write left it part way, which no other copy of it is. */
+        private fun renamed(book: File, saved: Saved): File? = book.parentFile?.listFiles()?.firstOrNull { f ->
+            f.isFile && f.length() in saved.from..maxOf(saved.length, saved.from + saved.written.last().size) && runCatching { same(f, saved) && isPartWritten(f, saved) }.getOrDefault(false)
+        }
+
+        /** True when [file] holds part of what was to be written to the book of [saved], and what was there before for the rest: not the book as it was, nor as it was to be. */
+        private fun isPartWritten(file: File, saved: Saved): Boolean = RandomAccessFile(file, "r").use { raf ->
+            val old = saved.regions.last().second
+            val new = saved.written.last()
+            val tail = read(raf, saved.from, (raf.length() - saved.from).toInt())
+            // The names before the tail are written first, the tail from its start on.
+            if (tail.contentEquals(old)) return@use saved.regions.dropLast(1).withIndex().any { (i, r) -> read(raf, r.first, r.second.size).contentEquals(saved.written[i]) }
+            var n = 0
+            while (n < tail.size && n < new.size && tail[n] == new[n]) n++
+            tail.copyOfRange(n, tail.size).contentEquals(old.copyOfRange(minOf(n, old.size), old.size)) && !tail.contentEquals(new)
         }
 
         /** True when [book] is the one [saved] was taken from: the bytes before its tail as they were, once its saved names are put back. */
@@ -653,7 +673,7 @@ class InPlaceEmbed(
         /** The extension a root ComicInfo.xml left earlier in the file takes: its name keeps its length. */
         private const val OLD_EXTENSION = "old"
 
-        private const val JOURNAL_MAGIC = 0x454d4a31
+        private const val JOURNAL_MAGIC = 0x454d4a32
         private const val EOCD_SIG = 0x06054b50
         private const val EOCD_BYTES = 22
         private const val ZIP64_LOCATOR_SIG = 0x07064b50

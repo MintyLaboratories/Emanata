@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import minty.emanata.testing.assertTyping
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.toggleFavorite
 import minty.emanata.testing.ref
 import minty.emanata.testing.bookId
@@ -559,6 +560,22 @@ class ListActivityFileOpsTest {
         latest().getButton(button).performClick()
         idle()
         return activity
+    }
+
+    /** As by turning the device while the folder is looked at. */
+    @Test
+    fun aPackConfirmedGoesOnThoughTheScreenClosesAtOnce() {
+        File(other, "1.png").writeBytes(ByteArray(300) { 4 })
+        val activity = launch()
+        activity.select(other.absolutePath)
+        activity.moreItem(MoreAction.PACK).performClick()
+        idle()
+        val sheet = latest()
+        launched.last().closeRightAfter { sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("the folder packed") { File(shelf, "Other.cbz").isFile && !other.exists() }
+        // Told on the next screen.
+        launch()
+        settle()
     }
 
     private fun unusualFiles() {
@@ -1151,6 +1168,36 @@ class ListActivityFileOpsTest {
         settle { renamed.exists() }
         assertTrue(library.isFavorite(bookId(renamed)))
         activity.row(renamed.absolutePath)
+    }
+
+    @Test
+    fun turningTheDeviceKeepsTheNameTyped() {
+        fun typeAndTurn(name: String): AlertDialog {
+            val before = latest()
+            before.edit().setText(name)
+            launched.last().recreate()
+            idle()
+            assertNotSame("asked again", before, latest())
+            assertFalse(before.isShowing)
+            assertEquals(name, latest().edit().text.toString())
+            return latest()
+        }
+        launch().act(book.absolutePath, R.id.selection_rename)
+        idle()
+        typeAndTurn("two.cbz").getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val renamed = File(shelf, "two.cbz")
+        settle { renamed.exists() }
+        val activity = launched.last().get()
+        activity.onOptionsItemSelected(org.robolectric.fakes.RoboMenuItem(R.id.menu_new_folder))
+        val asked = typeAndTurn("Mine")
+        assertEquals(context.getString(R.string.menu_new_folder), asked.title())
+        asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the folder made") { File(shelf, "Mine").isDirectory }
+        idle()
+        // Answered, it is not asked again.
+        launched.last().recreate()
+        idle()
+        assertSame(asked, latest())
     }
 
     @Test

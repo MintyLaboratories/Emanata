@@ -42,6 +42,7 @@ import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.testing.awaitUntil
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import okhttp3.mockwebserver.MockResponse
 import okio.Buffer
@@ -106,7 +107,7 @@ class FileActionsShareConvertTest {
         fake = FakeRemoteFs(shared)
         Remotes.serve({ store.all() }) { fake }
         controller = Robolectric.buildActivity(AboutActivity::class.java).create()
-        actions = FileActions(controller.get(), Library(context), prefs, { "Device" }, {}, {}, onSaved = { text, path -> saved += text to path })
+        actions = actionsOn(controller)
         controller.start().resume()
     }
 
@@ -117,6 +118,9 @@ class FileActionsShareConvertTest {
         controller.pause().stop().destroy()
         Remotes.serve(emptyList()) { throw AssertionError("no shares") }
     }
+
+    private fun actionsOn(screen: ActivityController<AboutActivity>) =
+        FileActions(screen.get(), Library(context), prefs, { "Device" }, {}, {}, onSaved = { text, path -> saved += text to path })
 
     private fun metered(on: Boolean) {
         Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on, cellular = on) }
@@ -435,6 +439,22 @@ class FileActionsShareConvertTest {
         actions.pack(listOf(folder), compacted = false)
         assertNull(shown())
         assertEquals(context.getString(R.string.convert_blocked), ShadowToast.getTextOfLatestToast())
+    }
+
+    /** As by turning the device while the folder is weighed. */
+    @Test
+    fun aPackConfirmedOnAMeteredConnectionGoesOnThoughTheScreenClosesAtOnce() {
+        metered(true)
+        val folder = folder()
+        // The first screen stays, to be told.
+        val closing = Robolectric.buildActivity(AboutActivity::class.java).create()
+        actions = actionsOn(closing)
+        closing.start().resume()
+        val sheet = packSheet(folder)
+        sheet.back().isChecked = true
+        closing.closeRightAfter { sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick() }
+        idleUntil("the folder packed") { names() == listOf("Book.cbr", "Loose.cbz", "Other.cbr") }
+        settle()
     }
 
     // ------------------------------------------------------------------ embed

@@ -35,7 +35,9 @@ class Transfer(
     /** Waits between tries to delete what a failure left ([discard]). */
     private val pause: (Long) -> Unit = { Thread.sleep(it) },
     /** Runs the step that puts the item in place and takes its source away; throws to have both left as they are. */
-    private val placing: (() -> Result?) -> Result? = { it() }
+    private val placing: (() -> Result?) -> Result? = { it() },
+    /** [placing] once all is copied. */
+    private val placingCopy: (() -> Result?) -> Result? = placing
 ) {
     /**
      * Where the item ended up; [sourceLeft] when a move copied it but any of the source is still
@@ -118,7 +120,7 @@ class Transfer(
         }
         var placed = false
         try {
-            return placing {
+            return placingCopy {
                 placed = true
                 commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
                 if (move) removeCopied(from, target) else Result(target, copied = copied)
@@ -303,6 +305,8 @@ class Transfer(
         // It would be copied into itself without end.
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
         for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        // Last, as each file put into it moves it on.
+        if (to === DeviceSpace && node.modified > 0) to.setModified(target, node.modified)
     }
 
     /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */
@@ -336,6 +340,10 @@ class Transfer(
         checkAlive()
         if (size >= 0 && read.count != size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
+        // As a server that wants a sign-in, or one between, sends for any file.
+        if (Remotes.isCatalog(source) && isMessage(to.peek(target, 0, MESSAGE_BYTES))) {
+            throw FileProblem(FileProblem.Kind.NOT_READ, nameOf(source))
+        }
         val was = node.copy(size = read.count)
         checkUnchanged(from, source, was, must = verify)
         if (verify) {
@@ -408,6 +416,13 @@ class Transfer(
 
         /** The size a file on a share is looked at again from after a plain copy: books, not their pages. */
         private const val ASK_AGAIN_BYTES = 8L shl 20
+
+        /** The bytes read to tell [isMessage]. */
+        private const val MESSAGE_BYTES = 1024
+
+        /** True when a file starting with [head] is text, as a web page or an error a server tells is, or empty: archives hold control characters from the start, and a PDF names itself. */
+        internal fun isMessage(head: ByteArray): Boolean =
+            head.none { it in 0..31 && it.toInt().toChar() !in "\t\n\u000B\u000C\r" } && "%PDF-" !in String(head, Charsets.ISO_8859_1)
 
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)

@@ -55,6 +55,10 @@ object OpenBooks {
     @Synchronized
     fun isOpenIn(dir: String): Boolean = open.keys.any { Transfer.parentOf(it) == dir }
 
+    /** True while a book at one of [paths], or below one that is a folder, is open. */
+    @Synchronized
+    fun isOpenUnder(paths: List<String>): Boolean = open.keys.any { book -> paths.any { Transfer.isWithin(book, it) } }
+
     /**
      * Follows [file], a book opened ahead but not told open, so that it may still be replaced or taken
      * away: [isUnsure] once that was done or tried, until [isSame] finds it as [look] did.

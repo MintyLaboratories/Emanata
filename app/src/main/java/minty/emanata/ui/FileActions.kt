@@ -19,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.catalog.CatalogDownloads
@@ -102,8 +103,17 @@ internal class FileActions(
     /** True while a planning of an operation started here still runs. */
     internal val busy: Boolean get() = planning.any { !it.isCompleted }
 
+    /** For what was confirmed: ends with its work, not with the screen. */
+    private val confirmed = CoroutineScope(SupervisorJob() + AppDispatchers.main)
+
     /** Runs [block] on the screen's scope, kept in [launched]. */
     private fun launchPlan(block: suspend CoroutineScope.() -> Unit): Job = activity.lifecycleScope.launch(block = block).also { planning += it }
+
+    /** [launchPlan] for what was confirmed already: gone through with though the screen closes or is made anew before or meanwhile, up to a question ([asks]). */
+    private fun launchConfirmed(block: suspend CoroutineScope.() -> Unit): Job = confirmed.launch(block = block).also { planning += it }
+
+    /** Whether the screen is still there to ask on. */
+    private val asks: Boolean get() = !activity.isDestroyed
 
     /** Looks books up for the Upscale sheet: another tap waits for it. */
     private var looking: Job? = null
@@ -119,9 +129,26 @@ internal class FileActions(
 
     // ------------------------------------------------------------------ rename
 
-    fun rename(file: File) {
+    /** A dialog asking for a name, with its [input]: the new one of the item at [path], or that of a new folder in it when [inside]. */
+    class Naming(val path: String, val inside: Boolean, private val dialog: AlertDialog, private val input: EditText) {
+        /** What is typed by now; null once it was answered. */
+        val typed: String? get() = input.text.toString().takeIf { dialog.isShowing }
+
+        fun close() = dialog.dismiss()
+    }
+
+    /** The naming dialog opened last, for the screen to open again with what was typed as it is made anew. */
+    var naming: Naming? = null
+
+    /** Asks for a new name for [file]; [typed] is what was in the field already. */
+    fun rename(file: File, typed: String? = null) {
         val input = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_TEXT
+            if (typed != null) {
+                setText(typed)
+                setSelection(typed.length)
+                return@apply
+            }
             setText(file.name)
             // The name without its extension is picked, ready to type over.
             val dot = file.name.lastIndexOf('.')
@@ -131,7 +158,7 @@ internal class FileActions(
             setPadding(48, 24, 48, 0)
             addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.menu_rename)
             .setView(container)
             .setPositiveButton(R.string.save) { _, _ ->
@@ -145,6 +172,7 @@ internal class FileActions(
             }
             .setNegativeButton(R.string.cancel, null)
             .showTyping(input)
+        naming = Naming(file.absolutePath, inside = false, dialog, input)
     }
 
     private fun renameTo(path: String, name: String) {
@@ -268,7 +296,7 @@ internal class FileActions(
                 val embedding = embed.confirmed()
                 val skipHidden = how == FileJobs.Rebuild.COMPACT && skip.isChecked
                 weighed(paths, back, canceled = { asked.set(false) }) { largeOk ->
-                    onConfirmed()
+                    if (asks) onConfirmed()
                     startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embedding, back, largeOk)
                     // Asked once, as the first operation starts: operations show their progress there while the app is away.
                     notificationAsk.once()
@@ -290,9 +318,10 @@ internal class FileActions(
     private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, filled: Boolean = false, go: (largeOk: Boolean) -> Unit) {
         val rules = prefs.netRules
         if (paths.none(Remotes::overNetwork) || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go(false)
-        launchPlan {
+        launchConfirmed {
             val bytes = withContext(AppDispatchers.io) { MeteredTurn.converting(paths, back) { filled && sentWhole(it) } }
-            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go(false)
+            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchConfirmed go(false)
+            if (!asks) return@launchConfirmed canceled()
             AlertDialog.Builder(activity)
                 .setTitle(R.string.convert_large_title)
                 .setMessage(activity.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(activity, bytes)))
@@ -338,7 +367,7 @@ internal class FileActions(
                     notificationAsk.once()
                 }
                 if (!choice.inPlace || folders.isEmpty()) go(folders.map { plan(it, emptyList(), false) })
-                else launchPlan { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
+                else launchConfirmed { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
             }.show()
         }
     }
@@ -365,6 +394,8 @@ internal class FileActions(
         }
         if (blocked(open)) return
         weighed(open, open.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) { largeOk ->
+            // Its dialogs need the screen.
+            if (!asks) return@weighed
             val embedding = Embedding(zips, others, fixed, largeOk, EmbedReview.Asked(open))
             reviews.embedding = embedding
             review(embedding, onConfirmed)
@@ -448,8 +479,8 @@ internal class FileActions(
                 val back = writeBack.confirm()
                 val embedding = embed.confirmed()
                 weighed(paths, back, canceled = {}) { largeOk ->
-                    onConfirmed()
-                    launchPlan {
+                    if (asks) onConfirmed()
+                    launchConfirmed {
                         planPack(folders, back) { plans ->
                             startPack(jobs, plans, compacted, embedding, back, largeOk)
                             if (plans.isNotEmpty()) notificationAsk.once()
@@ -484,11 +515,12 @@ internal class FileActions(
                 if (folders.size > 1) activity.getString(R.string.pack_why_named, dir.name, names) else names
             }
         }
+        if (!asks) return
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { then(unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { then(unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchConfirmed { then(unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchConfirmed { then(unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -513,6 +545,7 @@ internal class FileActions(
         val plans = folders.filter { there[it] == null }.map { plan(it, packName(it)) }
         val clashes = folders.filter { there[it] != null }
         if (clashes.isEmpty()) return pack(plans)
+        if (!asks) return
         fun keepBoth(dir: File) = Transfer.keepBothName(packName(dir), false) { at(dir, it) != null }
         AlertDialog.Builder(activity).apply {
             setTitle(
@@ -526,7 +559,7 @@ internal class FileActions(
                 }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ ->
-                launchPlan {
+                launchConfirmed {
                     val kept = withContext(AppDispatchers.io) { clashes.map { plan(it, keepBoth(it)) } }
                     pack(plans + kept)
                 }
@@ -692,21 +725,23 @@ internal class FileActions(
     // ------------------------------------------------------------------ download
 
     /**
-     * Downloads the book of an online catalog at [path], as its server has it, into folder [dir]
-     * of the device as [name], queued like a copy: asks first on a metered connection, as
+     * Downloads the book of an online catalog at [path], as its server has it, into the folder
+     * of the device [into] gives (asked off the main thread) as [name], queued like a copy: asks first on a metered connection, as
      * "Actions I start on metered connections" says, and about a file of that name there
      * (Replace, Keep both or Skip). One being downloaded already is left to it.
      */
-    fun download(path: String, dir: File, name: String) {
+    fun download(path: String, name: String, into: () -> File) {
         val rules = prefs.netRules
         if (NetPolicy.startNow(0, rules) == NetPolicy.Start.BLOCK) return toast(activity.getString(R.string.download_blocked), long = true)
         val weigh = NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.ASK
-        val target = Transfer.child(dir.absolutePath, name)
-        launchPlan {
+        launchConfirmed {
+            val dir = withContext(AppDispatchers.io) { into() }
+            val target = Transfer.child(dir.absolutePath, name)
             val (bytes, there) = withContext(AppDispatchers.io) {
                 (if (weigh) runCatching { (Remotes.file(path) as RemoteFile).bytesToFetch() }.getOrDefault(0) else 0L) to runCatching { FileSpaces.of(target).stat(target) }.getOrNull()
             }
-            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchPlan askClash(path, dir, name, there, largeOk = false)
+            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchConfirmed askClash(path, dir, name, there, largeOk = false)
+            if (!asks) return@launchConfirmed
             AlertDialog.Builder(activity)
                 .setTitle(R.string.download_large_title)
                 .setMessage(activity.getString(R.string.download_large_msg, name, Formatter.formatShortFileSize(activity, bytes)))
@@ -720,6 +755,7 @@ internal class FileActions(
     private fun askClash(path: String, dir: File, name: String, there: Node?, largeOk: Boolean) {
         val item = FileClipboard.Item(path, false)
         if (there == null) return queueDownload(FileJobs.Plan(item, name), dir, largeOk)
+        if (!asks) return
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.clash_title, name))
             .setPositiveButton(R.string.clash_replace) { _, _ -> queueDownload(FileJobs.Plan(item, name, replace = true, over = there), dir, largeOk) }

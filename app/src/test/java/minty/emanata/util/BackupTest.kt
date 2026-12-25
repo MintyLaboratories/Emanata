@@ -297,6 +297,19 @@ class BackupTest {
     }
 
     @Test
+    fun aRestoreTellsThatThereWasNoRoomForSettingsOrTheLibrary() {
+        Prefs(context).volumeKeys = true
+        val content = Backup.read(Backup.export(context))!!
+        for (name in listOf("library", "${context.packageName}_preferences")) {
+            // Something to store in each.
+            Prefs(context).volumeKeys = false
+            assertFalse(name, whileNotStored(context, name) { Backup.restore(context, content) })
+            assertTrue(name, Prefs(context).volumeKeys)
+            assertTrue(name, Backup.restore(context, content))
+        }
+    }
+
+    @Test
     fun aRestoreTellsThatThereWasNoRoomForAShareAndKeepsTheRest() {
         val before = ShareStore.defaultBox
         val box = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }

@@ -75,14 +75,19 @@ class ThemeActivity : ThemedActivity() {
         if (uri == null) return@registerForActivityResult
         val theme = exported(current())
         lifecycleScope.launch {
-            // Written even when the screen closes meanwhile.
-            val failure = withContext(NonCancellable + AppDispatchers.io) {
-                val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
-                val text = ThemeJson.export(theme, picture)
-                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.exceptionOrNull()
+            val screen = coroutineContext.job
+            // Written, and a failure told, even when the screen closes meanwhile.
+            withContext(NonCancellable) {
+                val failure = withContext(AppDispatchers.io) {
+                    val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
+                    val text = ThemeJson.export(theme, picture)
+                    runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.exceptionOrNull()
+                }
+                when {
+                    failure != null -> Toast.makeText(applicationContext, FileProblemText.failed(this@ThemeActivity, getString(R.string.theme_export_failed), failure), Toast.LENGTH_LONG).show()
+                    screen.isActive -> toast(R.string.theme_exported)
+                }
             }
-            if (failure == null) return@launch toast(R.string.theme_exported)
-            Toast.makeText(this@ThemeActivity, FileProblemText.failed(this@ThemeActivity, getString(R.string.theme_export_failed), failure), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -93,13 +98,15 @@ class ThemeActivity : ThemedActivity() {
             val screen = coroutineContext.job
             // Added even when the screen closes meanwhile; whichever screen shows then takes its colors.
             val added = withContext(NonCancellable) {
-                val preset = withContext(AppDispatchers.io) { readCapped(uri)?.let(::imported) } ?: return@withContext false
+                val preset = withContext(AppDispatchers.io) { readCapped(uri)?.let(::imported) }
+                // Told in any case, as a failed restore is.
+                    ?: return@withContext false.also { Toast.makeText(applicationContext, getString(R.string.theme_import_failed), Toast.LENGTH_SHORT).show() }
                 store.add(preset.copy(name = freeName(preset.name.ifBlank { getString(R.string.theme_imported_name) })), asked)
                 if (!screen.isActive) LiveTheme.reload(applicationContext)
                 true
             }
             ensureActive()
-            if (added) applyOrShow() else toast(R.string.theme_import_failed)
+            if (added) applyOrShow()
         }
     }
 

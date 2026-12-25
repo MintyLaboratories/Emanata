@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,10 +49,12 @@ internal class FileJobsTransferTest : ShareJobsCase() {
     private fun write(dir: String, name: String, n: Int): String =
         Transfer.child(dir, name).also { at(it).apply { parentFile!!.mkdirs() }.writeBytes(bytes(n)) }
 
-    private fun paste(path: String, dir: String, move: Boolean, replace: Boolean = false): FileWork.Outcome.Done {
+    private fun paste(path: String, dir: String, move: Boolean, replace: Boolean = false) = pasted(path, dir, move, replace) as FileWork.Outcome.Done
+
+    private fun pasted(path: String, dir: String, move: Boolean, replace: Boolean): FileWork.Outcome {
         val item = FileClipboard.Item(path, at(path).isDirectory)
         val over = if (replace) FileSpaces.of(dir).stat(Transfer.child(dir, item.name)) else null
-        return jobs.transfer(FileClipboard.Clip(listOf(item), move), dir, listOf(FileJobs.Plan(item, item.name, replace, over)), Heard()) as FileWork.Outcome.Done
+        return jobs.transfer(FileClipboard.Clip(listOf(item), move), dir, listOf(FileJobs.Plan(item, item.name, replace, over)), Heard())
     }
 
     private fun delete(path: String) {
@@ -101,6 +104,48 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         paste(there, Transfer.parentOf(here), move = true, replace = true)
         assertKeptFor(id, here)
         assertFalse(at(there).exists())
+    }
+
+    /** Its history would open the other book. */
+    @Test
+    fun aBookReplacedByOneSpelledInOtherCaseIsForgotten() = places { from, to ->
+        for (move in listOf(true, false)) {
+            val shelf = folder("Shelf $move", to)
+            val old = keep(write(shelf, "book.cbz", 1))
+            // Told apart here, both would stay.
+            assumeTrue(File(at(shelf), "BOOK.cbz").exists())
+            val new = write(folder("New $move", from), "Book.cbz", 2)
+            val id = keep(new)
+            paste(new, shelf, move, replace = true)
+            assertForgotten(old)
+            assertKeptFor(id, if (move) Transfer.child(shelf, "Book.cbz") else new)
+            // The same book again keeps what it has.
+            val again = write(folder("Again $move", from), "BOOK.cbz", 2)
+            paste(again, shelf, move, replace = true)
+            assertTrue(library.isFavorite(id))
+        }
+    }
+
+    /** The reader would go on saving its place for the book gone. */
+    @Test
+    fun aBookOpenInTheReaderIsNotReplacedByOneSpelledInOtherCase() = places { from, to ->
+        for (move in listOf(true, false)) {
+            val shelf = folder("Shelf $move", to)
+            val old = write(shelf, "book.cbz", 1)
+            assumeTrue(File(at(shelf), "BOOK.cbz").exists())
+            val id = keep(old)
+            val new = write(folder("New $move", from), "Book.cbz", 2)
+            OpenBooks.opened(old)
+            try {
+                val failed = pasted(new, shelf, move, replace = true) as FileWork.Outcome.Failed
+                assertEquals(ChangeRefused.Why.IN_READER, (failed.error as ChangeRefused).why)
+            } finally {
+                OpenBooks.closed(old)
+            }
+            assertArrayEquals(bytes(1), at(old).readBytes())
+            assertArrayEquals(bytes(2), at(new).readBytes())
+            assertKeptFor(id, old)
+        }
     }
 
     @Test
@@ -384,15 +429,79 @@ internal class FileJobsTransferTest : ShareJobsCase() {
             refused(jobs.delete(listOf(FileClipboard.Item(series, true)), jobs.look(listOf(series)), Heard()))
         }
         open(there) { refused(move(book, over = true)) }
-        // Opened only as it is copied.
-        if (!from && to) {
-            fake.step = { what, done -> if (done && what.startsWith("create")) OpenBooks.opened(Remotes.file(book).absolutePath) }
-            refused(move(series))
-            fake.step = { _, _ -> }
-            OpenBooks.closed(Remotes.file(book).absolutePath)
-        }
         assertTrue(move(series) is FileWork.Outcome.Done)
         assertArrayEquals(bytes(1), inside.readBytes())
         FileClipboard.clear()
+    }
+
+    /** All of it is copied by then, maybe for hours. */
+    @Test
+    fun aBookOpenedOnlyWhileItIsCopiedIsWaitedFor() {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val book = write(series, "01.cbz", 1)
+        val shelf = folder("Shelf", true)
+        val clip = FileClipboard.Clip(listOf(FileClipboard.Item(series, true)), move = true)
+        var copies = 0
+        fun move(p: Heard): FileWork.Outcome {
+            var opened = false
+            fake.step = { what, done ->
+                if (done && what.startsWith("create")) {
+                    copies++
+                    if (!opened) OpenBooks.opened(book)
+                    opened = true
+                }
+            }
+            return try {
+                jobs.transfer(clip, shelf, clip.items.map { FileJobs.Plan(it, it.name) }, p)
+            } finally {
+                fake.step = { _, _ -> }
+                if (OpenBooks.isOpen(book)) OpenBooks.closed(book)
+            }
+        }
+        val waits = ArrayList<FileWork.Pause?>()
+        val given = move(object : Heard() {
+            override fun paused(why: FileWork.Pause?) {
+                waits += why
+                if (why != null) on = false
+            }
+        })
+        assertEquals("$given", 1, (given as FileWork.Outcome.Canceled).givenBack)
+        assertArrayEquals(bytes(1), at(book).readBytes())
+        assertEquals("nothing half made", emptyList<String>(), at(shelf).list()!!.toList())
+        FileClipboard.clear()
+        copies = 0
+        val done = move(object : Heard() {
+            override fun paused(why: FileWork.Pause?) {
+                waits += why
+                if (why == null) return
+                assertFalse("not before it is closed", File(at(shelf), "Series").exists())
+                OpenBooks.closed(book)
+            }
+        })
+        assertTrue("$done", done is FileWork.Outcome.Done)
+        assertEquals("copied once", 1, copies)
+        assertEquals(listOf(FileWork.Pause.BOOK_OPEN, FileWork.Pause.BOOK_OPEN, null), waits)
+        assertArrayEquals(bytes(1), File(at(shelf), "Series/01.cbz").readBytes())
+        assertFalse(at(series).exists())
+    }
+
+    /** One file refuses to go, and the folder stays with it. */
+    @Test
+    fun aFolderDeletedInPartForgetsTheBooksThatWent() {
+        val series = Transfer.child(folder("Library", true), "Series")
+        val kept = write(series, "01.cbz", 1)
+        val gone = listOf(write(series, "02.cbz", 2), write(Transfer.child(series, "Extras"), "03.cbz", 3))
+        val ids = (listOf(kept) + gone).map(::keep)
+        library.toggleFavoriteFolder(Transfer.child(series, "Extras"))
+        fake.step = { what, done -> if (!done && what == "delete Library/Series") {
+            for (n in listOf("02.cbz", "Extras")) assertTrue(File(at(series), n).deleteRecursively())
+            throw ChangeRefused(ChangeRefused.Why.READ_ONLY)
+        } }
+        val failed = jobs.delete(listOf(FileClipboard.Item(series, true)), jobs.look(listOf(series)), Heard())
+        fake.step = { _, _ -> }
+        assertTrue("$failed", failed is FileWork.Outcome.Failed)
+        assertKeptFor(ids[0], kept)
+        ids.drop(1).forEach(::assertForgotten)
+        assertFalse(library.isFavoriteFolder(Transfer.child(series, "Extras")))
     }
 }

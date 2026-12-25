@@ -361,6 +361,8 @@ internal class FileJobs(
             if (removed) {
                 forget(path)
                 gone += path
+            } else if (item.isDir) {
+                attempt { forgetGone(path) }
             }
             if (error is CancellationException) return FileWork.Outcome.Canceled(done + (if (removed) 1 else 0), items.size, gone)
             if (error == null || removed) done++ else if (failure == null) failure = error
@@ -373,7 +375,7 @@ internal class FileJobs(
      * Pastes [plans] of [clip] into [targetDir] one at a time, going on past one that fails;
      * what a move failed at or never reached is picked up again ([giveBack]). An item that may
      * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]), as does
-     * one that would take away a book open in the reader.
+     * one that would take away a book open in the reader; one opened only as it is copied is waited for.
      */
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
@@ -416,11 +418,16 @@ internal class FileJobs(
             if (first == null) first = Transfer.child(targetDir, plan.name)
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
-            val taking = listOfNotNull(source.takeIf { move }, target.takeIf { plan.replace })
+            val over = if (plan.replace) spellings(target) else emptySet()
+            val taking = listOfNotNull(source.takeIf { move }) + over
             val result = try {
                 // Before all of it is copied, and again as it goes.
                 OpenBooks.unlessOpenUnder(taking) {}
-                Transfer(alive = { p.alive }, progress = p::report, stoppable = p::stoppable, placing = { OpenBooks.unlessOpenUnder(taking, it) })
+                Transfer(
+                    alive = { p.alive }, progress = p::report, stoppable = p::stoppable, placing = { OpenBooks.unlessOpenUnder(taking, it) },
+                    // Opened meanwhile, the reader is waited for: all of it is copied by then.
+                    placingCopy = { put -> whenClosed(p, { OpenBooks.isOpenUnder(taking) }, { OpenBooks.unlessOpenUnder(taking, it) }, p::paused, put) }
+                )
                     .run(source, targetDir, plan.name, move, plan.replace)
             } catch (e: CancellationException) {
                 return ended(FileWork.Outcome.Canceled(done, plans.size, gone))
@@ -435,7 +442,7 @@ internal class FileJobs(
             val follows = move && !result.undeleted
             val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
-            attempt { if (plan.replace) replaced(target, left, result.copied, p) else if (left != null) index(target, left, result.copied, p) }
+            attempt { if (plan.replace) over.forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
             if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
@@ -445,15 +452,27 @@ internal class FileJobs(
     }
 
     /**
-     * Forgets what was kept for the item that was at [target], where another is now, copied from
+     * The paths the item there at [path] may be known by: [path], and on storage that ignores case the one its folder
+     * lists it by, which the reader has it open under and all that is kept for it is under. Blocking.
+     */
+    private fun spellings(path: String): Set<String> {
+        val dir = Transfer.parentOf(path)
+        val name = Transfer.nameOf(path)
+        val names = runCatching { FileSpaces.of(dir).list(dir).map { it.name } }.getOrDefault(emptyList())
+        val listed = if (name in names) null else names.firstOrNull { it.equals(name, ignoreCase = true) }
+        return setOfNotNull(path, listed?.let { Transfer.child(dir, it) })
+    }
+
+    /**
+     * Forgets what was kept for the item that was at [old], where another is now by the path [target], copied from
      * [source] ([copied], as [index] takes it) or moved there (null); books that are there again keep theirs.
      */
-    private fun replaced(target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress) {
+    private fun replaced(old: String, target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress) {
         val noted = library.sizes()
-        val sizes = library.seenUnder(target).map { noted[it] }
-        BookIds.removed(target)
+        val sizes = library.seenUnder(old).map { noted[it] }
+        BookIds.removed(old)
         index(target, source, copied, p) { size -> sizes.any { it == null || size < 0 || it == size } }
-        library.replacedUnder(target)
+        library.replacedUnder(old)
     }
 
     /**
@@ -1089,28 +1108,35 @@ internal class FileJobs(
         fun whenClosed(isOpen: () -> Boolean, claim: (() -> Unit) -> Unit, place: () -> Unit) {
             // The models are done with: a wait for the reader holds none.
             ai.letGo()
-            while (true) {
-                if (isOpen()) paused(FileWork.Pause.BOOK_OPEN)
+            whenClosed(p, isOpen, claim, ::paused, place)
+        }
+
+        override fun close() = ai.close()
+    }
+
+    /** Runs [place] through [claim], which keeps the reader from opening what it takes away and refuses while that [isOpen], once it is not; [paused] hears of the wait, which ends once [p] is canceled. */
+    private fun <T> whenClosed(p: FileWork.Progress, isOpen: () -> Boolean, claim: (() -> T) -> T, paused: (FileWork.Pause?) -> Unit, place: () -> T): T {
+        while (true) {
+            if (isOpen()) {
+                paused(FileWork.Pause.BOOK_OPEN)
                 // Asked outside the lock that closing the book takes.
                 while (isOpen()) {
                     if (!p.alive) throw CancellationException("Canceled")
                     Thread.sleep(UpscaleWork.POLL_MS)
                 }
-                paused(null)
-                var began = false
-                try {
-                    return claim {
-                        began = true
-                        place()
-                    }
-                } catch (e: ChangeRefused) {
-                    // Opened again just then.
-                    if (began) throw e
+            }
+            paused(null)
+            var began = false
+            try {
+                return claim {
+                    began = true
+                    place()
                 }
+            } catch (e: ChangeRefused) {
+                // Opened again just then.
+                if (began) throw e
             }
         }
-
-        override fun close() = ai.close()
     }
 
     /** Rebuilds one book after another for one [rebuild]: on the device where it is, on a share through a copy fetched into [scratch] ([BookDelivery]). */
@@ -1339,7 +1365,7 @@ internal class FileJobs(
                 before()
                 follow(path, id, newId, target, removed, moves, pageCount, same, namesKept, embedded = embedded)
                 after()
-                handover?.let(handovers::remove)
+                handover?.let(::handedOver)
             } catch (e: Exception) {
                 // The new file is in place: its data follows at the next recovery.
                 handover?.let(handovers::release)
@@ -1360,7 +1386,7 @@ internal class FileJobs(
      * into a stored `.cbz` beside it of its images as they are, or with [compacted] made
      * smaller losslessly ([PageWork.compact]). Once the new file is written and checked, it
      * takes what was kept for the folder and its images ([Library.carryFolder]), and the
-     * folder goes. Goes on past one that fails; one no longer what was [chosen] ([look]), or
+     * folder goes once that is on storage. Goes on past one that fails; one no longer what was [chosen] ([look]), or
      * holding more than images now, is left alone. One on a share is fetched first; where
      * its share's id is not in [writeBack], its file goes to the device's Output location and
      * the folder stays ([SharePacker]). [largeOk] as in [rebuild].
@@ -1493,7 +1519,8 @@ internal class FileJobs(
                         fun put() {
                             // Images took hours: a folder goes only as it was read.
                             if (upscaling != null && !keep && !holds(dir, files, stats, plan.unusualToo)) throw FileProblem(FileProblem.Kind.ALTERED, dir.name)
-                            OpenBooks.unlessOpen(target.absolutePath) {
+                            val over = if (replace) spellings(target.absolutePath) else setOf(target.absolutePath)
+                            OpenBooks.unlessOpenUnder(over.toList()) {
                                 val newId = BookIds.peek(part)
                                 // Over only the file the user chose to replace; never over one put there since.
                                 if (replace) DeviceSpace.stat(target.absolutePath)?.let { if (!same(plan.over, it)) throw FileProblem(FileProblem.Kind.ALTERED, target.name) }
@@ -1511,7 +1538,7 @@ internal class FileJobs(
                                 } catch (e: FileAlreadyExistsException) {
                                     throw FileProblem(FileProblem.Kind.ALTERED, target.name)
                                 }
-                                if (replace) BookCaches.deleted(app, library, target.absolutePath, again = newId)
+                                if (replace) over.forEach { BookCaches.deleted(app, library, it, again = newId) }
                                 handOverFolder(plan.folder, packed, BookRef(newId, result.file.absolutePath), shared, keep, upscaled = upscaling != null)
                                 if (upscaling != null || pages != null) keepPages(newId, result)
                             }
@@ -1519,8 +1546,8 @@ internal class FileJobs(
                         // Neither an image nor the file replaced open meanwhile: the reader waits.
                         if (upscaling == null) OpenBooks.unlessOpenIn(plan.folder, ::put)
                         else upscaling.whenClosed({ OpenBooks.isOpenIn(plan.folder) }, { OpenBooks.unlessOpenIn(plan.folder, it) }, ::put)
-                        // Past the reader's wait: the folder holds nothing the library still needs.
-                        if (!keep) removed = removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        // Past the reader's wait: the folder holds nothing the library still needs, once what it kept for it is on storage.
+                        if (!keep) removed = library.stored() && removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
                     }
                     val meter = if (upscaling == null) BookMeter(rates, op, ConvertRates.location(plan.folder), Container.FOLDER) else null
                     val request = Compactor.Request(
@@ -1612,7 +1639,7 @@ internal class FileJobs(
      * Packs one folder of loose images on a share after another for one [pack]: its files
      * fetched into [scratch], packed there by [run], and the CBZ written back beside the folder
      * where the share is among [writeBack], else put on the device. Written back and read back
-     * whole, it takes the folder's data along and the folder goes ([ShareFolder.remove]); else
+     * whole, it takes the folder's data along and, that on storage, the folder goes ([ShareFolder.remove]); else
      * the folder stays, with its data, the CBZ having a copy of that.
      */
     private inner class SharePacker(
@@ -1700,8 +1727,9 @@ internal class FileJobs(
             return ShareUpload.Original(there.size, there.modified)
         }
 
-        /** Deletes [folder], its CBZ in place at [path]; what cannot go stays. */
+        /** Deletes [folder], its CBZ in place at [path], once its data is on storage; what cannot go stays. */
         private fun remove(folder: ShareFolder, result: Compactor.Result.Rebuilt, path: String): Packed {
+            if (!library.stored()) return Packed(result, path)
             p.stoppable(false)
             return try {
                 Packed(result, path, removed = folder.remove())
@@ -1725,11 +1753,13 @@ internal class FileJobs(
             return BookDelivery.Placer { target, _, put ->
                 // Images with copies elsewhere keep their favorites and bookmarks there.
                 val shared = BookIds.elsewhere(ids.filterNotNull().toSet(), plan.folder).keys
+                val replaces = plan.replace && Transfer.nameOf(target) == plan.name
+                val over = if (replaces) spellings(target) else setOf(target)
                 // Neither an image nor the file replaced open meanwhile: the reader waits.
                 OpenBooks.unlessOpenIn(plan.folder) {
-                    OpenBooks.unlessOpen(target) {
+                    OpenBooks.unlessOpenUnder(over.toList()) {
                         put()
-                        if (plan.replace && Transfer.nameOf(target) == plan.name) BookCaches.deleted(app, library, target, again = newId)
+                        if (replaces) over.forEach { BookCaches.deleted(app, library, it, again = newId) }
                         library.carryFolder(plan.folder, byPage.toList(), BookRef(newId, target), result.pageCount, shared, keep)
                         remember(target, made)
                     }
@@ -1849,8 +1879,11 @@ internal class FileJobs(
             handover?.let(handovers::release)
             throw e
         }
-        handover?.let(handovers::remove)
+        handover?.let(::handedOver)
     }
+
+    /** Lets go of [e], its data handed over, once that is on storage; where it cannot be, it follows again after the app was stopped. */
+    private fun handedOver(e: Handovers.Entry) = if (library.stored()) handovers.remove(e) else handovers.release(e)
 
     /** What embedding what [reviewed] says for book [id] at [path] makes of [file], that book or a copy of it, and what it then holds. */
     private fun embedPlan(embedder: InPlaceEmbed, file: File, path: String, id: BookId?, reviewed: Map<String, BookMetadata>): Pair<InPlaceEmbed.Plan, Handovers.Embedded?> {
@@ -2037,8 +2070,9 @@ internal class FileJobs(
             if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, embedded = e.embedded)
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
+            putAt(e.target)
         }
-        handovers.remove(e)
+        handedOver(e)
     }
 
     /**
@@ -2057,7 +2091,7 @@ internal class FileJobs(
     /**
      * Does what was left to do for the folder of loose images [item] names, its new file in
      * place ([upscaledAt]) as the app stopped: hands over what is kept for it, again where that
-     * was done (both are joined), then removes what is left of it unless it was to stay. Gives why
+     * was done (both are joined), then, that on storage, removes what is left of it unless it was to stay. Gives why
      * the folder is still there when it should not be; null when all is done, or for a book. One
      * open in the reader stays with all it had. Blocking.
      */
@@ -2078,7 +2112,7 @@ internal class FileJobs(
         // Those gone went before the app stopped.
         val left = packed.files.filter { File(dir, it.path).exists() }
         val unusual = item.folder?.unusual.orEmpty().mapTo(HashSet()) { File(dir, it) }
-        val gone = !dir.exists() || removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
+        val gone = !dir.exists() || library.stored() && removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
         if (!gone) return FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
         forget(item.path)
         return null
@@ -2186,6 +2220,20 @@ internal class FileJobs(
     private fun forget(path: String) {
         BookCaches.deleted(app, library, path)
         FileClipboard.edit { items -> items.filterNot { Transfer.isWithin(it.path, path) } }
+    }
+
+    /** Forgets what is kept for the books, and the folders of books, that went from folder [path] though it stays, as where one file in it could not be deleted. */
+    private fun forgetGone(path: String) {
+        val space = FileSpaces.of(path)
+        fun isGone(at: String) = runCatching { space.stat(at) == null }.getOrDefault(false)
+        val gone = HashSet<String>()
+        for (book in library.seenAt().values.map { it.path }) {
+            if (!Transfer.isWithin(book, path) || gone.any { Transfer.isWithin(book, it) } || !isGone(book)) continue
+            // The folder it went with, when that is gone too.
+            val top = generateSequence(book) { Transfer.parentOf(it) }.takeWhile { it != path && isGone(it) }.last()
+            gone += top
+            forget(top)
+        }
     }
 
     private companion object {

@@ -33,11 +33,13 @@ import minty.emanata.net.SharePath
 import minty.emanata.net.SmbFs
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.whileNotStored
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -476,6 +478,50 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         }
     }
 
+    /** Neither its mark is left to the new book, nor is it taken from the reader. */
+    @Test
+    fun aFileReplacedIsForgottenThoughSpelledInOtherCase() {
+        for (back in listOf(true, false)) {
+            fresh()
+            val folder = folder()
+            val there = if (back) on("loose.cbz") else File(File(output, OutputLocation.FOLDER).apply { mkdirs() }, "loose.cbz")
+            there.writeBytes(zipBytes(listOf("9.jpg" to jpeg(9))))
+            // Told apart here, both would stay.
+            assumeTrue(File(there.parentFile, "LOOSE.cbz").exists())
+            val path = if (back) "$SHELF/loose.cbz" else there.path
+            val old = refOf(path)
+            library.setFavorite(old, true)
+            val plan = plan(folder).let { it.copy(replace = true, over = FileSpaces.of(path).stat(path.replace("loose.cbz", it.name))) }
+            OpenBooks.opened(path)
+            try {
+                pack(plan, back = back)
+            } finally {
+                OpenBooks.closed(path)
+            }
+            assertEquals("open, it stays", listOf("9.jpg"), pagesOf(there))
+            assertTrue(library.isFavorite(old.id))
+            assertTrue(on("Loose").exists())
+            if (back) File(output, OutputLocation.FOLDER).listFiles().orEmpty().forEach { assertTrue(it.delete()) }
+            assertEquals(plan.name, File((pack(plan, back = back) as FileWork.Outcome.Done).path!!).name)
+            assertHolds(there)
+            assertFalse(library.isFavorite(old.id))
+        }
+    }
+
+    /** The app may stop right after: the folder then still has all that is kept for it. */
+    @Test
+    fun aFolderStaysWhileItsDataCannotBeStored() {
+        val folder = folder()
+        keepFolder(folder)
+        val outcome = whileNotStored(context, "library") { pack(folder) } as FileWork.Outcome.Done
+        assertEquals(listOf("Loose"), outcome.summary!!.originalsKept)
+        assertEquals(emptyList<String>(), outcome.gone)
+        assertEquals(listOf("Loose", "Loose.cbz"), names())
+        assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), on("Loose").list()!!.sorted())
+        assertHolds(on("Loose.cbz"))
+        assertHasFoldersData(BookIds.peek(on("Loose.cbz")), "$SHELF/Loose.cbz")
+    }
+
     /** The CBZ is told by its bytes where a rename changes its time. */
     @Test
     fun replaceWorksWhereTheServerGivesRenamedFilesANewTime() {
@@ -726,6 +772,26 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
                 // As its newest image, where the server lets a time be set.
                 if (!back || at.path is SharePath) assertEquals(TIME, made.lastModified())
                 assertTidy()
+            }
+        }
+    }
+
+    /** As of a file the server may not read: the CBZ would lack it without a word. */
+    @Test
+    fun aFolderItsWebDavServerListsInPartIsNotPacked() {
+        for (back in listOf(true, false)) for (inside in listOf(false, true)) {
+            fresh()
+            val folder = folder()
+            put("Loose/.extra/4.jpg".also { on("Loose/.extra").mkdirs() }, jpeg(4))
+            FakeDavServer(share).use { server ->
+                Remotes.serve(listOf(server.share("s1"))) { DavFs(it) }
+                server.unread[if (inside) "4.jpg" else "2.jpg"] = 403
+                val failed = pack(plan(folder).copy(unusual = listOf(".extra"), unusualToo = true), back = back) as FileWork.Outcome.Failed
+                assertEquals(FileProblem.Kind.NOT_READ to if (inside) "4.jpg" else "2.jpg", (failed.error as FileProblem).let { it.kind to it.name })
+                assertEquals(listOf("Loose"), names())
+                assertEquals(emptyList<String>(), converted())
+                server.unread.clear()
+                assertTrue(pack(plan(folder).copy(unusual = listOf(".extra"), unusualToo = true), back = back) is FileWork.Outcome.Done)
             }
         }
     }

@@ -252,7 +252,9 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Android 8 to 10 let apps only read SD cards: a change there fails, and the message says the location is read-only. Copying from a card works.
 - A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it only lost some of its files and folders by then: moved out or deleted by an operation before, say.
 - A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. The message says that the operation before it didn't finish. Asked again after that, it deletes.
-- A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste.
+- A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste. Storage that ignores case counts: `book.cbz` open is not replaced by `Book.cbz`.
+- One opened only while it is copied is waited for once all is copied: "Waiting for the book to close".
+- A folder deleted only in part, as when one file in it can't be, forgets the books that went.
 - An item picked up and gone by the time it is pasted fails alone; the rest are pasted.
 
 ### How items are moved and copied
@@ -262,10 +264,11 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   1. It copies.
   2. It checks each file's size and reads it back to compare its CRC-32. A file that changed at its source while it was read fails the move; the original stays.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
+- A folder copied to the device keeps its date, as its files do.
 - A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. Files a Windows server deduplicated, compressed or moved to slower storage or a cloud are no links. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
-- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The same goes for a folder from another app that did not come whole, holds two items of one name, or one without a name. The message names it, and nothing is copied.
+- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The same goes for a folder from another app that did not come whole, holds two items of one name, or one without a name. The message names it, and nothing is copied. Pack leaves such a folder alone too.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
@@ -453,7 +456,7 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 
 1. Every entry is read back and checked against its CRC-32.
 2. The new file takes its name.
-3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter.
+3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter. Where that data can't be stored, as with no space left, the folder stays, and the message says so.
 
 ### Folders on shares
 
@@ -674,7 +677,7 @@ How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so apps that read front to back find one ComicInfo.xml.
 - When the only ComicInfo.xml is in a folder, as in a book zipped with its folder, it stays there as it is; the new one has all it says.
-- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
+- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). One renamed in its folder meanwhile is found there. Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
 - Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
 - OS litter stays in the book.

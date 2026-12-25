@@ -42,6 +42,9 @@ class Library(context: Context) {
         BookIds.init(context)
     }
 
+    /** Writes all that is kept to storage before it returns; false when that fails, as with no space left. Blocking. */
+    fun stored(): Boolean = sp.edit().commit()
+
     // ---------------- where books were last seen ----------------
     /** Where each book with anything kept was last seen, by ID. */
     fun seenAt(): Map<BookId, Seen> {

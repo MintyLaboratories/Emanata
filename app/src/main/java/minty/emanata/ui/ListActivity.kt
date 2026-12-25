@@ -696,6 +696,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             trail?.let { outState.putString(STATE_TRAIL, it) }
             if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
             selection.keys.takeIf { it.isNotEmpty() }?.let { outState.putStringArrayList(STATE_SELECTED, ArrayList(it)) }
+            fileActions.naming?.let { naming ->
+                val typed = naming.typed ?: return@let
+                outState.putString(if (naming.inside) STATE_NEW_IN else STATE_RENAMING, naming.path)
+                outState.putString(STATE_NAME, typed)
+            }
         } else {
             saveWaiting(outState)
         }
@@ -791,6 +796,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         super.onDestroy()
         listWatch?.close()
         resumeOffer?.dismiss()
+        fileActions.naming?.close()
         missingSheet?.dismiss()
         searchPopup?.dismiss()
         searchItem?.dialog?.dismiss()
@@ -927,6 +933,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         trail = state?.getString(STATE_TRAIL)
         // Selected again once listed.
         state?.getStringArrayList(STATE_SELECTED)?.let { selection.restore(it) }
+        val name = state?.getString(STATE_NAME).orEmpty()
+        state?.getString(STATE_RENAMING)?.let { fileActions.rename(Remotes.file(it), name) }
+        state?.getString(STATE_NEW_IN)?.let { newFolder(Remotes.file(it), name) }
         val tab = if (handedIn != null) TAB_BROWSE else state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
         startTab = null
         started = true
@@ -3481,14 +3490,18 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (found) toast(R.string.location_opened)
     }
 
-    private fun newFolder() {
-        val dir = currentDir ?: return
-        val input = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT; hint = getString(R.string.new_folder_hint) }
+    /** Asks for the name of a new folder in [dir]; [typed] is what was in the field already. */
+    private fun newFolder(dir: File, typed: String = "") {
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = getString(R.string.new_folder_hint)
+            append(typed)
+        }
         val container = LinearLayout(this).apply {
             setPadding(48, 24, 48, 0)
             addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(R.string.menu_new_folder)
             .setView(container)
             .setPositiveButton(R.string.ok) { _, _ ->
@@ -3509,6 +3522,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             .setNegativeButton(R.string.cancel, null)
             .showTyping(input)
+        fileActions.naming = FileActions.Naming(dir.absolutePath, inside = true, dialog, input)
     }
 
     private fun refreshCurrent() {
@@ -4193,7 +4207,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 checkFeed()
                 showCurrentContent()
             }
-            R.id.menu_new_folder -> newFolder()
+            R.id.menu_new_folder -> currentDir?.let { newFolder(it) }
             R.id.menu_continue -> currentDir?.let { continueReading(it) }
             R.id.menu_mark_all_read -> currentDir?.let { markFolder(it, true) }
             R.id.menu_mark_all_unread -> currentDir?.let { markFolder(it, false) }
@@ -4457,6 +4471,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_OFFER = "resume_offer"
         private const val STATE_HANDED_IN = "handed_in"
         private const val STATE_SELECTED = "selected"
+
+        /** A dialog asking for a name: the item to rename or the folder to make one in, and what is typed. */
+        private const val STATE_RENAMING = "renaming"
+        private const val STATE_NEW_IN = "new_folder_in"
+        private const val STATE_NAME = "name_typed"
         private const val STATE_SEARCH = "search"
         private const val STATE_SEARCH_SITE = "search_site"
         private const val STATE_SEARCH_TYPING = "search_typing"

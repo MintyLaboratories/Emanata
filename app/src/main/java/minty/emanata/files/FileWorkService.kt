@@ -40,6 +40,9 @@ class FileWorkService : Service() {
     private var watching: Job? = null
     private var wake: PowerManager.WakeLock? = null
 
+    /** The last start heard of: one asked for since is not stopped, as it must be answered in the foreground. */
+    private var started = 0
+
     /** When the notification was last updated, by [FileWork.clock], and the operation it showed. */
     private var shownAt = 0L
     private var shownId: Long? = null
@@ -54,6 +57,7 @@ class FileWorkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        started = startId
         if (intent?.action == ACTION_CANCEL) {
             FileWork.cancel(intent.getLongExtra(EXTRA_ID, 0))
             return START_NOT_STICKY
@@ -64,7 +68,7 @@ class FileWorkService : Service() {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(operations), TYPE)
         } catch (e: IllegalStateException) {
             // Refused (the app went to the background first): the operations run unkept.
-            stopSelf()
+            stopSelf(started)
             return START_NOT_STICKY
         }
         if (operations.none { it.outcome == null }) {
@@ -138,7 +142,7 @@ class FileWorkService : Service() {
         awake = null
         wake?.takeIf { it.isHeld }?.release()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(started)
     }
 
     /** Android 15+ ends a data sync service after 6 hours a day: the operation goes on, unkept. */

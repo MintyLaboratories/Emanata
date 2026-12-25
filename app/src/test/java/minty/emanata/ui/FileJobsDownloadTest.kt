@@ -18,6 +18,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.net.ChangeRefused
@@ -278,6 +279,49 @@ class FileJobsDownloadTest {
         Remotes.retry(CatalogShare.ID)
         assertTrue(download(CatalogShare.path("f", "a.cbz"), replace = true, over = node()) is FileWork.Outcome.Done)
         assertArrayEquals(image(2), there.readBytes())
+    }
+
+    /** As a server sends once a sign-in ran out, or a network that wants one first. */
+    @Test
+    fun aMessageSentInsteadOfTheBookIsNoBook() {
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"))), Follows.BY_NAME)
+        serve(catalog)
+        dir.mkdirs()
+        val there = File(dir, "a.cbz").apply { writeText("old") }
+        val pages = listOf(
+            "<!DOCTYPE html>\n<html><body>Sign in</body></html>",
+            "\uFEFF \r\n<HTML lang=\"en\">" + "x".repeat(200_000),
+            "<?xml version=\"1.0\"?>\n<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"xhtml1-strict.dtd\">\n<html/>",
+            "<!-- Portal -->\n<html></html>",
+            "<script>location = \"/login\"</script>",
+            "{\"error\": \"signed out\"}",
+            "Accès refusé",
+            ""
+        )
+        for (page in pages) {
+            web.text("books.example", "/a.cbz", page, "text/html")
+            Remotes.retry(CatalogShare.ID)
+            val failed = download(CatalogShare.path("f", "a.cbz"), replace = true, over = Node("a.cbz", false, there.length(), there.lastModified()))
+            assertEquals(page.take(40), FileProblem.Kind.NOT_READ to "a.cbz", (failure(failed) as FileProblem).let { it.kind to it.name })
+            assertEquals("old", there.readText())
+            assertEquals(listOf("a.cbz"), dir.list()!!.toList())
+        }
+    }
+
+    /** Books whose first bytes read as a message's would. */
+    @Test
+    fun aBookThatStartsLikeAMessageIsKept() {
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbt", "A", "a", url("/a.cbt")), CatalogBook("b.pdf", "B", "b", url("/b.pdf"))), Follows.BY_NAME)
+        serve(catalog)
+        val tar = "{Title} 01.jpg".toByteArray().copyOf(100) + "0000644".toByteArray().copyOf(412) + image(1).copyOf(20_480) + ByteArray(1024)
+        val pdf = ("%PDF-1.4\n" + "% <html>\n".repeat(300)).toByteArray()
+        for ((name, bytes) in listOf("a.cbt" to tar, "b.pdf" to pdf)) {
+            web.file("books.example", "/$name", bytes, ranges = false)
+            assertTrue(name, download(CatalogShare.path("f", name)) is FileWork.Outcome.Done)
+            assertArrayEquals(name, bytes, File(dir, name).readBytes())
+        }
     }
 
     @Test

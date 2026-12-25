@@ -382,10 +382,10 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     }
 
     private fun download(entry: CatalogEntry.Book) {
-        lifecycleScope.launch {
-            val folder = withContext(AppDispatchers.io) { Remotes.keptIn(model.share) { it.keptFolder(entry.folder) } }
-            val dir = CatalogDownloads.folderOf(CatalogDownloads.top(Prefs(this@CatalogActivity)), folder)
-            files.download(model.pathOf(entry), dir, CatalogDownloads.nameOf(entry.book))
+        val share = model.share
+        val prefs = Prefs(applicationContext)
+        files.download(model.pathOf(entry), CatalogDownloads.nameOf(entry.book)) {
+            CatalogDownloads.folderOf(CatalogDownloads.top(prefs), Remotes.keptIn(share) { it.keptFolder(entry.folder) })
         }
     }
 

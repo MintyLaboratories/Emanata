@@ -38,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -455,6 +456,36 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
                 assertFalse(on("Loose").exists())
             }
             assertTidy()
+        }
+    }
+
+    /** Neither its mark is left to the new book, nor is it taken from the reader. */
+    @Test
+    fun aFileReplacedIsForgottenThoughSpelledInOtherCase() {
+        for (back in listOf(true, false)) {
+            fresh()
+            val folder = folder()
+            val there = if (back) on("loose.cbz") else File(File(output, OutputLocation.FOLDER).apply { mkdirs() }, "loose.cbz")
+            there.writeBytes(zipBytes(listOf("9.jpg" to jpeg(9))))
+            // Told apart here, both would stay.
+            assumeTrue(File(there.parentFile, "LOOSE.cbz").exists())
+            val path = if (back) "$SHELF/loose.cbz" else there.path
+            val old = refOf(path)
+            library.setFavorite(old, true)
+            val plan = plan(folder).let { it.copy(replace = true, over = FileSpaces.of(path).stat(path.replace("loose.cbz", it.name))) }
+            OpenBooks.opened(path)
+            try {
+                pack(plan, back = back)
+            } finally {
+                OpenBooks.closed(path)
+            }
+            assertEquals("open, it stays", listOf("9.jpg"), pagesOf(there))
+            assertTrue(library.isFavorite(old.id))
+            assertTrue(on("Loose").exists())
+            if (back) File(output, OutputLocation.FOLDER).listFiles().orEmpty().forEach { assertTrue(it.delete()) }
+            assertEquals(plan.name, File((pack(plan, back = back) as FileWork.Outcome.Done).path!!).name)
+            assertHolds(there)
+            assertFalse(library.isFavorite(old.id))
         }
     }
 

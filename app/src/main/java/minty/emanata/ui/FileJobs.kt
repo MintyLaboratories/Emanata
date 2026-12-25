@@ -1519,7 +1519,8 @@ internal class FileJobs(
                         fun put() {
                             // Images took hours: a folder goes only as it was read.
                             if (upscaling != null && !keep && !holds(dir, files, stats, plan.unusualToo)) throw FileProblem(FileProblem.Kind.ALTERED, dir.name)
-                            OpenBooks.unlessOpen(target.absolutePath) {
+                            val over = if (replace) spellings(target.absolutePath) else setOf(target.absolutePath)
+                            OpenBooks.unlessOpenUnder(over.toList()) {
                                 val newId = BookIds.peek(part)
                                 // Over only the file the user chose to replace; never over one put there since.
                                 if (replace) DeviceSpace.stat(target.absolutePath)?.let { if (!same(plan.over, it)) throw FileProblem(FileProblem.Kind.ALTERED, target.name) }
@@ -1537,7 +1538,7 @@ internal class FileJobs(
                                 } catch (e: FileAlreadyExistsException) {
                                     throw FileProblem(FileProblem.Kind.ALTERED, target.name)
                                 }
-                                if (replace) BookCaches.deleted(app, library, target.absolutePath, again = newId)
+                                if (replace) over.forEach { BookCaches.deleted(app, library, it, again = newId) }
                                 handOverFolder(plan.folder, packed, BookRef(newId, result.file.absolutePath), shared, keep, upscaled = upscaling != null)
                                 if (upscaling != null || pages != null) keepPages(newId, result)
                             }
@@ -1751,11 +1752,13 @@ internal class FileJobs(
             return BookDelivery.Placer { target, _, put ->
                 // Images with copies elsewhere keep their favorites and bookmarks there.
                 val shared = BookIds.elsewhere(ids.filterNotNull().toSet(), plan.folder).keys
+                val replaces = plan.replace && Transfer.nameOf(target) == plan.name
+                val over = if (replaces) spellings(target) else setOf(target)
                 // Neither an image nor the file replaced open meanwhile: the reader waits.
                 OpenBooks.unlessOpenIn(plan.folder) {
-                    OpenBooks.unlessOpen(target) {
+                    OpenBooks.unlessOpenUnder(over.toList()) {
                         put()
-                        if (plan.replace && Transfer.nameOf(target) == plan.name) BookCaches.deleted(app, library, target, again = newId)
+                        if (replaces) over.forEach { BookCaches.deleted(app, library, it, again = newId) }
                         library.carryFolder(plan.folder, byPage.toList(), BookRef(newId, target), result.pageCount, shared, keep)
                         remember(target, made)
                     }

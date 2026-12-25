@@ -25,6 +25,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -215,6 +216,30 @@ class FileJobsPackTest {
         val outcome = pack(FileJobs.PackPlan(dir.absolutePath, "Loose.cbz", replace = true, over = over)) as FileWork.Outcome.Done
         assertEquals(old.absolutePath, outcome.path)
         assertEquals(listOf("1.jpg"), names(old))
+        assertFalse(library.isFavorite(oldRef.id))
+    }
+
+    /** Neither its mark is left to the new book, nor is it taken from the reader. */
+    @Test
+    fun aFileReplacedIsForgottenThoughSpelledInOtherCase() {
+        val dir = folder("Loose", 1)
+        val old = File(tmp.root, "loose.cbz").apply { writeText("there") }
+        // Told apart here, both would stay.
+        assumeTrue(File(tmp.root, "LOOSE.cbz").exists())
+        val oldRef = ref(old)
+        library.setFavorite(oldRef, true)
+        val plan = plan(dir).copy(replace = true, over = DeviceSpace.stat(File(tmp.root, "Loose.cbz").path))
+        OpenBooks.opened(old.path)
+        try {
+            assertEquals(ChangeRefused.Why.IN_READER, ((pack(plan) as FileWork.Outcome.Failed).error as ChangeRefused).why)
+        } finally {
+            OpenBooks.closed(old.path)
+        }
+        assertEquals("there", old.readText())
+        assertTrue(library.isFavorite(oldRef.id))
+        assertEquals(plan.name, File((pack(plan) as FileWork.Outcome.Done).path!!).name)
+        assertEquals(listOf("1.jpg"), names(old))
+        assertFalse(dir.exists())
         assertFalse(library.isFavorite(oldRef.id))
     }
 

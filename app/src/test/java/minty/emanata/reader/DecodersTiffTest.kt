@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import minty.emanata.compact.PageProbe
+import minty.emanata.compact.Pixels
+import minty.emanata.compact.Png
+import minty.emanata.testing.IccProfiles
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +104,36 @@ class DecodersTiffTest {
             val want = rgb(2 * x, 2 * y)
             for (c in 0..2) assertTrue("at $x,$y: ${got.toList()} vs ${want.toList()}", abs(got[c] - want[c]) <= 24)
         }
+    }
+
+    /** A 2 x 1 TIFF of [samples], one strip as it is, in color profile [icc]. */
+    private fun profiled(samples: ByteArray, icc: ByteArray): ByteArray {
+        val channels = samples.size / 2
+        val tags = listOf(256 to 2, 257 to 1, 258 to 8, 259 to 1, 262 to if (channels == 1) 1 else 2, 273 to 8, 277 to channels, 278 to 1, 279 to samples.size, 34675 to icc.size)
+        val ifd = 8 + samples.size
+        val end = ifd + 2 + 12 * tags.size + 4
+        val out = ByteBuffer.allocate(end + icc.size).order(ByteOrder.LITTLE_ENDIAN).put("II".toByteArray()).putShort(42).putInt(ifd).put(samples).putShort(tags.size.toShort())
+        for ((tag, value) in tags) {
+            val profile = tag == 34675
+            out.putShort(tag.toShort()).putShort(if (profile) 7 else 4).putInt(if (profile) value else 1).putInt(if (profile) end else value)
+        }
+        return out.putInt(0).put(icc).array()
+    }
+
+    @Test
+    fun aColorProfileCountsAsInAPng() {
+        for ((samples, icc) in listOf(byteArrayOf(-56, 40, 40, 30, -100, 60) to IccProfiles.adobeRgb(), byteArrayOf(40, -90) to IccProfiles.gray(256))) {
+            val png = Decoders.decode(Png.encode(Pixels(2, 1, samples.size / 2, 8, samples), icc), Target.NATIVE)
+            val tiff = Decoders.decode(profiled(samples, icc), Target.NATIVE)
+            for (x in 0..1) for (s in 0..16 step 8) {
+                val want = png.getPixel(x, 0) shr s and 0xFF
+                val got = tiff.getPixel(x, 0) shr s and 0xFF
+                assertTrue("$got, not $want", abs(got - want) <= 1)
+            }
+        }
+        // One for other samples than the image's changes nothing.
+        val gray = Decoders.decode(profiled(byteArrayOf(40, 90), IccProfiles.adobeRgb()), Target.NATIVE)
+        assertEquals(listOf(40, 90), (0..1).map { gray.getPixel(it, 0) and 0xFF })
     }
 
     @Test

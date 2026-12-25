@@ -23,7 +23,7 @@ Books that need a password do not open, whatever their format.
 
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.
 - Every image, in an archive or not, decodes through `Decoders`, which picks the decoder from the magic bytes (`ImageKind`).
-- A TIFF is shown turned as its Orientation tag says.
+- A TIFF is shown turned as its Orientation tag says, and in its color profile's colors where that is for its kind of samples (gray or RGB).
 - PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
 - A JPEG shows turned as its EXIF orientation says.
 - An image whose header says it is larger than its decoder can take is refused before any of it decodes, and the page says it is too large: 40 megapixels for AVIF and JPEG XL, 210 for other formats their decoder holds whole (WebP, GIF, HEIF, progressive JPEG, interlaced PNG), 1,000 for those that decode a few rows or levels at a time (`PixelLimits`). A TIFF's tiles, and the JPEGs in it, may hold at most twice its page's pixels, or 4,096 × 4,096 where that is more. Within these limits a small file can still take a lot of memory while it decodes: a lossless WebP of 210 megapixels takes about 840 MB.

@@ -1,10 +1,18 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.widget.LinearLayout
+import androidx.core.content.ContextCompat
 import androidx.core.view.children
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
@@ -13,7 +21,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -24,10 +34,10 @@ import org.robolectric.annotation.GraphicsMode
 class SegmentGroupTest {
     private val context = ContextThemeWrapper(ApplicationProvider.getApplicationContext(), R.style.Theme_Emanata)
 
-    private fun group(vararg texts: String) = SegmentGroup(context).apply {
+    private fun group(vararg texts: String, on: Context = context) = SegmentGroup(on).apply {
         isSingleSelection = true
         for (text in texts) {
-            val button = MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            val button = MaterialButton(on, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
             button.id = View.generateViewId()
             button.text = text
             // As Widget.Emanata.SheetSegment.
@@ -80,6 +90,73 @@ class SegmentGroupTest {
         assertEquals(LinearLayout.HORIZONTAL, group.orientation)
         assertEquals(listOf(1, 1, 1), group.buttons.map { it.lineCount })
         assertTrue(group.buttons.all { it.insetTop > 0 && it.width < 310 })
+        assertWhole(group)
+    }
+
+    /** Three buttons with icons and one without, as the reading direction is laid out. */
+    private fun directions(last: String = "Auto", on: Context = context) = SegmentGroup(on).apply {
+        val named = group("Left to right", "Right to left", "Top to bottom", last, on = on)
+        for ((i, button) in named.buttons.withIndex()) {
+            named.removeView(button)
+            if (i < 3) button.icon = ContextCompat.getDrawable(on, listOf(R.drawable.ic_arrow_right, R.drawable.ic_arrow_left, R.drawable.ic_arrow_down)[i])
+            addView(button)
+        }
+        SegmentGroup::class.java.getDeclaredMethod("onFinishInflate").apply { isAccessible = true }.invoke(this)
+    }
+
+    @Test
+    fun namesShowWhileAllFitOnOneLine() {
+        val group = directions().at(600)
+        assertEquals(listOf("Left to right", "Right to left", "Top to bottom", "Auto"), group.buttons.map { "${it.text}" })
+        assertTrue(group.buttons.all { it.icon == null && it.contentDescription == null && it.tooltipText == null && it.lineCount == 1 })
+        assertWhole(group)
+    }
+
+    @Test
+    fun iconsStandForNamesThatDoNotFit() {
+        val group = directions().at(312)
+        assertEquals(LinearLayout.HORIZONTAL, group.orientation)
+        assertEquals(listOf("", "", "", "Auto"), group.buttons.map { "${it.text}" })
+        val names = listOf("Left to right", "Right to left", "Top to bottom", null)
+        assertEquals(names, group.buttons.map { it.contentDescription })
+        assertEquals(names, group.buttons.map { it.tooltipText })
+        assertEquals(1, group.buttons.map { it.height }.distinct().size)
+        for (button in group.buttons.take(3)) {
+            val icon = button.compoundDrawablesRelative[0].bounds
+            assertEquals(button.width / 2f, button.paddingStart + icon.exactCenterX(), 1f)
+        }
+        // Room again, then none again.
+        group.at(600)
+        assertEquals("Left to right", "${group.buttons[0].text}")
+        assertEquals(null, group.buttons[0].contentDescription)
+        assertWhole(group)
+        assertEquals("", "${group.at(312).buttons[0].text}")
+    }
+
+    @Test
+    fun theIconsAreDrawnInTheMiddleOfTheirButtons() {
+        val controller = Robolectric.buildActivity(Activity::class.java)
+        val activity = controller.get().apply { setTheme(R.style.Theme_Emanata) }
+        val group = directions(on = activity)
+        activity.setContentView(group, ViewGroup.LayoutParams(312, ViewGroup.LayoutParams.WRAP_CONTENT))
+        controller.setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        for (button in group.buttons.take(3)) {
+            val picture = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888).also { button.draw(Canvas(it)) }
+            val inked = (button.width / 4 until button.width * 3 / 4).flatMap { x -> (button.height / 4 until button.height * 3 / 4).map { x to it } }
+                .filter { (x, y) -> Color.alpha(picture.getPixel(x, y)) > 100 }
+            assertTrue("${button.contentDescription} is drawn", inked.size > 20)
+            assertEquals(button.width / 2f, inked.map { it.first }.let { it.min() + it.max() + 1 } / 2f, 2f)
+            assertEquals(button.height / 2f, inked.map { it.second }.let { it.min() + it.max() + 1 } / 2f, 2f)
+        }
+    }
+
+    @Test
+    fun anotherTextTooLongEvenSoStacksAllByName() {
+        val group = directions(last = "Automatically").at(200)
+        assertEquals(LinearLayout.VERTICAL, group.orientation)
+        assertEquals("Left to right", "${group.buttons[0].text}")
+        assertTrue(group.buttons.all { it.icon == null })
         assertWhole(group)
     }
 

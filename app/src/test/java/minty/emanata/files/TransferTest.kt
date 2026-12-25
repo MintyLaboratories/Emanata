@@ -109,6 +109,17 @@ class TransferTest {
     }
 
     @Test
+    fun foldersCopiedToTheDeviceKeepTheirTimesToo() {
+        write(File(device, "Series/Extras/a.cbz"), 10)
+        val extras = File(device, "Series/Extras").apply { setLastModified(1_600_000_000_000L) }
+        extras.parentFile!!.setLastModified(1_500_000_000_000L)
+        File(device, "B").mkdirs()
+        Transfer().run(p("Series"), p("B"), "Series", move = false, replace = false)
+        assertEquals(1_600_000_000_000L, File(device, "B/Series/Extras").lastModified())
+        assertEquals(1_500_000_000_000L, File(device, "B/Series").lastModified())
+    }
+
+    @Test
     fun movesWithinOneSpaceByRenaming() {
         write(File(device, "A/Series/001.cbz"), 100)
         File(device, "B").mkdirs()

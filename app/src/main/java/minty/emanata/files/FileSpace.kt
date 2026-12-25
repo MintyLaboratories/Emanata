@@ -85,7 +85,7 @@ interface FileSpace {
     /** Up to [count] bytes of file [path] at [position], fewer only at its end; for a few bytes. */
     fun peek(path: String, position: Long, count: Int): ByteArray
 
-    /** Sets when file [path] was modified, where this space lets it be told. */
+    /** Sets when the file or folder at [path] was modified, where this space lets it be told. */
     fun setModified(path: String, time: Long) {}
 
     /** Free bytes where [path] is; null when that is not told. */
@@ -173,6 +173,10 @@ object DeviceSpace : FileSpace {
         // Across drives renameTo fails: copied instead. Elsewhere a failure is one.
         if (File(from).exists() && !target.exists() && driveOf(from) != driveOf(to)) return false
         throw failure(stopped(FileProblem.Kind.NOT_RENAMED, from), from, to)
+    }
+
+    override fun setModified(path: String, time: Long) {
+        File(path).setLastModified(time)
     }
 
     /** Never asks for [to]: an item listed by that name in any case fails it, as this storage may write over it. */

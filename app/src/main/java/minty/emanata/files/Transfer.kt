@@ -305,6 +305,8 @@ class Transfer(
         // It would be copied into itself without end.
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
         for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        // Last, as each file put into it moves it on.
+        if (to === DeviceSpace && node.modified > 0) to.setModified(target, node.modified)
     }
 
     /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */

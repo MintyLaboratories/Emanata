@@ -178,6 +178,7 @@ import minty.emanata.util.listed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -6360,39 +6361,46 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun savePage(page: Int = currentIndex) = pictures.whenAllowed { exportPage(share = false, page) }
 
-    /** Renders [page] at full resolution and either shares or saves it. */
+    /**
+     * Renders [page] at full resolution and either shares or saves it, though the reader closes
+     * meanwhile: the book stays open until then, and Share asks on the app's screen in front, if any.
+     */
     private fun exportPage(share: Boolean, page: Int = currentIndex) {
         val src = source ?: return
         val name = fileSafeName(page)
         holdProgress()
         lifecycleScope.launch {
-            var step = R.string.error_load
-            val outcome = withContext(AppDispatchers.io) {
-                runCatching {
-                    val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
-                    step = if (share) R.string.page_share_failed else R.string.page_save_failed
-                    if (share) shareUri(bitmap, name) else {
-                        pictures.save(bitmap, name)
-                        null
-                    }
+            withContext(NonCancellable) { src.hold().use { export(src, page, name, share) } }
+        }
+    }
+
+    private suspend fun export(src: PageSource, page: Int, name: String, share: Boolean) {
+        var step = R.string.error_load
+        val outcome = withContext(AppDispatchers.io) {
+            runCatching {
+                val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
+                step = if (share) R.string.page_share_failed else R.string.page_save_failed
+                if (share) shareUri(bitmap, name) else {
+                    pictures.save(bitmap, name)
+                    null
                 }
             }
-            releaseProgress()
-            val uri = outcome.getOrNull()
-            val failure = outcome.exceptionOrNull()
-            when {
-                failure != null -> toast(PictureSaver.failure(this@ViewerActivity, step, failure))
-                share && uri != null -> startActivity(
-                    Intent.createChooser(
-                        Intent(Intent.ACTION_SEND)
-                            .setType("image/png")
-                            .putExtra(Intent.EXTRA_STREAM, uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                        getString(R.string.menu_share_page)
-                    )
+        }
+        releaseProgress()
+        val uri = outcome.getOrNull()
+        val failure = outcome.exceptionOrNull()
+        when {
+            failure != null -> toast(PictureSaver.failure(this, step, failure))
+            share && uri != null -> FrontScreen.insteadOf(this)?.startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND)
+                        .setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    getString(R.string.menu_share_page)
                 )
-                else -> toast(R.string.page_saved)
-            }
+            )
+            else -> toast(R.string.page_saved)
         }
     }
 

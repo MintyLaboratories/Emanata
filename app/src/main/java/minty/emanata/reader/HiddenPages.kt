@@ -1,6 +1,7 @@
 package minty.emanata.reader
 
 import android.graphics.Bitmap
+import java.io.Closeable
 import java.nio.charset.Charset
 
 /**
@@ -123,6 +124,8 @@ class HidingSource(val inner: PageSource, private val shown: IntArray) : PageSou
     override fun archiveEntries(): List<ArchiveEntry>? = inner.archiveEntries()
 
     override val nameCharset: Charset? get() = inner.nameCharset
+
+    override fun hold(): Closeable = inner.hold()
 
     override fun close() = inner.close()
 }

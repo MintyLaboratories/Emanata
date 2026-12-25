@@ -3,7 +3,6 @@ package minty.emanata.ui
 import android.content.Context
 import android.widget.ArrayAdapter
 import androidx.annotation.StringRes
-import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
 import minty.emanata.net.Remotes
@@ -110,7 +109,6 @@ class FolderPicker(
     fun browseFrom(path: String) = browse(Remotes.file(path))
 
     /** The browsing dialog last opened. */
-    @VisibleForTesting
     var browser: FolderBrowser? = null
         private set
 

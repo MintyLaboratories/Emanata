@@ -321,6 +321,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private set
 
     /** The last such offer; held here for the reason [factsNote] is. */
+    private var offerNote: Snackbar? = null
 
     /**
      * The last note on share books held back from the facts ([showFactsNote]), with why. Held here:
@@ -3217,8 +3218,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
                 getString(R.string.direction_outdated, File(path).name, getString(name))
             }
-            Snackbar.make(recycler, text, DIRECTION_OFFER_MS).setTextMaxLines(SAVED_LINES)
-                .setAction(R.string.direction_update) { fileActions.embed(due.map { it.first }) }.show()
+            offerNote = Snackbar.make(recycler, text, DIRECTION_OFFER_MS).setTextMaxLines(SAVED_LINES)
+                .setAction(R.string.direction_update) { fileActions.embed(due.map { it.first }) }.also { it.show() }
         }
     }
 

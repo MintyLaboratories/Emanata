@@ -156,12 +156,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -2722,14 +2724,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun setFavorites(entries: List<BookEntry>, add: Boolean) {
         val folders = entries.filter { it.isDir }.map { it.path }
         markJob = lifecycleScope.launch {
-            val books = showingStars(folders, add) {
-                write(AskedWrites.Kind.FAVORITES, entries) { books ->
-                    for (path in folders) setFavoriteFolder(path, add)
-                    for (book in books) library.setFavorite(book, add)
+            marking(if (add) R.string.favorite_added else R.string.favorite_removed, entries.size) {
+                folders.size + showingStars(folders, add) {
+                    write(AskedWrites.Kind.FAVORITES, entries) { books ->
+                        for (path in folders) setFavoriteFolder(path, add)
+                        for (book in books) library.setFavorite(book, add)
+                    }
                 }
             }
-            tellDone(if (add) R.string.favorite_added else R.string.favorite_removed, folders.size + books, entries.size)
-            refreshCurrent()
         }
     }
 
@@ -2755,13 +2757,23 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Marks the books among [entries] read or unread. */
     private fun markBooks(entries: List<BookEntry>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            val books = write(AskedWrites.Kind.READ, entries) { books ->
-                library.setReadMany(books, read)
-                FolderReads.updateFor(library, books)
+            marking(if (read) R.string.marked_read else R.string.marked_unread, entries.count { !it.isDir }) {
+                write(AskedWrites.Kind.READ, entries) { books ->
+                    library.setReadMany(books, read)
+                    FolderReads.updateFor(library, books)
+                }
             }
-            tellDone(if (read) R.string.marked_read else R.string.marked_unread, books, entries.count { !it.isDir })
-            refreshCurrent()
         }
+    }
+
+    /**
+     * Runs [write], then says [what] was done to how many of [count] items and lists again. When the screen closes
+     * meanwhile, [write] still ends and only what could not be done is said.
+     */
+    private suspend fun marking(what: Int, count: Int, write: suspend () -> Int) {
+        withContext(NonCancellable) { tellDone(what, write(), count) }
+        currentCoroutineContext().ensureActive()
+        refreshCurrent()
     }
 
     /**
@@ -2774,10 +2786,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             books.size
         }
 
-    /** Says [what] was done to [done] of [count] items: plainly for all, with the count for some, that it failed for none. */
+    /** Says [what] was done to [done] of [count] items: plainly for all while the screen is there, with the count for some, that it failed for none. */
     private fun tellDone(what: Int, done: Int, count: Int) = when {
         done == 0 -> toast(R.string.error_open)
         done < count -> toast(getString(R.string.done_part, getString(what), done, count))
+        isDestroyed -> Unit
         else -> toast(what)
     }
 
@@ -3072,8 +3085,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun undropBooks(entries: List<BookEntry>) {
         val dropped = entries.filter { !it.isDir && it.dropped }
         markJob = lifecycleScope.launch {
-            tellDone(R.string.marked_undropped, markDropped(dropped, false), dropped.size)
-            refreshCurrent()
+            marking(R.string.marked_undropped, dropped.size) { markDropped(dropped, false) }
         }
     }
 
@@ -3689,33 +3701,39 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun markFolderNow(dirs: List<File>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            val failed = LinkedHashMap<File, IOException>()
-            var count = 0
-            val done = AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
-                val files = dirs.flatMap { dir ->
-                    try {
-                        itemsIn(dir)
-                    } catch (e: IOException) {
-                        failed[dir] = e
-                        emptyList()
-                    }
-                }.filter { it.isFile && Formats.isOpenable(it.name) }
-                count = files.size
-                // Books never seen are read for their IDs, several at once.
-                idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
-            }) { books ->
-                library.setReadMany(books, read)
-                for (dir in dirs - failed.keys) FolderReads.update(library, dir)
-                books.size
-            }
-            val what = if (read) R.string.marked_read else R.string.marked_unread
-            val failure = failed.entries.firstOrNull()
-            when {
-                failure != null -> toast(failureText(failure.key, failure.value))
-                count == 0 -> toast(what)
-                else -> tellDone(what, done, count)
-            }
+            withContext(NonCancellable) { markBooksIn(dirs, read) }
+            ensureActive()
             refreshCurrent()
+        }
+    }
+
+    /** Marks every book in [dirs] and says so; with the screen closed meanwhile, only what could not be done. */
+    private suspend fun markBooksIn(dirs: List<File>, read: Boolean) {
+        val failed = LinkedHashMap<File, IOException>()
+        var count = 0
+        val done = AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
+            val files = dirs.flatMap { dir ->
+                try {
+                    itemsIn(dir)
+                } catch (e: IOException) {
+                    failed[dir] = e
+                    emptyList()
+                }
+            }.filter { it.isFile && Formats.isOpenable(it.name) }
+            count = files.size
+            // Books never seen are read for their IDs, several at once.
+            idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
+        }) { books ->
+            library.setReadMany(books, read)
+            for (dir in dirs - failed.keys) FolderReads.update(library, dir)
+            books.size
+        }
+        val what = if (read) R.string.marked_read else R.string.marked_unread
+        val failure = failed.entries.firstOrNull()
+        when {
+            failure != null -> toast(failureText(failure.key, failure.value))
+            count > 0 -> tellDone(what, done, count)
+            !isDestroyed -> toast(what)
         }
     }
 

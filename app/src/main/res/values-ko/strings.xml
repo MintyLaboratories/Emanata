@@ -1101,6 +1101,10 @@
     </plurals>
     <string name="auto_speed_screens_part">분당 %1$s화면</string>
     <string name="auto_speed_value">%1$s · 페이지당 %2$s</string>
+    <string name="auto_play">재생</string>
+    <string name="auto_pause">일시중지</string>
+    <string name="auto_slower">더 느리게</string>
+    <string name="auto_faster">더 빠르게</string>
     <string name="duration_seconds">%1$s초</string>
     <string name="duration_minutes">%1$d분</string>
     <string name="duration_minutes_seconds">%1$d분 %2$d초</string>

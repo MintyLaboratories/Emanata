@@ -168,7 +168,7 @@ class ViewerActivitySheetTest {
             val alone = sheet.view<CompoundButton>(R.id.sheet_first_alone)
             assertEquals(0f, contrast.value, 0f)
             assertTrue(alone.isChecked)
-            // As auto-scroll does at the end of a book, the sheet open.
+            // Into the next book, the sheet open.
             if (strip) {
                 idleUntil("the next book laid in") { viewer.pageAdapter!!.itemCount == 9 }
                 repeat(4) { viewer.findViewById<View>(R.id.btn_next_page).performClick() }

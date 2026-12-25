@@ -1633,6 +1633,11 @@
     <string name="auto_speed_screens_part">%1$s screens/min</string>
     <!-- %1$s: "3 screens/min"; %2$s: the time a page takes, as "20 s". -->
     <string name="auto_speed_value">%1$s · %2$s a page</string>
+    <!-- Buttons with icons alone, as a music player's, for auto-scroll: read out by a screen reader, and shown when held. -->
+    <string name="auto_play">Play</string>
+    <string name="auto_pause">Pause</string>
+    <string name="auto_slower">Slower</string>
+    <string name="auto_faster">Faster</string>
     <!-- %1$s s, %1$d min, and %1$d min %2$d s: seconds and minutes, shortened. -->
     <string name="duration_seconds">%1$s s</string>
     <string name="duration_minutes">%1$d min</string>

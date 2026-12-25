@@ -8,13 +8,20 @@ import minty.emanata.util.Locales
 /** How an auto-scroll speed reads: "3 screens/min · 20 s a page". */
 internal object AutoScrollText {
 
-    fun of(res: Resources, speed: Float): String {
+    fun of(res: Resources, speed: Float): String =
+        res.getString(R.string.auto_speed_value, screens(res, speed), pageTime(res, AutoScroll.pageMs(speed)))
+
+    /** The first part of [of]: "3 screens/min". */
+    fun screens(res: Resources, speed: Float): String {
         val whole = speed.toInt()
         // A plural's form goes by a whole number; a fraction has a text of its own.
-        val screens = if (whole.toFloat() == speed) res.getQuantityString(R.plurals.auto_speed_screens, whole, speed(res, speed))
+        return if (whole.toFloat() == speed) res.getQuantityString(R.plurals.auto_speed_screens, whole, speed(res, speed))
         else res.getString(R.string.auto_speed_screens_part, speed(res, speed))
-        return res.getString(R.string.auto_speed_value, screens, pageTime(res, AutoScroll.pageMs(speed)))
     }
+
+    /** [of] for a narrow place: a line breaks between its two parts only. */
+    fun inTwo(res: Resources, speed: Float): String =
+        of(res, speed).split(DetailText.SEPARATOR).joinToString("\u00A0· ") { it.replace(' ', '\u00A0') }
 
     /** [speed] alone: "0.25", "3". */
     fun speed(res: Resources, speed: Float): String = Locales.decimal(res, speed.toDouble(), 2)

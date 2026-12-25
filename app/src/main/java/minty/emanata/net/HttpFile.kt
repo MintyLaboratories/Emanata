@@ -73,6 +73,8 @@ class HttpFile(
 
     override val length: Long
 
+    override val modified: Long get() = version.time
+
     /** Whether the server honored Range on opening; null for a file of at most [HEAD_BYTES], which tells nothing of it. */
     var ranged: Boolean? = null
         private set
@@ -112,7 +114,7 @@ class HttpFile(
      * another, or the whole file sent again as another, fail instead of mixing. Only a strong ETag is also sent as If-Range: servers
      * answer another one, or the date of a file just written, with the whole file.
      */
-    private var version = Version(null, null)
+    private var version = Version(null, null, 0)
 
     init {
         val answer = get(0, HEAD_BYTES - 1L)
@@ -320,10 +322,11 @@ class HttpFile(
         run = ByteArray(0)
     }
 
-    private fun versionOf(response: Response) = Version(response.header("ETag"), response.header("Last-Modified"))
+    private fun versionOf(response: Response) =
+        Version(response.header("ETag"), response.header("Last-Modified"), response.headers.getDate("Last-Modified")?.time ?: 0)
 
-    /** One version of a file, by the headers it came with. */
-    private class Version(private val tag: String?, private val modified: String?) {
+    /** One version of a file, by the headers it came with; [time] is when it was modified, 0 when not told. */
+    private class Version(private val tag: String?, private val modified: String?, val time: Long) {
         /** Its ETag, where that is strong. */
         val strong: String? = tag?.takeIf { !it.startsWith("W/") }
 

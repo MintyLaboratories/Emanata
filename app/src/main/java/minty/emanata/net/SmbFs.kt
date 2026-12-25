@@ -849,6 +849,8 @@ class SmbFs(
 
         override val length: Long get() = first.length
 
+        override val modified: Long get() = first.written
+
         @Volatile
         private var closed = false
 

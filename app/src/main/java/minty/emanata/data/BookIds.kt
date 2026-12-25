@@ -286,7 +286,7 @@ object BookIds {
                 }
             }
         }
-        FileEnds.put(file.path, size, modified, layout)
+        FileEnds.put(file.path, size, modified, input.modified, layout)
         layout
     }
 

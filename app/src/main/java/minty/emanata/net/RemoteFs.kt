@@ -181,6 +181,9 @@ data class RemoteStat(
 interface RemoteInput : Closeable {
     val length: Long
 
+    /** When the file open here was modified, as its server told on opening it, in milliseconds since the epoch; 0 when it did not. */
+    val modified: Long get() = 0
+
     /** Reads up to [count] bytes at [position] into [buffer] from [offset]; -1 at the end. */
     fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int
 

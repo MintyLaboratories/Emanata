@@ -194,6 +194,24 @@ class BookIdsTest {
         assertEquals(id, BookIds.known(file))
     }
 
+    /** Listed as it was, its ID read, then replaced by one as long: opened, it is the new file throughout. */
+    @Test
+    fun theEndsReadOfAFileReplacedSinceAreNotTakenForTheNewOnes() {
+        val shareDir = tmp.newFolder("share")
+        val old = File(shareDir, "a.cbz").apply { writeBytes(Random(5).nextBytes(200_000)); setLastModified(1_600_000_000_000) }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shareDir) }
+        val file = Remotes.list("/net/s1").single()
+        BookIds.of(file)
+        val new = Random(6).nextBytes(200_000)
+        old.writeBytes(new)
+        assertTrue(old.setLastModified(1_600_000_060_000))
+        RemoteChannel.open(file.path).use { channel ->
+            val read = ByteBuffer.allocate(new.size)
+            while (read.hasRemaining() && channel.read(read) >= 0) Unit
+            assertArrayEquals(new, read.array())
+        }
+    }
+
     @Test
     fun oneFileIsHashedOnceHoweverManyAsk() {
         val shareDir = tmp.newFolder("share")

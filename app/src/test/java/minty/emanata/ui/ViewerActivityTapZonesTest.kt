@@ -281,7 +281,6 @@ class ViewerActivityTapZonesTest {
 
     @Test
     fun offTurnsNothingAtTheEdgesAndShowsOrHidesTheBarsThere() {
-
         prefs.tapZones = "disabled"
         val viewer = launch()
         val bar = viewer.findViewById<View>(R.id.viewer_toolbar)

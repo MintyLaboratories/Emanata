@@ -911,7 +911,6 @@ class ViewerActivitySpreadsTest {
 
     @Test
     fun turningTheScreenThereAndBackKeepsTheHalfRead() {
-
         prefs.twoPage = TwoPage.LANDSCAPE
         prefs.spreads = SpreadDisplay.SPLIT
         prefs.widePages = WidePages.NOTHING

@@ -60,7 +60,6 @@ class PageLayout(
     /** The item showing the [half][Part.half] [part] is; null for a whole page, and where no view holds that half. */
     fun itemShowing(part: Part): Int? = if (part.half == Half.WHOLE) null else itemOfPart?.get(part)
 
-
     /** Items needed to show [pageCount] pages. */
     fun itemCount(pageCount: Int): Int = when {
         views != null -> views.size

@@ -462,7 +462,6 @@ class ViewerActivityRollOnTest {
 
     @Test
     fun aDirectionDetectedForTheNextChapterCountsOnlyWhileDetectionIsOn() {
-
         next("<Manga>YesAndRightToLeft</Manga>")
         Prefs(context).detectDirection = false
         rollOn()

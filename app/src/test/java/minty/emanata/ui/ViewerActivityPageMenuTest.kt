@@ -265,7 +265,6 @@ class ViewerActivityPageMenuTest {
 
     @Test
     fun twoPagesAScreenShowAPageAloneOrPairItAndUndoTheChoice() {
-
         Prefs(context).twoPage = TwoPage.ON
         val book = book()
         val id = bookId(book)

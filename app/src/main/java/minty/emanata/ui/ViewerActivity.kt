@@ -984,7 +984,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val page = if (gone) HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)) else place.page
         carry = Carry(path, page, place.charset, place.second && !gone)
         openJob?.cancel()
-
         closeSource()
         endDismissed = false
         hideEndCard()
@@ -2363,7 +2362,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         learnJob?.cancel()
         learnJob = null
         learnGathers = false
-
         learnRound++
         seamsJob?.cancel()
         seamsJob = null
@@ -3232,6 +3230,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         handler.postDelayed(stayedTurned, TURN_BACK_MS)
     }
 
+    /** Lays pages out for the way the screen stayed ([awaitTurnBack]). */
     private val stayedTurned = Runnable {
         if (source == null || useSpread() == spread) return@Runnable
         // As a layout of its own ([relayout]), not under a finger.
@@ -3810,9 +3809,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun readShows(lm: LinearLayoutManager): Boolean =
         lm.findFirstVisibleItemPosition().let { it >= 0 && listItem() in it..lm.findLastVisibleItemPosition() }
 
-
     /** Where the adapter has the item on screen: past what a strip still holds of the chapter read before ([stripBase]). */
-
     private fun listItem() = shownItem() + stripBase
 
     /** Screen brightness by vertical drag, in pages swiped sideways: swiping up turns the page top to bottom. */
@@ -3900,7 +3897,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
         }
     }
-
 
     /**
      * Moves [delta] items (pages, spreads, or halves of a page) from the current one; a tall
@@ -6324,7 +6320,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     val alone = layout.shownAlone(page, src.pageCount)
                     // The last page shown pairs with none.
                     if (alone && layout.isLastItem(layout.itemOf(page), src.pageCount)) continue
-
                     if (alone) PageActionsDialog.iconOf(action) to R.string.page_pair_next else R.drawable.ic_crop_portrait to R.string.page_show_alone
                 }
             }
@@ -6769,7 +6764,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val TURN_BACK_MS = 1_000L
 
         /** How long the open book's scans wait at most for its first page to show ([startScans]). */
-
         private const val SCAN_HOLD_MS = 2_000L
 
         /** [timeShareWait]'s item while a book opens. */

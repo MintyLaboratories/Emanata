@@ -261,7 +261,23 @@ class ViewerActivityKeepsPlaceTest {
         assertEquals(images[3].absolutePath, viewer.opened())
     }
 
+    @Test
+    fun aPageTurnedToAmongOthersShownWholeStaysTheOneReadAsTheStripIsLaidOutAnew() {
+        strips()
+        // Three pages in one screen: turning on moves none.
+        val viewer = launch(book("a.cbz", List(3) { 40 }))
+        assertFalse(viewer.strip().canScrollVertically(1))
+        viewer.next()
+        assertEquals("2 / 3", viewer.indicator())
+        val before = viewer.pageAdapter
+        prefs.autoCrop = true
+        idleUntil("the strip laid out anew") { viewer.pageAdapter !== before }
+        viewer.settle()
+        assertEquals("2 / 3", viewer.indicator())
+    }
+
     // ---------------------------------------------------------------- pages loading, a new size
+
 
     /** Binds pages only as they come on screen, as when a scroll outruns the list's own prefetch. */
     private fun ViewerActivity.withoutPrefetch() = strip().run {

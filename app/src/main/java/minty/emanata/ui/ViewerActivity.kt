@@ -816,7 +816,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (mode == MODE_PAGED) return
                 val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                val pos = itemRead(lm, down = dy > 0)
+                val pos = if (dy == 0 && readShows(lm)) listItem() else itemRead(lm, down = dy > 0)
                 // The chapter behind the reader was appended to this strip, so the
                 // pages on screen already belong to it: rolling over is bookkeeping.
                 // RecyclerView warns against trimming items from inside a scroll
@@ -3804,7 +3804,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return if (atEnd) last else lm.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 } ?: lm.findFirstVisibleItemPosition()
     }
 
+    /** True while the strip shows the item read: laid out anew without a scroll, it stays the one read though others show before it. */
+    private fun readShows(lm: LinearLayoutManager): Boolean =
+        lm.findFirstVisibleItemPosition().let { it >= 0 && listItem() in it..lm.findLastVisibleItemPosition() }
+
+
     /** Where the adapter has the item on screen: past what a strip still holds of the chapter read before ([stripBase]). */
+
     private fun listItem() = shownItem() + stripBase
 
     /** Screen brightness by vertical drag, in pages swiped sideways: swiping up turns the page top to bottom. */

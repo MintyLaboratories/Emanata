@@ -937,7 +937,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Opens the screen as it was before a recreate, else on the startup tab with
-     * Browse behind it at the folder handed in, or else the startup location.
+     * Browse behind it at the folder handed in, or else the startup location. A tab picked
+     * while it waited for access to storage stays, as does a share browsed.
      */
     private fun startUp() {
         val state = restored
@@ -946,17 +947,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (waited != null) incomingDir = handleIncoming(waited)
         val handedIn = incomingDir
         incomingDir = null
+        // A folder of the device browsed without access may only stand in for the one to open.
+        val browsed = currentDir?.takeIf { it is RemoteFile }
+        val picked = mode != TAB_BROWSE || browsed != null
         val savedDir = state?.getString(STATE_DIR)?.let { Remotes.file(it) }?.takeIf { it.isDirectory }
-        trail = state?.getString(STATE_TRAIL)
+        trail = trail.takeIf { browsed != null } ?: state?.getString(STATE_TRAIL)
         // Selected again once listed.
         state?.getStringArrayList(STATE_SELECTED)?.let { selection.restore(it) }
         val name = state?.getString(STATE_NAME).orEmpty()
         state?.getString(STATE_RENAMING)?.let { fileActions.rename(Remotes.file(it), name) }
         state?.getString(STATE_NEW_IN)?.let { newFolder(Remotes.file(it), name) }
-        val tab = if (handedIn != null) TAB_BROWSE else state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
+        val tab = if (handedIn != null) TAB_BROWSE else if (picked) mode else state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
         startTab = null
         started = true
-        val dir = handedIn ?: savedDir
+        val dir = handedIn ?: browsed ?: savedDir
         val offers = appStart || state?.getBoolean(STATE_OFFER) == true
         appStart = false
         if (offers && waited == null) offerResume()

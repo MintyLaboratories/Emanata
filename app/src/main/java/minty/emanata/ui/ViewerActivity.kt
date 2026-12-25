@@ -680,7 +680,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private val factsCache by lazy { BookFactsCache(this) }
     private var endDismissed = false
 
-    /** True while the end card shows as the last page was turned past, wherever a strip is on it ([handleAdvance]). */
+    /** True while the end card shows before a strip's end, as its last page was turned past ([handleAdvance]). */
     private var endAsked = false
     private var markedRead = false
 
@@ -822,47 +822,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (mode == MODE_PAGED) return
                 val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                val pos = if (dy == 0 && readShows(lm)) listItem() else itemRead(lm, down = dy > 0)
-                // The chapter behind the reader was appended to this strip, so the
-                // pages on screen already belong to it: rolling over is bookkeeping.
-                // RecyclerView warns against trimming items from inside a scroll
-                // callback, so the roll is posted; until it runs the index is left
-                // alone rather than being read against a strip it no longer matches.
-                if (stripAhead != null && pos >= stripBase + chapterPages()) {
-                    if (!stripRollPending) {
-                        stripRollPending = true
-                        rv.post {
-                            stripRollPending = false
-                            commitStripChapter(atEnd = !rv.canScrollVertically(1))
-                        }
-                    }
-                    return
-                }
-                if (stripRollPending) return
-                // Never count past this chapter: crossing into the next one is
-                // the roll-on's job, not the indicator's. Nor before it, on pages of the one read past.
-                val page = itemToPage((pos - stripBase).coerceAtLeast(0)).coerceIn(0, (chapterPages() - 1).coerceAtLeast(0))
-                if (pos >= 0 && page != currentIndex) {
-                    currentIndex = page
-                    seek.progress = pageToItem(page)
-                    onPageChanged()
-                }
-                if (stripBase > 0 && lm.findFirstVisibleItemPosition() >= stripBase) {
-                    // The chapter read past has left the screen: trimmed once out of this callback.
-                    stripRollPending = true
-                    rv.post {
-                        stripRollPending = false
-                        if (lm.findFirstVisibleItemPosition() >= stripBase) trimStrip(stripBase)
-                    }
-                }
-                if (mode == MODE_CONTINUOUS) updateEndCard()
+                followStrip(lm, dy)
             }
         })
 
-        // The strip tells of no scroll while the pages it shows stay the same, however they are laid out anew.
-        vertical.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (mode == MODE_CONTINUOUS && !endAsked) vertical.post { if (!endAsked) updateEndCard() }
-        }
+        // The strip tells of no scroll while its items stay the same, however they are laid out anew.
+        vertical.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> vertical.post(::stripLaidOut) }
 
         seekHold = SeekHold(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
         watchSeekHolds()
@@ -3816,6 +3781,52 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The item on screen: tracked in paged reading, where a page can span two; the page's otherwise. */
     private fun shownItem() = if (mode == MODE_PAGED) currentItem else pageToItem(currentIndex)
 
+    /** Has the page read and the end card follow the strip as it lies now; one about to be laid out again waits for that. */
+    private fun stripLaidOut() {
+        val lm = vertical.layoutManager as? LinearLayoutManager ?: return
+        if (mode != MODE_CONTINUOUS || source == null || vertical.isLayoutRequested) return
+        val cardStays = endCard.visibility == View.VISIBLE && (endAsked || !vertical.canScrollVertically(1))
+        if (!cardStays || !readShows(lm)) followStrip(lm, dy = 0)
+    }
+
+    /** Counts the page the strip shows as the one read once it scrolled by [dy], or was laid out anew (0): in the next book, that one is rolled into. */
+    private fun followStrip(lm: LinearLayoutManager, dy: Int) {
+        val pos = if (dy == 0 && readShows(lm)) listItem() else itemRead(lm, down = dy > 0)
+        // The chapter behind the reader was appended to this strip, so the
+        // pages on screen already belong to it: rolling over is bookkeeping.
+        // RecyclerView warns against trimming items from inside a scroll
+        // callback, so the roll is posted; until it runs the index is left
+        // alone rather than being read against a strip it no longer matches.
+        if (stripAhead != null && pos >= stripBase + chapterPages()) {
+            if (!stripRollPending) {
+                stripRollPending = true
+                vertical.post {
+                    stripRollPending = false
+                    commitStripChapter(atEnd = !vertical.canScrollVertically(1))
+                }
+            }
+            return
+        }
+        if (stripRollPending) return
+        // Never count past this chapter: crossing into the next one is
+        // the roll-on's job, not the indicator's. Nor before it, on pages of the one read past.
+        val page = itemToPage((pos - stripBase).coerceAtLeast(0)).coerceIn(0, (chapterPages() - 1).coerceAtLeast(0))
+        if (pos >= 0 && page != currentIndex) {
+            currentIndex = page
+            seek.progress = pageToItem(page)
+            onPageChanged()
+        }
+        if (stripBase > 0 && lm.findFirstVisibleItemPosition() >= stripBase) {
+            // The chapter read past has left the screen: trimmed once out of this callback.
+            stripRollPending = true
+            vertical.post {
+                stripRollPending = false
+                if (lm.findFirstVisibleItemPosition() >= stripBase) trimStrip(stripBase)
+            }
+        }
+        if (mode == MODE_CONTINUOUS) updateEndCard()
+    }
+
     /**
      * The strip's item the reader counts as current: the first one fully on screen, or the last one once
      * scrolled [down] to the very end, where short pages before it still show whole.
@@ -3936,7 +3947,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             return
         }
         if (!autoAdvance()) {
-            endAsked = true
+            endAsked = mode == MODE_CONTINUOUS && vertical.canScrollVertically(1)
             showEndCard()
             return
         }
@@ -4100,6 +4111,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             endDismissed = false
             hideEndCard()
         } else if (!endDismissed) {
+            endAsked = false
             showEndCard()
         }
     }

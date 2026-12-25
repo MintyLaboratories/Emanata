@@ -366,6 +366,27 @@ class ViewerActivityKeepsPlaceTest {
     }
 
     @Test
+    fun aPageLeavingTheScreenAsItLoadsShorterIsNoLongerTheOneRead() {
+        strips()
+        prefs.preload = 2
+        // Pages 240 px tall, laid out as tall as the first one, 480 px, until they load.
+        val viewer = launch(book("a.cbz", listOf(150) + List(12) { 75 }))
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val list = viewer.strip()
+        fun heights() = (0 until list.childCount).map { list.getChildAt(it).height }
+        while (list.getChildAt(0).let { list.getChildAdapterPosition(it) == 0 || it.top > -260 } || heights() != listOf(480, 480)) list.scrollBy(0, 20)
+        val page = list.getChildAdapterPosition(list.getChildAt(0))
+        assertEquals("${page + 1} / 13", viewer.indicator())
+        slow.release()
+        viewer.settle()
+        // The page after it lies partly above the screen, the next one whole on it.
+        assertEquals(listOf(page + 1, page + 2), viewer.placed().filterValues { (top, height) -> top + height > 0 && top < list.height }.keys.take(2))
+        assertEquals("${page + 3} / 13", viewer.indicator())
+        assertEquals(page + 2, viewer.findViewById<SeekBar>(R.id.viewer_seek).progress)
+    }
+
+    @Test
     fun aPageScrolledUpToItsTopThenDownLoadsWithoutSkippingAhead() {
         strips()
         prefs.preload = 2

@@ -93,13 +93,21 @@ class DavFs(
         }
     }
 
+    /** Fails when the server tells only an error of it, but not that it is gone ([GONE]). */
     override fun stat(path: String): RemoteStat? = try {
-        propfind(urlOf(path, folder = false), depth = 0, body = DavXml.PROPS, path = path)
-            .firstOrNull()?.let { statOf(path.substringAfterLast('/'), it) }
+        var error: Int? = null
+        val told = propfind(urlOf(path, folder = false), depth = 0, body = DavXml.PROPS, path = path) { _, status -> error = status }.firstOrNull()
+        if (told == null) error?.takeIf { it !in GONE }?.let { throw untold(it) }
+        told?.let { statOf(path.substringAfterLast('/'), it) }
     } catch (e: RemoteException) {
         if (e.reason != RemoteException.Reason.MISSING) throw e
         null
     }
+
+    /** The failure for one file or folder the server answers for with [status] alone. */
+    private fun untold(status: Int) = RemoteException(
+        if (status == 401 || status == 403) RemoteException.Reason.DENIED else RemoteException.Reason.UNREACHABLE, "HTTP $status", oneFile = true
+    )
 
     /** What files on the share are read over ([HttpFile]). */
     private val server = object : HttpFile.Server {

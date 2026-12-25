@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
 import minty.emanata.files.FileProblem
 import minty.emanata.files.ShareSpace
@@ -200,7 +201,15 @@ class DavFsWriteTest {
             server.unread["002.cbz"] = 403
             assertEquals(listOf("001.cbz"), Remotes.list("/net/d1").map { it.name })
             assertFalse(presence.quick("/net/d1/002.cbz").missing)
+            // Nor when it is all the server tells of the book alone.
+            server.unreadAlone = true
+            for (status in listOf(403, 500)) {
+                server.unread["002.cbz"] = status
+                assertEquals(Presence.UNREACHABLE, presence.stat("/net/d1/002.cbz").presence)
+                assertFalse(Remotes.unreachable("d1"))
+            }
             server.unread["002.cbz"] = 404
+            assertTrue(presence.stat("/net/d1/002.cbz").missing)
             Remotes.list("/net/d1")
             assertTrue(presence.quick("/net/d1/002.cbz").missing)
         } finally {

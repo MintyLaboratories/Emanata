@@ -101,6 +101,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     /** The status listings tell of files and folders instead of anything about them, by name, as of ones the server may not read. */
     val unread = ConcurrentHashMap<String, Int>()
 
+    /** Whether the server answers for one of [unread] alone as in its folder's listing. */
+    @Volatile
+    var unreadAlone = false
+
     /** Ends each folder's listing with a 507 for the folder itself, as servers do that list only part of it. */
     @Volatile
     var cutsShort = false
@@ -176,17 +180,19 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
         val body = request.body.readUtf8()
         val xml = StringBuilder("""<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">""")
         val self = if (file.isDirectory) raw.trimEnd('/') + "/" else raw
-        xml.append(entry(self, file, body))
+        xml.append(unread[file.name]?.takeIf { unreadAlone }?.let { failed(self, it) } ?: entry(self, file, body))
         if (request.getHeader("Depth") == "1" && file.isDirectory) {
             for (child in file.listFiles()!!.sortedBy { it.name }) {
                 val href = self + encode(child.name) + if (child.isDirectory) "/" else ""
-                xml.append(unread[child.name]?.let { "<D:response><D:href>$href</D:href><D:status>HTTP/1.1 $it Failed</D:status></D:response>" } ?: entry(href, child, body))
+                xml.append(unread[child.name]?.let { failed(href, it) } ?: entry(href, child, body))
             }
             if (cutsShort) xml.append("<D:response><D:href>$self</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status></D:response>")
         }
         xml.append("</D:multistatus>")
         return MockResponse().setResponseCode(207).setHeader("Content-Type", "application/xml; charset=utf-8").setBody(xml.toString())
     }
+
+    private fun failed(href: String, status: Int) = "<D:response><D:href>$href</D:href><D:status>HTTP/1.1 $status Failed</D:status></D:response>"
 
     private fun entry(href: String, file: File, asked: String): String {
         val props = StringBuilder()

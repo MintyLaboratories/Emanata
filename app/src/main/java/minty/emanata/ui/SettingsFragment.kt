@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
@@ -477,18 +479,28 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 applyNetwork(app, Prefs(app))
             }.isSuccess
         }
-        if (done) {
-            // Theme and language come from the restored settings.
-            val restored = Prefs(app)
-            LiveTheme.reload(app, remakeShown = !screen.isActive)
-            AppCompatDelegate.setDefaultNightMode(restored.nightMode)
-            Locales.apply(app, restored.localeTag)
-        }
+        val remade = done && applyLook(app, remakeShown = !screen.isActive)
         if (!done) return tell(app, R.string.restore_failed)
         if (!whole) tell(app, R.string.restore_partly)
         if (!screen.isActive) return
         if (whole) toast(R.string.restore_done)
-        activity?.recreate()
+        if (!remade) activity?.recreate()
+    }
+
+    /** Puts the stored theme and language in force; true when the language makes the screens again ([Locales.apply]), else the caller does with this one. */
+    private fun applyLook(app: Context, remakeShown: Boolean): Boolean {
+        val prefs = Prefs(app)
+        val language = prefs.localeTag
+        val remade = Locales.changes(app, language)
+        LiveTheme.reload(app, remakeShown, allRemade = remade)
+        AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
+        if (!remade) {
+            Locales.apply(app, language)
+            return false
+        }
+        // Only after the screens dark mode has just asked to recreate.
+        Handler(Looper.getMainLooper()).post { Locales.apply(app, language) }
+        return true
     }
 
     /** Puts the network cache's limit and the network timeout stored in [prefs] in force. */
@@ -765,12 +777,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_reset")?.setOnPreferenceClickListener {
             confirm(requireContext(), R.string.confirm_reset_title, R.string.confirm_reset_msg, R.string.reset) {
                 prefs.reset()
-                LiveTheme.reload(requireContext(), remakeShown = false)
                 applyNetwork(requireContext(), prefs)
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                Locales.apply(requireContext(), Languages.SYSTEM)
+                val remade = applyLook(requireContext().applicationContext, remakeShown = false)
                 toast(R.string.pref_reset_done)
-                activity?.recreate()
+                if (!remade) activity?.recreate()
             }
             true
         }
@@ -1257,7 +1267,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         pref.setOnPreferenceChangeListener { _, value ->
             prefs.localeTag = value as String
             Locales.apply(requireContext(), value)
-            activity?.recreate()
             true
         }
     }

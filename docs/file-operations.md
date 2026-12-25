@@ -120,7 +120,7 @@ Tap:
 
 - Pressing a section shows its hint, letting go does it. The new value then shows for 1.5 seconds, and the ring stays open.
 - Sliding off cancels. Sliding on to another section takes that one.
-- Holding Sort for about a second opens the Sort popup.
+- Holding Sort for 0.6 seconds, or as long as the system's own touch and hold where that is set longer, opens the Sort popup.
 - The X in the button's place, a tap outside or Back closes the ring.
 
 Or keep the finger down after the long press and drag:
@@ -133,6 +133,10 @@ Or keep the finger down after the long press and drag:
 With a keyboard, Tab and the arrows move along the sections, and Enter does what a tap does. The hint follows.
 
 TalkBack finds each section as a button that says its setting, value and what a tap makes it, in full words.
+
+### Size
+
+The ring grows with the window's smaller side: its usual size up to 600 dp, as on phones, then in proportion, up to 1.5 times from 900 dp, as on a large tablet. Its icons and gaps grow with it; the button and the hint's text do not. Where the hint would not fit beside it, it stays smaller.
 
 ### The hint
 

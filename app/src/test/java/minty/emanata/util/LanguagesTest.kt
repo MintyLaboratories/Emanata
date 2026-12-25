@@ -105,6 +105,26 @@ class LanguagesTest {
         assertEquals("system", Locales.chosen(context, prefs))
     }
 
+    /** The device is in American English. */
+    private fun assertChanges() {
+        fun changes() = listOf("system", "en-US", "pl", "it").filter { Locales.changes(context, it) }
+        assertEquals(listOf("pl"), changes())
+        Locales.apply(context, "en-US")
+        assertEquals(listOf("pl"), changes())
+        Locales.apply(context, "pl")
+        // One not shipped is the system's.
+        assertEquals(listOf("system", "en-US", "it"), changes())
+        Locales.apply(context, Languages.SYSTEM)
+        assertEquals(listOf("pl"), changes())
+    }
+
+    @Test
+    fun aLanguageChangesTheTextsUnlessTheyAreInItAlready() = assertChanges()
+
+    @Test
+    @Config(sdk = [32])
+    fun aLanguageChangesTheTextsBeforeAndroid13Too() = assertChanges()
+
     @Test
     fun aLanguageNotShippedIsTheSystems() {
         Locales.apply(context, "it")

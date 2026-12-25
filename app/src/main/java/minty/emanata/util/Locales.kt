@@ -32,15 +32,38 @@ object Locales {
         return tag
     }
 
-    /** Puts the app in the language of [tag] ([chosen]). */
+    /**
+     * Puts the app in the language of [tag] ([chosen]). Where that [changes] its texts, the system makes
+     * the screens again, each as it shows (AppCompat makes all at once before Android 13). None may be
+     * recreated beside that: one recreated while the system is about to make it again keeps the old language.
+     */
     fun apply(context: Context, tag: String) {
-        val tags = known(tag).takeIf { it != Languages.SYSTEM }.orEmpty()
+        val locales = localesOf(tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tags)
+            context.getSystemService(LocaleManager::class.java).applicationLocales = locales
         } else {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags))
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.wrap(locales))
         }
     }
+
+    /** True when putting the app in the language of [tag] ([apply]) changes the locales its texts are looked up in: its own before the device's. */
+    fun changes(context: Context, tag: String): Boolean {
+        val device: LocaleList
+        val now: LocaleList
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val manager = context.getSystemService(LocaleManager::class.java)
+            device = manager.systemLocales
+            now = manager.applicationLocales
+        } else {
+            device = context.applicationContext.resources.configuration.locales
+            now = LocaleList.forLanguageTags(AppCompatDelegate.getApplicationLocales().toLanguageTags())
+        }
+        fun over(own: LocaleList) = listOf(own, device).flatMap { l -> List(l.size()) { l[it] } }.distinct()
+        return over(now) != over(localesOf(tag))
+    }
+
+    /** The app's own locales in the language of [tag]; none for the device's. */
+    private fun localesOf(tag: String): LocaleList = LocaleList.forLanguageTags(known(tag).takeIf { it != Languages.SYSTEM }.orEmpty())
 
     /** At the app's start: applies the stored language where the system does not keep it, else takes over the system's. */
     fun start(context: Context, prefs: Prefs) {

@@ -979,8 +979,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         flushInPlace()
         saveHistory()
         library.setHiddenPages(ref, hidden, HiddenPages.bookCount(src))
-        // The page shown in a hidden one's place shows from its start.
-        carry = Carry(path, place.page, place.charset, place.second && place.page !in library.hiddenPages(ref.id))
+        val gone = place.page in library.hiddenPages(ref.id)
+        // Of two on the screen, the one left stays; the page shown in a hidden one's place shows from its start.
+        val page = if (gone) HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)) else place.page
+        carry = Carry(path, page, place.charset, place.second && !gone)
         openJob?.cancel()
 
         closeSource()

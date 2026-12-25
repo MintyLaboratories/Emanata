@@ -233,6 +233,20 @@ class ViewerActivityHiddenPagesTest {
     }
 
     @Test
+    fun ofTwoPagesOnTheScreenTheOneNotHiddenStays() {
+        val viewer = launch(book(7), 4)
+        // Read alone, page 5 then shares its screen: [1] [2 3] [4 5] [6 7].
+        ReaderSheet(viewer).tap(R.id.btn_two_on).dialog.dismiss()
+        assertEquals(2, viewer.pager().currentItem)
+        shadowOf(viewer).clickMenuItem(R.id.menu_hide_page)
+        idle()
+        shadowOf((latestDialogOf(viewer) as AlertDialog).listView).performItemClick(1)
+        idle()
+        viewer.settle()
+        assertEquals("4 / 6", viewer.findViewById<TextView>(R.id.viewer_page_text).text.toString())
+    }
+
+    @Test
     fun hiddenPagesStayOutOfHistoryCounts() {
 
         val book = book(6)

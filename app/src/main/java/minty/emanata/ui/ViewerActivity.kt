@@ -421,6 +421,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** Lays the book out again with the sizes pages left as they loaded ([learnSize]); [learnRound] numbers its rounds. */
     private var learnJob: Job? = null
+
+    /** True while [learnJob] gathers sizes: one learned meanwhile is its too. */
+    private var learnGathers = false
     private var learnRound = 0
 
     /** True when the open book's seams never pair, merge or join its pages, nor are checked for that. */
@@ -2357,6 +2360,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         sizesFound = null
         learnJob?.cancel()
         learnJob = null
+        learnGathers = false
+
         learnRound++
         seamsJob?.cancel()
         seamsJob = null
@@ -2807,11 +2812,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val store = pageStore ?: return
         if (mode != MODE_PAGED || src.cheapSizes || page !in pageSizes.indices || pageSizes[page] != null) return
         pageSizes[page] = src.loadedSize(page) ?: return
-        if (learnJob != null) return
+        if (learnGathers) return
+        learnGathers = true
         learnJob = lifecycleScope.launch {
             delay(LEARN_DELAY_MS)
             // Sizes learned from here on start a round of their own.
-            learnJob = null
+            learnGathers = false
             val round = ++learnRound
             val names = pageNames
             val sizes = pageSizes.copyOf()

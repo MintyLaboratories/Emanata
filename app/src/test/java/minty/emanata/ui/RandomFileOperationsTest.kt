@@ -909,12 +909,14 @@ internal class RandomFileOperationsTest {
             // A share sending books only whole has them fetched first.
             val ref = BookRef(BookIds.find(file) ?: return, item.path)
             if (ref.id != thing.id && item.path in mistaken) return
-            val mark = marks.getOrPut(ref.id) { Mark() }
+            val mark = marks[ref.id] ?: Mark()
             all.filterIndexed { i, page -> i !in library.hiddenPages(ref.id) && page !in mark.notes }.takeIf { it.size > 1 && r.nextInt(3) == 0 }?.random(r)?.let { page ->
                 library.setHiddenPages(ref, library.hiddenPages(ref.id) + all.indexOf(page), all.size)
                 mark.hidden += page
             }
+            // Nothing is kept for one that shows no page.
             val shown = shownOf(ref.id, all).takeIf { it.isNotEmpty() } ?: return
+            marks[ref.id] = mark
             val page = r.nextInt(shown.size)
             library.addHistory(HistoryItem(item.path, item.name, page, shown.size, 1_000L + next++, ref.id))
             library.addBookmark(Bookmark(item.path, item.name, page, shown[page], 1_000L + next++, ref.id))

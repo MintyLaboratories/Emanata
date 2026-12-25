@@ -5438,7 +5438,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val kind = aiKind()
         val states = ModelDownloads.state.value.states
         for ((step, id) in aiPickers) {
-            val m = Models.byId(picks.id(step))?.takeIf { it.step == step }
+            val m = Models.at(step, picks.id(step))
             val button = view.findViewById<MaterialButton>(id)
             button.text = ModelText.choice(this, m, m != null && aiModels.installed(m), m?.let { states[it.id] })
             val shown = !AdvancedSettings.aiStep(step, kind) || !prefs.keepSimple || m != null
@@ -5478,7 +5478,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val picks = aiOfFolder()?.ids.orEmpty()
         if (picks.isEmpty()) return listOf(getString(R.string.ai_scope_folder_empty_hint, ModelText.kind(this, kind)))
         val named = AiStep.entries.filter { it in picks }.listed(this) { step ->
-            val m = Models.byId(picks[step])?.takeIf { it.step == step }
+            val m = Models.at(step, picks[step])
             getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let { ModelNames.short(this, it) } ?: getString(R.string.ai_none))
         }
         return listOfNotNull(
@@ -5572,7 +5572,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val target = aiTarget()
         // A row tap's pick downloads (or asks) as it is made; closing leaves it to that.
         var tapped: String? = null
-        val picker = ModelPicker.of(this, step, prefs.keepSimple, aiShown().id(step)) { id, done ->
+        val picker = ModelPicker.of(this, step, prefs.keepSimple, Models.at(step, aiShown().id(step))?.id) { id, done ->
             if (done) {
                 tapped = id
                 dialog?.dismiss()

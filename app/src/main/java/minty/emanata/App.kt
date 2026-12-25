@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.GlesDescreen
 import minty.emanata.ai.JobAi
 import minty.emanata.ai.ModelImports
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
 import minty.emanata.ai.ReaderAi
@@ -78,8 +79,9 @@ open class App : Application() {
         RemoteCache.limitBytes = prefs.networkCacheBytes
         Calibrator.start(this)
         background("calibration-load") { Calibrator.load() }
-        // Before any chain is read: a pick of an imported model needs it known.
+        // Before any chain is read: a pick of an imported model needs it known, and one of the Quick Descreen the device's OpenGL ES.
         runCatching { UserModels.load(ModelStore.of(this)) }
+        runCatching { DeviceModels.init(this) }
         // Off the main thread: lookups by ID never wait on the database.
         background("book-index") {
             runCatching { BookIds.load() }

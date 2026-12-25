@@ -1046,7 +1046,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             AiStep.entries.mapNotNull { step -> findPreference<ListPreference>(Prefs.aiKey(step, kind))?.let { AiPicker(kind, step, it) } }
         }
         fun chosen(step: AiStep, value: Any?): AiModel? =
-            (value as? String)?.let(Models::byId)?.takeIf { it.step == step }
+            Models.at(step, value as? String)
         fun allChosen() = ChainKind.entries.flatMap { kind -> AiStep.entries.mapNotNull { chosen(it, prefs.aiModel(it, kind)) } }.distinct()
         val fallbacks = ChainKind.entries.mapNotNull { kind -> findPreference<ListPreference>(Prefs.fallbackKey(kind)) }
         fillAi = { keepSimple ->

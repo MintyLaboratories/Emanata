@@ -11,6 +11,8 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -920,6 +922,77 @@ class ViewerActivitySpreadsTest {
             // The device held in landscape too, it stays: [1] [2] [3] [4 5] [6 7] [8].
             assertEquals(6, viewer.items())
             assertEquals("4 / 8", viewer.indicator())
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
+    }
+
+    /** The reader turned on to page 4 from a wide page the screen turned to landscape for, the device held so too: 8 screens until it is sure to stay. */
+    private fun pastAWidePage(): ViewerActivity {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-003")), 2)
+        viewer.sizesRead()
+        viewer.turn("land")
+        viewer.next()
+        assertEquals(8, viewer.items())
+        return viewer
+    }
+
+    /** The image of the page on screen, once it shows. */
+    private fun ViewerActivity.image(): ZoomImageView {
+        val pager = findViewById<ViewPager2>(R.id.viewer_pager)
+        fun shown() = ((pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem) as? PageAdapter.PageHolder)?.images?.get(0)
+        idleUntil("the page shown") { shown()?.drawable != null }
+        return shown()!!
+    }
+
+    @Test
+    fun aZoomedPageKeepsItsZoomAsTheScreenStaysInLandscape() {
+        try {
+            val viewer = pastAWidePage()
+            viewer.image().zoomTo(Float.MAX_VALUE, 200f, 100f)
+            assertTrue(viewer.pageAdapter!!.zoomed())
+            idleFor(3_000)
+            assertEquals(8, viewer.items())
+            assertTrue(viewer.pageAdapter!!.zoomed())
+            viewer.image().zoomTo(0f, 200f, 100f)
+            assertFalse(viewer.pageAdapter!!.zoomed())
+            idleFor(1_000)
+            assertEquals(6, viewer.items())
+            assertEquals("4 / 8", viewer.indicator())
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
+    }
+
+    @Test
+    fun pagesPairOnlyOncePinchingFingersLift() {
+        try {
+            val viewer = pastAWidePage()
+            val image = viewer.image()
+            val t = SystemClock.uptimeMillis()
+            fun send(at: Long, action: Int, vararg x: Float) {
+                val props = Array(x.size) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+                val coords = Array(x.size) { MotionEvent.PointerCoords().apply { this.x = x[it]; y = image.height / 2f; pressure = 1f; size = 1f } }
+                MotionEvent.obtain(t, t + at, action, x.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0).let {
+                    image.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+            }
+            val w = image.width.toFloat()
+            val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            // Closer together on a page not zoomed, which stays as it is.
+            send(0, MotionEvent.ACTION_DOWN, 0.05f * w)
+            send(16, MotionEvent.ACTION_POINTER_DOWN or second, 0.05f * w, 0.95f * w)
+            for (i in 1..5) send(16L + 16 * i, MotionEvent.ACTION_MOVE, (0.05f + 0.02f * i) * w, (0.95f - 0.02f * i) * w)
+            assertTrue(image.isPinched)
+            assertFalse(image.isZoomed)
+            idleFor(3_000)
+            assertEquals(8, viewer.items())
+            send(3_200, MotionEvent.ACTION_POINTER_UP or second, 0.15f * w, 0.85f * w)
+            send(3_216, MotionEvent.ACTION_UP, 0.15f * w)
+            idleFor(1_000)
+            assertEquals(6, viewer.items())
         } finally {
             RuntimeEnvironment.setQualifiers("port")
         }

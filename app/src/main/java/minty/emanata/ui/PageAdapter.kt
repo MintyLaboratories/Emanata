@@ -708,8 +708,8 @@ class PageAdapter(
     /** Where pages show within their view once their bitmap is there ([adopt]). */
     private val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
 
-    /** True when a page on screen is zoomed in. */
-    fun zoomed(): Boolean = images.any { it.isAttachedToWindow && it.isZoomed }
+    /** True when a page on screen is zoomed in, or two fingers pinch it. */
+    fun zoomed(): Boolean = images.any { it.isAttachedToWindow && (it.isZoomed || it.isPinched) }
 
     /**
      * True while item [position] shows nothing of a page it holds, not even why it failed:

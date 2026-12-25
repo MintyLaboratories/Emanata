@@ -3244,8 +3244,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Lays pages out for the way the screen stayed ([awaitTurnBack]). */
     private val stayedTurned = Runnable {
         if (source == null || useSpread() == spread) return@Runnable
-        // As a layout of its own ([relayout]), not under a finger.
-        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || brightnessDragged) return@Runnable awaitTurnBack()
+        // As a layout of its own ([relayout]), not under a finger, nor on a zoomed page.
+        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true || brightnessDragged) return@Runnable awaitTurnBack()
         attach()
         syncSheet()
     }

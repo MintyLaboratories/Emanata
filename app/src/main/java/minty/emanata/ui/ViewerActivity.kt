@@ -3453,6 +3453,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             pager.visibility = View.VISIBLE
             pager.adapter = a
             pager.setCurrentItem(item, false)
+            // Its first item it takes for the one shown already, though its list may still be on the way to another.
+            (pager.getChildAt(0) as? RecyclerView)?.scrollToPosition(item)
         } else {
             pager.visibility = View.GONE
             vertical.visibility = View.VISIBLE

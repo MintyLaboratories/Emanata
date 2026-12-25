@@ -15,6 +15,8 @@ import android.view.View
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -870,6 +872,21 @@ class ViewerActivitySpreadsTest {
         sheet.tap(R.id.btn_two_off)
         assertEquals("4 / 8", viewer.indicator())
         sheet.dialog.dismiss()
+    }
+
+    @Test
+    fun aPageTurnedToAsItsPairMovesToTheFirstScreenIsOnThatScreen() {
+        prefs.coverAlone = false
+        val viewer = openAt(book(pages(6)), 0)
+        viewer.sizesRead()
+        // No frame is drawn between the turn and the new layout, [1 2] [3 4] [5 6].
+        viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        prefs.twoPage = TwoPage.ON
+        idleUntil("two pages a screen") { viewer.items() == 3 }
+        idleFor(100)
+        assertEquals(0, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        val list = viewer.findViewById<ViewPager2>(R.id.viewer_pager).getChildAt(0) as RecyclerView
+        assertEquals(0, (list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition())
     }
 
     @Test

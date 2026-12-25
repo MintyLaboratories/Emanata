@@ -18,7 +18,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
@@ -201,6 +203,7 @@ import java.util.concurrent.Future
 import java.util.stream.Collectors
 import kotlin.reflect.KMutableProperty0
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -252,6 +255,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var autoChip: LinearLayout
     private lateinit var autoSpeedText: TextView
     private lateinit var autoPlay: ImageButton
+
+    /** The size of the speed's text and of a line of it as laid out in full, in px; beside the buttons it may show smaller ([showAutoSpeed]). */
+    private var autoSpeedSize = 0f
+    private var autoSpeedLine = 0
+
+    /** The room for the speed beside the chip's buttons, in px, in a window too low for it above them; 0 when it shows there. */
+    private var autoSpeedBeside = 0
 
     /** The processing indicator ([AiDot]). */
     private lateinit var aiDot: AiDot
@@ -6171,6 +6181,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun bindAutoChip() {
         autoChip = findViewById(R.id.auto_chip)
         autoSpeedText = findViewById(R.id.auto_speed)
+        autoSpeedSize = autoSpeedText.textSize
+        autoSpeedLine = autoSpeedText.lineHeight
         autoPlay = findViewById(R.id.auto_play)
         ViewCompat.setAccessibilityPaneTitle(autoChip, getString(R.string.menu_auto_scroll))
         autoPlay.setOnClickListener {
@@ -6199,11 +6211,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val show = autoScrolling && barsVisible && !seekPanelShown
         if (show) {
             val speed = prefs.autoSpeed
-            val text = AutoScrollText.inTwo(resources, speed)
-            if (autoSpeedText.text.toString() != text) {
-                autoSpeedText.contentDescription = autoSpeedLabel()
-                autoSpeedText.text = text
-            }
+            showAutoSpeed()
             val label = getString(if (autoPaused) R.string.auto_play else R.string.auto_pause)
             if (autoPlay.contentDescription != label) {
                 autoPlay.setImageResource(if (autoPaused) R.drawable.ic_play else R.drawable.ic_pause)
@@ -6220,7 +6228,32 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (show) autoChip.requestLayout()
     }
 
-    /** Puts the chip just above the bottom bar: its speed over its buttons, or beside them in a window too low for that. */
+    /** Writes the speed on the chip in full; beside the buttons, where it wouldn't fit in two lines, only the screens a minute, as small as one line needs. */
+    private fun showAutoSpeed() {
+        val speed = prefs.autoSpeed
+        val most = resources.getDimensionPixelSize(R.dimen.auto_speed_max_w)
+        val wide = if (autoSpeedBeside > 0) minOf(most, autoSpeedBeside) else most
+        var text = AutoScrollText.inTwo(resources, speed)
+        var size = autoSpeedSize
+        if (autoSpeedBeside > 0) {
+            val room = (wide - autoSpeedText.paddingStart - autoSpeedText.paddingEnd).coerceAtLeast(1)
+            val paint = TextPaint(autoSpeedText.paint).apply { textSize = autoSpeedSize }
+            val high = 2 * autoSpeedLine > findViewById<View>(R.id.auto_buttons).height
+            if (high || text.split(' ').any { paint.measureText(it) > room }) {
+                text = AutoScrollText.screens(resources, speed).replace(' ', '\u00A0')
+                size = floor(minOf(size, size * room / paint.measureText(text)))
+            }
+        }
+        if (autoSpeedText.maxWidth != wide) autoSpeedText.maxWidth = wide
+        autoSpeedText.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+        autoSpeedText.contentDescription = autoSpeedLabel()
+        if (autoSpeedText.text.toString() != text) autoSpeedText.text = text
+    }
+
+    /**
+     * Puts the chip just above the bottom bar: its speed over its buttons, or beside them in a window too low for that.
+     * While the end card has no room above it, it is out of sight.
+     */
     private fun placeAutoChip() {
         if (autoChip.visibility == View.GONE) return
         val gap = resources.getDimensionPixelSize(R.dimen.space_2)
@@ -6228,14 +6261,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Not gone: still laid out, it is back as soon as there is room.
         autoChip.visibility = if (endCardFits(bottomBar.top - gap - autoChip.height)) View.VISIBLE else View.INVISIBLE
         val buttons = findViewById<View>(R.id.auto_buttons)
-        val low = bottomBar.top - toolbar.bottom - 2 * gap < buttons.height + 3 * autoSpeedText.lineHeight
-        if (low == (autoChip.orientation == LinearLayout.HORIZONTAL)) return
+        val low = bottomBar.top - toolbar.bottom - 2 * gap < buttons.height + 3 * autoSpeedLine
+        val beside = if (low) (autoChip.parent as View).width - 2 * gap - autoChip.paddingStart - autoChip.paddingEnd - buttons.width else 0
+        if (beside == autoSpeedBeside) return
+        autoSpeedBeside = beside
         // In the middle of a layout, the next one takes it.
         autoChip.post {
-            autoChip.orientation = if (low) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            val most = resources.getDimensionPixelSize(R.dimen.auto_speed_max_w)
-            val beside = (autoChip.parent as View).width - 2 * gap - autoChip.paddingStart - autoChip.paddingEnd - buttons.width
-            autoSpeedText.maxWidth = if (low) minOf(most, beside) else most
+            autoChip.orientation = if (autoSpeedBeside > 0) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            showAutoSpeed()
         }
     }
 

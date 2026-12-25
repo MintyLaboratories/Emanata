@@ -632,8 +632,13 @@ class ViewerActivityAutoScrollTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theChipStandsClearOfTheBarsOnEveryScreen() {
+        prefs.autoSpeed = 0.75f
         val wrong = ArrayList<String>()
-        for ((screen, scale) in listOf("w360dp-h740dp-xhdpi" to 1f, "w360dp-h740dp-xhdpi" to 2f, "w910dp-h1435dp-xhdpi" to 1f, "w910dp-h1435dp-xhdpi" to 2f, "w360dp-h360dp-xhdpi" to 1f, "w360dp-h230dp-xhdpi" to 1f)) {
+        val low = listOf("", "de-", "es-", "fr-", "ja-", "ko-", "pl-", "uk-", "zh-rCN-").map { "${it}w360dp-h230dp-xhdpi" to 2f }
+        for ((screen, scale) in low + listOf(
+            "w360dp-h740dp-xhdpi" to 1f, "w360dp-h740dp-xhdpi" to 2f, "w910dp-h1435dp-xhdpi" to 1f, "w910dp-h1435dp-xhdpi" to 2f, "w360dp-h360dp-xhdpi" to 1f,
+            "w360dp-h230dp-xhdpi" to 1f, "w360dp-h230dp-xhdpi" to 1.3f, "w360dp-h280dp-xhdpi" to 2f, "w740dp-h230dp-land-xhdpi" to 2f
+        )) {
             RuntimeEnvironment.setQualifiers(screen)
             RuntimeEnvironment.setFontScale(scale)
             val viewer = launch()
@@ -650,6 +655,10 @@ class ViewerActivityAutoScrollTest {
             if (chip.left < 0 || chip.right > root.width) wrong += "$at: off the screen"
             val text = viewer.findViewById<TextView>(R.id.auto_speed)
             if (text.layout.height > text.height || text.right > chip.width) wrong += "$at: speed cut"
+            val lines = (0 until text.lineCount).map { text.text.substring(text.layout.getLineStart(it), text.layout.getLineEnd(it)).trim(' ') }
+            val parts = text.text.split(' ')
+            if (lines != parts && lines != listOf(text.text.toString())) wrong += "$at: speed broken as $lines"
+            if (!text.contentDescription.endsWith(AutoScrollText.of(viewer.resources, 0.75f))) wrong += "$at: read out as ${text.contentDescription}"
             val least = (48 * viewer.resources.displayMetrics.density).toInt()
             for (id in listOf(R.id.auto_slower, R.id.auto_play, R.id.auto_faster, R.id.auto_stop)) viewer.findViewById<View>(id).let {
                 if (it.width < least || it.height < least) wrong += "$at: a button of ${it.width} x ${it.height}"

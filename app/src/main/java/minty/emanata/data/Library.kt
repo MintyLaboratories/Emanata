@@ -1282,7 +1282,8 @@ class Library(context: Context) {
      * of [from] is page [moves]`[i]` of [to] (gone where -1), of [pageCount] pages; hidden
      * pages, history and bookmarks follow their pages ([movePages]). With [merge], [to] was read
      * before this came over: marks, bookmarks and hidden pages of both stay, its history is at
-     * the page further on, and its own settings stay where [from] has none.
+     * the page further on, and its own settings stay where [from] has none. The mark that [to]'s own
+     * embedded data was read in ([embedSeeded]) stays either way.
      */
     fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false) {
         if (from == to.id) return
@@ -1324,8 +1325,10 @@ class Library(context: Context) {
             }
             for (k in BOOK_OBJECT_KEYS - KEY_BOOKS - KEY_PAGE_COUNTS) {
                 val o = readObject(k)
+                // What was read in from [to]'s own file, only that file tells.
+                val own = if (k == KEY_EMBEDDED) o.opt(toHex) else null
                 if (!merge) o.remove(toHex)
-                o.opt(fromHex)?.let { o.put(toHex, it) }
+                (own ?: o.opt(fromHex))?.let { o.put(toHex, it) }
                 o.remove(fromHex)
                 e.putString(k, o.toString())
             }

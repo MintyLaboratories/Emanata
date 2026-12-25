@@ -28,7 +28,7 @@ import org.json.JSONObject
 
 /**
  * What the catalog screen browses, outliving a rotation; after the process ended, the levels
- * come back and are listed again. The levels lead from a top, a search or a folder opened from
+ * come back with what was typed and are listed again. The levels lead from a top, a search or a folder opened from
  * elsewhere down to the one shown ([top]). Lists are asked for off the main thread, a level's
  * newest request alone counting; each change of what is shown counts up [changes]. A shared
  * link ([ArchiveLink]) is followed to its item, whose list then tells the book to open.
@@ -84,6 +84,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
         /** What is typed in its search field, and where it is scrolled to. */
         var typed = ""
+            internal set
         var scroll: Parcelable? = null
 
         internal var goesOn: String? = ref
@@ -238,6 +239,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     fun more() {
         val level = top
         if (level.hasMore && !level.loading && !level.held && !level.restFailed) load(level, more = true)
+    }
+
+    /** Keeps [text] as typed in the search field of [level]. */
+    fun type(level: Level, text: String) {
+        if (level.typed == text) return
+        level.typed = text
+        save()
     }
 
     /** Goes to [place]. */
@@ -432,13 +440,14 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     private fun save() {
         state[LEVELS] = JSONArray(levels.map { l ->
             JSONObject().putOpt("ref", l.ref).putOpt("key", l.key).putOpt("title", l.title).put("root", l.root).putOpt("query", l.query)
-                .putOpt("link", l.link?.let { JSONArray(it.packed()) })
+                .putOpt("typed", l.typed.ifEmpty { null }).putOpt("link", l.link?.let { JSONArray(it.packed()) })
         }).toString()
     }
 
     private fun read(o: JSONObject): Level {
         fun text(name: String) = if (o.has(name)) o.getString(name) else null
         return Level(text("ref"), text("key"), text("title"), o.getInt("root"), text("query")).also { level ->
+            level.typed = text("typed").orEmpty()
             level.link = o.optJSONArray("link")?.let { link -> ArchiveLink.unpacked(Array(link.length()) { link.getString(it) }) }
         }
     }

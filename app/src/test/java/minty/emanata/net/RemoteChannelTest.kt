@@ -533,7 +533,7 @@ class RemoteChannelTest {
         assertEquals(budget, RemoteChannel.aheadBytes)
     }
 
-    @Test
+    @Test(timeout = Waits.LIVENESS_MS)
     fun aRunAheadNoThreadCanBeStartedForIsNeverWaitedFor() {
         val big = ByteArray(30_000) { (it * 7).toByte() }
         for (refusal in listOf(OutOfMemoryError("No thread"), java.util.concurrent.RejectedExecutionException())) {
@@ -557,7 +557,7 @@ class RemoteChannelTest {
         }
     }
 
-    @Test
+    @Test(timeout = Waits.LIVENESS_MS)
     fun aRunAheadWithNoMemoryForItsArrayStaysUncounted() {
         val big = ByteArray(30_000) { (it * 7).toByte() }
         readThroughRefusal(RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = now), big) { refused ->

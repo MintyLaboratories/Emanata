@@ -1227,8 +1227,8 @@ internal class FileJobs(
                 }
                 if (upscaling != null) upscaling.place(book, result, ::put)
                 else OpenBooks.unlessOpen(path) {
-                    // In place it never goes over a book that changed since its pages were read, nor where one went.
-                    if (inPlace) checkSame(path, was)
+                    // Made from a book that changed as its pages were read, it may be part old, part new; in place it never goes where one went either.
+                    if (inPlace || DeviceSpace.stat(path) != null) checkSame(path, was)
                     put()
                 }
             }

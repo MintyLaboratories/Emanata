@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -902,7 +903,7 @@ class PageAdapter(
             left.joinWith(right)
             return PageHolder(frame, listOf(left, right), joined = true, turner = turnerOf(frame))
         }
-        val container = FrameLayout(context).apply {
+        val container = GapFrame(context).apply {
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -919,7 +920,20 @@ class PageAdapter(
         return PageHolder(container, listOf(image), turner = turnerOf(container))
     }
 
+    /** Holds a page's image with the page gap around or below it, and gives the image the touches on the gap: tap zones reach the screen's edge. */
+    private class GapFrame(context: Context) : FrameLayout(context) {
+        @SuppressLint("ClickableViewAccessibility") // The image tells its own clicks.
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val image = getChildAt(0) ?: return super.onTouchEvent(event)
+            val dx = -image.left.toFloat()
+            val dy = -image.top.toFloat()
+            event.offsetLocation(dx, dy)
+            return image.dispatchTouchEvent(event).also { event.offsetLocation(-dx, -dy) }
+        }
+    }
+
     /** In paged reading, a [TurnFrame] holding [content] as the item; null otherwise. */
+
     private fun turnerOf(content: View): TurnFrame? {
         if (mode != Mode.PAGED) return null
         content.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)

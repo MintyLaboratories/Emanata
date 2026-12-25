@@ -9,7 +9,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The files of a [FakeSmbServer]'s share, in local folder [dir]: opened, read, written, listed,
- * renamed (never over another), stated, timed and deleted as the requests ask. [refuse] turns a
+ * renamed (never over another), stated, timed and deleted as the requests ask; a folder is
+ * opened under the lease asked for, if any. [refuse] turns a
  * request down with the status it gives, by its label ([label]).
  */
 internal class FakeSmbFiles(private val dir: File) {
@@ -150,12 +151,24 @@ internal class FakeSmbFiles(private val dir: File) {
         }
         val id = nextId.getAndIncrement()
         open[id] = Open(file, options and DELETE_ON_CLOSE != 0, asLink = options and OPEN_REPARSE_POINT != 0 && name in links, r.getLong(40))
-        return Reply(0, body(88) {
-            putShort(89).put(0).put(0).putInt(if (existed) 1 else 2)
+        val lease = if (file.isDirectory && r.get(BODY + 3) == LEASE) leaseKey(r) else null
+        return Reply(0, body(if (lease == null) 88 else 88 + 24 + 52) {
+            putShort(89).put(if (lease == null) 0 else LEASE.toInt()).put(0).putInt(if (existed) 1 else 2)
             repeat(4) { putLong(time(file)) }
             putLong(size(file)).putLong(size(file)).putInt(attributes(file)).putInt(0)
-            putLong(id).putLong(id).putInt(0).putInt(0)
+            putLong(id).putLong(id)
+            if (lease == null) return@body
+            // One create context, "RqLs": the lease granted, to read and keep open.
+            putInt(BODY + 88).putInt(24 + 52)
+            putInt(0).putShort(16).putShort(4).putShort(0).putShort(24).putInt(52).put(LEASE_CONTEXT).putInt(0)
+            put(lease).putInt(3).putInt(0).putLong(0).put(ByteArray(16)).putShort(1).putShort(0)
         })
+    }
+
+    /** The key of the lease request [r] asks for. */
+    private fun leaseKey(r: ByteBuffer): ByteArray {
+        val at = (BODY..r.limit() - LEASE_CONTEXT.size).first { i -> LEASE_CONTEXT.indices.all { r.get(i + it) == LEASE_CONTEXT[it] } }
+        return bytesAt(r, at + 8, 16)
     }
 
     private fun read(r: ByteBuffer, o: Open): Reply {
@@ -293,6 +306,10 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val QUERY_DIRECTORY = 14
         private const val QUERY_INFO = 16
         private const val SET_INFO = 17
+
+        /** The oplock level that says a lease is asked for, and the name of the context asking. */
+        private const val LEASE = 0xFF.toByte()
+        private val LEASE_CONTEXT = "RqLs".toByteArray(Charsets.US_ASCII)
 
         private const val FILE_OPEN = 1
         private const val FILE_CREATE = 2

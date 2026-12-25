@@ -160,6 +160,48 @@ class RemotesTest {
     }
 
     @Test
+    fun aFolderItsShareDidNotTellOfIsAskedForAgain() {
+        val dir = Remotes.file("/net/s1/Series")
+        fake.offline = true
+        assertFalse(dir.exists())
+        assertEquals(0, dir.walkTopDown().count())
+        fake.offline = false
+        Remotes.retry("s1")
+        assertEquals(3, dir.walkTopDown().count())
+    }
+
+    @Test
+    fun aFileFoundMissingIsNotAskedForAgain() {
+        val gone = Remotes.file("/net/s1/Series/003.cbz")
+        assertFalse(gone.exists() || gone.isFile || gone.isDirectory)
+        assertEquals(1, fake.stats)
+    }
+
+    /** Past [Remotes.QUIET_MS] too: what was found on it before may not hold until it is heard from. */
+    @Test
+    fun aShareCountsAsFailedUntilItAnswersOrIsRetried() {
+        val dir = Remotes.file("/net/s1/Series") as RemoteFile
+        assertFalse(Remotes.failed("s1"))
+        fake.offline = true
+        dir.listFiles()
+        assertTrue(Remotes.failed("s1"))
+        now += Remotes.QUIET_MS
+        assertFalse(Remotes.unreachable("s1"))
+        assertTrue(Remotes.failed("s1"))
+        // Told without asking the share.
+        assertTrue(Remotes.seekable("/net/s1/Series/001.cbz"))
+        assertTrue(Remotes.failed("s1"))
+        fake.offline = false
+        dir.entries()
+        assertFalse(Remotes.failed("s1"))
+        fake.refuse = RemoteException.Reason.DENIED
+        dir.listFiles()
+        assertTrue(Remotes.failed("s1"))
+        Remotes.retry("s1")
+        assertFalse(Remotes.failed("s1"))
+    }
+
+    @Test
     fun anUnreachableShareFailsFastUntilRetriedOrAWhileLater() {
         fake.offline = true
         val dir = Remotes.file("/net/s1/Series") as RemoteFile

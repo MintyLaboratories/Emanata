@@ -1195,6 +1195,9 @@ class SmbFs(
                 .withEncryptData(encrypt)
                 .withMultiProtocolNegotiate(false)
                 .withDfsEnabled(false)
+                // With leases SMBJ keeps listed folders open, some past their end (two listings at once): the
+                // server keeps such a folder, though deleted, until the connection closes.
+                .withDirectoryLeasingEnabled(false)
                 .build()
 
         /**

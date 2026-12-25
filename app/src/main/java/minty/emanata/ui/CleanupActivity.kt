@@ -281,10 +281,12 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /**
      * Lists what the mode looks for below [root]. Duplicates: the exact copies, then the similar
-     * books; [asked] (a Compare tap) reads share files whatever [NetPolicy] says.
+     * books; [asked] (a Compare tap) reads share files whatever [NetPolicy] says. What the bar said of the
+     * search before goes at once, with its Compare.
      */
     private fun scan(asked: Boolean = false) {
         progress.visibility = View.VISIBLE
+        similarBar.visibility = View.GONE
         dupesAsked = asked
         skippedFiles.clear()
         skippedWhy = null
@@ -338,16 +340,18 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /**
      * Comic files below [root], itself whatever its name, without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
      * skipped, so a link loop cannot hang the scan and a link is never offered for deletion.
-     * A share folder that cannot be listed is noted ([noteUnlisted]).
+     * A share folder that cannot be listed is noted ([noteUnlisted]), as is a [root] its share does not tell of now.
      */
-    private fun walk(root: File, alive: () -> Boolean): Sequence<File> =
-        root.walkTopDown()
+    private fun walk(root: File, alive: () -> Boolean): Sequence<File> {
+        if (root is RemoteFile) runCatching { root.fresh() }.onFailure { unlisted = it as? RemoteException ?: RemoteException(RemoteException.Reason.UNREACHABLE) }
+        return root.walkTopDown()
             .maxDepth(MAX_DEPTH)
             .onEnter { it == root || !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
             .onFail { f, _ -> if (f is RemoteFile) noteUnlisted(f) }
             .takeWhile { alive() }
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.typeOf(it.name) != EntryType.OTHER && !isLink(it) }
             .onEach { if (it !is RemoteFile) modified[it.absolutePath] = it.lastModified() }
+    }
 
     /** Notes why share folder [dir] could not be listed; one inside [root] that its share alone keeps closed, or that went since, is passed over. */
     private fun noteUnlisted(dir: RemoteFile) {
@@ -561,7 +565,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /**
      * Ends the search's bar: says [dupesNote] and [notes], one a line, with Compare doing
-     * [compare] when given; hidden with nothing to say. With the share out of reach by now
+     * [compare] when given; hidden with nothing to say, for the page to say that nothing was found ([updateEmpty]). With the share out of reach by now
      * ([shareLost]) it says so first, and Compare searches all of it again. Compare does not read share books left
      * unread on a metered connection while what the user starts is blocked there ([NetPolicy.start]).
      */
@@ -571,6 +575,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         val lines = listOfNotNull(lost, dupesNote) + notes
         if (lines.isEmpty()) {
             similarBar.visibility = View.GONE
+            updateEmpty()
             return
         }
         showSimilarBar(lines.joinToString("\n"), running = false)

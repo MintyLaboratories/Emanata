@@ -19,6 +19,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
+import minty.emanata.data.BookId
+import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
 import minty.emanata.data.Prefs
@@ -141,6 +143,41 @@ class ListActivityStartupTest {
         activity.settle()
         val adapter = activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter
         assertTrue(adapter.positionOf(File(root, "Comics").absolutePath) >= 0)
+    }
+
+    /** A tap on a book in a list asks for the access: the list is still there once it is given, Browse behind it as it was. */
+    @Test
+    fun theTabPickedStaysOnceAccessIsGiven() {
+        val kept = File(root, "Kept").apply { mkdirs() }
+        prefs.lastPath = kept.absolutePath
+        val first = again(null)
+        first.get().settle()
+        val state = first.saved()
+        Library(first.get()).addHistory(HistoryItem(File(root, "unseen.cbz").absolutePath, "unseen.cbz", 1, 10, 1L, BookId(1)))
+        prefs.lastPath = File(root, "Other").apply { mkdirs() }.absolutePath
+        for (byAnswer in listOf(true, false)) {
+            access(false)
+            val controller = again(state)
+            val activity = controller.get()
+            activity.answer(PackageManager.PERMISSION_DENIED)
+            activity.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+            activity.settle()
+            val before = shadowOf(activity).lastRequestedPermission
+            val list = activity.findViewById<RecyclerView>(R.id.recycler)
+            list.measure(0, 0)
+            list.layout(0, 0, 1000, 4000)
+            list.findViewHolderForAdapterPosition((list.adapter as BookAdapter).positionOf(File(root, "unseen.cbz").absolutePath))!!.itemView.performClick()
+            assertTrue("asked", shadowOf(activity).lastRequestedPermission !== before)
+            controller.pause()
+            access(true)
+            if (byAnswer) activity.answer(PackageManager.PERMISSION_GRANTED)
+            controller.resume()
+            activity.settle()
+            assertEquals("answered $byAnswer", 2, activity.tab())
+            activity.findViewById<TabLayout>(R.id.tabs).getTabAt(0)!!.select()
+            activity.settle()
+            assertEquals(kept.absolutePath, activity.crumbPaths().last())
+        }
     }
 
     @Test

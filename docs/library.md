@@ -295,7 +295,7 @@ Below the duplicates, the finder lists **similar books** in other files, such as
 - Matches are shown side by side with format, size and page dimensions, never preselected.
 - Pages are read once per book and kept by Book ID.
 - The search shows its progress and can be stopped.
-- When the share searched is out of reach, it says so; **Compare** searches it again.
+- When the share searched is out of reach, or turns the sign-in down, it says so; **Compare** searches it again.
 - It reads up to 20 new books unasked, more on **Compare**, and none unasked while battery saver pauses scans.
 - It reads fewer at once as the device warms up or saves power.
 

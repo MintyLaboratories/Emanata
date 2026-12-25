@@ -291,6 +291,10 @@ object Remotes {
         return clock() - at < QUIET_MS
     }
 
+    /** True while share [id] is known to fail: it counts as [unreachable], or turned the app down or could not be reached and did not answer since, nor was told to [retry]. */
+    @Synchronized
+    fun failed(id: String): Boolean = unreachable(id) || id in failedAt || id in refused || share(id)?.let { it.passwordLost || it.addressLost } == true
+
     /** Lets the next call to share [id] try the network again at once, signing in again after a refusal. */
     @Synchronized
     fun retry(id: String) {
@@ -601,7 +605,7 @@ object Remotes {
     private fun heard(id: String, by: Asker?, input: RemoteInput): RemoteInput = Measured(id, input).let { if (by == null) it else Asked(by, it) }
 
     /** False when the file at [path] can be read only front to back ([RemoteFs.seekable]). */
-    fun seekable(path: String): Boolean = call(path) { it.seekable(relOf(path)) }
+    fun seekable(path: String): Boolean = call(path, asks = false) { it.seekable(relOf(path)) }
 
     /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. One whose length is not told comes as [stream]. */
     fun inputStream(path: String): InputStream = try {
@@ -768,9 +772,10 @@ object Remotes {
 
     /**
      * Runs [block] on [path]'s share; when [eager], even while it counts as unreachable, its own memory
-     * of failing too. Failing [aside], the share does not count as unreachable for it.
+     * of failing too. Failing [aside], the share does not count as unreachable for it. Without [asks],
+     * [block] may tell without asking the share: its end is no answer of it.
      */
-    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, block: (RemoteFs) -> T): T {
+    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, asks: Boolean = true, block: (RemoteFs) -> T): T {
         val id = idOf(path) ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
         synchronized(this) { refused[id] }?.let { throw RemoteException(it.reason, it.message, it, lasting = true) }
         // A password that could not be opened is never tried: signing in with a wrong one could lock the account.
@@ -783,7 +788,7 @@ object Remotes {
         val fs = fsOf(id)
         if (eager) fs.retry()
         return try {
-            block(fs)
+            block(fs).also { if (asks) answered(id) }
         } catch (e: RemoteException) {
             synchronized(this) {
                 if (e.lasting) refused[id] = e
@@ -791,6 +796,12 @@ object Remotes {
             }
             throw e
         }
+    }
+
+    /** Forgets that share [id] failed, once it no longer counts as unreachable for it: an answer to a call made before does not end that. */
+    @Synchronized
+    private fun answered(id: String) {
+        if (failedAt[id]?.let { clock() - it >= QUIET_MS } == true) failedAt.remove(id)
     }
 
     /**

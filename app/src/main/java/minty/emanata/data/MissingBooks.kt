@@ -1,6 +1,5 @@
 package minty.emanata.data
 
-import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
@@ -94,12 +93,15 @@ class MissingBooks(
     private var folders = 0
     private var books = 0
 
-    /** When the look at the locations began, by [Remotes.clock]: what a share told until then may be out of date. */
-    @Volatile
-    private var began = 0L
+    /** The names in the folders on shares this look listed whole ([entriesOf]). */
+    private val names = ConcurrentHashMap<String, ListedNames>()
 
-    /** The names in folders on shares as listed since the look [began] ([namesIn]); none in one found gone. */
-    private val listed = ConcurrentHashMap<String, ListedNames>()
+    /** Folders on shares this look asked for, and whether the share said that nothing is there ([isGone]). */
+    private val gone = ConcurrentHashMap<String, Boolean>()
+
+    /** Folders on shares the second look ([again]) asks for before the books last seen in them. */
+    @Volatile
+    private var crowded: Set<String> = emptySet()
 
     fun run(): Result? {
         val kept = library.kept()
@@ -113,7 +115,6 @@ class MissingBooks(
         val bare = HashSet<String>()
         val failed = ArrayList<Location>()
         BookIds.load()
-        began = Remotes.clock()
 
         for (location in locations) {
             if (!alive()) return null
@@ -229,17 +230,16 @@ class MissingBooks(
      * last seen by now, asking its share anew, and what is kept for it. Blocking.
      */
     fun again(listed: List<Missing>): Again {
-        began = Remotes.clock()
-        this.listed.clear()
+        names.clear()
+        gone.clear()
         val seen = library.seenAt()
+        crowded = listed.mapNotNull { seen[it.id]?.path }.filter { Remotes.isRemote(it) }
+            .groupingBy(::folderOf).eachCount().filterValues { it >= FOLDER_FROM }.keys
         val skipped = LinkedHashSet<String>()
         val still = HashMap<BookId, Why>()
         val pool = pool()
         try {
-            // A share is asked once for the many books of a folder.
-            listed.mapNotNull { seen[it.id]?.path }.filter { Remotes.isRemote(it) && !Remotes.isOrphan(it) && !Remotes.isCatalog(it) }
-                .groupingBy(::folderOf).eachCount().filterValues { it >= PresenceCheck.LIST_FROM }.keys
-                .map { folder -> pool.submit(Callable { listAgain(folder) }) }.forEach { await(it) }
+            crowded.filter(Remotes::listingTells).map { folder -> pool.submit(Callable { entriesOf(folder) }) }.forEach { await(it) }
             val there = listed.map { book -> seen[book.id]?.let { s -> pool.submit(Callable { lookAgain(book.id, s.path) }) } }
             for ((book, f) in listed.zip(there)) {
                 val at = if (f == null) AtPath(false, null) else await(f)
@@ -312,34 +312,37 @@ class MissingBooks(
         return AtPath(false, null)
     }
 
-    /** Lists [folder] on a share for [asked]; where that fails, each book there is asked for alone. */
-    private fun listAgain(folder: String) {
+    /** True when the share says that nothing is at [folder], asked once a look; false when it refuses to tell. */
+    private fun isGone(folder: String): Boolean = gone.computeIfAbsent(folder) {
         try {
-            Remotes.list(folder)
-        } catch (e: RemoteException) {
-            if (e.reason == RemoteException.Reason.MISSING) listed[folder] = ListedNames(emptySet())
+            Remotes.stat(it) == null
+        } catch (e: IOException) {
+            false
         }
     }
 
-    /** The stat of [file] as its folder, or one that is in, was listed since the look [began], else asked for now; null when nothing is there. */
+    /**
+     * The stat of [file] as this look listed its folder, else asked for now; null when nothing is there. Unless
+     * its listings tell ([Remotes.listingTells]), only the share's own answer does what is gone: that for a
+     * folder counts for all in it.
+     */
     private fun asked(file: RemoteFile): RemoteStat? {
         val top = Remotes.rootOf(Remotes.idOf(file.path)!!)
         var at = file.path
         while (at != top) {
-            when (namesIn(folderOf(at))?.has(at.substringAfterLast('/'))) {
-                false -> return null
+            when (names[folderOf(at)]?.has(at.substringAfterLast('/'))) {
+                false -> return if (Remotes.listingTells(at) || at != file.path && isGone(at)) null else file.fresh()
                 true -> return (if (at == file.path) Remotes.cachedStat(at) else null) ?: file.fresh()
                 null -> at = folderOf(at)
             }
         }
-        return file.fresh()
+        val folder = folderOf(file.path)
+        return if (folder in crowded && isGone(folder)) null else file.fresh()
     }
 
-    /** The names in [folder], on a share, where it was listed whole since the look [began]; null when it was not. */
-    private fun namesIn(folder: String): ListedNames? {
-        listed[folder]?.let { return it }
-        if (Remotes.listedAt(folder)?.let { it > began } != true) return null
-        return Remotes.cachedNames(folder)?.let { names -> ListedNames(names).also { listed[folder] = it } }
+    /** The entries of [folder], on a share, its [names] kept unless it left anything out. */
+    private fun entriesOf(folder: String): List<RemoteFile> = Remotes.list(folder).also { files ->
+        if (Remotes.listedAt(folder) != null) names[folder] = ListedNames(files.mapTo(HashSet()) { it.name })
     }
 
     private fun folderOf(path: String): String = path.substringBeforeLast('/')
@@ -395,7 +398,7 @@ class MissingBooks(
     private fun list(folder: Folder, top: Boolean): Listing {
         val dir = folder.path
         if (Remotes.isRemote(dir)) {
-            val found = Remotes.list(dir).mapNotNull { f -> f.stat()?.let { f.path to it } }
+            val found = entriesOf(dir).mapNotNull { f -> f.stat()?.let { f.path to it } }
             val mark = found.mapTo(HashSet()) { (_, s) -> s.copy(created = 0) }.hashCode()
             if (mark in folder.above && Remotes.isLink(dir)) return Listing(emptyList())
             for ((path, s) in found) if (s.isLink && s.isDirectory) links += path
@@ -412,6 +415,9 @@ class MissingBooks(
     companion object {
         /** Folders listed at once: a share answers several requests in flight. */
         const val LANES = 4
+
+        /** From how many books last seen in a folder on a share a second look asks for the folder first. */
+        private const val FOLDER_FROM = 4
 
         /** How often a wait for a book being looked at checks whether the scan was canceled. */
         private const val POLL_MS = 100L

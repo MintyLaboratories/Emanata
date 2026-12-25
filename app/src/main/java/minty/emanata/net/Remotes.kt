@@ -214,6 +214,12 @@ object Remotes {
 
     private fun overNetworkId(id: String): Boolean = share(id)?.kind != ShareKind.DOCUMENTS
 
+    /**
+     * True for a path on a share that knows an item by its folder's listing alone ([DocFs]): what a whole one leaves
+     * out is gone. Others may leave out of listings what the user may not read, and say so when asked for it.
+     */
+    fun listingTells(path: String): Boolean = idOf(path)?.let(::share)?.kind == ShareKind.DOCUMENTS
+
     /** False for a path on a share set not to load thumbnails ([Share.thumbnails]). */
     fun thumbnails(path: String): Boolean = idOf(path)?.let { share(it)?.thumbnails } ?: true
 

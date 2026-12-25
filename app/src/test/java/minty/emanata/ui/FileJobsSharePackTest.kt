@@ -123,6 +123,24 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** The CBZ would lack it without a word. */
+    @Test
+    fun aFolderItsShareDoesNotTellOfWholeIsNotPacked() {
+        val folder = folder()
+        fake.untold += "2.jpg"
+        for (back in listOf(true, false)) {
+            val outcome = pack(folder, back = back) as FileWork.Outcome.Failed
+            assertEquals(FileProblem.Kind.NOT_READ to "2.jpg", (outcome.error as FileProblem).let { it.kind to it.name })
+            assertEquals(listOf("Loose"), names())
+            assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), on("Loose").list()!!.sorted())
+            assertEquals(emptyList<String>(), converted())
+        }
+        assertTidy()
+        fake.untold.clear()
+        pack(folder)
+        assertHolds(on("Loose.cbz"))
+    }
+
     /** As some WebDAV servers list files. */
     @Test
     fun imagesOfUnknownSizeHandTheirDataOver() {

@@ -62,6 +62,8 @@ class RebuildTargetsTest {
                 if (path.endsWith("Locked")) throw RemoteException(RemoteException.Reason.DENIED)
                 return there.list(path).map { if (it.name == "Linked") it.copy(isLink = true) else it }
             }
+
+            override fun list(path: String, unread: (name: String) -> Unit) = list(path)
         }
         Remotes.serve(listOf(FakeRemoteFs.share())) { linked }
         try {
@@ -69,6 +71,24 @@ class RebuildTargetsTest {
             val got = RebuildTargets.of(emptyList(), listOf(Remotes.file("/net/s1/Series")), { unread += it.name })
             assertEquals(listOf("/net/s1/Series/Extras/Art.cbr", "/net/s1/Series/Vol 2.cbz"), got)
             assertEquals(listOf("Locked"), unread)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** The rest would be missed without a word. */
+    @Test
+    fun aFolderItsShareDoesNotListWholeIsNamedAndLeftOut() {
+        file("Shelf/One.cbz")
+        file("Shelf/Part/Two.cbz")
+        file("Shelf/Part/Three.cbz")
+        val fake = FakeRemoteFs(tmp.root)
+        fake.untold += "Three.cbz"
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            val unread = ArrayList<String>()
+            assertEquals(listOf("/net/s1/Shelf/One.cbz"), RebuildTargets.of(emptyList(), listOf(Remotes.file("/net/s1/Shelf")), { unread += it.name }))
+            assertEquals(listOf("Part"), unread)
         } finally {
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }

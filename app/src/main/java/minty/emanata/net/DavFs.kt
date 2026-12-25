@@ -77,13 +77,14 @@ class DavFs(
 
     override fun list(path: String): List<RemoteStat> = list(path) {}
 
-    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is, by the folder's own name. */
+    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is. */
     override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val url = urlOf(path, folder = true)
-        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
-            if (status !in GONE) unread(hrefSegments(href).lastOrNull() ?: share.name)
-        }
         val base = segmentsOf(url)
+        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
+            val of = hrefSegments(href)
+            if (status !in GONE) unread(if (of.isEmpty() || of == base) RemoteFs.ITSELF else of.last())
+        }
         val self = entries.indexOfFirst { hrefSegments(it.href) == base }.takeIf { it >= 0 } ?: 0
         return entries.withIndex().mapNotNull { (i, e) ->
             if (i == self) return@mapNotNull null
@@ -92,13 +93,21 @@ class DavFs(
         }
     }
 
+    /** Fails when the server tells only an error of it, but not that it is gone ([GONE]). */
     override fun stat(path: String): RemoteStat? = try {
-        propfind(urlOf(path, folder = false), depth = 0, body = DavXml.PROPS, path = path)
-            .firstOrNull()?.let { statOf(path.substringAfterLast('/'), it) }
+        var error: Int? = null
+        val told = propfind(urlOf(path, folder = false), depth = 0, body = DavXml.PROPS, path = path) { _, status -> error = status }.firstOrNull()
+        if (told == null) error?.takeIf { it !in GONE }?.let { throw untold(it) }
+        told?.let { statOf(path.substringAfterLast('/'), it) }
     } catch (e: RemoteException) {
         if (e.reason != RemoteException.Reason.MISSING) throw e
         null
     }
+
+    /** The failure for one file or folder the server answers for with [status] alone. */
+    private fun untold(status: Int) = RemoteException(
+        if (status == 401 || status == 403) RemoteException.Reason.DENIED else RemoteException.Reason.UNREACHABLE, "HTTP $status", oneFile = true
+    )
 
     /** What files on the share are read over ([HttpFile]). */
     private val server = object : HttpFile.Server {

@@ -328,6 +328,7 @@ class RemotesTest {
         Remotes.serve(listOf(FakeRemoteFs.share())) {
             object : RemoteFs by fake {
                 override fun list(path: String) = names.map { RemoteStat(it, false, 1, 0, 0) }
+                override fun list(path: String, unread: (name: String) -> Unit) = list(path)
             }
         }
         assertEquals(listOf("ok.cbz", ".hidden"), Remotes.list("/net/s1").map { it.name })

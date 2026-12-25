@@ -33,6 +33,7 @@ import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -321,12 +322,28 @@ class CleanupSharesTest {
         assertTrue(activity.findViewById<TextView>(R.id.similar_text).text.toString().startsWith(context.getString(R.string.share_unreachable_named, "Share A")))
     }
 
+    /** Samba lists a link to a folder as that folder: its books are the ones found where it points. */
+    @Test
+    fun aFolderThatIsALinkIsNotLookedThrough() {
+        fake.links += "fourth"
+        val (_, list) = launch()
+        val shown = (0 until list.adapter!!.itemCount).flatMap { texts(list.row(it)) }
+        assertFalse(shown.toString(), shown.any { "fourth" in it })
+    }
+
+    private fun texts(view: View): List<String> = when (view) {
+        is TextView -> listOf(view.text.toString())
+        is android.view.ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
     @Test
     fun aFolderTheShareKeepsClosedDoesNotCountAsOutOfReach() {
         val fs = fake
         Remotes.serve(listOf(FakeRemoteFs.share())) {
             object : RemoteFs by fs {
                 override fun list(path: String) = if (path == "third") throw RemoteException(RemoteException.Reason.DENIED) else fs.list(path)
+                override fun list(path: String, unread: (name: String) -> Unit) = list(path)
             }
         }
         val (activity, list) = launch()

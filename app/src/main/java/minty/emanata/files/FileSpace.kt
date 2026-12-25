@@ -209,12 +209,7 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     override fun list(path: String): List<Node> = Remotes.list(path).map(::nodeOf)
 
-    override fun listWhole(path: String): List<Node> {
-        var unread: String? = null
-        val listed = Remotes.list(path) { name -> if (unread == null) unread = name }
-        unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
-        return listed.map(::nodeOf)
-    }
+    override fun listWhole(path: String): List<Node> = wholeOf(path).map(::nodeOf)
 
     private fun nodeOf(f: RemoteFile): Node {
         val s = f.stat()
@@ -259,6 +254,16 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     /** WebDAV copies a file in one COPY; SMB in pieces. */
     override val copyStops: Boolean get() = Remotes.share(id)?.kind != ShareKind.WEBDAV
+
+    companion object {
+        /** The entries of folder [path] on a share, failing when the share lists anything there without telling what it is. */
+        fun wholeOf(path: String): List<RemoteFile> {
+            var unread: String? = null
+            val listed = Remotes.list(path) { name -> if (unread == null) unread = name }
+            unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
+            return listed
+        }
+    }
 }
 
 /** Up to [count] bytes as [read] gives them, told the bytes to fill and how many it did; it returns 0 or less at the end. */

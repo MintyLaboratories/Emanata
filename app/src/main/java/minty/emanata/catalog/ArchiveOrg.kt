@@ -221,12 +221,12 @@ class ArchiveOrg(
     /** What a link leads to: a [book], null for the item itself, at page [page] from 0, null for where it was left. */
     data class Found(val book: CatalogBook?, val page: Int?)
 
-    /** The file [book] of item [id] is known by: the one uploaded, or a scan's page ZIP. */
+    /** The file [book] of item [id] is known by: the one uploaded, or a scan's page images. */
     private fun fileOf(book: CatalogBook, id: String) = book.identity.removePrefix("$id/")
 
-    private fun stemOf(book: CatalogBook, id: String) = fileOf(book, id).let { if (isScan(it)) it.removeSuffix(ArchiveItem.PAGES) else it.substringBeforeLast('.') }
+    private fun stemOf(book: CatalogBook, id: String) = fileOf(book, id).let { ArchiveItem.scanOf(it) ?: it.substringBeforeLast('.') }
 
-    private fun isScan(file: String) = file.endsWith(ArchiveItem.PAGES)
+    private fun isScan(file: String) = ArchiveItem.scanOf(file) != null
 
     /**
      * Where page [page] of the Archive's web reader is in [book] of item [id], or in its file with

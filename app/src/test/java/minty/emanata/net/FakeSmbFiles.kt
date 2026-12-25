@@ -30,6 +30,9 @@ internal class FakeSmbFiles(private val dir: File) {
      */
     val links = ConcurrentHashMap.newKeySet<String>()
 
+    /** Reparse tags by path: of links listed as such, as Windows does, and of files stored another way. */
+    val tags = ConcurrentHashMap<String, Long>()
+
     /** Files marked read-only, by their paths: renamed, but not deleted. */
     val marked = ConcurrentHashMap.newKeySet<String>()
 
@@ -174,7 +177,8 @@ internal class FakeSmbFiles(private val dir: File) {
         val f = o.file
         val basic: ByteBuffer.() -> Unit = {
             repeat(4) { putLong(time(f)) }
-            putInt(if (o.asLink) LINK else attributes(f) or if (rel(f) in marked) READ_ONLY else 0).putInt(0)
+            val stored = tags[rel(f)].let { it != null && it != LINK_TAG }
+            putInt(if (o.asLink) LINK else attributes(f) or (if (rel(f) in marked) READ_ONLY else 0) or if (stored) LINK else 0).putInt(0)
         }
         val standard: ByteBuffer.() -> Unit = {
             putLong(size(f)).putLong(size(f)).putInt(1).put(0).put(if (f.isDirectory) 1 else 0).putShort(0)
@@ -208,7 +212,9 @@ internal class FakeSmbFiles(private val dir: File) {
             body((104 + name.size + 7) / 8 * 8) {
                 putInt(0).putInt(0)
                 repeat(4) { putLong(time(f)) }
-                putLong(size(f)).putLong(size(f)).putInt(attributes(f)).putInt(name.size).putInt(0)
+                val tag = tags[rel(f)]
+                val told = if (tag == LINK_TAG) 0 else size(f)
+                putLong(told).putLong(told).putInt(attributes(f) or if (tag != null) LINK else 0).putInt(name.size).putInt((tag ?: 0).toInt())
                 put(0).put(0).put(ByteArray(24)).putShort(0).putLong(0).put(name)
             }
         }
@@ -263,6 +269,12 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val OPEN_REPARSE_POINT = 0x200000
         private const val LINK = 0x400
         private const val READ_ONLY = 0x1
+
+        /** The reparse tags of a symbolic link, of a deduplicated file, and of a file and a folder tiered to a cloud. */
+        const val LINK_TAG = 0xA000000CL
+        const val DEDUPLICATED_TAG = 0x80000013L
+        const val TIERED_TAG = 0x8000001EL
+        const val TIERED_FOLDER_TAG = 0x90000027L
 
         private const val FILE_SYSTEM = 2
         private const val BASIC = 4

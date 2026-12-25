@@ -65,7 +65,7 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 | **Repack as CBZ** | CBR, CB7 and CBT books, likewise | Where nothing selected on the device can be written |
 | **Embed metadata** | Books on the device and [on shares](#embed-metadata-in-place) | Where nothing selected can be written |
 
-- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
+- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list, or not whole, is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
 - A share's marks are read for at most 2 seconds, and only where reading books on shares to find duplicates is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - None of them waits for a charger.
@@ -264,8 +264,8 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
 - A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
-- Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
-- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The message names it, and nothing is copied.
+- Links (junctions, symbolic links) are neither copied nor followed when deleting. Files a Windows server deduplicated, compressed or moved to slower storage or a cloud are no links. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
+- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The same goes for a folder from another app that did not come whole, holds two items of one name, or one without a name. The message names it, and nothing is copied.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
@@ -470,6 +470,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. The message names either and says that what's left is still there; the CBZ is complete.
 - With Replace, the CBZ there is read once before the upload: its bytes tell it where a server gives renamed files a new time. This read doesn't count toward what is asked about on a metered connection.
 - A CBZ that can't be written back goes to the Converted folder. The folder on the share and everything kept for it stay as they were.
+- A folder in which the share or app lists something but tells nothing of it, or that did not come whole, is not packed. The message names it.
 - On SMB, a folder that is a link is not packed and written back, nor one with a linked folder in it. A linked folder inside a dot-folder is left out and keeps the folder. A linked image is packed, and only the link goes. A WebDAV server does not tell links.
 - Should the app stop while the folder goes, the CBZ is there and the rest of the folder stays.
 
@@ -922,6 +923,7 @@ Kept of it are a hash, the page names and the file name.
 
 - It walks archives and PDFs.
 - Known files cost no reads. An unseen file is read only when its size is a missing book's (several at once).
+- A linked folder on a share is looked through where the server lists it as a folder, as Samba does; one that leads back to a folder it is in is not gone round again.
 - Loose images, books opened from outside every location and books of unknown size are looked for where they were.
 - A book found elsewhere notes where.
 
@@ -931,6 +933,7 @@ Books found nowhere are listed for review before anything is forgotten.
 
 - Books last seen in a location not reachable now (a share offline, also one that goes offline during the scan, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
 - Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
+- Also unticked: books last seen in a folder the server lists as a link, as Windows does. The scan doesn't go in there.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.
 - The list may be old by the time you tap Forget, so each selected book is looked at again first. One that is back, was seen elsewhere since or has other data now is not forgotten, nor is one whose location can't be reached. The message counts those forgotten.

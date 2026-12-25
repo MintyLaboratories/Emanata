@@ -360,8 +360,10 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         return getString(LocationSheet.failureTextNamed(why, share), share.name)
     }
 
-    /** True for a symbolic link, on the device or on a share (as its listing says). */
-    private fun isLink(f: File): Boolean = if (f is RemoteFile) f.stat()?.isLink == true else Files.isSymbolicLink(f.toPath())
+    /** True for a symbolic link, on the device or on a share; a folder there is asked itself, as Samba lists a link to one as that folder. */
+    private fun isLink(f: File): Boolean = if (f is RemoteFile) {
+        f.stat()?.isLink == true || f.isDirectory && runCatching { Remotes.isLink(f.path) }.getOrDefault(false)
+    } else Files.isSymbolicLink(f.toPath())
 
     /**
      * [f]'s bytes for [Duplicates]: a share's file read in place, each piece asked for at once.

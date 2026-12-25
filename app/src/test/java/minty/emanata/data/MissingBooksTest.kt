@@ -5,6 +5,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFs
+import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
 import minty.emanata.testing.bookId
@@ -74,6 +77,78 @@ class MissingBooksTest {
         assertEquals(to.path, library.pathOf(moved.id))
         assertEquals(there.path, library.pathOf(there.id))
         assertNull(BookIds.known(other.path, other.length(), other.lastModified()))
+    }
+
+    /** Samba lists a link to a folder as that folder, around in a circle until it gives up. */
+    @Test
+    fun aLinkBackToItsOwnFolderOnAShareEndsNoScan() {
+        val shared = tmp.newFolder("share")
+        val fake = FakeRemoteFs(shared)
+        File(shared, "Series/Around").mkdirs()
+        File(shared, "Series/a.cbz").writeBytes(ByteArray(300) { it.toByte() })
+        val around = object : RemoteFs by fake {
+            override fun isLink(path: String) = path.endsWith("/Around")
+            override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
+                if (path.split("/Around").size > 41) throw RemoteException(RemoteException.Reason.MISSING, path)
+                return fake.list(path.replace("/Around", ""), unread)
+            }
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { around }
+        try {
+            val file = Remotes.file("/net/s1/Series/a.cbz")
+            val book = BookRef(bookId(file), file.path)
+            library.setRead(book, true)
+            val share = MissingBooks.Location(BookLocation.of("/net/s1"), "Share A", "/net/s1")
+            assertEquals(emptyList<String>() to 1, MissingBooks(library, listOf(share)).run()!!.let { it.skipped to it.found })
+            File(shared, "Series/a.cbz").delete()
+            val gone = MissingBooks(library, listOf(share)).run()!!
+            assertEquals(listOf(book.id), gone.missing.map { it.id })
+            assertTrue(gone.complete)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** As a share whose folders are links to other disks. */
+    @Test
+    fun aBookRenamedInALinkedFolderOfAShareIsFound() = onShare { dir, fs, locations ->
+        fs.links += "Linked"
+        File(dir, "top.cbz").writeBytes(ByteArray(300) { 1 })
+        File(dir, "Linked/Inner").mkdirs()
+        val books = listOf("Linked/a.cbz", "Linked/Inner/b.cbz").mapIndexed { i, path ->
+            File(dir, path).writeBytes(ByteArray(400 + i) { (it * 3).toByte() })
+            BookRef(BookIds.of(Remotes.file("/net/s1/$path")), "/net/s1/$path").also { library.setRead(it, true) }
+        }
+        assertEquals(0, fs.openFiles.get())
+        assertTrue(File(dir, "Linked/a.cbz").renameTo(File(dir, "Linked/a 1.cbz")))
+        assertTrue(File(dir, "Linked/Inner/b.cbz").renameTo(File(dir, "Linked/b.cbz")))
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertEquals(emptyList<BookId>() to 2, result.missing.map { it.id } to result.found)
+        assertEquals(listOf("/net/s1/Linked/a 1.cbz", "/net/s1/Linked/b.cbz"), books.map { library.pathOf(it.id) })
+    }
+
+    /** As Windows lists links, which the scan does not go into. */
+    @Test
+    fun aBookLastSeenInAFolderListedAsALinkIsLeftUnticked() = onShare { dir, fs, locations ->
+        val told = object : RemoteFs by fs {
+            override fun list(path: String, unread: (name: String) -> Unit) = fs.list(path, unread).map { if (it.name == "Linked") it.copy(isLink = true) else it }
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { told }
+        File(dir, "top.cbz").writeBytes(ByteArray(300) { 1 })
+        val books = listOf("Linked/a.cbz", "Linked 2/b.cbz").mapIndexed { i, path ->
+            File(dir, path).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(400 + i) { (it * 3).toByte() })
+            BookRef(BookIds.of(Remotes.file("/net/s1/$path")), "/net/s1/$path").also { library.setRead(it, true) }
+        }
+        assertEquals(0, fs.openFiles.get())
+        assertTrue(File(dir, "Linked/a.cbz").renameTo(File(dir, "Linked/a 1.cbz")))
+        assertTrue(File(dir, "Linked 2/b.cbz").delete())
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue(result.complete)
+        assertEquals(books.map { it.id }.zip(listOf(false, true)).toMap(), result.missing.associate { it.id to result.ticked(it) })
     }
 
     @Test

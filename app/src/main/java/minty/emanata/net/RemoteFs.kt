@@ -13,7 +13,10 @@ interface RemoteFs : Closeable {
     /** The entries of folder [path], without `.` and `..`. */
     fun list(path: String): List<RemoteStat>
 
-    /** [list], where [unread] hears the name of each entry left out because the server lists it without telling what it is. */
+    /**
+     * [list], where [unread] hears the name of each entry left out because the server lists it without
+     * telling what it is, an empty one when it tells no name, and [ITSELF] when the folder did not come whole.
+     */
     fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> = list(path)
 
     /** What [path] is; null when nothing is there. */
@@ -106,6 +109,11 @@ interface RemoteFs : Closeable {
      * the caller copies through the device instead.
      */
     fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = false
+
+    companion object {
+        /** The folder listed, among the names left out. */
+        const val ITSELF = "."
+    }
 }
 
 /** A book's pages as its share serves them apart from its file ([RemoteFs.pages]). */

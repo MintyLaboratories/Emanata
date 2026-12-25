@@ -9,6 +9,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -67,6 +68,12 @@ class MissingBooks(
         fun inBare(book: Missing): Boolean = book.seen?.location in bare
     }
 
+    /** A folder to walk, inside folders told apart by what they hold: their [Listing.mark]s ([above]). */
+    private class Folder(val path: String, val above: List<Int>)
+
+    /** What a folder holds: its [entries]; two folders on a share holding the same have one [mark]. */
+    private class Listing(val entries: List<Listed>, val mark: Int = 0)
+
     /** A file found by the walk. */
     private class Entry(val path: String, val size: Long, val modified: Long)
 
@@ -79,6 +86,9 @@ class MissingBooks(
 
     /** What is at a book's last-seen path: a file or not, and its ID; null for a file that could not be [read], or for another than the book. */
     private class AtPath(val present: Boolean, val id: BookId?, val read: Boolean = true)
+
+    /** Folders on shares listed as links, which the walk leaves out. */
+    private val links: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private var folders = 0
     private var books = 0
@@ -200,7 +210,7 @@ class MissingBooks(
             }
             val why = when {
                 id in changed -> Why.CHANGED
-                id in unsure || sizes[id]?.let { it in unread } == true -> Why.UNREAD
+                id in unsure || sizes[id]?.let { it in unread } == true || links.any { s.path.startsWith("$it/") } -> Why.UNREAD
                 else -> Why.GONE
             }
             missing += Missing(id, s, kept.getValue(id), why)
@@ -305,23 +315,26 @@ class MissingBooks(
      */
     private fun walk(location: Location): List<Entry>? {
         val out = ArrayList<Entry>()
-        var level = listOf(location.root)
+        var level = listOf(Folder(location.root, emptyList()))
         val pool = pool()
         try {
             while (level.isNotEmpty()) {
                 if (!alive()) return null
                 val listed = try {
-                    pool.invokeAll(level.map { dir -> Callable { list(dir, top = dir == location.root) } }).map { it.get() }
+                    pool.invokeAll(level.map { folder -> Callable { list(folder, top = folder.path == location.root) } }).map { it.get() }
                 } catch (e: ExecutionException) {
                     return null
                 }
-                val next = ArrayList<String>()
-                for (e in listed.flatten()) {
-                    if (e.isDir) {
-                        // App folders hold no library; hidden ones are looked for where last seen.
-                        if (!e.name.startsWith(".") && !(e.name == "Android" && e.parent == location.root)) next += e.path
-                    } else if (!HiddenNames.isHidden(e.name, Remotes.isRemote(e.path)) && Formats.typeOf(e.name).let { it == EntryType.ARCHIVE || it == EntryType.PDF }) {
-                        out += Entry(e.path, e.size, e.modified)
+                val next = ArrayList<Folder>()
+                for ((folder, listing) in level.zip(listed)) {
+                    val above = folder.above + listing.mark
+                    for (e in listing.entries) {
+                        if (e.isDir) {
+                            // App folders hold no library; hidden ones are looked for where last seen.
+                            if (!e.name.startsWith(".") && !(e.name == "Android" && folder.path == location.root)) next += Folder(e.path, above)
+                        } else if (!HiddenNames.isHidden(e.name, Remotes.isRemote(e.path)) && Formats.typeOf(e.name).let { it == EntryType.ARCHIVE || it == EntryType.PDF }) {
+                            out += Entry(e.path, e.size, e.modified)
+                        }
                     }
                 }
                 folders += level.size
@@ -335,27 +348,30 @@ class MissingBooks(
         return out
     }
 
-    /** One entry of folder [parent]. */
-    private class Listed(val parent: String, val path: String, val name: String, val isDir: Boolean, val size: Long, val modified: Long)
+    /** One entry of a folder. */
+    private class Listed(val path: String, val name: String, val isDir: Boolean, val size: Long, val modified: Long)
 
     /**
-     * The entries of folder [dir], the [top] of a location or not; throws when a share's
+     * What [folder] holds, the [top] of a location or not; throws when a share's
      * folder or a location's top cannot be listed (a device folder below it that cannot be
-     * is taken as empty). Symbolic links are left out, so a loop cannot hang the walk.
+     * is taken as empty). What is listed as a symbolic link is left out. Samba lists a link to a folder
+     * as that folder: it is walked, unless it leads back to one it is in, so a loop cannot hang the walk.
      */
-    private fun list(dir: String, top: Boolean): List<Listed> {
+    private fun list(folder: Folder, top: Boolean): Listing {
+        val dir = folder.path
         if (Remotes.isRemote(dir)) {
-            return Remotes.list(dir).mapNotNull { f ->
-                val s = f.stat() ?: return@mapNotNull null
-                if (s.isLink) null else Listed(dir, f.path, f.name, s.isDirectory, s.size, s.modified)
-            }
+            val found = Remotes.list(dir).mapNotNull { f -> f.stat()?.let { f.path to it } }
+            val mark = found.mapTo(HashSet()) { (_, s) -> s.copy(created = 0) }.hashCode()
+            if (mark in folder.above && Remotes.isLink(dir)) return Listing(emptyList())
+            for ((path, s) in found) if (s.isLink && s.isDirectory) links += path
+            return Listing(found.filter { (_, s) -> !s.isLink }.map { (path, s) -> Listed(path, s.name, s.isDirectory, s.size, s.modified) }, mark)
         }
-        val files = File(dir).listFiles() ?: if (top) throw IOException("Cannot list $dir") else return emptyList()
-        return files.mapNotNull { f ->
+        val files = File(dir).listFiles() ?: if (top) throw IOException("Cannot list $dir") else return Listing(emptyList())
+        return Listing(files.mapNotNull { f ->
             if (Files.isSymbolicLink(f.toPath())) return@mapNotNull null
             val stat = FileStat.of(f)
-            Listed(dir, f.path, f.name, stat.isDirectory, stat.size, stat.lastModified)
-        }
+            Listed(f.path, f.name, stat.isDirectory, stat.size, stat.lastModified)
+        })
     }
 
     companion object {

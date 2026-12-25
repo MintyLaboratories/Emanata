@@ -253,6 +253,18 @@ class ArchiveOrgTest {
         }
     }
 
+    @Test
+    fun linksCountTheLeavesOfAScanReadFromItsPdf() {
+        archive.metadata(
+            "item-t", JSONObject().put("mediatype", "texts").put("title", "Scan"),
+            listOf(archive.file("scan_tif.zip", "original", "Single Page Processed TIFF ZIP"), archive.file("scan.pdf", "derivative", "Text PDF"))
+        )
+        archive.scandata("item-t", "scan", listOf(1 to false, 2 to true, 3 to true, 4 to false, 5 to true))
+        fun page(of: String) = catalog.find(ArchiveLink.of("https://archive.org/details/item-t/scan/page/$of")!!, folder("item-t"))
+        assertEquals("scan.pdf" to 1, page("n1").let { it.book!!.name to it.page })
+        assertEquals(2, page("leaf5").page)
+    }
+
     private fun scanDataAsked() = web.paths("archive.org").count { it.endsWith("_scandata.xml") }
 
     @Test

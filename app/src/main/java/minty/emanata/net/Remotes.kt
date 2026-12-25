@@ -10,6 +10,7 @@ import kotlinx.coroutines.asContextElement
 import minty.emanata.catalog.CatalogFs
 import minty.emanata.catalog.Catalogs
 import minty.emanata.data.BookId
+import minty.emanata.reader.BitmapUtils
 import minty.emanata.util.Timing
 import java.io.File
 import java.io.FilterInputStream
@@ -309,24 +310,40 @@ object Remotes {
         if (path !in stats) stats[path] = stat
     }
 
+    /** The name of the folder at [path] as shown: a share's root by the share's. */
+    private fun shownName(path: String): String = if (isRoot(path)) share(idOf(path)!!)?.name.orEmpty() else path.substringAfterLast('/')
+
     private fun isRoot(path: String) = isRemote(path) && relOf(path).isEmpty()
 
     /**
      * The entries of the folder at [path], their stats remembered; names no file can
      * have (empty, `.`, `..`, or holding `/`, `\` or NUL) are left out. Throws when
-     * the share fails. [unread] hears the names left out, and those of entries the server tells nothing of.
+     * the share fails, or gives nothing of a folder it can't list whole. [unread] hears the names left out,
+     * and those of entries the server tells nothing of, the folder's own for one without a name and for a
+     * folder that did not come whole: with any, the listing does not tell what is gone ([listedAt]). Of a
+     * folder that did not come whole, what was listed before is kept beside what came ([cachedList]).
      */
     fun list(path: String, unread: ((name: String) -> Unit)? = null): List<RemoteFile> {
         val base = path.trimEnd('/')
-        val all = Timing.span("share list") { call(path) { fs -> asked { if (unread == null) fs.list(relOf(path)) else fs.list(relOf(path), unread) } } }
+        var whole = true
+        var cut = false
+        val leftOut = { name: String ->
+            whole = false
+            if (name == RemoteFs.ITSELF) cut = true
+            unread?.invoke(if (name.isEmpty() || name == RemoteFs.ITSELF) shownName(base) else name)
+            Unit
+        }
+        val all = Timing.span("share list") { call(path) { fs -> asked { fs.list(relOf(path), leftOut) } } }
+        if (cut && all.isEmpty()) throw RemoteException(RemoteException.Reason.UNREACHABLE, "Not listed: $path", oneFile = true)
         val (found, unnamed) = all.partition { isName(it.name) }
-        if (unread != null) for (e in unnamed) if (e.name.isNotEmpty() && e.name != "." && e.name != "..") unread(e.name)
-        listings.put(base, found)
-        synchronized(this) { listedAt[base] = clock() }
+        for (e in unnamed) if (e.name != "." && e.name != "..") leftOut(e.name)
+        val names = if (cut) found.mapTo(HashSet()) { it.name } else emptySet()
+        listings.put(base, if (cut) found + listings.get(base).orEmpty().filter { it.name !in names } else found)
+        synchronized(this) { if (whole) listedAt[base] = clock() else listedAt -= base }
         return filesOf(base, found, fresh = true)
     }
 
-    /** When the folder at [path] was last listed from its share in this run, by [clock]; null when it was not. */
+    /** When the folder at [path] was last listed from its share in this run, by [clock]; null when it was not, or left anything out. */
     @Synchronized
     fun listedAt(path: String): Long? = listedAt[path.trimEnd('/')]
 
@@ -579,8 +596,12 @@ object Remotes {
     /** False when the file at [path] can be read only front to back ([RemoteFs.seekable]). */
     fun seekable(path: String): Boolean = call(path) { it.seekable(relOf(path)) }
 
-    /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. */
-    fun inputStream(path: String): InputStream = RemoteInputStream(open(path))
+    /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. One whose length is not told comes as [stream]. */
+    fun inputStream(path: String): InputStream = try {
+        RemoteInputStream(open(path))
+    } catch (e: LengthUnknown) {
+        stream(path)
+    }
 
     /**
      * Opens the file at [path] as a stream read to its end, as a copy reads it: in growing
@@ -610,8 +631,12 @@ object Remotes {
         }
     }
 
-    /** The whole file at [path], asked for at once ([RemoteInput.readFully]); for small files such as loose images. */
-    fun readBytes(path: String): ByteArray = open(path).use { input ->
+    /** The whole file at [path], asked for at once ([RemoteInput.readFully]), or as it comes ([stream]) when its length is not told; for small files such as loose images. */
+    fun readBytes(path: String): ByteArray = try {
+        open(path)
+    } catch (e: LengthUnknown) {
+        return stream(path).use { BitmapUtils.readCapped(it) }
+    }.use { input ->
         require(input.length <= Int.MAX_VALUE - 8) { "Too large: $path" }
         val bytes = ByteArray(input.length.toInt())
         var n = 0

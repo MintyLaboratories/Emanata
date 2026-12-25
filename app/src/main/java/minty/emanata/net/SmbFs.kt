@@ -113,14 +113,15 @@ class SmbFs(private val share: Share) : RemoteFs {
             d.list(smbPath(path))
                 .filter { it.fileName != "." && it.fileName != ".." }
                 .map {
-                    RemoteStat(
-                        it.fileName, isDirectory(it.fileAttributes), it.endOfFile, millis(it.lastWriteTime), millis(it.creationTime),
-                        isLink(it.fileAttributes)
-                    )
+                    val link = isLink(it.fileAttributes, it.eaSize)
+                    val dir = isDirectory(it.fileAttributes)
+                    // The size listed for a link is its own, not that of the file it points to.
+                    RemoteStat(it.fileName, dir, if (link && !dir) -1 else it.endOfFile, millis(it.lastWriteTime), millis(it.creationTime), link)
                 }
         }
     }
 
+    /** What a link points to is told, so nothing found this way is one. */
     override fun stat(path: String): RemoteStat? = try {
         call { d ->
             val info = d.getFileInformation(smbPath(path))
@@ -128,7 +129,7 @@ class SmbFs(private val share: Share) : RemoteFs {
             val dir = info.standardInformation.isDirectory || isDirectory(basic.fileAttributes)
             RemoteStat(
                 path.substringAfterLast('/'), dir, if (dir) 0 else info.standardInformation.endOfFile,
-                millis(basic.lastWriteTime), millis(basic.creationTime), isLink(basic.fileAttributes)
+                millis(basic.lastWriteTime), millis(basic.creationTime)
             )
         }
     } catch (e: RemoteException) {
@@ -276,14 +277,26 @@ class SmbFs(private val share: Share) : RemoteFs {
     private fun entryAt(p: String): Entry = call { d ->
         d.open(
             p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
-        ).use { entryOf(p, it.getFileInformation(FileBasicInformation::class.java).fileAttributes) }
+        ).use {
+            val attributes = it.getFileInformation(FileBasicInformation::class.java).fileAttributes
+            entryOf(p, attributes, if (isLink(attributes)) tagOf(d, p) else 0)
+        }
+    }
+
+    /** The reparse tag of what is at [p], as its folder lists it; 0 when that does not tell one. */
+    private fun tagOf(d: DiskShare, p: String): Long = try {
+        val name = p.substringAfterLast('\\')
+        d.list(p.substringBeforeLast('\\', ""), name)
+            .firstOrNull { it.fileName.equals(name, ignoreCase = true) && isLink(it.fileAttributes) }?.eaSize ?: 0
+    } catch (e: SMBApiException) {
+        0
     }
 
     override fun isLink(path: String): Boolean = entryAt(smbPath(path)).isLink
 
     /** The entries of folder [dir], by their paths inside the share; each folder asked itself whether it is a link, as Samba lists one as the folder it points to. */
     private fun entriesOf(dir: String): List<Entry> = call { d ->
-        d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes) }
+        d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes, it.eaSize) }
     }.map { if (it.isDirectory && !it.isLink) entryAt(it.path) else it }
 
     /**
@@ -1304,10 +1317,21 @@ class SmbFs(private val share: Share) : RemoteFs {
 
         private fun isDirectory(attributes: Long) = attributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
 
-        /** True for a reparse point: a junction, symbolic link or mount point. */
-        private fun isLink(attributes: Long) = attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
+        /**
+         * True for a reparse point: a junction, symbolic link or mount point; not for a file or folder the
+         * server only stores another way, as its [tag] tells, which a listing gives as the size of extended attributes (0: not told).
+         */
+        private fun isLink(attributes: Long, tag: Long = 0) =
+            attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L && tag !in STORED_TAGS && tag and CLOUD_MASK != CLOUD_TAG
 
-        private fun entryOf(path: String, attributes: Long) = Entry(path, isDirectory(attributes), isLink(attributes))
+        /** Reparse tags of files stored another way: deduplicated, single instance, compressed by the system, moved to slower storage, tiered by Azure File Sync (and its folders). */
+        private val STORED_TAGS = setOf(0x80000013L, 0x80000007L, 0x80000017L, 0xC0000004L, 0x80000006L, 0x8000001EL, 0x90000027L)
+
+        /** The reparse tag of what a sync app keeps in a cloud, but for the digit under [CLOUD_MASK] that varies. */
+        private const val CLOUD_TAG = 0x9000001AL
+        private const val CLOUD_MASK = 0xFFFF0FFFL
+
+        private fun entryOf(path: String, attributes: Long, tag: Long = 0) = Entry(path, isDirectory(attributes), isLink(attributes, tag))
 
         /**
          * Deletes [top] with everything inside, deepest first: a folder's entries from

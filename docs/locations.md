@@ -204,10 +204,11 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 **Add location…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
 
 - It is browsed and read like a share: crumbs, favorites, history, bookmarks, thumbnails and the reader work the same.
-- It is read-only: rename, delete, move, copy and New folder say so.
+- It is read-only: rename, delete, move and New folder say so. Its books and folders can be copied out.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
-- A `/` in a name, which some cloud drives allow, shows as `_`.
-- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
+- A `/` or `\` in a name, which some cloud drives allow, shows as `_`. Of two items with one name, only the first shows.
+- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is. So is one the app says it could not list whole. One of which nothing came fails to open, and what was listed before stays kept. A book not among what came does not count as missing.
+- One folder or file the app refuses or fails to give fails alone; the rest stays readable.
 - Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
 - Backups leave these folders out: the access belongs to this device.
@@ -247,7 +248,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 | CBZ | In place, page by page, as uploaded |
 | PDF, CBR, CB7, CBT | From the page images the Archive made of it (JPEG 2000), page by page. A downloaded copy may look slightly better |
 | A book the Archive made no page images of | As from a WebDAV share |
-| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included |
+| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included. A scan with TIFF images, or images in a TAR, is read from the PDF made of it |
 
 - Favorites, history, bookmarks and thumbnails work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
 - The next chapter is the next book of the item, by name.

@@ -545,7 +545,7 @@ internal class RandomConversionsTest {
         private fun kept(id: BookId, leaves: List<Leaf>): Kept {
             val hidden = library.hiddenPages(id)
             fun page(i: Int) = leaves.getOrNull(i)?.n ?: -1
-            fun shown(p: Int) = page(HiddenPages.toBook(p, hidden))
+            fun shown(p: Int) = page(HiddenPages.shown(leaves.size, hidden).getOrElse(p) { -1 })
             val spreads = library.spreadOverrides(id)
             return Kept(
                 library.isFavorite(id), library.isRead(id), hidden.map(::page).toSet(), library.bookmarksFor(id).associate { shown(it.page) to it.note },

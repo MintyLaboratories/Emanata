@@ -224,11 +224,11 @@ object RemoteCache {
 
     /**
      * The name [file]'s copy or kept pages go by: a hash of its Book ID, found by reading its
-     * ends when unknown and [read] says so; else of its path, size and time ([pathName]).
+     * ends when unknown and [read] says so; else, or found replaced then, of its path, size and time ([pathName]).
      */
     private fun nameOf(file: RemoteFile, stat: RemoteStat, read: Boolean): String {
         BookIds.load()
-        val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file) else null
+        val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file)?.takeIf { file.stat()?.modified == stat.modified } else null
         return id?.let { nameOf(it) } ?: pathName(file.path, "${file.path}|${stat.size}|${stat.modified}")
     }
 

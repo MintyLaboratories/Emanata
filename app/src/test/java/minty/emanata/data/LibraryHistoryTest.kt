@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +50,23 @@ class LibraryHistoryTest {
         assertEquals(BOOKS, library.history().size)
         assertEquals(15, library.history().first { it.id == book(0).id }.page)
         assertEquals(book(0).id, library.history().first().id)
+    }
+
+    @Test
+    fun theBookReadLastIsFoundWithoutTheRowsAfterIt() {
+        assertNull(library.lastRead())
+        for (i in 0 until 3) read(i)
+        assertEquals(library.history().first(), library.lastRead())
+        val rows = sp.getString("history", null)!!
+        // Books not known to be anywhere are passed over; what comes after the one found is not looked at.
+        val unseen = """{"id":"00000000000000ff","name":"x","page":1,"total":2,"time":3}"""
+        sp.edit().putString("history", "[$unseen,$unseen," + rows.substring(1, rows.indexOf('}') + 1) + ",{cut off").commit()
+        assertEquals(book(2).id, library.lastRead()?.id)
+        assertTrue(library.history().isEmpty())
+        for (none in listOf("[]", "[$unseen]", "", "{}", "[$unseen,")) {
+            sp.edit().putString("history", none).commit()
+            assertNull(none, library.lastRead())
+        }
     }
 
     @Test

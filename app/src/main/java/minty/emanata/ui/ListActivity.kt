@@ -979,7 +979,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun offerResume() {
         val mode = prefs.startupResume
         if (mode == ResumeMode.NO) return
-        val last = library.history().firstOrNull { it.path.isNotEmpty() } ?: return
+        val last = library.lastRead() ?: return
         if (library.isFinished(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return

@@ -388,7 +388,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The item on screen in paged reading: a page, a pair, or one half of a page. */
     private var currentItem = 0
 
-    /** The page read as turning the screen paired it, while its pair shows; -1 for none ([onConfigurationChanged]). */
+    /** The page read or gone to, while a screen shows it with another: a layout that parts them comes back to it. -1 for none. */
     private var pairedPage = -1
 
     /** The page to show by its second half, now or once found to be split in two, until the reader leaves it; -1 for none. */
@@ -971,7 +971,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val ref = book() ?: return
         val src = source ?: return
         val count = HiddenPages.bookCount(src)
-        val page = HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1))
+        val page = HiddenPages.bookIndex(src, pageRead().coerceIn(0, src.pageCount - 1))
         stopAutoScroll()
         flushInPlace()
         saveHistory()
@@ -1013,8 +1013,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The place on screen in the open book [src] at [path], for it to open at again. */
     private fun placeIn(src: PageSource, path: String): Carry {
         val second = secondHalfOf == currentIndex || mode == MODE_PAGED && currentItem > pageToItem(currentIndex)
-        return Carry(path, HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)), openedCharset, second)
+        return Carry(path, HiddenPages.bookIndex(src, pageRead().coerceIn(0, src.pageCount - 1)), openedCharset, second)
     }
+
+    /** The page read: of two on a screen the one come to, which is not always the first ([pairedPage]). */
+    private fun pageRead(): Int = if (pairedPage >= 0) pairedPage else currentIndex
 
     /**
      * Takes in what was done to the library elsewhere (Settings, another window): restored or cleared, the book
@@ -3321,7 +3324,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * A [fresh] layout, one the reader asked for, takes every seam found so far
      * ([relayout]). The pages the old adapter decoded show at once in the new one, the one
      * on screen where it was: as far down a strip, at the same half of a split page, and as
-     * zoomed while the pages lie as they did.
+     * zoomed while the pages lie as they did. A page paired, or its half shown whole, is come
+     * back to by the next layout that parts them ([pairedPage], [secondHalfOf]).
      * These are only emitted from the UI thread.
      */
     private fun attach(fresh: Boolean = true, laid: PageLayout? = null) {
@@ -3334,6 +3338,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() && shownCrop == cropOn() }?.shownOf(src)
         val place = stripPlace()
         val part = if (pager.adapter == null) null else layout.parts(currentItem, src.pageCount).filterNotNull().singleOrNull()
+        if (pairedPage >= 0) currentIndex = pairedPage
+        else if (part != null && currentItem > pageToItem(currentIndex)) secondHalfOf = currentIndex
         pager.adapter = null
         vertical.adapter = null
         // The new adapter reads the same chapters: they must stay open, but for one read past.
@@ -3348,6 +3354,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val shownPage = layout.shownPage(currentIndex)
         if (secondHalfOf == currentIndex) secondHalfOf = shownPage
         currentIndex = shownPage
+        pairedPage = -1
         val ahead = pagesAhead()
         shownAhead = ahead
         val a = PageAdapter(
@@ -3405,8 +3412,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (!started) a.pauseAi()
         adapter = a
 
-        val item = if (secondHalfOf == currentIndex) layout.lastItemOf(currentIndex)
-        else part?.takeIf { it.page == currentIndex }?.let(layout::itemOf) ?: pageToItem(currentIndex)
+        val item = part?.takeIf { it.page == currentIndex }?.let(layout::itemShowing)
+            ?: if (secondHalfOf == currentIndex) layout.lastItemOf(currentIndex) else pageToItem(currentIndex)
         currentItem = item
         // The roll-on chapter travels with the reader: adapters are rebuilt for
         // every layout change, so the already-opened source is laid in again.
@@ -3432,6 +3439,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // An open preview strip follows the new layout.
         if (seekPanel.visibility == View.VISIBLE) seekPreviews?.show(seekCells(src), item)
         onPageChanged()
+        if (mode == MODE_PAGED && !layout.alone(item, src.pageCount)) pairedPage = shownPage
         // A new direction may make it read as manga, or no longer.
         syncAiKind()
     }
@@ -3731,12 +3739,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (source != null && useSpread() != spread) {
-            if (pairedPage >= 0) currentIndex = pairedPage
-            // Split in two but shown whole in a spread, a page is come back to by the half read.
-            else if (mode == MODE_PAGED && currentItem > pageToItem(currentIndex)) secondHalfOf = currentIndex
-            val read = currentIndex
             attach()
-            pairedPage = if (spread) read else -1
             syncSheet()
         }
         // In landscape no page is drawn turned, so none locks the screen.
@@ -3826,6 +3829,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (mode == MODE_PAGED) showItem(item) else showInStrip(listItem())
         seek.progress = item
         onPageChanged()
+        pairedPage = if (mode == MODE_PAGED && currentIndex != page && pageToItem(page) == item) page else -1
     }
 
     /** Shows [item] in the pager; a tall page there from its top, or its bottom when turned [back] to. */
@@ -3858,9 +3862,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 if (mode == MODE_PAGED) showItem(item, back) else showInStrip(listItem())
                 seek.progress = item
                 onPageChanged()
+                pairedPage = -1
             }
         }
     }
+
 
     /**
      * Moves [delta] items (pages, spreads, or halves of a page) from the current one; a tall

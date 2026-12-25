@@ -833,7 +833,64 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun twoPagesOnAndOffAgainKeepsThePageRead() {
+        val viewer = openAt(book(pages(8)), 4)
+        viewer.sizesRead()
+        val sheet = ReaderSheet(viewer)
+        sheet.tap(R.id.btn_two_on)
+        // [1] [2 3] [4 5] …, then [1 2] [3 4] [5 6] … and back.
+        assertEquals("4 / 8", viewer.indicator())
+        repeat(2) { sheet.tap(R.id.sheet_first_alone) }
+        assertEquals("4 / 8", viewer.indicator())
+        sheet.tap(R.id.btn_two_off)
+        assertEquals("5 / 8", viewer.indicator())
+        sheet.dialog.dismiss()
+    }
+
+    @Test
+    fun aPageGoneToBesideAnotherIsTheOneReadOncePagesPartAgain() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = openAt(book(pages(8)), 0)
+        viewer.sizesRead()
+        val sheet = ReaderSheet(viewer)
+        val book = File(dir, "Tale 001.cbz")
+        Library(context).addBookmark(Bookmark(book.absolutePath, book.name, 4, "", 1, bookId(book)))
+        shadowOf(viewer)
+.clickMenuItem(R.id.menu_bookmark_list)
+        idle()
+        shadowOf((latestDialogOf(viewer) as AlertDialog).listView).performItemClick(0)
+        idle()
+        assertEquals("4 / 8", viewer.indicator())
+        sheet.tap(R.id.btn_two_off)
+        assertEquals("5 / 8", viewer.indicator())
+        // Turned to another pair and back, a pair is read from its first page.
+        sheet.tap(R.id.btn_two_on)
+        viewer.next()
+        viewer.previous()
+        sheet.tap(R.id.btn_two_off)
+        assertEquals("4 / 8", viewer.indicator())
+        sheet.dialog.dismiss()
+    }
+
+    @Test
+    fun mergedAndSplitAgainAWidePageShowsTheHalfRead() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        val viewer = openAt(book(numbered(1, 6), setOf("Tale 001-003")), 2)
+        viewer.sizesRead()
+        viewer.next()
+        assertEquals("4 / 7", viewer.indicator())
+        val sheet = ReaderSheet(viewer)
+        sheet.tap(R.id.btn_spreads_merge)
+        assertEquals("3 / 6", viewer.indicator())
+        sheet.tap(R.id.btn_spreads_split)
+        assertEquals("4 / 7", viewer.indicator())
+        sheet.dialog.dismiss()
+    }
+
+    @Test
     fun turningTheScreenThereAndBackKeepsTheHalfRead() {
+
         prefs.twoPage = TwoPage.LANDSCAPE
         prefs.spreads = SpreadDisplay.SPLIT
         prefs.widePages = WidePages.NOTHING

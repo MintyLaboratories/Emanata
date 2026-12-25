@@ -171,6 +171,28 @@ class RemoteCacheTest {
         assertFalse(two.exists())
     }
 
+    /** Written over at the same size once its ID was found, before it is opened for copying. */
+    @Test
+    fun aCopyOfAFileReplacedAfterItsIdWasFoundIsKeptByItsOwn() {
+        val file = File(share, "2.cbr")
+        val old = file.copyTo(File(tmp.newFolder("aside"), "old.cbr"))
+        val new = ByteArray(2000) { (it * 7).toByte() }
+        BookIds.of(remote("2.cbr"))
+        fake.step = { what, done ->
+            if (what == "open 2.cbr" && !done) {
+                file.writeBytes(new)
+                file.setLastModified(file.lastModified() + 60_000)
+            }
+        }
+        val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir)
+        fake.step = { _, _ -> }
+        assertArrayEquals(new, copy.readBytes())
+        assertEquals(copy, RemoteCache.cached(remote("2.cbr"), cacheDir))
+        old.copyTo(File(share, "old.cbr"))
+        assertArrayEquals("the old version elsewhere", old.readBytes(), RemoteCache.fetch(remote("old.cbr"), cacheDir).readBytes())
+        assertEquals("found anew", copy, RemoteCache.fetch(remote("2.cbr"), cacheDir))
+    }
+
     @Test
     fun aFileLargerThanTheCacheIsRefused() {
         RemoteCache.limitBytes = 2500

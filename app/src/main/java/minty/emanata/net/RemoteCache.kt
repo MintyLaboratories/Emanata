@@ -230,13 +230,14 @@ object RemoteCache {
     }
 
     /**
-     * Where [part], the whole copy of [file] just fetched, is kept: [target], unless that
-     * is named by path because the ID was unknown (a share sending files only whole is
-     * never read for it), in which case it is found from the copy and named by it.
+     * Where [part], the whole copy of [file] just fetched, is kept: [target], unless that is named by path as
+     * the ID was unknown (a share sending files only whole is never read for it), or the file was replaced after its
+     * ID was found: then the copy's own ID names it. A catalog may call its book by another ID than its file's.
      */
     private fun idNamed(file: RemoteFile, stat: RemoteStat, part: File, target: File): File {
-        val id = BookIds.known(file.path, stat.size, stat.modified) ?: try {
-            BookIds.ofCopy(file, stat.size, stat.modified, part)
+        val id = try {
+            BookIds.known(file.path, stat.size, stat.modified)?.takeIf { Remotes.isCatalog(file.path) || it == BookIds.peek(part) }
+                ?: BookIds.ofCopy(file, stat.size, stat.modified, part)
         } catch (e: IOException) {
             return target
         }

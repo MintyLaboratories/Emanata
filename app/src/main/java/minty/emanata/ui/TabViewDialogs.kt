@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.LayoutRes
 import androidx.annotation.StringRes
@@ -133,15 +134,17 @@ object TabViewDialogs {
     fun showDensity(context: Context, prefs: Prefs, tab: String, onChange: () -> Unit = {}): AlertDialog =
         showView(context, R.layout.view_density, R.string.list_density) { bindDensity(it, prefs, tab, onChange) }
 
-    /** A dialog titled [title] with [layout], set up by [bind], and Done. */
+    /** A dialog titled [title] with [layout], set up by [bind], and Done; it scrolls where it is too high for the window. */
     private fun showView(context: Context, @LayoutRes layout: Int, @StringRes title: Int, bind: (View) -> Unit): AlertDialog {
-        val root = LayoutInflater.from(context).inflate(layout, null)
+        val scroll = ScrollView(context)
+        val root = LayoutInflater.from(context).inflate(layout, scroll, false)
         val pad = (context.resources.displayMetrics.density * 24).toInt()
         root.setPadding(pad, pad / 2, pad, 0)
         bind(root)
+        scroll.addView(root)
         return AlertDialog.Builder(context)
             .setTitle(title)
-            .setView(root)
+            .setView(scroll)
             .setPositiveButton(R.string.done, null)
             .show()
     }

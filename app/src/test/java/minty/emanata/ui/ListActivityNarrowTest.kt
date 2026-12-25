@@ -348,6 +348,26 @@ class ListActivityNarrowTest {
         }
     }
 
+    @Test
+    fun everyGridColumnsChoiceIsReachedInALowWindowWithLargeText() {
+        val activity = open(SettingsActivity::class.java, "w411dp-h450dp-port-xhdpi", 2f)
+        for (dialog in listOf(TabViewDialogs.showColumns(activity, prefs, Prefs.TAB_BROWSE), TabViewDialogs.showTabView(activity, prefs, Prefs.TAB_BROWSE))) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val choices = dialog.findViewById<SegmentGroup>(R.id.grid_columns)!!
+            assertEquals(LinearLayout.VERTICAL, choices.orientation)
+            // One without room would be squashed.
+            val height = choices.children.maxOf { it.height }
+            for (choice in choices.children) {
+                choice.requestRectangleOnScreen(Rect(0, 0, choice.width, height), true)
+                shadowOf(Looper.getMainLooper()).idle()
+                val seen = Rect()
+                assertTrue("${choice.contentDescription}", choice.getGlobalVisibleRect(seen))
+                assertEquals("${choice.contentDescription}", height, seen.height())
+            }
+            dialog.dismiss()
+        }
+    }
+
     private fun <T : Activity> open(type: Class<T>, qualifiers: String, fontScale: Float = 1f): T {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(fontScale)

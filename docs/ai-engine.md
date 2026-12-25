@@ -425,7 +425,7 @@ Imported models keep the 192 px tile cap (see [Larger GPU tiles for catalog mode
 
 ## How a model runs
 
-Image processing (`ai/`) uses ncnn with Vulkan. ncnn is built from source (`src/main/cpp/Ncnn.cmake`, `ai_ncnn.cpp`) into a library of its own (`libaincnn.so`), loaded on first use.
+Image processing (`ai/`) uses ncnn with Vulkan. ncnn is built from source (`app/src/main/cpp/Ncnn.cmake`, `ai_ncnn.cpp`) into a library of its own (`libaincnn.so`), loaded on first use.
 
 ### Tiles
 

@@ -105,7 +105,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 
 ### JPEG XL
 
-- Pages decode straight into the bitmap that shows them, as 8-bit RGBA from libjxl's own output stage (`JxlPages`, `src/main/cpp/jxl_page.c`).
+- Pages decode straight into the bitmap that shows them, as 8-bit RGBA from libjxl's own output stage (`JxlPages`, `app/src/main/cpp/jxl_page.c`).
 - The decode runs on one thread per large core, pinned to those cores (`jxl_runner.c`).
 - It stops between steps once the page is no longer wanted.
 - Two kinds of image go to jxl-coder: those libjxl cannot give in sRGB without a color manager (lossless with an ICC profile), and HDR ones.
@@ -140,9 +140,9 @@ Three engines do the scaling:
 
 | Engine | Code | When it runs |
 |---|---|---|
-| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, where calibration picks it, and where the GPU path is unavailable or fails |
+| Native CPU | `NativeResampler`, `app/src/main/cpp/resample*.c` | Before the first calibration, where calibration picks it, and where the GPU path is unavailable or fails |
 | Kotlin | `Resampler` | Where the native code cannot load |
-| GPU | `src/main/cpp/resample_gpu.c` | Once calibrated: plain pages, unless the CPU is more than 1.7x as fast; everything else only where the GPU is over 20% faster, or battery saver is on |
+| GPU | `app/src/main/cpp/resample_gpu.c` | Once calibrated: plain pages, unless the CPU is more than 1.7x as fast; everything else only where the GPU is over 20% faster, or battery saver is on |
 
 - The native code uses NEON on arm64 and reads and writes the bitmaps' own pixels. It runs on one thread per large core, pinned to those cores. `CpuCores` finds the large cores from the cores' capacities at runtime.
 - `Resampler` also models the native code for JVM tests.
@@ -167,7 +167,7 @@ The strength is not part of a processed page's key. It is part of every plain pa
 
 ### How it works
 
-- RCAS runs as native code on the CPU after a resample into a software bitmap, whichever engine resampled the page (`src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers), at the CPU cost below.
+- RCAS runs as native code on the CPU after a resample into a software bitmap, whichever engine resampled the page (`app/src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers), at the CPU cost below.
 - Where the native code is not available, `Rcas` in Kotlin runs. The native code matches it bit for bit.
 - A page kept on the GPU (Android 13 and later; for sharpened pages only with `Calibration.KEEPS_SHARPENED`, off for now, or the bench's `gpukeep on`) is left unsharpened, and the page view sharpens it as it draws it (`PageShader`): at 1:1 from the pixel and its four neighbors, as the CPU sharpens a whole page.
 - Enlarged (zoomed in, or a stand-in drawn larger), it draws from a copy of the page sharpened once that way on the GPU. The copy is made as a zoom starts (a double tap or pinch), or else at the first enlarged frame; until it lands, the page is enlarged unsharpened. Making it holds up one frame: on the test tablet the longest zoom frame was 38 ms, against 29 ms on the CPU path. It is let go of once the page has been drawn without enlarging for 150 ms.
@@ -219,7 +219,7 @@ The overshoot clamp costs nothing measurable: before it, one core took 67 and 45
 
 ## GPU path
 
-The GPU path (`src/main/cpp/resample_gpu.c`) runs on an offscreen context of its own, one job at a time.
+The GPU path (`app/src/main/cpp/resample_gpu.c`) runs on an offscreen context of its own, one job at a time.
 
 ### Chunks
 

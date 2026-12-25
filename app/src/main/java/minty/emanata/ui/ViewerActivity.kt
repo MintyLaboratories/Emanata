@@ -196,6 +196,7 @@ import java.util.BitSet
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.stream.Collectors
+import kotlin.reflect.KMutableProperty0
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -4556,17 +4557,40 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Adds the open book to the favorites, or removes it, and says which. */
     private fun toggleFavoriteBook() {
         val ref = keptBook() ?: return
-        toast(if (library.toggleFavorite(ref)) R.string.favorite_added else R.string.favorite_removed)
-        refreshFavorites()
-        invalidateOptionsMenu()
+        star(ref.path, library.isFavorite(ref.id), ::favoriteBook, R.string.favorite_added, R.string.favorite_removed) { library.setFavorite(ref, it) }
     }
 
     /** Adds the open book's folder to the favorites, or removes it, and says which. */
     private fun toggleFavoriteFolder() {
         val folder = file?.parent ?: return
-        toast(if (library.toggleFavoriteFolder(folder)) R.string.folder_favorite_added else R.string.folder_favorite_removed)
-        refreshFavorites()
+        star(folder, library.isFavoriteFolder(folder), ::favoriteFolder, R.string.folder_favorite_added, R.string.folder_favorite_removed) {
+            if (library.isFavoriteFolder(folder) != it) library.toggleFavoriteFolder(folder)
+        }
+    }
+
+    /**
+     * Makes the book or folder at [path] a favorite with [write], or no longer, and says which: the other way than it is
+     * [kept], at once; while earlier changes about it are still on their way ([AskedWrites]), the other way than it is [shown], after them.
+     */
+    private fun star(path: String, kept: Boolean, shown: KMutableProperty0<Boolean>, added: Int, removed: Int, write: (Boolean) -> Unit) {
+        val about = AskedWrites.Kind.FAVORITES.at(listOf(path))
+        val waits = AskedWrites.pending(about)
+        val add = !(if (waits) shown.get() else kept)
+        fun tell() {
+            toast(if (add) added else removed)
+            refreshFavorites()
+            invalidateOptionsMenu()
+        }
+        if (!waits) {
+            write(add)
+            return tell()
+        }
+        shown.set(add)
         invalidateOptionsMenu()
+        lifecycleScope.launch {
+            AskedWrites.make(about) { write(add) }
+            tell()
+        }
     }
 
     /**

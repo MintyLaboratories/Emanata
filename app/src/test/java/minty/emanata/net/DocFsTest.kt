@@ -180,14 +180,16 @@ class DocFsTest {
 
     @Test
     fun aFolderStillLoadingIsWaitedFor() {
+        // Else the folder above would be the one loading.
+        names("/net/d1")
         provider.loading = 1
         var found: List<String>? = null
         val listing = thread { found = names("/net/d1/Series") }
-        awaitUntil("the first, partial listing") { provider.listings == 1 }
+        awaitUntil("the first, partial listing to be watched") { provider.watched == 1 }
         provider.finishLoading("Series")
         listing.join()
         assertEquals(listOf("001.cbz", "002.cbz"), found)
-        assertEquals(2, provider.listings)
+        assertEquals(3, provider.listings)
     }
 
     @Test

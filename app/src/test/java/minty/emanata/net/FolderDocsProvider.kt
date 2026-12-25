@@ -1,6 +1,7 @@
 package minty.emanata.net
 
 import android.content.pm.ProviderInfo
+import android.database.ContentObserver
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
@@ -31,9 +32,17 @@ class FolderDocsProvider : DocumentsProvider() {
     @Volatile
     var deny = false
 
-    /** The name a file is shown under: an app's names need not be ones a folder could hold. */
+    /** The name a file is shown under: an app's names need not be ones a folder could hold, nor told at all (null). */
     @Volatile
-    var shown: (File) -> String = { it.name }
+    var shown: (File) -> String? = { it.name }
+
+    /** Names of files and folders listed without their id. */
+    val withoutId: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Listings watched for more so far. */
+    @Volatile
+    var watched = 0
+        private set
 
     /** Listings still to say they are loading, with only their first [loadingShows] entries. */
     @Volatile
@@ -116,10 +125,15 @@ class FolderDocsProvider : DocumentsProvider() {
         val children = folder.listFiles().orEmpty().sortedBy { it.name }
         val stillLoading = loading > 0
         if (stillLoading) loading--
-        val cursor = MatrixCursor(projection ?: COLUMNS)
+        val cursor = object : MatrixCursor(projection ?: COLUMNS) {
+            override fun registerContentObserver(observer: ContentObserver?) {
+                super.registerContentObserver(observer)
+                watched++
+            }
+        }
         val told = error
         for (child in if (stillLoading) children.take(loadingShows) else if (told != null) children.take(errorShows) else children) {
-            add(cursor, childId(parentDocumentId, child.name), child)
+            add(cursor, childId(parentDocumentId, child.name), child, told = child.name !in withoutId)
         }
         if (stillLoading) {
             cursor.extras = Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, true) }
@@ -147,10 +161,10 @@ class FolderDocsProvider : DocumentsProvider() {
         if (deny) throw SecurityException("Access taken back")
     }
 
-    private fun add(cursor: MatrixCursor, id: String, file: File) {
+    private fun add(cursor: MatrixCursor, id: String, file: File, told: Boolean = true) {
         if (!file.exists()) throw FileNotFoundException("Missing: $id")
         cursor.newRow()
-            .add(Document.COLUMN_DOCUMENT_ID, id)
+            .add(Document.COLUMN_DOCUMENT_ID, if (told) id else null)
             .add(Document.COLUMN_DISPLAY_NAME, if (id == idOf("")) dir!!.name else shown(file))
             .add(Document.COLUMN_MIME_TYPE, if (file.isDirectory) Document.MIME_TYPE_DIR else "application/octet-stream")
             .add(Document.COLUMN_SIZE, if (file.isDirectory || !sizes) null else sizeOf(file))

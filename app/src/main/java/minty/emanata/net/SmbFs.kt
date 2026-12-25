@@ -149,8 +149,12 @@ class SmbFs(private val share: Share) : RemoteFs {
         if (info.totalSpace <= 0) null else info.freeSpace to info.totalSpace
     }
 
+    /** After a failure SMB 3 is tried first again: the host may no longer speak SMB 2. */
     override fun retry() {
-        synchronized(lock) { failure = null }
+        synchronized(lock) {
+            if (failure != null) overSmb2 = false
+            failure = null
+        }
     }
 
     /**
@@ -540,8 +544,8 @@ class SmbFs(private val share: Share) : RemoteFs {
      * SMB 3, takes no guest (or, requiring signing, one SMBJ refuses to use unsigned), and
      * grants an anonymous session SMBJ cannot use (Samba leaves such sessions unflagged, so
      * SMBJ derives SMB 3 keys from a session key there is none of), the share is reached
-     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
-     * next connection back to SMB 3. A user whose password was not what was turned down is
+     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2, or a [retry] after a
+     * failure, sends the next connection back to SMB 3. A user whose password was not what was turned down is
      * tried once more encrypting everything, as a host or share requiring it answers the
      * same way as one denying access; not offered at first, as reading is slower so. With
      * [Share.encrypt] there is one way only, encrypted, which a guest has no key for: a user the

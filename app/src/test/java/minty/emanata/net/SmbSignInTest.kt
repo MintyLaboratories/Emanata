@@ -235,7 +235,7 @@ class SmbSignInTest {
     }
 
     @Test(timeout = Waits.LIVENESS_MS)
-    fun aLinkFailingOverSmb2KeepsLaterConnectionsOnSmb2() {
+    fun aLinkFailingOverSmb2IsNoRefusal() {
         val drop = java.util.concurrent.atomic.AtomicBoolean()
         val sessions = { user: String -> if (user == "" && drop.getAndSet(false)) Answer(FakeSmbServer.DROP) else samba(unflagged, refused)(user) }
         FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = sessions).use { server ->
@@ -249,8 +249,36 @@ class SmbSignInTest {
                 assertEquals(3, server.connections.get())
                 fs.retry()
                 assertNull(fs.stat("probe"))
-                assertEquals(4, server.connections.get())
+                // Asked to retry, it tries SMB 3 first again.
+                assertEquals(5, server.connections.get())
                 assertEquals("0202,0210 -> 0210", negotiations(server).last().substringAfter("negotiate "))
+            } finally {
+                Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS
+                fs.close()
+            }
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aHostThatStoppedSpeakingSmb2IsReachedOverSmb3OnceRetried() {
+        val stopped = java.util.concurrent.atomic.AtomicBoolean()
+        lateinit var server: FakeSmbServer
+        val sessions = { user: String ->
+            if (!stopped.get()) samba(unflagged, refused)(user)
+            else if (negotiations(server).last().startsWith("negotiate 0202,0210 ")) Answer(FakeSmbServer.DROP)
+            else samba(refused, asGuest)(user)
+        }
+        server = FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = sessions)
+        server.use {
+            val fs = SmbFs(share(server.port))
+            try {
+                assertNull(fs.stat("probe"))
+                stopped.set(true)
+                Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS + 1
+                assertEquals(RemoteException.Reason.UNREACHABLE, failure { fs.stat("probe") }.reason)
+                fs.retry()
+                assertNull(fs.stat("probe"))
+                assertTrue(negotiations(server).last(), negotiations(server).last().endsWith("-> 0311"))
             } finally {
                 Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS
                 fs.close()

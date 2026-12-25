@@ -213,6 +213,12 @@ interface RemoteInput : Closeable {
     fun holds(position: Long, count: Int): Boolean = false
 
     /**
+     * False when the file open here was written over since: what was read of it may be of both versions. True
+     * where reads of another version fail by themselves, or nothing tells. May ask the share.
+     */
+    fun isUnchanged(): Boolean = true
+
+    /**
      * This file for background work, as reads fetched ahead: its requests never count as
      * a reader's own ([Remotes.silentFor]), though its answers coming in count as heard
      * while the reader waits on them ([awaiting]).

@@ -106,7 +106,8 @@ object RemoteCache {
      * The local copy of [file], fetched first when there is none: written aside and
      * renamed when whole. [progress] hears bytes done and the total; fetching stops,
      * throwing, once [canceled] turns true. A file found to be of another size as it opens, or of
-     * none told, as one replaced since its catalog listed it, is looked at anew, once. Blocking.
+     * none told, as one replaced since its catalog listed it, or written over while it was read, is
+     * looked at anew, once. Blocking.
      */
     fun fetch(
         file: RemoteFile,
@@ -156,6 +157,10 @@ object RemoteCache {
                         progress(done, size)
                     }
                     if (done != size) throw IOException("Short read: ${file.name}")
+                }
+                if (!opened.isUnchanged()) {
+                    if (again) return fetch(file, cacheDir, canceled, progress, again = false)
+                    throw IOException("Changed: ${file.name}")
                 }
             }
             val named = idNamed(file, stat, part, target)
@@ -211,14 +216,14 @@ object RemoteCache {
         }
     }
 
+    /** Deletes [f], a copy or a folder of kept pages, unless it is in use by now ([writing]); whether it did. */
+    private fun deleteUnused(f: File): Boolean = synchronized(writing) { f.path !in writing && f.deleteRecursively() }
+
     /**
      * The name [file]'s copy or kept pages go by: a hash of its Book ID, found by reading its
      * ends when unknown and [read] says so; else of its path, size and time ([pathName]).
      */
     private fun nameOf(file: RemoteFile, stat: RemoteStat, read: Boolean): String {
-    /** Deletes [f], a copy or a folder of kept pages, unless it is in use by now ([writing]); whether it did. */
-    private fun deleteUnused(f: File): Boolean = synchronized(writing) { f.path !in writing && f.deleteRecursively() }
-
         BookIds.load()
         val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file) else null
         return id?.let { nameOf(it) } ?: pathName(file.path, "${file.path}|${stat.size}|${stat.modified}")

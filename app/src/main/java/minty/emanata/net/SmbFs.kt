@@ -827,7 +827,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     /**
      * A file open for reading; it opens again on a new connection when the old one dropped, and
      * fails to read when another version of it is there by then. One replaced by another file goes on
-     * being read as it was; one written over in place is not noticed while it stays open.
+     * being read as it was; one written over in place is noticed only when asked about ([isUnchanged]).
      * Once closed it never opens again: reads still under way fail as closed, never as a
      * dropped connection, so they leave no handle behind and never drop the connection.
      */
@@ -857,6 +857,16 @@ class SmbFs(private val share: Share) : RemoteFs {
 
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int =
             busy { readNow(position, buffer, offset, count) }
+
+        override fun isUnchanged(): Boolean = busy {
+            val f = fileNow()
+            try {
+                val now = f.getFileInformation()
+                now.standardInformation.endOfFile == first.length && millis(now.basicInformation.lastWriteTime) == first.written
+            } catch (e: Exception) {
+                throw failureOf(e).toRemote()
+            }
+        }
 
         private fun readNow(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
             if (position >= length) return -1

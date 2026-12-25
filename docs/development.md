@@ -273,15 +273,13 @@ On the reference tablet (bench build in the foreground, plugged in, thermal stat
 | 4000x6000, 0 | 63.0 / 43 | 55.6 / 167 |
 | 4000x6000, 50 | 74.6 / 49 | 74.3 / 231 |
 
-That GPU path is about 3x faster than its previous design.
-
-Calibration on that tablet, before the GPU could keep its output, picked the CPU path for every page: 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
+Calibration on that tablet, with the GPU copying its output back, picked the CPU path for every page: 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
 
 - the GPU 27.8 to 28.3 ms (15 to 16 ms of CPU),
 - those 4 threads 28.8 to 29.3 ms (96 to 99 ms of CPU),
 - 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of CPU).
 
-The GPU tied the chosen setup within the runs' spread and was not over 20% faster than the fastest CPU setup, which it then had to be for any page. That rule now holds for software bitmaps and sharpened pages only ([formats.md](formats.md#how-the-winner-is-picked)).
+The GPU tied the chosen setup within the runs' spread and was not over 20% faster than the fastest CPU setup, as it has to be for software bitmaps and sharpened pages ([formats.md](formats.md#how-the-winner-is-picked)).
 
 - Behind the calibration screen, its page moving or still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations) than in those three, started from the debug calibration activity; resizing on the CPU and JPEG took the same, JPEG XL 2 to 3% longer.
 - The cause (the page, the screen's other UI or composition) is not known.
@@ -401,8 +399,8 @@ ArtCNN and CuNNy DS 2x (GPU fp16): each size's page time as the tile choice expl
 | ArtCNN C4F32 | 2414 (44) / 2283 (42) | 2807 (80) / 2881 (83) | 2430 (166) / 2400 (157) | 1777 (140) / 1800 (133)* | 512: 1744 | 512: 1648 | 1770 |
 
 - Pages chose the same size in both sessions for 7 of 9 models; 4x16 and 4x24 chose 384 and 512 px, whose pages ran within 5 % of each other. 8x32 chose 384 px both times (1.97 and 1.83 s), its tiles at a 121 to 130 ms median in pages: 512 px tiles ran 207 to 214 ms, past the 200 ms bound. Earlier sessions on USB power ran its 384 px tiles at 140 to 172 ms in pages.
-- A session pair before the third exploring page (same day, same power) chose the same sizes but for CuNNy faster (192 px once: one 192 px page at 10 ms tiles among pages at 15 to 16 ms), CuNNy 4x16 (192 px both times, 1.22 and 1.24 s) and ArtCNN C4F16 (384 and 192 px, within 7 %). At the sizes chosen above it ran CuNNy fast at 0.81 and 0.85 s, 8x32 at 1.88 and 2.09 s and C4F32 at 1.77 and 1.68 s: these set those three catalog times.
-- Earlier rules ranked sizes by a synthetic timing (`TileTuning.VERSION` 2 and 3), and their picks differed between sessions for 3 to 4 of 9 models: the GPU's clock governor gives a timing burst a different clock than pages, in both directions. Pages also get different clocks per tile size: 192 and 256 px tiles ran at 220 to 285 MHz, 512 px ones at 420 to 820 MHz.
+- A session pair without the third exploring page (same day, same power) chose the same sizes but for CuNNy faster (192 px once: one 192 px page at 10 ms tiles among pages at 15 to 16 ms), CuNNy 4x16 (192 px both times, 1.22 and 1.24 s) and ArtCNN C4F16 (384 and 192 px, within 7 %). At the sizes chosen above it ran CuNNy fast at 0.81 and 0.85 s, 8x32 at 1.88 and 2.09 s and C4F32 at 1.77 and 1.68 s: these set those three catalog times.
+- Pages rank the sizes, as a synthetic timing's picks differed between sessions for 3 to 4 of 9 models: the GPU's clock governor gives a timing burst a different clock than pages, in both directions. Pages also get different clocks per tile size: 192 and 256 px tiles ran at 220 to 285 MHz, 512 px ones at 420 to 820 MHz.
 - The light sizes take 30 to 50 % longer than their work per pixel suggests: a tile's fixed cost stays, and the GPU's clock stays at 220 to 285 MHz for them.
 
 Anime4K chains (`ShaderCatalog`, GLES), ms per page in the tiles each picks (388 to 410 px at 1000x1500, 348 to 466 px at 2000x3000), same conditions. 1000x1500 is the catalog time: the slower of two runs, chains of one network shape sharing the slower time. 2000x3000 is one run:

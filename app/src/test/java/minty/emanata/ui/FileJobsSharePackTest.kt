@@ -125,6 +125,19 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** Neither book listed since. */
+    @Test
+    fun aFolderPackedToTheDeviceTwiceKeepsItsDataOnceOneBookIsDeleted() {
+        val folder = folder()
+        keepFolder(folder)
+        val (first, second) = (1..2).map { (pack(folder, back = false) as FileWork.Outcome.Done).path!! }
+        val book = BookIds.peek(File(first))
+        assertEquals(book, BookIds.peek(File(second)))
+        val item = FileClipboard.Item(second, false)
+        assertTrue(jobs.delete(listOf(item), jobs.look(listOf(second)), Heard()) is FileWork.Outcome.Done)
+        assertHasFoldersData(book, first)
+    }
+
     /** The CBZ would lack it without a word. */
     @Test
     fun aFolderItsShareDoesNotTellOfWholeIsNotPacked() {

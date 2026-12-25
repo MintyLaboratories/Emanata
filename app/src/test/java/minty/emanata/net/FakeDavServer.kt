@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.URLDecoder
 import java.time.Instant
@@ -133,7 +134,12 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
                 }
                 val lost = drop(request)
                 if (lost == Drop.BEFORE) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
-                val answer = answer(request)
+                // Thrown, it would leave the client waiting for an answer.
+                val answer = try {
+                    answer(request)
+                } catch (e: IOException) {
+                    MockResponse().setResponseCode(500)
+                }
                 return if (lost == Drop.AFTER) MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) else answer
             }
         }
@@ -238,6 +244,7 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
             "PUT" -> when {
                 !overwrites && request.getHeader("If-None-Match") == "*" && file.exists() -> 412
                 file.isDirectory -> 405
+                !file.parentFile!!.isDirectory -> 409
                 else -> {
                     file.writeBytes(request.body.readByteArray())
                     201

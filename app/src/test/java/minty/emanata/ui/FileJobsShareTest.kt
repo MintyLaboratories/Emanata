@@ -43,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -103,6 +104,25 @@ internal class FileJobsShareTest : ShareJobsCase() {
             assertFalse(library.hasData(old))
             assertEquals(emptyList<String>(), converted())
             assertTidy()
+        }
+    }
+
+    /** Its data is for the book that was there, not for the one converted. */
+    @Test
+    fun aBookReplacedJustBeforeItIsFetchedTakesNoData() {
+        for (inPlace in listOf(false, true)) {
+            fresh()
+            val path = book("Book.cbz")
+            val old = keep(path)
+            // Tried with an empty file, the share is known to take the new one.
+            fake.step = { what, done ->
+                if (done && what.startsWith("remove Shelf/~Book")) on("Book.cbz").writeBytes(zipBytes((5..6).map { "$it.jpg" to jpeg(it) }))
+            }
+            val outcome = run(path, inPlace = inPlace) as FileWork.Outcome.Done
+            fake.step = { _, _ -> }
+            assertEquals(2, pagesOf(on(outcome.path!!.substringAfterLast('/'))).count { it.endsWith(".jxl") })
+            assertFalse(library.hasData(idOf(outcome.path!!)))
+            assertTrue(library.isFavorite(old))
         }
     }
 
@@ -207,6 +227,57 @@ internal class FileJobsShareTest : ShareJobsCase() {
         val id = BookIds.of(File(output, "${OutputLocation.FOLDER}/Book.cbz"))
         assertTrue(library.isFavorite(id))
         assertEquals(1, library.historyFor(id)!!.page)
+    }
+
+    /** Its folder never listed since. */
+    @Test
+    fun aNewFileWhoseDataFollowsAfterAStopIsKnownOnceCopied() {
+        var at = 0
+        var placed = 0
+        do {
+            fresh()
+            BookIds.clear()
+            val path = book("Book.cbz")
+            keep(path)
+            val stopped = stoppedAt(at++, done = true) { run(path) }
+            listed()
+            if (!on("Book (compacted).cbz").exists()) continue
+            placed++
+            val id = BookIds.peek(on("Book (compacted).cbz"))
+            assertTrue("stopped at $at", library.isFavorite(id))
+            File(share, "Other").mkdirs()
+            val item = FileClipboard.Item("$SHELF/Book (compacted).cbz", false)
+            assertTrue(jobs.transfer(FileClipboard.Clip(listOf(item), move = false), "/net/s1/Other", listOf(FileJobs.Plan(item, "Copy.cbz")), Heard()) is FileWork.Outcome.Done)
+            assertTrue(jobs.delete(listOf(item), jobs.look(listOf(item.path)), Heard()) is FileWork.Outcome.Done)
+            assertTrue("stopped at $at", library.isFavorite(id))
+            assertEquals("/net/s1/Other/Copy.cbz", library.historyFor(id)!!.path)
+        } while (stopped)
+        assertTrue("in place at $placed stops", placed > 1)
+    }
+
+    /** The first new file is not known by its share's answer, lost just then. */
+    @Test
+    fun ofTwoNewFilesOneIsDeletedAndTheOtherKeepsTheirData() {
+        val path = book("Book.cbz")
+        keep(path)
+        var lost = false
+        fake.step = { what, done ->
+            if (!lost && !done && what == "stat Shelf/Book (compacted).cbz" && library.history().any { it.path.endsWith("Book (compacted).cbz") }) {
+                lost = true
+                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+            }
+        }
+        val first = (run(path) as FileWork.Outcome.Done).path!!
+        assertTrue(lost)
+        fake.step = { _, _ -> }
+        Remotes.retry("s1")
+        val second = (run(path) as FileWork.Outcome.Done).path!!
+        assertEquals(listOf("$SHELF/Book (compacted).cbz", "$SHELF/Book (compacted 2).cbz"), listOf(first, second))
+        val item = FileClipboard.Item(second, false)
+        assertTrue(jobs.delete(listOf(item), jobs.look(listOf(second)), Heard()) is FileWork.Outcome.Done)
+        val id = BookIds.peek(on("Book (compacted).cbz"))
+        assertTrue(library.isFavorite(id))
+        assertEquals(first, library.historyFor(id)!!.path)
     }
 
     @Test

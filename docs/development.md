@@ -115,6 +115,15 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 ```
 
+### Random file operations
+
+`RandomFileOperationsTest` queues random copies, moves, renames, deletes and conversions of made-up books on the device, a card and three shares, and crosses them with cancels, lost shares, full storage, other programs and the app's end. After each, no content is lost, nothing is half made, and what is kept for books is still with them. The suite plays a few fixed seeds; these search longer, and repeat a failure by the line it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomFileOperationsTest' -Demanata.files.runs=500 -Demanata.files.seed=1000
+./gradlew :app:testDebugUnitTest --tests '*RandomFileOperationsTest' '-Demanata.files.replay=7: MOVE:12:KILL@3 DELETE:4'
+```
+
 ### Live share tests
 
 `LiveSharesTest` writes to real servers through the app's SMB and WebDAV clients: files of any size, taken, odd and overlong names, read-only, no-delete, full and encrypted shares, links, books open elsewhere, and a book replaced or moved while the connection is cut, or the server killed or frozen, at every step. `LiveShareJobsTest` does the same with whole jobs: Embed metadata and Pack. Both skip unless `EMANATA_LIVE_SHARES` names servers. With Docker running, this starts them in containers, reached on 127.0.0.1 only, runs both (about 40 minutes) and removes them:

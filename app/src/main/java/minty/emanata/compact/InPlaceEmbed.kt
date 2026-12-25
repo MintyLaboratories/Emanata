@@ -173,7 +173,7 @@ class InPlaceEmbed(
      */
     fun write(plan: Plan) {
         val book = plan.book
-        if (book.length() != plan.length || book.lastModified() != plan.modified) throw FileProblem(FileProblem.Kind.ALTERED, book.name)
+        checkSame(plan)
         // A write stopped earlier is undone first ([recover]): another on top would be undone with it.
         if (waiting(journals, book)) throw FileProblem(FileProblem.Kind.UNRESTORED, book.name)
         val saved = RandomAccessFile(book, "r").use { raf ->
@@ -193,6 +193,8 @@ class InPlaceEmbed(
             var touched = false
             try {
                 step(Step.SAVED)
+                // Keeping it took a sync: the book may have been written over meanwhile.
+                checkSame(plan)
                 RandomAccessFile(book, "rw").use { raf ->
                     touched = true
                     for (r in plan.renames) {
@@ -233,6 +235,11 @@ class InPlaceEmbed(
         } finally {
             ACTIVE -= journal.absolutePath
         }
+    }
+
+    /** Throws unless [plan]'s book is still as it was planned for. */
+    private fun checkSame(plan: Plan) {
+        if (plan.book.length() != plan.length || plan.book.lastModified() != plan.modified) throw FileProblem(FileProblem.Kind.ALTERED, plan.book.name)
     }
 
     /** Throws unless [plan]'s book now holds its tail and renames, ending where it says, and reads as a ZIP. */

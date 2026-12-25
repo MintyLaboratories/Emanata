@@ -303,6 +303,51 @@ class TransferTest {
         assertEquals(listOf("book.cbz"), names(File(device, "B")))
     }
 
+    /** As another device or program puts it there while a large book is copied over the one chosen. */
+    @Test
+    fun whatCameInPlaceOfTheItemToReplaceStays() {
+        for ((dir, targetDir) in listOf(File(device, "B") to p("B"), shareDir to "/net/s1")) for (move in listOf(false, true)) {
+            val book = write(File(device, "book.cbz"), 3_000_000)
+            write(File(dir, "book.cbz"), 99)
+            val over = FileSpaces.of(targetDir).stat(Transfer.child(targetDir, "book.cbz"))
+            var new = ByteArray(0)
+            val e = assertThrows(FileProblem::class.java) {
+                Transfer(spaceOf = ::copying, progress = { done, _ -> if (done > 0 && new.isEmpty()) new = write(File(dir, "book.cbz"), 98) })
+                    .run(p("book.cbz"), targetDir, "book.cbz", move, replace = true, over)
+            }
+            assertEquals(FileProblem.Kind.ALTERED to "book.cbz", e.kind to e.name)
+            assertArrayEquals(new, File(dir, "book.cbz").readBytes())
+            assertArrayEquals(book, File(device, "book.cbz").readBytes())
+            assertEquals(listOf("book.cbz"), names(dir))
+        }
+    }
+
+    /** A move within one place looks for a free name to set it aside under, a request to a share. */
+    @Test
+    fun whatCameInPlaceOfTheItemToReplaceStaysAsAMoveSetsItAside() {
+        val book = write(File(shareDir, "A/book.cbz"), 500)
+        val there = File(shareDir, "book.cbz")
+        write(there, 99)
+        val over = FileSpaces.of("/net/s1").stat("/net/s1/book.cbz")
+        var new = ByteArray(0)
+        fake.step = { what, done -> if (done && new.isEmpty() && what.startsWith("stat .book.cbz.")) new = write(there, 98) }
+        val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/s1/A/book.cbz", "/net/s1", "book.cbz", move = true, replace = true, over) }
+        assertEquals(FileProblem.Kind.ALTERED to "book.cbz", e.kind to e.name)
+        assertEquals(98, new.size)
+        assertArrayEquals(new, there.readBytes())
+        assertArrayEquals(book, File(shareDir, "A/book.cbz").readBytes())
+        assertEquals(listOf("A", "book.cbz"), names(shareDir))
+    }
+
+    /** The device's storage as several drives: a move copies. */
+    private fun copying(path: String): FileSpace {
+        val space = FileSpaces.of(path)
+        if (space !== DeviceSpace) return space
+        return object : FileSpace by DeviceSpace {
+            override fun rename(from: String, to: String) = if (from == p("book.cbz")) false else DeviceSpace.rename(from, to)
+        }
+    }
+
     /** As Samba lists links to folders. */
     @Test
     fun linksAShareListsAsFoldersAreLeftOut() {
@@ -561,6 +606,60 @@ class TransferTest {
         assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
     }
 
+    /** The share's calls [what] starts with, each made and its answer lost, once. */
+    private fun losingAnswer(what: String) {
+        var lost = false
+        fake.step = { made, done ->
+            if (done && !lost && made.startsWith(what)) {
+                lost = true
+                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+            }
+        }
+    }
+
+    @Test
+    fun aRenameWhoseAnswerIsLostIsDoneAllTheSame() {
+        val book = write(File(shareDir, "A/book.cbz"), 5_000)
+        File(shareDir, "B").mkdirs()
+        losingAnswer("rename")
+        assertEquals("/net/s1/B/book.cbz", Transfer().run("/net/s1/A/book.cbz", "/net/s1/B", "book.cbz", move = true, replace = false).path)
+        assertEquals(emptyList<String>(), names(File(shareDir, "A")))
+        assertArrayEquals(book, File(shareDir, "B/book.cbz").readBytes())
+        losingAnswer("rename")
+        Remotes.retry("s1")
+        assertEquals("/net/s1/B/new.cbz", Transfer().rename("/net/s1/B/book.cbz", "new.cbz"))
+        assertEquals(listOf("new.cbz"), names(File(shareDir, "B")))
+        // From its side name.
+        losingAnswer("rename B/.new.cbz")
+        Remotes.retry("s1")
+        assertEquals("/net/s1/B/New.cbz", Transfer().rename("/net/s1/B/new.cbz", "New.cbz"))
+        assertEquals(listOf("New.cbz"), names(File(shareDir, "B")))
+    }
+
+    /** Setting the old one aside, or giving the new one its name. */
+    @Test
+    fun aReplaceWhoseAnswerIsLostIsDoneOrUndone() {
+        for (move in listOf(false, true)) for (lost in listOf("rename book.cbz", "rename .book.cbz")) {
+            val new = write(File(device, "book.cbz"), 30)
+            val old = write(File(shareDir, "book.cbz"), 99)
+            Remotes.retry("s1")
+            losingAnswer(lost)
+            val done = runCatching { Transfer(pause = {}).run(p("book.cbz"), "/net/s1", "book.cbz", move, replace = true) }.isSuccess
+            assertArrayEquals(if (done) new else old, File(shareDir, "book.cbz").readBytes())
+            assertEquals("$move $lost", !done || !move, File(device, "book.cbz").exists())
+            assertEquals(listOf("book.cbz"), names(shareDir))
+        }
+    }
+
+    @Test
+    fun anOriginalDeletedThoughTheAnswerIsLostIsGone() {
+        write(File(shareDir, "a.cbz"), 5_000)
+        losingAnswer("remove a.cbz")
+        val result = Transfer().run("/net/s1/a.cbz", device.path, "a.cbz", move = true, replace = false)
+        assertFalse(result.sourceLeft)
+        assertEquals(emptyList<String>(), names(shareDir))
+    }
+
     /** Written over in place, by one of the same size too: what was read is part old, part new. */
     @Test
     fun aBookWrittenOverWhileAMoveReadsItFailsTheMove() {
@@ -772,6 +871,8 @@ class TransferTest {
         /** [DeviceSpace] or a share, the app stopped before the second rename. */
         class Stopping(private val inner: FileSpace) : FileSpace by inner {
             override fun renameByListing(from: String, to: String): Boolean = throw IOException("stopped")
+
+            override fun insisting(): FileSpace = this
         }
         fun cutOff(space: FileSpace, path: String, name: String) {
             assertThrows(IOException::class.java) { Transfer(spaceOf = { Stopping(space) }, stamp = { stamp }).rename(path, name) }

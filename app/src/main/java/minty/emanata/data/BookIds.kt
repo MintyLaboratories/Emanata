@@ -167,6 +167,10 @@ object BookIds {
     @Throws(IOException::class)
     fun peek(file: File): BookId = BookIdBytes.idOf(bytesOf(file, file.lastModified()), hash())
 
+    /** True when share file [file] is book [id], read now ([peek]); then remembered for it as it is now ([RemoteFile.stat]). Blocking. */
+    @Throws(IOException::class)
+    fun isNow(file: RemoteFile, id: BookId): Boolean = (peek(file) == id).also { same -> if (same) file.stat()?.let { kept(file.path, it.size, it.modified, id) } }
+
     /** The ID of catalog book [file] as its catalog tells it ([Remotes.identity]): its file's own once a copy told, else one standing for it; null when it tells none. */
     private fun byCatalog(file: RemoteFile): BookId? = Remotes.identity(file.path)?.let { parseKey(it) ?: ofIdentity(it) }
 
@@ -180,6 +184,9 @@ object BookIds {
         val id = byCatalog(file) ?: return null
         return last(file.path) ?: kept(file.path, REFUSED, 0, id)
     }
+
+    /** The time an ID is kept under for a file just put on a share that no longer tells of it: no file has it, so the ID is found again once it does. */
+    const val UNTOLD = -1L
 
     /** The size an ID found for a refused file is kept under: no file has it. */
     private const val REFUSED = -2L
@@ -233,13 +240,15 @@ object BookIds {
     /**
      * Remembers the file at [path], of [size] bytes modified at [modified], just copied from [source]
      * as that was then ([sourceSize], [sourceModified]), by [source]'s ID: the one known, else read
-     * now where [source] is on the device. Where [source] changed since, the copy itself is read.
+     * now where [source] is on the device; where nothing tells of [source] any more, the one known for it as it was. Where [source] changed since, or another file took the copy's
+     * place, as its size tells, what is at [path] is read itself.
      * False when none tells. Blocking.
      */
     fun copied(source: File, sourceSize: Long, sourceModified: Long, path: String, size: Long, modified: Long): Boolean {
-        val (sizeNow, modifiedNow) = statOf(source) ?: return false
-        if (modifiedNow != sourceModified || sourceSize >= 0 && sizeNow >= 0 && sizeNow != sourceSize) return find(Remotes.file(path)) != null
-        val id = known(source) ?: (if (source is RemoteFile) null else find(source)) ?: return false
+        if (sourceSize >= 0 && size >= 0 && size != sourceSize) return find(Remotes.file(path)) != null
+        val now = statOf(source)
+        if (now != null && (now.second != sourceModified || sourceSize >= 0 && now.first >= 0 && now.first != sourceSize)) return find(Remotes.file(path)) != null
+        val id = (if (now == null) known(source.absolutePath, sourceSize, sourceModified) else known(source) ?: if (source is RemoteFile) null else find(source)) ?: return false
         kept(path, size, modified, id)
         return true
     }
@@ -309,16 +318,19 @@ object BookIds {
 
     /**
      * For each of [ids], the path of a copy outside [root] the index knows of: a file on a
-     * share the app still has, or one on the device still there. IDs without one are left out. Blocking.
+     * share the app still has, or one on the device still there and still that book. IDs without one are left out. Blocking.
      */
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
-        index()?.elsewhere(ids, root) { if (Remotes.isRemote(it)) !Remotes.isOrphan(it) else File(it).isFile }.orEmpty()
+        index()?.elsewhere(ids, root) { path, id -> if (Remotes.isRemote(path)) !Remotes.isOrphan(path) else isHere(path, id) }.orEmpty()
+
+    /** True when the file at [path] on the device is book [id] still, read again where it changed; also when it cannot be read. Blocking. */
+    private fun isHere(path: String, id: BookId): Boolean = File(path).let { file -> file.isFile && find(file).let { it == null || it == id } }
 
     /** For each of [ids], a path it was last found at that is [root], a file or folder, or below it. IDs without one are left out. Blocking. */
     fun within(ids: Set<BookId>, root: String): Map<BookId, String> = index()?.within(ids, root).orEmpty()
 
     /** For each of [ids], the path of a copy on the device that is still there. Blocking. */
-    fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP) { File(it).isFile }.orEmpty()
+    fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP, ::isHere).orEmpty()
 
     /** The size the file at [path] had when found to be book [id]; null when not known now. Never blocks. */
     fun sizeAt(path: String, id: BookId): Long? = index()?.sizeAt(path, id)

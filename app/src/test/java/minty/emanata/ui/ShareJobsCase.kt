@@ -16,6 +16,7 @@ import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileWork
+import minty.emanata.files.MoveJournal
 import minty.emanata.files.ShareSpace
 import minty.emanata.files.ShareUpload
 import minty.emanata.net.FakeRemoteFs
@@ -111,7 +112,7 @@ internal abstract class ShareJobsCase {
 
     protected fun newJobs() = FileJobs(context, library, prefs) { PageWork(FakeJxl(), FakeImages()) }
 
-    protected fun journals() = listOf(File(context.noBackupFilesDir, "share-uploads"), File(context.filesDir, "handovers"))
+    protected fun journals() = listOf(File(context.noBackupFilesDir, "share-uploads"), File(context.filesDir, "handovers"), File(context.filesDir, "moves"))
 
     protected fun zipBytes(entries: List<Pair<String, ByteArray>>): ByteArray {
         val out = java.io.ByteArrayOutputStream()
@@ -238,6 +239,7 @@ internal abstract class ShareJobsCase {
     protected fun restarted() {
         ShareUpload.stopped()
         Handovers.stopped()
+        MoveJournal.stopped()
         library = Library(context)
         jobs = newJobs()
     }

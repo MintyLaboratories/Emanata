@@ -1,5 +1,6 @@
 package minty.emanata.files
 
+import androidx.annotation.VisibleForTesting
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.util.FileUtils
@@ -33,7 +34,7 @@ class Transfer(
     private val stoppable: (Boolean) -> Unit = {},
     private val stamp: () -> String = { System.currentTimeMillis().toString(36) },
     /** Waits between tries to delete what a failure left ([discard]). */
-    private val pause: (Long) -> Unit = { Thread.sleep(it) },
+    private val pause: (Long) -> Unit = waiting,
     /** Runs the step that puts the item in place and takes its source away; throws to have both left as they are. */
     private val placing: (() -> Result?) -> Result? = { it() },
     /** [placing] once all is copied. */
@@ -71,10 +72,10 @@ class Transfer(
 
     /**
      * Copies, or moves when [move], [source] into folder [targetDir] as [name]; what is
-     * there by that name is replaced when [replace], else fails the transfer.
+     * there by that name is replaced when [replace], while it is still [over] where that is given, else fails the transfer.
      */
-    fun run(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean): Result = try {
-        transfer(source, targetDir, name, move, replace)
+    fun run(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean, over: Node? = null): Result = try {
+        transfer(source, targetDir, name, move, replace, over)
     } catch (e: FileProblem) {
         // Told by a side name, which holds a long name cut short.
         throw if (e.name != name && e.name == FileUtils.aside(name)) FileProblem(e.kind, name).apply { initCause(e) } else e
@@ -82,7 +83,7 @@ class Transfer(
         release()
     }
 
-    private fun transfer(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean): Result {
+    private fun transfer(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean, over: Node?): Result {
         val from = spaceOf(source)
         val to = spaceOf(targetDir)
         val target = child(targetDir, name)
@@ -92,13 +93,14 @@ class Transfer(
         if (from.isLink(source, node)) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
         val existing = to.stat(target)
         if (existing != null && !replace) throw FileWork.NameTaken(name)
+        if (existing != null) checkOver(existing, over, name)
         // Side names may pass where the name itself does not: known before anything is made.
         if (existing == null) to.checkName(target)
         // Replacing what holds the source would delete the source with it.
         if (existing != null && isWithin(source, target, ignoreCase = true)) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
         if (move && from.sameAs(to)) {
             stoppable(false)
-            placing { renamed(from, source, targetDir, name, existing != null) }?.let { return it }
+            placing { renamed(from, source, targetDir, name, existing != null, over) }?.let { return it }
             stoppable(true)
         }
 
@@ -122,7 +124,7 @@ class Transfer(
         try {
             return placingCopy {
                 placed = true
-                commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
+                commit(to, part, targetDir, name, existing != null, over) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
                 if (move) removeCopied(from, target) else Result(target, copied = copied)
             }!!
         } finally {
@@ -151,7 +153,7 @@ class Transfer(
         }
         if (space.stat(target) != null) throw FileWork.NameTaken(name)
         space.checkName(target)
-        if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        if (!space.renameSurely(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         return target
     }
 
@@ -169,15 +171,15 @@ class Transfer(
         if (name in alike) throw FileWork.NameTaken(name)
         // Another beside it that differs in case only: this storage tells case apart, and the name is free.
         if (alike.isNotEmpty() && old in names) {
-            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameSurely(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
             return
         }
         val side = sideName(space, dir, old, KEPT)
-        if (!space.rename(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        if (!space.renameSurely(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
-            if (!space.renameByListing(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameSurely(side, target, byListing = true)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
-            runCatching { space.renameByListing(side, path) }
+            runCatching { space.insisting().renameByListing(side, path) }
             throw e
         }
     }
@@ -187,6 +189,7 @@ class Transfer(
         val gone = LinkedHashSet<String>()
         val changed = ArrayList<String>()
         var undeleted = false
+        var asked = false
         for ((path, was) in copied.entries.reversed()) {
             try {
                 val now = if (was.isDirectory) was else space.stat(path)
@@ -201,7 +204,10 @@ class Transfer(
                     }
                 }
             } catch (e: IOException) {
-                if (!was.isDirectory) undeleted = true
+                // Only its answer may have been lost; those after it are not even sent for a while.
+                val lost = !asked && isLost(e)
+                if (lost) asked = true
+                if (lost && space.insisting().runCatching { stat(path) == null }.getOrDefault(false)) gone += path else if (!was.isDirectory) undeleted = true
             }
         }
         if (gone.size == copied.size) return Result(target, copied = copied)
@@ -212,16 +218,17 @@ class Transfer(
     private fun differs(now: Node, was: Node): Boolean =
         now.isDirectory || now.isLink || now.size >= 0 && now.size != was.size || now.modified != was.modified
 
-    /** Moves by renaming, setting aside what it replaces until it is in place; null when the space cannot. */
-    private fun renamed(space: FileSpace, source: String, targetDir: String, name: String, replace: Boolean): Result? {
+    /** Moves by renaming, setting aside what it replaces, still [over] where that is given, until it is in place; null when the space cannot. */
+    private fun renamed(space: FileSpace, source: String, targetDir: String, name: String, replace: Boolean, over: Node?): Result? {
         val target = child(targetDir, name)
-        if (!replace) return if (space.rename(source, target)) Result(target) else null
+        if (!replace) return if (space.renameSurely(source, target)) Result(target) else null
         val old = sideName(space, targetDir, name, OLD)
-        if (!space.rename(target, old)) return null
+        if (over != null) checkOver(space.stat(target), over, name)
+        if (!space.renameSurely(target, old)) return null
         val moved = try {
-            space.rename(source, target)
+            space.renameSurely(source, target)
         } catch (e: Throwable) {
-            runCatching { space.rename(old, target) }
+            runCatching { space.insisting().rename(old, target) }
             throw e
         }
         if (!moved) {
@@ -250,17 +257,27 @@ class Transfer(
         firstFile?.let { path -> space.open(path).use { it.read() } }
     }
 
+    /** Fails when [there], what has the name [name] now, is no longer [over], the item the user chose to replace, where that is given. */
+    private fun checkOver(there: Node?, over: Node?, name: String) {
+        if (over == null) return
+        val same = there != null && there.isDirectory == over.isDirectory && (over.size < 0 || there.size == over.size) && there.modified == over.modified
+        if (!same) throw FileProblem(FileProblem.Kind.ALTERED, name)
+    }
+
     /** Renames the complete copy [part] to [name], setting aside what it replaces until then; [whileAside] throws to have that back. */
-    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean, whileAside: () -> Unit) {
+    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean, over: Node?, whileAside: () -> Unit) {
         val target = child(targetDir, name)
         val old = if (replace) sideName(space, targetDir, name, OLD) else null
         try {
-            if (old != null) check(space.rename(target, old)) { "Could not set $target aside" }
+            if (old != null) {
+                checkOver(space.stat(target), over, name)
+                check(space.renameSurely(target, old)) { "Could not set $target aside" }
+            }
             try {
                 if (old != null) whileAside()
-                check(space.rename(part, target)) { "Could not rename $part" }
+                check(space.renameSurely(part, target)) { "Could not rename $part" }
             } catch (e: Throwable) {
-                if (old != null) runCatching { space.rename(old, target) }
+                if (old != null) runCatching { space.insisting().rename(old, target) }
                 throw e
             }
         } catch (e: Throwable) {
@@ -306,7 +323,7 @@ class Transfer(
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
         for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
         // Last, as each file put into it moves it on.
-        if (to === DeviceSpace && node.modified > 0) to.setModified(target, node.modified)
+        if (!Remotes.isRemote(target) && node.modified > 0) to.setModified(target, node.modified)
     }
 
     /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */
@@ -427,6 +444,11 @@ class Transfer(
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)
 
+        /** How transfers wait unless told otherwise; tests stand in their own. */
+        @Volatile
+        @set:VisibleForTesting
+        internal var waiting: (Long) -> Unit = { Thread.sleep(it) }
+
         /**
          * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one
          * whose size is not known as [unsized] tells of its path; [each] hears the path of every item copied.
@@ -524,6 +546,17 @@ class Transfer(
                 }
             }
             return changed
+        }
+
+        /** True when [e] leaves open whether a share did what it was asked. */
+        private fun isLost(e: IOException) = e is RemoteException && e.reason == RemoteException.Reason.UNREACHABLE
+
+        /** [FileSpace.rename], or [FileSpace.renameByListing] when [byListing], also done when only its answer was lost: nothing is at [from] then, and something at [to], where nothing was before. */
+        private fun FileSpace.renameSurely(from: String, to: String, byListing: Boolean = false): Boolean = try {
+            if (byListing) renameByListing(from, to) else rename(from, to)
+        } catch (e: RemoteException) {
+            if (!isLost(e) || !insisting().runCatching { stat(from) == null && stat(to) != null }.getOrDefault(false)) throw e
+            true
         }
 
         /** Gives [path], set aside in [dir], a free name beside [name] ([keepBothName]). */

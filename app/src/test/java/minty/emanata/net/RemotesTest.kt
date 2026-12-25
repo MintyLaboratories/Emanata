@@ -160,6 +160,24 @@ class RemotesTest {
     }
 
     @Test
+    fun aFolderItsShareDidNotTellOfIsAskedForAgain() {
+        val dir = Remotes.file("/net/s1/Series")
+        fake.offline = true
+        assertFalse(dir.exists())
+        assertEquals(0, dir.walkTopDown().count())
+        fake.offline = false
+        Remotes.retry("s1")
+        assertEquals(3, dir.walkTopDown().count())
+    }
+
+    @Test
+    fun aFileFoundMissingIsNotAskedForAgain() {
+        val gone = Remotes.file("/net/s1/Series/003.cbz")
+        assertFalse(gone.exists() || gone.isFile || gone.isDirectory)
+        assertEquals(1, fake.stats)
+    }
+
+    @Test
     fun anUnreachableShareFailsFastUntilRetriedOrAWhileLater() {
         fake.offline = true
         val dir = Remotes.file("/net/s1/Series") as RemoteFile

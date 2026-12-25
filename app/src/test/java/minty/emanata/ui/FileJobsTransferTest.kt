@@ -8,10 +8,13 @@ import android.database.sqlite.SQLiteDatabase
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
+import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
+import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
+import minty.emanata.files.FileSpace
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Transfer
@@ -507,6 +510,100 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertEquals(listOf(item.path), outcome.gone)
         assertTrue("$outcome", outcome is FileWork.Outcome.Done)
         assertForgotten(id)
+    }
+
+    /** A folder kept as a favorite, its layout chosen, with a book in it; its path. */
+    private fun favorite(remote: Boolean): String {
+        File(tmp.root, "device").deleteRecursively()
+        val series = Transfer.child(folder("From", remote), "Series")
+        write(Transfer.child(series, "Extras"), "01.cbz", 1)
+        write(series, "02.cbz", 2)
+        library.toggleFavoriteFolder(series)
+        library.setFolderLayout(series, FolderLayout.Direction("rtl"))
+        return series
+    }
+
+    /** What was kept for the folder at [old] is with it, at [new] once all its files are there alone. */
+    private fun assertFavoriteFollowed(case: String, old: String, new: String) {
+        val left = at(old).walkTopDown().any { it.isFile }
+        val now = if (left) old else new
+        assertTrue(case, at(now).walkTopDown().count { it.isFile } == 2 || left)
+        assertEquals(case, listOf(now), library.favorites())
+        assertEquals(case, "rtl", library.folderLayout(now)?.dir)
+        assertEquals(case, emptyList<String>(), File(context.filesDir, "moves").list().orEmpty().toList())
+    }
+
+    @Test
+    fun aFoldersFavoriteFollowsItThoughTheAppStopsAsItMoves() {
+        for ((from, to) in listOf(true to true, true to false, false to true)) for (done in listOf(false, true)) {
+            var at = 0
+            do {
+                fresh()
+                val old = favorite(from)
+                val new = Transfer.child(folder("To", to), "Series")
+                val stopped = stoppedAt(at, done) { paste(old, Transfer.parentOf(new), move = true) }
+                jobs.recover()
+                jobs.recoverOn("s1")
+                assertFavoriteFollowed("$from to $to, stopped at $at, done $done", old, new)
+                at++
+            } while (stopped)
+            assertTrue("only $at steps", at > 1)
+        }
+    }
+
+    @Test
+    fun aFoldersFavoriteFollowsItThoughItsShareDoesNotTellThatItMoved() {
+        for (rename in listOf(false, true)) for (after in listOf(false, true)) {
+            var at = 0
+            do {
+                fresh()
+                val old = favorite(true)
+                val new = Transfer.child(if (rename) Transfer.parentOf(old) else folder("To", true), if (rename) "Renamed" else "Series")
+                val lost = losing(at, after, forGood = true) {
+                    runCatching { if (rename) jobs.rename(old, "Renamed", jobs.look(listOf(old))) else pasted(old, Transfer.parentOf(new), move = true, replace = false) }
+                }
+                fake.offline = false
+                Remotes.retry("s1")
+                FileClipboard.clear()
+                jobs.recoverOn("s1")
+                assertFavoriteFollowed("renamed $rename, lost at $at, after $after", old, new)
+                at++
+            } while (lost)
+            assertTrue("only $at steps", at > 1)
+        }
+    }
+
+    @Test
+    fun aFoldersFavoriteFollowsItOnTheDeviceThoughTheAppStopsAsItIsRenamed() {
+        for (name in listOf("Renamed", "SERIES")) {
+            fresh()
+            val old = favorite(false)
+            val new = Transfer.child(Transfer.parentOf(old), name)
+            var renamed = 0
+            FileSpaces.device = object : FileSpace by DeviceSpace {
+                override fun sameAs(other: FileSpace) = other === this
+                override fun insisting() = this
+                override fun rename(from: String, to: String) = DeviceSpace.rename(from, to).also { if (to == new) stop() }
+                override fun renameByListing(from: String, to: String) = DeviceSpace.renameByListing(from, to).also { if (to == new) stop() }
+                private fun stop() {
+                    renamed++
+                    throw Stopped()
+                }
+            }
+            try {
+                assertThrows(Stopped::class.java) { jobs.rename(old, name, jobs.look(listOf(old))) }
+            } finally {
+                FileSpaces.device = DeviceSpace
+            }
+            assertEquals(1, renamed)
+            assertTrue(File(old).parentFile!!.list()!!.contains(name))
+            restarted()
+            jobs.recover()
+            assertEquals(listOf(new), library.favorites())
+            assertEquals("rtl", library.folderLayout(new)?.dir)
+            assertTidy()
+            library.toggleFavoriteFolder(new)
+        }
     }
 
     /** Neither listed since. */

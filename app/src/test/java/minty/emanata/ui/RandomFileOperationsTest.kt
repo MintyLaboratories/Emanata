@@ -34,6 +34,7 @@ import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
+import minty.emanata.files.MoveJournal
 import minty.emanata.files.Node
 import minty.emanata.files.ShareUpload
 import minty.emanata.files.Transfer
@@ -411,6 +412,7 @@ internal class RandomFileOperationsTest {
         private fun start() {
             ShareUpload.stopped()
             Handovers.stopped()
+            MoveJournal.stopped()
             library = Library(context)
             jobs = FileJobs(
                 context, library, prefs, jxl = { null }, space = { FreeSpace(null) { if (world.full) 0L else Long.MAX_VALUE / 4 } }, pageWork = { PageWork(FakeJxl(), FakeImages()) }
@@ -424,7 +426,7 @@ internal class RandomFileOperationsTest {
         }
 
         /** Where the app keeps what it needs to go on after it was stopped. */
-        private fun own() = listOf(File(base.noBackupFilesDir, "share-uploads"), File(base.filesDir, "handovers"), File(base.filesDir, "embed-journals"), Compactor.scratchIn(base))
+        private fun own() = listOf(File(base.noBackupFilesDir, "share-uploads"), File(base.filesDir, "handovers"), File(base.filesDir, "moves"), File(base.filesDir, "embed-journals"), Compactor.scratchIn(base))
 
         /** The first of [own] that holds anything still, and what. */
         private fun leftInOwn(): Pair<String, String>? = own().filter { !wasKilled || it != Compactor.scratchIn(base) }.map { it.name to it.list().orEmpty().toList() }.firstOrNull { it.second.isNotEmpty() }?.let { it.first to "${it.second}" }
@@ -1388,8 +1390,9 @@ internal class RandomFileOperationsTest {
                         }
                     }
                 }
-                // Nothing tells of a folder moved as the app stopped.
-                folders.keys.filter { after[it]?.dir != true || isStrange(it) || killed && ask.items.any { item -> placed[item]?.let { now -> within(it, now) } == true } }.forEach { folders.remove(it) }
+                // Where the app stopped before a folder that replaced another was deleted, nothing tells which of the two is there.
+                fun either(dir: String) = killed && ask.plans.any { it.replace && it.item.path in after && within(dir, placed[it.item.path] ?: return@any false) }
+                folders.keys.filter { after[it]?.dir != true || isStrange(it) || either(it) }.forEach { folders.remove(it) }
                 for (path in seen.keys.toList()) if (after[path]?.raw != seen[path]) seen.remove(path)
             }
 

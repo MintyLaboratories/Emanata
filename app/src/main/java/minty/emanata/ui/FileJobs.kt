@@ -46,8 +46,10 @@ import minty.emanata.files.ConvertRates
 import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
+import minty.emanata.files.FileSpace
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
+import minty.emanata.files.MoveJournal
 import minty.emanata.files.NoJpegXl
 import minty.emanata.files.Node
 import minty.emanata.files.PagePlan
@@ -119,6 +121,9 @@ internal class FileJobs(
 
     /** Books' data on its way to their rebuilt files ([recover]). */
     internal val handovers = Handovers(File(app.filesDir, HANDOVERS))
+
+    /** Folders on their way to another path, and what is kept by it with them ([recover]). */
+    private val moves = MoveJournal(File(app.filesDir, MOVES))
 
     /** Hears each step of writing a book in place ([InPlaceEmbed.Step]); tests throw from it as if the app stopped there. */
     internal var embedSteps: (InPlaceEmbed.Step) -> Unit = {}
@@ -236,8 +241,11 @@ internal class FileJobs(
         /** True when any of [paths] is on a share found unreachable. */
         fun blocks(vararg paths: String): Boolean = paths.any { p -> Remotes.idOf(p)?.let { it in ids } == true }
 
-        private fun unreachable(error: Throwable?): Boolean =
-            generateSequence(error) { it.cause }.take(8).any { it is RemoteException && it.reason == RemoteException.Reason.UNREACHABLE && !it.oneFile }
+        companion object {
+            /** True when [error] says a share is unreachable, not just one file there. */
+            fun unreachable(error: Throwable?): Boolean =
+                generateSequence(error) { it.cause }.take(8).any { it is RemoteException && it.reason == RemoteException.Reason.UNREACHABLE && !it.oneFile }
+        }
     }
 
     /**
@@ -316,9 +324,17 @@ internal class FileJobs(
     /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]), a folder whatever it holds by now, or is or holds a book open in the reader. */
     fun rename(path: String, name: String, chosen: Future<List<Result<Node?>>>): FileWork.Outcome {
         val target = Transfer.child(Transfer.parentOf(path), name)
-        changed(path, settled(chosen)?.firstOrNull(), itself = true)?.let { throw it }
-        OpenBooks.unlessOpenUnder(listOf(path)) { Transfer().rename(path, name) }
+        val was = settled(chosen)?.firstOrNull()
+        changed(path, was, itself = true)?.let { throw it }
+        val moving = if (was?.getOrNull()?.isDirectory != false) moves.add(path, target, replaces = false) else null
+        try {
+            OpenBooks.unlessOpenUnder(listOf(path)) { Transfer().rename(path, name) }
+        } catch (e: Exception) {
+            moving?.let { failed(it, e) }
+            throw e
+        }
         followMove(path, target)
+        moving?.let(::followed)
         return FileWork.Outcome.Done(target, gone = listOf(path))
     }
 
@@ -424,6 +440,7 @@ internal class FileJobs(
             val target = Transfer.child(targetDir, plan.name)
             val over = if (plan.replace) spellings(target) else emptySet()
             val taking = listOfNotNull(source.takeIf { move }) + over
+            val moving = if (move && plan.item.isDir) moves.add(source, target, plan.replace) else null
             val result = try {
                 // Before all of it is copied, and again as it goes.
                 OpenBooks.unlessOpenUnder(taking) {}
@@ -434,8 +451,10 @@ internal class FileJobs(
                 )
                     .run(source, targetDir, plan.name, move, plan.replace, plan.over.takeIf { plan.replace })
             } catch (e: CancellationException) {
+                moving?.let(moves::remove)
                 return ended(FileWork.Outcome.Canceled(done, plans.size, gone))
             } catch (e: Exception) {
+                moving?.let { failed(it, e) }
                 if (failure == null) failure = e
                 down.heard(e, source, targetDir)
                 continue
@@ -448,6 +467,7 @@ internal class FileJobs(
             // Where this fails, all that is kept stays.
             attempt { if (plan.replace) over.forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
             if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
+            moving?.let(::followed)
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
             if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
@@ -2054,7 +2074,8 @@ internal class FileJobs(
 
     /**
      * Hands the data of books whose new file took their place, the app stopping before
-     * their data followed it, to those files; each once. New files on a share not among
+     * their data followed it, to those files; each once. Has what is kept by the paths of
+     * folders moved just then follow them too. New files and folders on a share not among
      * [shares] are left for later, asking the network nothing. Run by a job itself, or before any.
      */
     fun recover(shares: Set<String> = emptySet()) = synchronized(RECOVERY) {
@@ -2066,15 +2087,51 @@ internal class FileJobs(
             val share = Remotes.idOf(e.target)
             if (share == null || share in shares) handOver(e)
         }
+        followMoved { on -> shares.containsAll(on) }
     }
 
-    /** [recover] for new files on share [id] alone, now that it answers; what a job is placing now is left to it. */
+    /** [recover] for new files on share [id], and folders moved to or from it, alone, now that it answers; what a job is placing now is left to it. */
     fun recoverOn(id: String) {
-        if (!handovers.any()) return
+        if (!handovers.any() && !moves.any()) return
         synchronized(RECOVERY) {
             for (e in handovers.entries()) if (Remotes.idOf(e.target) == id && !handovers.busy(e)) handOver(e)
+            followMoved { on -> id in on && on.none(Remotes::unreachable) }
         }
     }
+
+    /** Has what is kept by the path of each folder moved, the library not told, follow it, where the shares it is [on] are to be asked; those that nothing tells of yet stay for later. */
+    private fun followMoved(on: (shares: List<String>) -> Boolean) {
+        for (e in moves.entries()) {
+            if (!on(listOfNotNull(Remotes.idOf(e.old), Remotes.idOf(e.new)))) continue
+            val went = try {
+                went(e)
+            } catch (x: IOException) {
+                null
+            } ?: continue
+            if (went) followMove(e.old, e.new, again = true)
+            followed(e)
+        }
+    }
+
+    /** Whether the folder [e] tells of is at its new path, all its files with it; null while a drive it is on is away. Blocking; throws when a share does not tell. */
+    private fun went(e: MoveJournal.Entry): Boolean? {
+        val from = FileSpaces.of(e.old)
+        val to = FileSpaces.of(e.new)
+        // Storage that ignores case finds it by either name: what its folder lists tells.
+        if (e.old.equals(e.new, ignoreCase = true)) return to.list(Transfer.parentOf(e.new)).map { it.name }.let { Transfer.nameOf(e.new) in it && Transfer.nameOf(e.old) !in it }
+        fun away(space: FileSpace, path: String) = !Remotes.isRemote(path) && space.stat(Transfer.parentOf(path)) == null
+        if (to.stat(e.new)?.isDirectory != true) return if (away(to, e.new)) null else false
+        if (from.stat(e.old) == null) return if (away(from, e.old)) null else true
+        // Only its folders were left to delete; over another, that one may still be there.
+        fun emptied(path: String): Boolean = from.list(path).all { val at = Transfer.child(path, it.name); it.isDirectory && !from.isLink(at, it) && emptied(at) }
+        return !e.replaces && emptied(e.old)
+    }
+
+    /** Lets go of [e], what is kept by its path having followed it, once that is on storage. */
+    private fun followed(e: MoveJournal.Entry) = if (library.stored()) moves.remove(e) else moves.release(e)
+
+    /** The move [e] failed with [why]: where a share may have made it all the same, that is found out later ([recover]). */
+    private fun failed(e: MoveJournal.Entry, why: Exception) = if (Down.unreachable(why)) moves.release(e) else moves.remove(e)
 
     /** [recover] for the new file at [path] alone, before the reader opens it, its share or drive there again; asks a share nothing when no data waits for it. Blocking. */
     fun recoverAt(path: String) {
@@ -2235,9 +2292,9 @@ internal class FileJobs(
         attempt { Thumbs.forgetAbove(app, path) }
     }
 
-    /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */
-    private fun followMove(old: String, new: String) {
-        library.replacePath(old, new)
+    /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. [again] as [Library.replacePath] takes it. */
+    private fun followMove(old: String, new: String, again: Boolean = false) {
+        library.replacePath(old, new, again)
         prefs.followPath(old, new)
         FileClipboard.edit { items -> items.map { if (Transfer.isWithin(it.path, old)) it.copy(path = new + it.path.removePrefix(old)) else it } }
         Thumbs.forgetAbove(app, old, new)
@@ -2319,6 +2376,9 @@ internal class FileJobs(
 
         /** Under the app's files: books' data on its way to their rebuilt files. */
         const val HANDOVERS = "handovers"
+
+        /** Under the app's files: folders on their way to another path. */
+        const val MOVES = "moves"
 
         /** Under the app's files: what undoes a book's in-place write the app stopped midway ([InPlaceEmbed]). */
         const val EMBED_JOURNALS = "embed-journals"

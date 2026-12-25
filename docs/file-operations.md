@@ -289,7 +289,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed. What was kept for a folder of the new name, gone since, goes.
+- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed. What was kept for a folder of the new name, gone since, goes. Should the app stop, or a share go, just as the folder moved, they follow when the app starts again, or a folder of the share is next listed (`MoveJournal`).
 - Favorites, history and bookmarks follow a moved book to its copy, also when a new version of it was left at its source. Where a move could not delete some originals, those of the books it did delete follow.
 - A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed, but none on a share removed from the app.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.
@@ -759,6 +759,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 - A book open in the reader is left out (in use) before anything is fetched; Upscale [waits for it](#pauses) instead. One opened while its new file takes its place opens once that is done.
 - Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again. With the book's drive taken out by then, it follows once the drive is back: at the next start or Convert, or as the book is opened.
+- A book changed while its new file is made gets none, as that could be part old, part new. One deleted meanwhile still gets one beside where it was.
 - A new file left half-written in the book's folder (`.Book.cbz.<n>.part`) is removed by a later run.
 
 ### JPEG XL library

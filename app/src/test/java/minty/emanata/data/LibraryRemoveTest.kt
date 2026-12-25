@@ -101,6 +101,22 @@ class LibraryRemoveTest {
         }
     }
 
+    /** As once the app was stopped before it was told that this was done. */
+    @Test
+    fun aFolderRePointedAgainKeepsWhatItHas() {
+        val new = "/storage/emulated/0/Comics/Another"
+        library.clearFavorites()
+        library.toggleFavoriteFolder(folder)
+        library.setFolderLayout(folder, FolderLayout.Direction("rtl"))
+        library.replacePath(folder, new, again = true)
+        // Kept for one kind only, the other re-pointed before.
+        library.setFolderRead(folder, true)
+        for (n in 1..2) library.replacePath(folder, new, again = true)
+        assertEquals(listOf(new), library.favorites())
+        assertEquals("rtl", library.folderLayout(new)?.dir)
+        assertEquals(listOf(true, false), listOf(new, folder).map(library::isFolderRead))
+    }
+
     @Test
     fun aMovedFolderTakesNothingOfOneGoneThatHadItsNewName() {
         val new = "/storage/emulated/0/Comics/Another"

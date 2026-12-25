@@ -58,9 +58,12 @@ object RemoteCache {
         return dir
     }
 
-    /** Lets trimming take [pages], a folder from [pagesOf], again, then trims what [cacheDir] keeps. */
+    /** Lets trimming take [pages], a folder from [pagesOf], again, an empty one going now, then trims what [cacheDir] keeps. */
     fun release(pages: File, cacheDir: File) {
-        letGo(pages.path)
+        synchronized(writing) {
+            letGo(pages.path)
+            if (pages.path !in writing) pages.delete()
+        }
         trim(dirIn(cacheDir))
     }
 
@@ -169,7 +172,7 @@ object RemoteCache {
                 touch(named)
                 return named
             }
-            if (!part.renameTo(named)) {
+            if (!part.renameTo(named) && !whole(named, stat)) {
                 named.delete()
                 if (!part.renameTo(named)) throw IOException("Could not store ${file.name}")
             }

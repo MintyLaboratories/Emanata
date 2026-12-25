@@ -106,7 +106,7 @@ class RemoteCacheTest {
         Remotes.list("/net/s1")
         // Its ID cannot be read, so its pages are kept by its path.
         fake.offline = true
-        val pages = RemoteCache.pagesOf(remote("1.cbr"), cacheDir).apply { mkdirs() }
+        val pages = RemoteCache.pagesOf(remote("1.cbr"), cacheDir).apply { mkdirs(); File(this, "0").writeBytes(ByteArray(1)) }
         RemoteCache.forget(emptySet(), cacheDir, "s1")
         assertTrue("in use", pages.exists())
         RemoteCache.release(pages, cacheDir)

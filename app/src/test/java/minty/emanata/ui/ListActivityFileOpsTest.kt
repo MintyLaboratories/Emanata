@@ -1275,6 +1275,7 @@ class ListActivityFileOpsTest {
         activity.act(book.absolutePath, R.id.selection_rename)
         idle()
         val ask = latest()
+        assertEquals("Name", ask.edit().hint.toString())
         ask.edit().setText("two.cbz")
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         val renamed = File(shelf, "two.cbz")

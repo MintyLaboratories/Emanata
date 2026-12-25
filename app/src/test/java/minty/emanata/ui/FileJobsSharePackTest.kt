@@ -712,6 +712,26 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         }
     }
 
+    /** As of a file the server may not read: the CBZ would lack it without a word. */
+    @Test
+    fun aFolderItsWebDavServerListsInPartIsNotPacked() {
+        for (back in listOf(true, false)) for (inside in listOf(false, true)) {
+            fresh()
+            val folder = folder()
+            put("Loose/.extra/4.jpg".also { on("Loose/.extra").mkdirs() }, jpeg(4))
+            FakeDavServer(share).use { server ->
+                Remotes.serve(listOf(server.share("s1"))) { DavFs(it) }
+                server.unread[if (inside) "4.jpg" else "2.jpg"] = 403
+                val failed = pack(plan(folder).copy(unusual = listOf(".extra"), unusualToo = true), back = back) as FileWork.Outcome.Failed
+                assertEquals(FileProblem.Kind.NOT_READ to if (inside) "4.jpg" else "2.jpg", (failed.error as FileProblem).let { it.kind to it.name })
+                assertEquals(listOf("Loose"), names())
+                assertEquals(emptyList<String>(), converted())
+                server.unread.clear()
+                assertTrue(pack(plan(folder).copy(unusual = listOf(".extra"), unusualToo = true), back = back) is FileWork.Outcome.Done)
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ the app stopping, the share lost
 
     /** Fails unless every image is whole in the folder, or in a whole CBZ on the share; and unless nothing hidden is left once [settled]. */

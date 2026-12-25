@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.files.FileProblem
 import minty.emanata.util.Formats
 import minty.emanata.util.HiddenNames
 import java.io.File
@@ -76,6 +77,14 @@ class RemoteFile(
 
     /** The folder's entries; throws when the share fails, where [listFiles] gives null. */
     fun entries(): List<RemoteFile> = Remotes.list(where)
+
+    /** [entries], failing too when the folder holds anything its share cannot tell of. */
+    fun wholeEntries(): List<RemoteFile> {
+        var unread: String? = null
+        val listed = Remotes.list(where) { name -> if (unread == null) unread = name }
+        unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
+        return listed
+    }
 
     /** True when the stat is unknown and only a guess can be made (on the main thread). */
     private fun guessing(): Boolean = known == null && Remotes.cachedStat(where) == null && !mayAsk()

@@ -209,12 +209,7 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     override fun list(path: String): List<Node> = Remotes.list(path).map(::nodeOf)
 
-    override fun listWhole(path: String): List<Node> {
-        var unread: String? = null
-        val listed = Remotes.list(path) { name -> if (unread == null) unread = name }
-        unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
-        return listed.map(::nodeOf)
-    }
+    override fun listWhole(path: String): List<Node> = RemoteFile(path).wholeEntries().map(::nodeOf)
 
     private fun nodeOf(f: RemoteFile): Node {
         val s = f.stat()

@@ -1103,11 +1103,12 @@ class PageAdapter(
         return listOf(context.getString(if (chapter.first > read.first) R.string.open_next_chapter else R.string.open_prev_chapter), number).listed(context)
     }
 
-    /** Names a page's image ([pageName]) to accessibility services; their click is a tap in the middle, clear of the tap zones. */
+    /** Names a page's image ([pageName]) to accessibility services, with what its placeholder says when it could not be loaded; their click is a tap in the middle, clear of the tap zones. */
     private inner class PageAccess(private val image: ZoomImageView) : AccessibilityDelegateCompat() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            pageName(image)?.let { info.contentDescription = it }
+            val card = image.drawable as? ErrorPageDrawable
+            pageName(image)?.let { info.contentDescription = listOfNotNull(it, card?.title, card?.reason).listed(image.context) }
             info.isClickable = true
             info.addAction(AccessibilityActionCompat.ACTION_CLICK)
             if (onLongPress != null) info.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)

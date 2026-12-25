@@ -78,6 +78,16 @@ class PageAdapterFailureTest {
         adapter.release()
     }
 
+    @Test
+    fun screenReadersHearWhyAPageIsNotShown() {
+        val adapter = PageAdapter(source = BrokenPageSource(), mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 0)
+        fun said(page: Int) = bindAndWait(adapter, page).images[0].createAccessibilityNodeInfo().contentDescription.toString()
+        val why = PageFailureText.of(context, DecodeException("Could not decode this JXL image"))
+        assertEquals("Page 2, ${context.getString(R.string.error_load)}, $why", said(1))
+        assertEquals("Page 1", said(0))
+        adapter.release()
+    }
+
     /** Idles until no decode of [adapter] is under way: each one's end handled on the main thread, where decodes are asked for. */
     private fun settled(adapter: PageAdapter) = idleUntil("the decodes under way to end") { !adapter.decoding }
 

@@ -6,7 +6,7 @@ Reading a book: layouts, spreads, zoom, tap zones, page tools and chapters.
 
 The extension decides which [files](formats.md#supported-formats) are listed; their content decides how they are decoded.
 
-**Broken pages** show a placeholder naming the page and the reason.
+**Broken pages** show a placeholder naming the page and the reason. Screen readers read the reason too.
 
 ### Archives
 

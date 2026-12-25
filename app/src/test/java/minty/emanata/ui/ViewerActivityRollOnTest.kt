@@ -530,7 +530,9 @@ class ViewerActivityRollOnTest {
         val viewer = launch(first)
         idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
         val strip = viewer.strip()
-        fun names() = strip.children.map { (strip.getChildViewHolder(it) as PageAdapter.PageHolder).images[0].createAccessibilityNodeInfo().contentDescription?.toString() }.toList()
+        // Pages here do not decode, which is said after their names.
+        val failed = ", " + viewer.getString(R.string.error_load)
+        fun names() = strip.children.map { (strip.getChildViewHolder(it) as PageAdapter.PageHolder).images[0].createAccessibilityNodeInfo().contentDescription?.toString()?.substringBefore(failed) }.toList()
         assertEquals("Page 1", names().first())
         viewer.scrollUntil("the second book's first page in sight") { strip.findViewHolderForAdapterPosition(3) != null }
         assertEquals(first.absolutePath, viewer.openPath())

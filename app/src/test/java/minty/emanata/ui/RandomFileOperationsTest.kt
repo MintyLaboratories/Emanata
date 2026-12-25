@@ -203,7 +203,7 @@ internal class RandomFileOperationsTest {
     /** The fewest of [steps], and plainest, found that still break [rule]. */
     private fun shrunk(seed: Long, steps: List<Step>, rule: String): List<Step> {
         var least = steps
-        val until = System.nanoTime() + SHRINK_MS * 1_000_000
+        val until = System.nanoTime() + (given("shrink")?.toLong() ?: SHRINK_MS) * 1_000_000
         fun holds(tried: List<Step>): Boolean = (System.nanoTime() < until && broken(seed, tried)?.rule == rule).also { if (it) least = tried }
         var piece = steps.size / 2
         while (piece > 0) {
@@ -222,10 +222,11 @@ internal class RandomFileOperationsTest {
         return least
     }
 
-    /** What was kept for a book: the pages its [notes] are on, and whether it is a favorite and read. */
-    private class Mark(val notes: MutableSet<String> = HashSet(), var favorite: Boolean = false, var read: Boolean = false) {
+    /** What was kept for a book: the pages its [notes] are on, those [hidden], and whether it is a favorite and read. */
+    private class Mark(val notes: MutableSet<String> = HashSet(), var favorite: Boolean = false, var read: Boolean = false, val hidden: MutableSet<String> = HashSet()) {
         fun join(other: Mark) {
             notes += other.notes
+            hidden += other.hidden
             favorite = favorite || other.favorite
             read = read || other.read
         }
@@ -243,7 +244,8 @@ internal class RandomFileOperationsTest {
         val inPlace: Boolean = false,
         val name: String = "",
         val move: Boolean = false,
-        val before: List<Ask> = emptyList()
+        val before: List<Ask> = emptyList(),
+        val skipHidden: Boolean = false
     ) {
         var id = 0L
         var outcome: FileWork.Outcome? = null
@@ -251,7 +253,7 @@ internal class RandomFileOperationsTest {
         private fun named(name: String, replace: Boolean) = " as $name" + if (replace) " replacing" else ""
 
         override fun toString() =
-            "$step on $items" + (into?.let { " into $it" } ?: "") + plans.joinToString("") { named(it.name, it.replace) } + packs.joinToString("") { named(it.name, it.replace) } + (if (inPlace) " in place" else "") + " $name"
+            "$step on $items" + (into?.let { " into $it" } ?: "") + plans.joinToString("") { named(it.name, it.replace) } + packs.joinToString("") { named(it.name, it.replace) } + (if (inPlace) " in place" else "") + (if (skipHidden) " without hidden pages" else "") + " $name"
     }
 
     /** A change another program made as the app was at [at]: what it took away, and what it put there. */
@@ -661,10 +663,12 @@ internal class RandomFileOperationsTest {
 
         private fun isTop(path: String) = world.places.any { it.path == path }
 
-        /** Up to three of the items there, chosen by [r], those [wanted] only. */
+        /** Up to three of the items there, chosen by [r], those [wanted] only; now and then of those something is kept for. */
         private fun choose(r: Random, all: TreeMap<String, Thing>, wanted: (String, Thing) -> Boolean = { _, _ -> true }): List<FileClipboard.Item> {
             val there = all.entries.filter { (path, thing) -> !isTop(path) && !side(path) && wanted(path, thing) }
             if (there.isEmpty()) return emptyList()
+            val kept = there.filter { (path, thing) -> thing.id in marks || path in folders }
+            if (kept.isNotEmpty() && r.nextInt(3) == 0) return kept.random(r).let { listOf(FileClipboard.Item(it.key, it.value.dir)) }
             return FileClipboard.outermost(List(if (r.nextInt(3) == 0) r.nextInt(2, 4) else 1) { there.random(r) }.map { FileClipboard.Item(it.key, it.value.dir) })
         }
 
@@ -685,7 +689,11 @@ internal class RandomFileOperationsTest {
                 Op.PICK_COPY, Op.PICK_MOVE -> choose(r, all).takeIf { it.isNotEmpty() }?.let { FileClipboard.add(FileClipboard.Clip(it, step.op == Op.PICK_MOVE)) }
                 Op.PASTE -> FileClipboard.clips.value.lastOrNull()?.let { paste(step, r, it, folder(r, all), all) }
                 Op.RENAME -> choose(r, all).firstOrNull()?.let { rename(step, r, it, all) }
-                Op.DELETE -> choose(r, all).takeIf { it.isNotEmpty() }?.let { delete(step, it, all) }
+                Op.DELETE -> {
+                    // Now and then the original of a copy still to be made.
+                    val copied = asks.randomOrNull(r)?.items.orEmpty().filter { it in all }.map { FileClipboard.Item(it, all.getValue(it).dir) }
+                    (if (r.nextBoolean()) copied else emptyList()).ifEmpty { choose(r, all) }.takeIf { it.isNotEmpty() }?.let { delete(step, it, all) }
+                }
                 Op.MKDIR -> folder(r, all).let { dir -> runCatching { FileSpaces.of(dir).mkdir(Transfer.child(dir, FOLDERS.random(r))) } }
                 Op.PACK -> pack(step, r, all)
                 Op.CONVERT -> convert(step, r, all)
@@ -811,7 +819,8 @@ internal class RandomFileOperationsTest {
             val how = listOf(FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE, FileJobs.Rebuild.REPACK).random(r)
             val back = back(r)
             val inPlace = r.nextBoolean()
-            queued(Ask(step.op, step, books, all, inPlace = inPlace, name = "$how back to $back")) { FileActions.startRebuild(jobs, books, how, inPlace, writeBack = back) }
+            val skip = how == FileJobs.Rebuild.COMPACT && r.nextInt(3) == 0
+            queued(Ask(step.op, step, books, all, inPlace = inPlace, name = "$how back to $back", skipHidden = skip)) { FileActions.startRebuild(jobs, books, how, inPlace, skip, writeBack = back) }
         }
 
         private fun embed(step: Step, r: Random, all: TreeMap<String, Thing>) {
@@ -827,21 +836,26 @@ internal class RandomFileOperationsTest {
         }
 
         /** The user reads the book or image [item], or makes the folder a favorite. */
-        private fun mark(item: FileClipboard.Item, r: Random, all: TreeMap<String, Thing>) {
+        private fun mark(item: FileClipboard.Item, r: Random, there: TreeMap<String, Thing>) {
             if (item.isDir) {
                 if (!library.isFavoriteFolder(item.path)) library.toggleFavoriteFolder(item.path)
                 folders[item.path] = true
                 return
             }
-            val thing = all.getValue(item.path)
-            val shown = pagesOf(thing).takeIf { it.isNotEmpty() } ?: return
+            val thing = there.getValue(item.path)
+            val all = pagesOf(thing)
             val file = Remotes.file(item.path)
             // As the reader does, opening it.
             (file as? RemoteFile)?.refresh()
             // A share sending books only whole has them fetched first.
             val ref = BookRef(BookIds.find(file) ?: return, item.path)
-            val page = r.nextInt(shown.size)
             val mark = marks.getOrPut(ref.id) { Mark() }
+            all.filterIndexed { i, page -> i !in library.hiddenPages(ref.id) && page !in mark.notes }.takeIf { it.size > 1 && r.nextInt(3) == 0 }?.random(r)?.let { page ->
+                library.setHiddenPages(ref, library.hiddenPages(ref.id) + all.indexOf(page), all.size)
+                mark.hidden += page
+            }
+            val shown = shownOf(ref.id, all).takeIf { it.isNotEmpty() } ?: return
+            val page = r.nextInt(shown.size)
             library.addHistory(HistoryItem(item.path, item.name, page, shown.size, 1_000L + next++, ref.id))
             library.addBookmark(Bookmark(item.path, item.name, page, shown[page], 1_000L + next++, ref.id))
             mark.notes += shown[page]
@@ -855,6 +869,9 @@ internal class RandomFileOperationsTest {
             }
             seen[item.path] = thing.raw
         }
+
+        /** Those of book [id]'s [pages] that are not hidden. */
+        private fun shownOf(id: BookId, pages: List<String>) = library.hiddenPages(id).let { hidden -> pages.filterIndexed { i, _ -> i !in hidden } }
 
         private fun pagesOf(thing: Thing) = thing.holds.orEmpty().filter { it[0] == 'p' }
 
@@ -903,8 +920,10 @@ internal class RandomFileOperationsTest {
                 context.durable = libraryNow()
                 strange.clear()
                 point = 0
-                fired = false
+                // One asked for by names that changed case since is left uncrossed: what it leaves is found by the names it had.
+                fired = (ask.items + listOfNotNull(ask.into)).any { it in before && before.ceilingKey(it) != it }
                 val wasOpen = open.keys.toList()
+                val hides = pages.mapValues { (id, all) -> library.hiddenPages(id).mapNotNullTo(HashSet(), all::getOrNull) }
                 picked = FileClipboard.clips.value.flatMap { it.items }.mapTo(HashSet()) { it.path }
                 val thread = Thread.currentThread()
                 val handler = thread.uncaughtExceptionHandler
@@ -934,7 +953,7 @@ internal class RandomFileOperationsTest {
                 if (killed) wasKilled = true
                 val came = if (killed) "stopped" else outcome!!.javaClass.simpleName + ((outcome as? FileWork.Outcome.Failed)?.error?.let { " " + ((it as? FileProblem)?.kind ?: (it as? ChangeRefused)?.why ?: (it as? RemoteException)?.reason ?: it.javaClass.simpleName) } ?: "")
                 tally.merge("${ask.op}${if (fired) " crossed by ${ask.step.fault}" else ""}: $came", 1, Int::plus)
-                val rules = { after: TreeMap<String, Thing> -> Rules(ask, strange.toList(), before, after, killed, outcome, wasOpen.filter { it in open }) }
+                val rules = { after: TreeMap<String, Thing> -> Rules(ask, strange.toList(), hides, before, after, killed, outcome, wasOpen.filter { it in open }) }
                 if (ask.step.once || heap.isNotEmpty()) {
                     // What it left stays for now, and the share is still gone.
                     if (heap.isEmpty()) first = before
@@ -945,7 +964,6 @@ internal class RandomFileOperationsTest {
                 settle()
                 val after = world.scan()
                 rules(after).check()
-                learn(after)
             }
         }
 
@@ -1010,10 +1028,11 @@ internal class RandomFileOperationsTest {
 
         // ---------------------------------------------------------------- the rules
 
-        /** What must hold once [ask] ended with [outcome], or was [killed] with the app: there was [before], and is [after]; the reader has had [stillOpen] open all along. */
+        /** What must hold once [ask] ended with [outcome], or was [killed] with the app: there was [before], and is [after]; the reader has had [stillOpen] open all along, and it [hides] these pages of books. */
         private inner class Rules(
             private val ask: Ask,
             private val strange: List<Strange>,
+            private val hides: Map<BookId, Set<String>>,
             private val before: TreeMap<String, Thing>,
             private val after: TreeMap<String, Thing>,
             private val killed: Boolean,
@@ -1085,6 +1104,7 @@ internal class RandomFileOperationsTest {
                 respell()
                 nothingLeftOver()
                 nothingHalfMade()
+                learn(after)
                 nothingLost()
                 nothingElseTouched()
                 for (path in stillOpen) if (!isStrange(path) && path in before && after[path]?.raw != before[path]?.raw) broken("open book taken", path)
@@ -1110,16 +1130,18 @@ internal class RandomFileOperationsTest {
             private fun nothingHalfMade() {
                 for ((path, thing) in new) {
                     if (thing.raw in whole || before[path]?.let { !it.dir && it.holds == null } == true || strange.any { within(path, it.path) }) continue
-                    // A small file of a share is not looked at again once copied.
-                    if (transfers && !ask.move && strange.any { Remotes.isRemote(it.path) && ask.items.any { item -> within(it.path, item) } }) continue
+                    if (copiedUnlooked()) continue
                     val holds = thing.holds ?: broken("half made", path)
                     val told = when {
                         ask.op == Op.PACK -> holds.isNotEmpty() && ask.items.any { item -> (held(before, listOf(item)) + strange.filter { within(it.path, item) }.flatMap { it.new }).containsAll(holds) }
-                        else -> converts && (ask.items.mapNotNull { before[it]?.holds } + strange.map { it.new }).any { it.toSet() == holds.toSet() }
+                        else -> converts && (ask.items.mapNotNull { before[it] }.flatMap { listOf(it.holds.orEmpty(), it.holds.orEmpty() - hiddenIn(it)) } + strange.map { it.new }).any { it.toSet() == holds.toSet() }
                     }
                     if (!told) broken("strange file", "$path $thing")
                 }
             }
+
+            /** Whether it copied a file of a share another program wrote over: a small one is not looked at again. */
+            private fun copiedUnlooked() = transfers && !ask.move && strange.any { Remotes.isRemote(it.path) && ask.items.any { item -> within(it.path, item) } }
 
             private fun nothingLost() {
                 val had = before.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
@@ -1128,7 +1150,10 @@ internal class RandomFileOperationsTest {
                 (lost - mayGo()).takeIf { it.isNotEmpty() }?.let { broken("lost", it.toString()) }
             }
 
-            /** What of it may be gone: what other programs took, what was replaced or deleted as asked, and what is not packed. */
+            /** The pages of [book] the user hid, where they are left out. */
+            private fun hiddenIn(book: Thing): Set<String> = if (ask.skipHidden) hides[book.id].orEmpty() else emptySet()
+
+            /** What of it may be gone: what other programs took, what was replaced or deleted as asked, and what is not packed or left out. */
             private fun mayGo(): Set<String> {
                 val may = strange.flatMapTo(HashSet()) { it.gone }
                 // Replaced, not what came in its place since; nothing tells of that between the last look and the step itself.
@@ -1138,8 +1163,9 @@ internal class RandomFileOperationsTest {
                     may += held(before, ask.items)
                     strange.filter { s -> ask.items.any { within(s.path, it) } }.forEach { may += it.new }
                 }
+                ask.items.forEach { item -> before[item]?.let { may += hiddenIn(it) } }
                 // Written over in the very moment it is written.
-                if (ask.op == Op.EMBED) strange.filter { it.at.startsWith("did embed") && !it.at.endsWith("SAVED") }.forEach { may += it.new }
+                if (ask.op == Op.EMBED) strange.filter { it.at.startsWith("did embed") && !it.at.endsWith("SAVED") }.forEach { may += it.new + held(before, listOf(it.path)) }
                 for (plan in ask.packs) if (!plan.unusualToo) may += held(before, plan.unusual.map { Transfer.child(plan.folder, it) })
                 return may
             }
@@ -1152,7 +1178,7 @@ internal class RandomFileOperationsTest {
                 fun fail(rule: String, what: String): Nothing = throw Broken("AT ONCE: $rule", "$what\n  " + heaped.joinToString("\n  ") { it.told() })
                 now.keys.firstOrNull { side(it) }?.let { fail("side file left", it) }
                 leftInOwn()?.let { (where, what) -> fail("$where left", what) }
-                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
+                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> h.copiedUnlooked() || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
                 val had = first.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
                 val may = HashSet<String>()
                 for (h in heaped) {
@@ -1254,7 +1280,7 @@ internal class RandomFileOperationsTest {
                 val item = ask.items[0]
                 val to = Transfer.child(ask.into!!, ask.name)
                 val was = tree(before, item)
-                if (item !in before || changed) return
+                if (item !in before || changed || before.ceilingKey(to) == to) return
                 val renamed = after.ceilingKey(to) == to && tree(after, to) == was && (item !in after || to.equals(item, ignoreCase = true)) && after.keys.none { it == item }
                 if (renamed) placed[item] = to else if (tree(after, item) != was) broken("neither old nor new", item)
                 if (heard && renamed != (outcome is FileWork.Outcome.Done)) broken("told wrong", "renamed: $renamed")
@@ -1278,6 +1304,7 @@ internal class RandomFileOperationsTest {
                         broken("neither old nor new", item)
                     }
                 }
+                for (path in over) if (path in before && path !in after && !isStrange(path)) broken("neither old nor new", path)
                 if (!heard) return
                 val rebuilt = outcome!!.rebuilt
                 val made = placed.size - (rebuilt?.onDevice?.instead ?: 0) + if (outcome is FileWork.Outcome.Failed) rebuilt?.unchanged ?: 0 else 0
@@ -1341,7 +1368,10 @@ internal class RandomFileOperationsTest {
                             if (folders.remove(item) != null) mark.favorite = true
                         } else if (was.id != id) {
                             // Its data goes with the new file, also from a book that stays.
-                            marks.remove(was.id)?.let { marks.getOrPut(id) { Mark() }.join(it) }
+                            marks.remove(was.id)?.let { mark ->
+                                if (ask.skipHidden) mark.hidden.clear()
+                                marks.getOrPut(id) { Mark() }.join(mark)
+                            }
                         }
                     }
                 }
@@ -1353,7 +1383,9 @@ internal class RandomFileOperationsTest {
             /** What of [mark] the library no longer has for book [id]. */
             private fun lacking(id: BookId, mark: Mark): List<String> {
                 val notes = library.bookmarksFor(id).flatMapTo(HashSet()) { it.note.lines() }
+                val hidden = library.hiddenPages(id).mapNotNull { pages[id]?.getOrNull(it) }
                 return listOfNotNull(
+                    "hidden pages".takeIf { id in pages && !hidden.containsAll(mark.hidden) },
                     "history".takeIf { library.historyFor(id) == null && mark.notes.isNotEmpty() },
                     "bookmarks".takeIf { !notes.containsAll(mark.notes) },
                     "favorite".takeIf { mark.favorite && !library.isFavorite(id) },
@@ -1365,7 +1397,7 @@ internal class RandomFileOperationsTest {
                 for ((id, mark) in marks.toMap()) {
                     val at = there(id, after)
                     if (at.none { it in seen }) {
-                        val deleted = at.isEmpty() && there(id, before).isNotEmpty() && plain && ask.op == Op.DELETE && ask.step.fault == Fault.NONE
+                        val deleted = at.isEmpty() && there(id, before).let { was -> was.isNotEmpty() && was.all { path -> ask.items.any { Transfer.isWithin(path, it) } } } && plain && ask.op == Op.DELETE && ask.step.fault == Fault.NONE
                         if (deleted && library.historyFor(id) != null) broken("history of a deleted book", "$id ${there(id, before)}")
                         marks -= id
                         continue
@@ -1378,7 +1410,9 @@ internal class RandomFileOperationsTest {
                 val favorites = library.favoriteFolders()
                 for (dir in folders.keys) if (favorites.none { it.equals(dir, ignoreCase = world.caseless) }) broken("favorite folder lost", dir)
                 for (b in library.bookmarks()) {
-                    val shown = pages[b.id] ?: new.values.firstOrNull { it.id == b.id }?.let(::pagesOf) ?: continue
+                    // Hidden in one of two books made one, its bookmark went to the next page.
+                    if (b.note.lines().any { it in marks[b.id]?.hidden.orEmpty() }) continue
+                    val shown = shownOf(b.id, pages[b.id] ?: continue)
                     if (b.note.lines().any { it != shown.getOrNull(b.page) }) broken("bookmark on another page", "${b.path} page ${b.page} of $shown is noted ${b.note}")
                 }
                 if (plain) for (item in library.favoriteItems()) {

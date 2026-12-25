@@ -1881,8 +1881,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Asks shares, [PresenceCheck.LANES] at a time, whether the items listed whose presence
-     * could not be settled without the network are there, those nearest the rows in view
+     * Asks shares, [PresenceCheck.LANES] questions at a time ([PresenceCheck.questions]), whether the items
+     * listed whose presence could not be settled without the network are there, those nearest the rows in view
      * first; rows change as answers come, at most every [PRESENCE_PUBLISH_MS], and are
      * ordered again once all are in where that told files' sizes. Like
      * [scheduleFacts], it waits while the library is out of sight or battery saver pauses
@@ -1902,13 +1902,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val answers = HashMap<String, PresenceCheck.Found>()
             var shownAt = SystemClock.uptimeMillis()
             var told = false
-            val batches = asking.chunked(PresenceCheck.LANES)
+            val batches = check.questions(asking).chunked(PresenceCheck.LANES)
             for ((i, batch) in batches.withIndex()) {
                 withStarted {}
                 awaitScans()
                 withContext(AppDispatchers.io) {
-                    batch.map { path -> async { path to check.stat(path) } }.awaitAll()
-                }.toMap(answers)
+                    batch.map { question -> async { check.ask(question) } }.awaitAll()
+                }.forEach(answers::putAll)
                 val now = SystemClock.uptimeMillis()
                 if (i < batches.lastIndex && now - shownAt < PRESENCE_PUBLISH_MS) continue
                 shownAt = now

@@ -1,5 +1,6 @@
 package minty.emanata.data
 
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
@@ -94,7 +95,11 @@ class MissingBooks(
     private var books = 0
 
     /** When the look at the locations began, by [Remotes.clock]: what a share told until then may be out of date. */
+    @Volatile
     private var began = 0L
+
+    /** The names in folders on shares as listed since the look [began] ([namesIn]); none in one found gone. */
+    private val listed = ConcurrentHashMap<String, ListedNames>()
 
     fun run(): Result? {
         val kept = library.kept()
@@ -225,11 +230,16 @@ class MissingBooks(
      */
     fun again(listed: List<Missing>): Again {
         began = Remotes.clock()
+        this.listed.clear()
         val seen = library.seenAt()
         val skipped = LinkedHashSet<String>()
         val still = HashMap<BookId, Why>()
         val pool = pool()
         try {
+            // A share is asked once for the many books of a folder.
+            listed.mapNotNull { seen[it.id]?.path }.filter { Remotes.isRemote(it) && !Remotes.isOrphan(it) && !Remotes.isCatalog(it) }
+                .groupingBy(::folderOf).eachCount().filterValues { it >= PresenceCheck.LIST_FROM }.keys
+                .map { folder -> pool.submit(Callable { listAgain(folder) }) }.forEach { await(it) }
             val there = listed.map { book -> seen[book.id]?.let { s -> pool.submit(Callable { lookAgain(book.id, s.path) }) } }
             for ((book, f) in listed.zip(there)) {
                 val at = if (f == null) AtPath(false, null) else await(f)
@@ -302,12 +312,37 @@ class MissingBooks(
         return AtPath(false, null)
     }
 
-    /** The stat of [file] as its folder was listed with it since the look [began], else asked for now; null when nothing is there. */
-    private fun asked(file: RemoteFile): RemoteStat? {
-        val folder = file.path.substringBeforeLast('/')
-        val listed = Remotes.listedAt(folder)?.let { it > began } == true && file.name in Remotes.cachedNames(folder).orEmpty()
-        return (if (listed) Remotes.cachedStat(file.path) else null) ?: file.fresh()
+    /** Lists [folder] on a share for [asked]; where that fails, each book there is asked for alone. */
+    private fun listAgain(folder: String) {
+        try {
+            Remotes.list(folder)
+        } catch (e: RemoteException) {
+            if (e.reason == RemoteException.Reason.MISSING) listed[folder] = ListedNames(emptySet())
+        }
     }
+
+    /** The stat of [file] as its folder, or one that is in, was listed since the look [began], else asked for now; null when nothing is there. */
+    private fun asked(file: RemoteFile): RemoteStat? {
+        val top = Remotes.rootOf(Remotes.idOf(file.path)!!)
+        var at = file.path
+        while (at != top) {
+            when (namesIn(folderOf(at))?.has(at.substringAfterLast('/'))) {
+                false -> return null
+                true -> return (if (at == file.path) Remotes.cachedStat(at) else null) ?: file.fresh()
+                null -> at = folderOf(at)
+            }
+        }
+        return file.fresh()
+    }
+
+    /** The names in [folder], on a share, where it was listed whole since the look [began]; null when it was not. */
+    private fun namesIn(folder: String): ListedNames? {
+        listed[folder]?.let { return it }
+        if (Remotes.listedAt(folder)?.let { it > began } != true) return null
+        return Remotes.cachedNames(folder)?.let { names -> ListedNames(names).also { listed[folder] = it } }
+    }
+
+    private fun folderOf(path: String): String = path.substringBeforeLast('/')
 
     /**
      * Every archive and PDF below [location]'s root, its folders listed [lanes] at a time, level

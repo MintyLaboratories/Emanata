@@ -1,5 +1,6 @@
 package minty.emanata.data
 
+import minty.emanata.net.RemoteException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,6 +39,22 @@ class PresenceCheckTest {
             if (failing) throw IOException("down")
             return path in onShare
         }
+        /** Folders listed when asked: what each lists, null for a listing that left something out. */
+        val lists = HashMap<String, Set<String>?>()
+        var listed = 0
+        var gone = false
+
+        override fun lists(path: String) = path in lists
+        override fun list(path: String) {
+            listed++
+            if (failing) throw IOException("down")
+            if (gone) throw RemoteException(RemoteException.Reason.MISSING)
+            val names = lists.getValue(path)
+            if (names == null) listedAt -= path else {
+                listings[path] = names
+                listedAt[path] = clock
+            }
+        }
         override fun exists(path: String) = path in files
         override fun mounted(root: String): Boolean {
             mountChecks++
@@ -58,6 +75,56 @@ class PresenceCheckTest {
         assertEquals(found(Presence.PRESENT, true), check.quick("/storage/emulated/0/Comics/a.cbz"))
         assertEquals(found(Presence.MISSING, true), check.quick("/storage/emulated/0/Comics/b.cbz"))
         assertTrue(check.quick("/storage/emulated/0/Comics/b.cbz").missing)
+    }
+
+    private fun askAll(paths: List<String>): Map<String, PresenceCheck.Found> =
+        HashMap<String, PresenceCheck.Found>().also { all -> check.questions(paths).forEach { all += check.ask(it) } }
+
+    @Test
+    fun aFolderHoldingManyIsListedOnceInsteadOfAskingForEach() {
+        val many = (1..500).map { "/net/s1/Many/$it.cbz" }
+        val few = (1 until PresenceCheck.LIST_FROM).map { "/net/s1/Few/$it.cbz" }
+        world.lists["/net/s1/Many"] = (1..400).mapTo(HashSet()) { "$it.cbz" }
+        world.lists["/net/s1/Few"] = emptySet()
+        world.onShare += few
+        // Nearest the rows in view first.
+        val paths = listOf(few[0], many[7]) + few.drop(1) + (many - many[7])
+        assertEquals(listOf(few[0], many[7], few[1]), check.questions(paths).take(3).map { it.first() })
+        val found = askAll(paths)
+        assertEquals(paths.toSet(), found.keys)
+        assertEquals(1 to few.size, world.listed to world.asked)
+        assertEquals(few.toSet() + many.take(400), found.filterValues { it == found(Presence.PRESENT, true) }.keys)
+        assertEquals(many.drop(400).toSet(), found.filterValues { it.missing }.keys)
+        // Not asked again while the answer stands.
+        assertTrue(paths.none { check.asks(it, check.quick(it)) })
+    }
+
+    @Test
+    fun aListingThatDoesNotTellLeavesEachToBeAskedFor() {
+        val many = (1..20).map { "/net/s1/Many/$it.cbz" }
+        world.onShare += many
+        world.lists["/net/s1/Many"] = null
+        assertTrue(askAll(many).values.all { it.presence == Presence.PRESENT })
+        assertEquals(20, world.asked)
+        world.failing = true
+        assertTrue(askAll(many).values.all { it.presence == Presence.UNREACHABLE })
+        world.failing = false
+        world.gone = true
+        world.asked = 0
+        assertTrue(askAll(many).values.all { it.missing })
+        assertEquals("nothing is in a folder gone", 0, world.asked)
+    }
+
+    /** A share that ignores case finds one by the other's name. */
+    @Test
+    fun anItemListedInAnotherSpellingIsAskedFor() {
+        val many = (1..9).map { "/net/s1/Many/Tale $it.cbz" } + "/net/s1/Many/Caf\u00e9.cbz"
+        world.lists["/net/s1/Many"] = (1..8).mapTo(HashSet()) { "Tale $it.cbz" } + "TALE 9.cbz" + "Cafe\u0301.cbz"
+        world.onShare += many.last()
+        val found = askAll(many)
+        assertEquals(2, world.asked)
+        assertTrue(found.getValue(many[8]).missing)
+        assertEquals(Presence.PRESENT, found.getValue(many.last()).presence)
     }
 
     @Test

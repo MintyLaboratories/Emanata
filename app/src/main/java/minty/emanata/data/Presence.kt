@@ -1,5 +1,6 @@
 package minty.emanata.data
 
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import java.io.File
 import java.io.IOException
@@ -24,7 +25,8 @@ enum class Presence {
  * from the app as missing at once, one on a share failing now as unreachable, else from
  * what was last found there (a check made since nothing changed, its folder listed from
  * the share within [MEMO_MS], the stat kept, the listing of its folder kept). What
- * [quick] cannot settle, [stat] asks the share for, off the main thread; its answer
+ * [quick] cannot settle, [ask] asks the share for, off the main thread, a folder holding many
+ * of the items once for all of them; its answer
  * stands until the app changes a share, its folder is listed again or [MEMO_MS] pass.
  */
 class PresenceCheck(private val world: World, private val memo: Memo = Memo.shared) {
@@ -51,6 +53,12 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         /** True when something is at [path] on its share, asking it; throws when the share fails. */
         fun stat(path: String): Boolean
+
+        /** True when a listing of folder [path] tells what is gone. */
+        fun lists(path: String): Boolean = false
+
+        /** Lists folder [path] on its share, asking it, for [listedAt] and [namesKept] to tell of; throws when the share fails. */
+        fun list(path: String) = Unit
 
         /** True when something is at device [path]. */
         fun exists(path: String): Boolean
@@ -132,6 +140,41 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
     /** True when [found] for [path] is to be asked of its share ([stat]). */
     fun asks(path: String, found: Found): Boolean = !found.settled && world.shareOf(path) != null
 
+    /** What to ask shares ([ask]) for the presence of [paths], in their order: many items of one folder are one question. */
+    fun questions(paths: List<String>): List<List<String>> {
+        val listed = paths.groupBy(::folderOf).filter { (folder, inside) -> inside.size >= LIST_FROM && world.lists(folder) }
+        val asked = HashSet<String>()
+        return paths.mapNotNull { path ->
+            val inside = listed[folderOf(path)] ?: return@mapNotNull listOf(path)
+            inside.takeIf { asked.add(folderOf(path)) }
+        }
+    }
+
+    /**
+     * The presence of the items of [question], one of [questions], asked of their share: several as their
+     * folder lists them now, each alone where that does not tell. Blocking.
+     */
+    fun ask(question: List<String>): Map<String, Found> {
+        if (question.size < LIST_FROM) return question.associateWith(::stat)
+        val folder = folderOf(question.first())
+        val changes = world.changes()
+        val names = try {
+            world.list(folder)
+            // Null for a listing that left anything out.
+            world.listedAt(folder)?.let { world.namesKept(folder) }
+        } catch (e: IOException) {
+            // Nothing is in a folder not there.
+            emptySet<String>().takeIf { e is RemoteException && e.reason == RemoteException.Reason.MISSING }
+        } ?: return question.associateWith(::stat)
+        val listed = ListedNames(names)
+        return question.associateWith { path ->
+            val there = listed.has(path.substringAfterLast('/')) ?: return@associateWith stat(path)
+            Found(if (there) Presence.PRESENT else Presence.MISSING, settled = true).also { memo.put(path, Memo.Answer(it, changes, world.now())) }
+        }
+    }
+
+    private fun folderOf(path: String): String = path.substringBeforeLast('/')
+
     /** The presence of [path], on a share, asked of the share; unreachable when it fails. Blocking. */
     fun stat(path: String): Found {
         val changes = world.changes()
@@ -162,8 +205,11 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         /** How long an answer from a share, or a listing of a folder there, stands while the app changes nothing there. */
         const val MEMO_MS = 10 * 60_000L
 
-        /** Items asked of shares at once by one listing. */
+        /** Questions asked of shares at once by one listing. */
         const val LANES = 4
+
+        /** From how many items on a folder is listed once instead of asking for each: over SMB listing one takes about as many requests as asking for two items, over WebDAV one large answer. */
+        const val LIST_FROM = 8
 
         /** The device and the shares as they are; [seesFiles] tells whether the app may see the device's files. */
         fun live(seesFiles: () -> Boolean): PresenceCheck = PresenceCheck(object : World by LiveWorld {
@@ -186,6 +232,12 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         override fun listedAt(path: String): Long? = if (Remotes.isCatalog(path)) null else Remotes.listedAt(path)
 
         override fun stat(path: String): Boolean = Remotes.stat(path) != null
+
+        override fun lists(path: String): Boolean = !Remotes.isCatalog(path)
+
+        override fun list(path: String) {
+            Remotes.list(path)
+        }
 
         override fun exists(path: String): Boolean = File(path).exists()
 

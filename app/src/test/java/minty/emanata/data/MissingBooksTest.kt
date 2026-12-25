@@ -448,6 +448,25 @@ class MissingBooksTest {
     }
 
     @Test
+    fun aShareIsAskedForAFolderOnceNotForEachOfItsBooks() = onShare { dir, fs, locations ->
+        for (folder in listOf("Series", "Gone")) for (i in 1..50) library.setRead(BookRef(BookId(folder.length * 1000L + i), "/net/s1/$folder/$i.cbz"), true)
+        File(dir, "Series").mkdirs()
+        val stats = fs.stats
+        val listed = MissingBooks(library, locations).run()!!.missing
+        assertEquals(100, listed.size)
+        assertEquals("found missing by the listings made", stats, fs.stats)
+        assertEquals("the top and one folder", 2, fs.lists)
+
+        // Put back since, it is found though its folder was listed before.
+        File(dir, "Series/7.cbz").writeBytes(ByteArray(900) { 1 })
+        val again = lookAgain(listed, locations).first.missing
+        assertEquals(MissingBooks.Why.CHANGED, again.single { it.seen!!.path == "/net/s1/Series/7.cbz" }.why)
+        assertEquals(99, again.count { it.why == MissingBooks.Why.GONE })
+        assertEquals("each folder once", 4, fs.lists)
+        assertTrue("${fs.stats - stats} asked for", fs.stats - stats <= 2)
+    }
+
+    @Test
     fun aSecondLookAsksTheShareAnewAndNamesOneNotReached() = onShare { dir, fs, locations ->
         val bytes = ByteArray(900) { (it * 3).toByte() }
         File(dir, "Other").mkdirs()

@@ -181,6 +181,9 @@ object BookIds {
         return last(file.path) ?: kept(file.path, REFUSED, 0, id)
     }
 
+    /** The time an ID is kept under for a file just put on a share that no longer tells of it: no file has it, so the ID is found again once it does. */
+    const val UNTOLD = -1L
+
     /** The size an ID found for a refused file is kept under: no file has it. */
     private const val REFUSED = -2L
 
@@ -233,15 +236,15 @@ object BookIds {
     /**
      * Remembers the file at [path], of [size] bytes modified at [modified], just copied from [source]
      * as that was then ([sourceSize], [sourceModified]), by [source]'s ID: the one known, else read
-     * now where [source] is on the device. Where [source] changed since, or another file took the copy's
+     * now where [source] is on the device; where nothing tells of [source] any more, the one known for it as it was. Where [source] changed since, or another file took the copy's
      * place, as its size tells, what is at [path] is read itself.
      * False when none tells. Blocking.
      */
     fun copied(source: File, sourceSize: Long, sourceModified: Long, path: String, size: Long, modified: Long): Boolean {
         if (sourceSize >= 0 && size >= 0 && size != sourceSize) return find(Remotes.file(path)) != null
-        val (sizeNow, modifiedNow) = statOf(source) ?: return false
-        if (modifiedNow != sourceModified || sourceSize >= 0 && sizeNow >= 0 && sizeNow != sourceSize) return find(Remotes.file(path)) != null
-        val id = known(source) ?: (if (source is RemoteFile) null else find(source)) ?: return false
+        val now = statOf(source)
+        if (now != null && (now.second != sourceModified || sourceSize >= 0 && now.first >= 0 && now.first != sourceSize)) return find(Remotes.file(path)) != null
+        val id = (if (now == null) known(source.absolutePath, sourceSize, sourceModified) else known(source) ?: if (source is RemoteFile) null else find(source)) ?: return false
         kept(path, size, modified, id)
         return true
     }

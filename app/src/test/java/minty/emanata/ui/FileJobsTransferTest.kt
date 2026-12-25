@@ -559,6 +559,39 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         }
     }
 
+    /** Before the app has asked it for the copy: for one call, or for good. */
+    @Test
+    fun aBookWhoseCopysShareGoesOnceItIsInPlaceKeepsItsDataOnceTheOriginalIsDeleted() {
+        for (series in listOf(false, true)) for (forGood in listOf(false, true)) {
+            fresh()
+            BookIds.clear()
+            val here = folder("Here $series $forGood", false)
+            val book = write(if (series) Transfer.child(here, "Series") else here, "01.cbz", 1)
+            val id = keep(book)
+            val shelf = folder("Shelf", true)
+            val item = if (series) Transfer.parentOf(book) else book
+            var placed = false
+            fake.step = { what, done ->
+                if (done && what.startsWith("rename")) placed = true
+                else if (placed && !done && what.startsWith("stat Shelf/")) {
+                    placed = false
+                    fake.offline = forGood
+                    throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+                }
+            }
+            paste(item, shelf, move = false)
+            assertFalse("the share told of the copy", placed)
+            delete(item)
+            fake.step = { _, _ -> }
+            fake.offline = false
+            Remotes.retry("s1")
+            val copy = shelf + (if (series) "/Series" else "") + "/01.cbz"
+            assertKeptFor(id, copy)
+            assertEquals("read once the share tells of it", null, BookIds.known(Remotes.file(copy)))
+            assertEquals(id, idOf(copy))
+        }
+    }
+
     /** By another device, before the books of a large folder are all known. */
     @Test
     fun aBookPutInPlaceOfOneJustCopiedIsNotTakenForIt() {

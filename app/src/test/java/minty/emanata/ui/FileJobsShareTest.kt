@@ -231,6 +231,31 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertEquals(1, library.historyFor(id)!!.page)
     }
 
+    /** The first new file is not known by its share's answer, lost just then. */
+    @Test
+    fun ofTwoNewFilesOneIsDeletedAndTheOtherKeepsTheirData() {
+        val path = book("Book.cbz")
+        keep(path)
+        var lost = false
+        fake.step = { what, done ->
+            if (!lost && !done && what == "stat Shelf/Book (compacted).cbz" && library.history().any { it.path.endsWith("Book (compacted).cbz") }) {
+                lost = true
+                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+            }
+        }
+        val first = (run(path) as FileWork.Outcome.Done).path!!
+        assertTrue(lost)
+        fake.step = { _, _ -> }
+        Remotes.retry("s1")
+        val second = (run(path) as FileWork.Outcome.Done).path!!
+        assertEquals(listOf("$SHELF/Book (compacted).cbz", "$SHELF/Book (compacted 2).cbz"), listOf(first, second))
+        val item = FileClipboard.Item(second, false)
+        assertTrue(jobs.delete(listOf(item), jobs.look(listOf(second)), Heard()) is FileWork.Outcome.Done)
+        val id = BookIds.peek(on("Book (compacted).cbz"))
+        assertTrue(library.isFavorite(id))
+        assertEquals(first, library.historyFor(id)!!.path)
+    }
+
     @Test
     fun aBookLeftAsItIsMakesNoFolderOnTheDevice() {
         on("Plain.cbz").writeBytes(zipBytes(listOf("1.gif" to ByteArray(50) { 3 })))

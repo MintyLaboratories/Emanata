@@ -484,18 +484,25 @@ internal class FileJobs(
      * book stays when another copy of it goes: by their [source], the item they are copies of,
      * each file there as [copied] ([Transfer.Result.copied]), else read; on a share only those
      * changed since at their source, or of a size that [mayMatter]. Once [p] is canceled, only those of
-     * such a size, or whose source has something kept for it. Blocking.
+     * such a size, or whose source has something kept for it. Fails when a share no longer tells of
+     * [target], the copies there then known by their source alone. Blocking.
      */
     private fun index(target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress, mayMatter: (Long) -> Boolean = { false }) {
         val space = FileSpaces.of(target)
         val kept by lazy { library.kept().keys }
         val fromCatalog = ArrayList<Pair<String, File>>()
+        fun separator(path: String) = if (Remotes.isRemote(path)) '/' else File.separatorChar
+        // [path], at or below [top], as it is called below [other].
+        fun below(other: String, path: String, top: String) = other + path.removePrefix(top).replace(separator(top), separator(other))
+        fun matters(from: String?) = p.alive || from?.let(BookIds::last)?.let { it in kept } == true
+        val unseen = copied.filter { (path, node) -> !node.isDirectory && Formats.isOpenable(Transfer.nameOf(path)) }.toMutableMap()
         fun visit(path: String, node: Node) {
             if (space.isLink(path, node)) return
             if (node.isDirectory) return space.list(path).forEach { visit(Transfer.child(path, it.name), it) }
             if (!Formats.isOpenable(node.name)) return
-            val from = source?.let { it + path.removePrefix(target).replace(if (Remotes.isRemote(target)) '/' else File.separatorChar, if (Remotes.isRemote(it)) '/' else File.separatorChar) }
-            if (!p.alive && !mayMatter(node.size) && from?.let(BookIds::last)?.let { it in kept } != true) return
+            val from = source?.let { below(it, path, target) }
+            from?.let(unseen::remove)
+            if (!mayMatter(node.size) && !matters(from)) return
             val file = Remotes.file(path)
             if (file !is RemoteFile) {
                 BookIds.find(file)
@@ -506,7 +513,14 @@ internal class FileJobs(
             val known = was != null && BookIds.copied(Remotes.file(from), was.size, was.modified, path, node.size, node.modified)
             if (!known && mayMatter(node.size)) BookIds.of(file)
         }
-        BookIds.together { space.stat(target)?.let { visit(target, it) } }
+        BookIds.together {
+            try {
+                space.stat(target)?.let { visit(target, it) }
+            } catch (e: IOException) {
+                if (source != null) for ((from, was) in unseen) if (matters(from)) BookIds.copied(Remotes.file(from), was.size, was.modified, below(target, from, source), was.size, BookIds.UNTOLD)
+                throw e
+            }
+        }
         fromCatalog.forEach { (from, copy) -> attempt { notePages(from, copy) } }
     }
 
@@ -1382,10 +1396,12 @@ internal class FileJobs(
         }
     }
 
-    /** Remembers the Book ID of the new file at [target]: on a share as [made], the same file here, has it, on the device its own ([known]). */
+    /** Remembers the Book ID of the new file at [target]: on a share as [made], the same file here, has it, also when the share no longer tells of it; on the device its own ([known]). */
     private fun remember(target: String, made: File) {
         val file = Remotes.file(target) as? RemoteFile ?: return known(target)
-        runCatching { file.fresh()?.let { BookIds.ofCopy(file, it.size, it.modified, made) } }
+        val now = runCatching { file.fresh() }
+        if (now.isFailure) attempt { BookIds.ofCopy(file, made.length(), BookIds.UNTOLD, made) }
+        else now.getOrNull()?.let { attempt { BookIds.ofCopy(file, it.size, it.modified, made) } }
     }
 
     /**

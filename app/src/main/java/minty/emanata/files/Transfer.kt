@@ -1,5 +1,6 @@
 package minty.emanata.files
 
+import androidx.annotation.VisibleForTesting
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.util.FileUtils
@@ -33,7 +34,7 @@ class Transfer(
     private val stoppable: (Boolean) -> Unit = {},
     private val stamp: () -> String = { System.currentTimeMillis().toString(36) },
     /** Waits between tries to delete what a failure left ([discard]). */
-    private val pause: (Long) -> Unit = { Thread.sleep(it) },
+    private val pause: (Long) -> Unit = waiting,
     /** Runs the step that puts the item in place and takes its source away; throws to have both left as they are. */
     private val placing: (() -> Result?) -> Result? = { it() },
     /** [placing] once all is copied. */
@@ -321,7 +322,7 @@ class Transfer(
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
         for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
         // Last, as each file put into it moves it on.
-        if (to === DeviceSpace && node.modified > 0) to.setModified(target, node.modified)
+        if (!Remotes.isRemote(target) && node.modified > 0) to.setModified(target, node.modified)
     }
 
     /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */
@@ -441,6 +442,11 @@ class Transfer(
 
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)
+
+        /** How transfers wait unless told otherwise; tests stand in their own. */
+        @Volatile
+        @set:VisibleForTesting
+        internal var waiting: (Long) -> Unit = { Thread.sleep(it) }
 
         /**
          * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one

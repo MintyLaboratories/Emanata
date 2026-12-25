@@ -283,6 +283,11 @@ private inline fun filled(count: Int, read: (ByteArray, Int) -> Int): ByteArray 
 }
 
 object FileSpaces {
+    /** What stands for the device's storage; tests stand in one with drives and failures of their own. */
+    @Volatile
+    @set:VisibleForTesting
+    internal var device: FileSpace = DeviceSpace
+
     /** The space [path] is in. */
-    fun of(path: String): FileSpace = Remotes.idOf(path)?.let { ShareSpace(it) } ?: DeviceSpace
+    fun of(path: String): FileSpace = Remotes.idOf(path)?.let { ShareSpace(it) } ?: device
 }

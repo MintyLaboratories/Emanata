@@ -1428,7 +1428,7 @@ internal class RandomFileOperationsTest {
                     val holds = if (was.dir) held(before, listOf(item)) else was.holds.orEmpty().toSet()
                     val stem = if (was.dir) Transfer.nameOf(item) else FlatNames.stem(Transfer.nameOf(item))
                     val mine = left.filter { path ->
-                        (path !in ask.items || path.equals(item, ignoreCase = world.caseless)) && (if (ask.op == Op.EMBED) path.equals(item, ignoreCase = world.caseless) else isIn(path, Transfer.parentOf(item)) || isIn(path, out) && Remotes.isRemote(item)) && Transfer.nameOf(path).startsWith(stem, ignoreCase = true) && new.getValue(path).holds.orEmpty().let { it.isNotEmpty() && holds.containsAll(it) }
+                        (path !in ask.items || path !in before || path.equals(item, ignoreCase = world.caseless)) && (if (ask.op == Op.EMBED) path.equals(item, ignoreCase = world.caseless) else isIn(path, Transfer.parentOf(item)) || isIn(path, out) && Remotes.isRemote(item)) && Transfer.nameOf(path).startsWith(stem, ignoreCase = true) && new.getValue(path).holds.orEmpty().let { it.isNotEmpty() && holds.containsAll(it) }
                     }
                     val at = mine.firstOrNull { it.equals(item, ignoreCase = true) } ?: mine.minWithOrNull(compareBy({ isIn(it, out) }, { it.length }))
                     if (at != null) {

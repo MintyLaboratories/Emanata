@@ -1154,6 +1154,36 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    fun turningTheDeviceKeepsTheNameTyped() {
+        fun typeAndTurn(name: String): AlertDialog {
+            val before = latest()
+            before.edit().setText(name)
+            launched.last().recreate()
+            idle()
+            assertNotSame("asked again", before, latest())
+            assertFalse(before.isShowing)
+            assertEquals(name, latest().edit().text.toString())
+            return latest()
+        }
+        launch().act(book.absolutePath, R.id.selection_rename)
+        idle()
+        typeAndTurn("two.cbz").getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val renamed = File(shelf, "two.cbz")
+        settle { renamed.exists() }
+        val activity = launched.last().get()
+        activity.onOptionsItemSelected(org.robolectric.fakes.RoboMenuItem(R.id.menu_new_folder))
+        val asked = typeAndTurn("Mine")
+        assertEquals(context.getString(R.string.menu_new_folder), asked.title())
+        asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the folder made") { File(shelf, "Mine").isDirectory }
+        idle()
+        // Answered, it is not asked again.
+        launched.last().recreate()
+        idle()
+        assertSame(asked, latest())
+    }
+
+    @Test
     fun movePickedUpInHistorySaysToPasteInBrowse() {
         val activity = launch()
         activity.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()

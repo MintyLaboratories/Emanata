@@ -119,9 +119,26 @@ internal class FileActions(
 
     // ------------------------------------------------------------------ rename
 
-    fun rename(file: File) {
+    /** A dialog asking for a name, with its [input]: the new one of the item at [path], or that of a new folder in it when [inside]. */
+    class Naming(val path: String, val inside: Boolean, private val dialog: AlertDialog, private val input: EditText) {
+        /** What is typed by now; null once it was answered. */
+        val typed: String? get() = input.text.toString().takeIf { dialog.isShowing }
+
+        fun close() = dialog.dismiss()
+    }
+
+    /** The naming dialog opened last, for the screen to open again with what was typed as it is made anew. */
+    var naming: Naming? = null
+
+    /** Asks for a new name for [file]; [typed] is what was in the field already. */
+    fun rename(file: File, typed: String? = null) {
         val input = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_TEXT
+            if (typed != null) {
+                setText(typed)
+                setSelection(typed.length)
+                return@apply
+            }
             setText(file.name)
             // The name without its extension is picked, ready to type over.
             val dot = file.name.lastIndexOf('.')
@@ -131,7 +148,7 @@ internal class FileActions(
             setPadding(48, 24, 48, 0)
             addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.menu_rename)
             .setView(container)
             .setPositiveButton(R.string.save) { _, _ ->
@@ -145,6 +162,7 @@ internal class FileActions(
             }
             .setNegativeButton(R.string.cancel, null)
             .showTyping(input)
+        naming = Naming(file.absolutePath, inside = false, dialog, input)
     }
 
     private fun renameTo(path: String, name: String) {

@@ -321,7 +321,8 @@ object BookIds {
             }
         }
         FileEnds.put(file.path, size, modified, input.modified, layout)
-        file.wasReplaced(size, input.modified)
+        // A link is listed with its own time, not that of the file it points to: its ID is kept for the link as listed.
+        if (file.stat()?.isLink != true) file.wasReplaced(size, input.modified)
         layout
     }
 

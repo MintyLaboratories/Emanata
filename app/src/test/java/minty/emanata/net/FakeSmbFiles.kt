@@ -33,6 +33,10 @@ internal class FakeSmbFiles(private val dir: File) {
     /** Reparse tags by path: of links listed as such, as Windows does, and of files stored another way. */
     val tags = ConcurrentHashMap<String, Long>()
 
+    /** When links listed as such were modified themselves; null for as what they point to. */
+    @Volatile
+    var linkTime: Long? = null
+
     /** Files marked read-only, by their paths: renamed, but not deleted. */
     val marked = ConcurrentHashMap.newKeySet<String>()
 
@@ -239,8 +243,9 @@ internal class FakeSmbFiles(private val dir: File) {
             val name = f.name.toByteArray(Charsets.UTF_16LE)
             body((104 + name.size + 7) / 8 * 8) {
                 putInt(0).putInt(0)
-                repeat(4) { putLong(time(f)) }
                 val tag = tags[rel(f)]
+                val own = linkTime?.takeIf { tag == LINK_TAG }?.let { (it + EPOCH_MS) * 10_000 }
+                repeat(4) { putLong(own ?: time(f)) }
                 val told = if (tag == LINK_TAG) 0 else size(f)
                 putLong(told).putLong(told).putInt(attributes(f) or if (tag != null) LINK else 0).putInt(name.size).putInt((tag ?: 0).toInt())
                 put(0).put(0).put(ByteArray(24)).putShort(0).putLong(0).put(name)

@@ -8,6 +8,7 @@ import minty.emanata.reader.PageSource
 import minty.emanata.reader.PageSources
 import minty.emanata.testing.Xxh3Port
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -111,5 +112,20 @@ class SmbBooksTest {
             } while (replaced)
             assertTrue("$at requests", at > 4)
         }
+    }
+
+    /** Windows lists a link with its own time and size, and opens the file it points to. */
+    @Test
+    fun aBookThatIsALinkKeepsItsIdAsListedAndItsPagesByItsFile() {
+        files.tags["s.cbr"] = FakeSmbFiles.LINK_TAG
+        files.linkTime = time(-60)
+        put("s.cbr", solid(1), time(1))
+        val cacheDir = tmp.newFolder()
+        val file = listed("s.cbr")
+        val id = BookIds.of(file)
+        assertEquals(id, BookIds.known(listed("s.cbr")))
+        PageSources.open(file, "UTF-8", cacheDir).use { assertArrayEquals(pages(1)[1].second, it.pageBytes(1)) }
+        files.replace("s.cbr", solid(2), time(2))
+        PageSources.open(listed("s.cbr"), "UTF-8", cacheDir).use { assertEquals(List(4) { 2 }, versionsOf(it, 1..2)) }
     }
 }

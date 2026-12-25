@@ -4635,14 +4635,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Has the library ask about deleting [book], called [name], then search it on [site], and closes it here.
-     * With the reader closed meanwhile the library comes over the app's screen in front; with none there, nothing is asked or deleted.
+     * With another screen in front by then, or another book here, the library asks once it shows ([ListActivity.askToDelete]);
+     * with none of the app's there, nothing is asked or deleted.
      */
     private suspend fun handToDelete(book: File, name: String, site: SearchSite?) = withContext(NonCancellable) {
         val query = site?.let { withContext(AppDispatchers.io) { DropDialog.query(it, name, book, prefs, cacheDir, deleting = true) } }
         val from = FrontScreen.insteadOf(this@ViewerActivity) ?: return@withContext
-        from.startActivity(ListActivity.askToDelete(from, book.absolutePath, site?.name, query))
         // Made anew meanwhile, the reader shows the book on another screen.
-        if (from is ViewerActivity && from.file?.absolutePath == book.absolutePath) from.finish()
+        val shown = from is ViewerActivity && from.file?.absolutePath == book.absolutePath
+        ListActivity.askToDelete(from, book.absolutePath, site?.name, query, shown)
+        if (shown) from.finish()
     }
 
     /** Marks [book] Dropped, or not, even when the reader closes meanwhile. */

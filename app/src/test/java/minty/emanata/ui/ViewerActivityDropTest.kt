@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
@@ -10,6 +11,7 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.CheckBox
 import android.widget.RadioButton
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.lifecycle.lifecycleScope
@@ -216,10 +218,41 @@ class ViewerActivityDropTest {
         return viewer
     }
 
+    private fun giveAccess() = shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+
+    /** True when the library asked about deleting the book. */
+    private fun askedToDelete(): Boolean = ShadowDialog.getShownDialogs().any { dialog ->
+        val title = (dialog as? AlertDialog)?.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.text?.toString()
+        title == context.getString(R.string.delete_item_title, book.name)
+    }
+
     @Test
+    @Config(sdk = [29])
+    fun deleteWithSearchLeavesTheNextBookOpenAndIsAskedOnceTheLibraryShows() {
+        giveAccess()
+        val other = zipBook(File(book.parentFile, "other.cbz"))
+        val open = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, other.absolutePath)
+        lateinit var next: ActivityController<ViewerActivity>
+        deleteAndClose { next = Robolectric.buildActivity(ViewerActivity::class.java, open).setup() }
+        assertNull(shadowOf(context).nextStartedActivity)
+        assertFalse(next.get().isFinishing)
+        assertFalse(askedToDelete())
+        next.pause().stop().destroy()
+        val library = Robolectric.buildActivity(ListActivity::class.java).setup()
+        assertTrue(askedToDelete())
+        library.pause().stop().destroy()
+        awaitLeftoverWork()
+    }
+
+    @Test
+    @Config(sdk = [29])
     fun deleteWithSearchIsHandedToTheLibraryThoughTheReaderClosesAtOnce() {
-        deleteAndClose { Robolectric.buildActivity(SettingsActivity::class.java).setup() }
+        giveAccess()
+        lateinit var shown: ActivityController<ListActivity>
+        deleteAndClose { shown = Robolectric.buildActivity(ListActivity::class.java).setup() }
         val started = shadowOf(context).nextStartedActivity
+        shown.pause().stop().destroy()
+        awaitLeftoverWork()
         assertEquals(ListActivity::class.java.name, started.component?.className)
         assertEquals(setOf(ListActivity.EXTRA_DROP_DELETE), started.extras!!.keySet())
     }

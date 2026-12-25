@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.Manifest
+import android.app.Activity
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -737,6 +738,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         showPluggedDrive()
         if (left) return
         if (!hasStorageAccess()) return
+        takeWaitingDrops().forEach(::askAboutDropped)
         calibration.update()
         // Also on the first resume: a rotation in the reader makes this screen anew.
         offerDirectionUpdate()
@@ -3084,14 +3086,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Asks about [books], dropped with Delete the file, as Delete does, then searches [one] on [site]. When this screen
-     * closes before it could ask, the app's screen in front has the library ask; with none there, nothing is asked or deleted.
+     * closes before it could ask, the app's screen in front has the library ask ([askToDelete]); with none there, nothing is asked or deleted.
      */
     private suspend fun askAboutDeleting(books: List<BookEntry>, one: BookEntry?, site: SearchSite?) = withContext(NonCancellable) {
         val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting = true) }
         if (FrontScreen.stays(this@ListActivity)) {
             fileActions.delete(itemsOf(books)) { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
         } else if (one != null) {
-            FrontScreen.insteadOf(this@ListActivity)?.let { it.startActivity(askToDelete(it, one.path, site?.name, query)) }
+            FrontScreen.insteadOf(this@ListActivity)?.let { askToDelete(it, one.path, site?.name, query) }
         }
     }
 
@@ -3787,8 +3789,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val token = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
         intent.removeExtra(EXTRA_DROP_DELETE)
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val drop = takeDropHandOff(token)?.takeIf { DropDialog.mayDelete(this, it.path, roots) }
-            ?: return toast(R.string.drop_delete_not_done)
+        askAboutDropped(takeDropHandOff(token))
+    }
+
+    /** Asks about deleting the book handed off as [drop], then searches it; says so when there is none it may delete. */
+    private fun askAboutDropped(drop: DropHandOff?) {
+        if (drop == null || !DropDialog.mayDelete(this, drop.path, roots)) return toast(R.string.drop_delete_not_done)
         val site = drop.site?.let { prefs.searchSites.enabled(it) }
         fileActions.delete(listOf(FileClipboard.Item(drop.path, false))) {
             if (site != null && drop.query != null) WebSearch.open(this, site, drop.query, prefs.searchOpen)
@@ -4470,6 +4476,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         private var dropHandOff: DropHandOff? = null
 
+        /** Books to ask about deleting once the library shows next. */
+        private val waitingDrops = ArrayList<DropHandOff>()
+
         /**
          * Holds book [path] for the library to ask about deleting, with the [site] name and
          * [query] to search it by; returns the token to put in [EXTRA_DROP_DELETE]. Only the
@@ -4479,10 +4488,24 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         fun handOffDropDelete(path: String, site: String?, query: String?): String =
             UUID.randomUUID().toString().also { dropHandOff = DropHandOff(it, path, site, query) }
 
-        /** Opens the library asking about deleting book [path] ([handOffDropDelete]). */
-        fun askToDelete(context: Context, path: String, site: String?, query: String?): Intent = Intent(context, ListActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(EXTRA_DROP_DELETE, handOffDropDelete(path, site, query))
+        /**
+         * Has the library ask about deleting book [path] ([handOffDropDelete]): at once when [from], the screen in front, is the
+         * library or shows that book ([shown]), closing what is over the library; else, closing nothing, once the library shows next.
+         */
+        fun askToDelete(from: Activity, path: String, site: String?, query: String?, shown: Boolean = false) {
+            if (shown || from is ListActivity) {
+                val intent = Intent(from, ListActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(EXTRA_DROP_DELETE, handOffDropDelete(path, site, query))
+                from.startActivity(intent)
+            } else {
+                synchronized(this) { waitingDrops += DropHandOff("", path, site, query) }
+            }
+        }
+
+        /** The books waiting for the library to show, taken so each is asked about once. */
+        @Synchronized
+        private fun takeWaitingDrops(): List<DropHandOff> = waitingDrops.toList().also { waitingDrops.clear() }
 
         /** The hand-off [token] names, taken so it acts once; null for any other token. */
         @Synchronized

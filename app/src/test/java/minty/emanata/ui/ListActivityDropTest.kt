@@ -456,6 +456,32 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun deleteWithSearchWaitsForTheLibraryWhileAnotherBookIsOpen() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        dialog.radio(R.id.drop_delete).isChecked = true
+        val left = launched.last()
+        val open = android.content.Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, two.absolutePath)
+        val reader = withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            left.pause()
+            Robolectric.buildActivity(ViewerActivity::class.java, open).setup().also { left.stop().destroy() }
+        }
+        idleUntil("the library left done") { left.get().markJob!!.isCompleted }
+        assertNull("the book open stays", shadowOf(context).nextStartedActivity)
+        assertFalse(askedToDelete(tagged.name))
+        reader.pause().stop().destroy()
+        launch()
+        assertTrue(askedToDelete(tagged.name))
+        assertTrue(tagged.exists())
+        ShadowDialog.getShownDialogs().forEach { it.dismiss() }
+        ShadowDialog.reset()
+        launch()
+        assertFalse("asked once", askedToDelete(tagged.name))
+    }
+
+    @Test
     fun deleteWithSearchDeletesAndAsksNothingOnceTheLibraryIsLeft() {
         val dialog = launch().dropDialog(tagged.absolutePath)
         dialog.check(R.id.drop_search).isChecked = true

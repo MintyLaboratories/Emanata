@@ -21,6 +21,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.Remotes
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.json.JSONObject
 import org.junit.After
@@ -172,6 +173,19 @@ class CatalogDownloadTest {
         assertNull(mark("One"))
         cell("One").performClick()
         assertEquals(CatalogShare.path("item-a", "One.pdf"), opened())
+    }
+
+    /** As by turning the device right after the tap. */
+    @Test
+    fun aDownloadTappedGoesOnThoughTheScreenClosesAtOnce() {
+        archive.item("item-a", "Item: A", one, archive.pdf("Two.pdf"))
+        launch("/net/${CatalogShare.ID}/item-a")
+        val closing = controller!!
+        closing.closeRightAfter { choose("One", "Download") }
+        controller = null
+        val copy = File(top, "Item_ A/One.pdf")
+        idleUntil("the download") { copy.isFile && !FileWork.busy }
+        assertArrayEquals(one.bytes, copy.readBytes())
     }
 
     @Test

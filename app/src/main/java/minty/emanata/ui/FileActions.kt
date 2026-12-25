@@ -19,7 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.catalog.CatalogDownloads
@@ -103,11 +103,14 @@ internal class FileActions(
     /** True while a planning of an operation started here still runs. */
     internal val busy: Boolean get() = planning.any { !it.isCompleted }
 
+    /** For what was confirmed: ends with its work, not with the screen. */
+    private val confirmed = CoroutineScope(SupervisorJob() + AppDispatchers.main)
+
     /** Runs [block] on the screen's scope, kept in [launched]. */
     private fun launchPlan(block: suspend CoroutineScope.() -> Unit): Job = activity.lifecycleScope.launch(block = block).also { planning += it }
 
-    /** [launchPlan] for what was confirmed already: gone through with though the screen closes or is made anew meanwhile, up to a question ([asks]). */
-    private fun launchConfirmed(block: suspend CoroutineScope.() -> Unit): Job = launchPlan { withContext(NonCancellable, block) }
+    /** [launchPlan] for what was confirmed already: gone through with though the screen closes or is made anew before or meanwhile, up to a question ([asks]). */
+    private fun launchConfirmed(block: suspend CoroutineScope.() -> Unit): Job = confirmed.launch(block = block).also { planning += it }
 
     /** Whether the screen is still there to ask on. */
     private val asks: Boolean get() = !activity.isDestroyed
@@ -722,21 +725,23 @@ internal class FileActions(
     // ------------------------------------------------------------------ download
 
     /**
-     * Downloads the book of an online catalog at [path], as its server has it, into folder [dir]
-     * of the device as [name], queued like a copy: asks first on a metered connection, as
+     * Downloads the book of an online catalog at [path], as its server has it, into the folder
+     * of the device [into] gives (asked off the main thread) as [name], queued like a copy: asks first on a metered connection, as
      * "Actions I start on metered connections" says, and about a file of that name there
      * (Replace, Keep both or Skip). One being downloaded already is left to it.
      */
-    fun download(path: String, dir: File, name: String) {
+    fun download(path: String, name: String, into: () -> File) {
         val rules = prefs.netRules
         if (NetPolicy.startNow(0, rules) == NetPolicy.Start.BLOCK) return toast(activity.getString(R.string.download_blocked), long = true)
         val weigh = NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.ASK
-        val target = Transfer.child(dir.absolutePath, name)
-        launchPlan {
+        launchConfirmed {
+            val dir = withContext(AppDispatchers.io) { into() }
+            val target = Transfer.child(dir.absolutePath, name)
             val (bytes, there) = withContext(AppDispatchers.io) {
                 (if (weigh) runCatching { (Remotes.file(path) as RemoteFile).bytesToFetch() }.getOrDefault(0) else 0L) to runCatching { FileSpaces.of(target).stat(target) }.getOrNull()
             }
-            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchPlan askClash(path, dir, name, there, largeOk = false)
+            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchConfirmed askClash(path, dir, name, there, largeOk = false)
+            if (!asks) return@launchConfirmed
             AlertDialog.Builder(activity)
                 .setTitle(R.string.download_large_title)
                 .setMessage(activity.getString(R.string.download_large_msg, name, Formatter.formatShortFileSize(activity, bytes)))
@@ -750,6 +755,7 @@ internal class FileActions(
     private fun askClash(path: String, dir: File, name: String, there: Node?, largeOk: Boolean) {
         val item = FileClipboard.Item(path, false)
         if (there == null) return queueDownload(FileJobs.Plan(item, name), dir, largeOk)
+        if (!asks) return
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.clash_title, name))
             .setPositiveButton(R.string.clash_replace) { _, _ -> queueDownload(FileJobs.Plan(item, name, replace = true, over = there), dir, largeOk) }

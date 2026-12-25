@@ -710,9 +710,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (result.resultCode == RESULT_OK) {
                 val page = result.data?.getIntExtra(PagesActivity.EXTRA_RESULT_PAGE, -1) ?: -1
                 // A reader rebuilt behind the grid is still opening: the book opens there.
+                val book = result.data?.getStringExtra(PagesActivity.EXTRA_RESULT_BOOK)
                 when {
                     page < 0 -> Unit
                     source == null -> pickedPage = page
+                    // The file was replaced since it opened here: the page is the new one's.
+                    book != null && bookId != null && book != bookId?.hex -> {
+                        pickedPage = page
+                        reopen()
+                    }
                     else -> goTo(page)
                 }
             }

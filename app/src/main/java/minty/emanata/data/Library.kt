@@ -9,7 +9,6 @@ import minty.emanata.net.Remotes
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
-import minty.emanata.util.Formats
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -1553,9 +1552,6 @@ class Library(context: Context) {
 
     private fun JSONObject.ids(): Set<BookId> = keys().asSequence().mapNotNullTo(HashSet()) { BookId.parse(it) }
 
-    /** True for a favorite token naming a folder, not a book kept by path (as upstream's backups keep them). */
-    private fun isFolderPath(token: String) = isFolderToken(token) && !Formats.isOpenable(token.substringAfterLast('/'))
-
     // ---------------- backup ----------------
     /** The stored documents, keyed by name, as parsed JSON (for backup). */
     fun exportAll(): JSONObject {
@@ -1568,7 +1564,7 @@ class Library(context: Context) {
     /**
      * Replaces the stored documents with those in [data]. Only known keys of the
      * right JSON type are taken, and of those only rows of a book with a valid ID or of a
-     * folder; everything else (as upstream's backups keep books by path) is ignored. The two
+     * folder; everything else is ignored. The two
      * [pageCounts] of a book [data] has none for stay: they are found out only as it is downloaded.
      */
     fun importAll(data: JSONObject) {
@@ -1602,7 +1598,7 @@ class Library(context: Context) {
         val out = JSONArray()
         for (i in 0 until arr.length()) {
             when (key) {
-                KEY_FAVORITES -> arr.optString(i, "").takeIf { bookToken(it) != null || isFolderPath(it) }?.let { out.put(it) }
+                KEY_FAVORITES -> arr.optString(i, "").takeIf { bookToken(it) != null || isFolderToken(it) }?.let { out.put(it) }
                 KEY_READ, KEY_IGNORE_SEAMS, KEY_NO_REPACK -> BookId.parse(arr.optString(i, ""))?.let { out.put(it.hex) }
                 else -> arr.optJSONObject(i)?.takeIf { BookId.parse(it.optString("id")) != null }?.let { out.put(it) }
             }

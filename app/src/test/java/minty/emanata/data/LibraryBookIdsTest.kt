@@ -185,7 +185,7 @@ class LibraryBookIdsTest {
             .put("read", JSONArray().put("/storage/emulated/0/Comics/a.cbz"))
             .put("history", JSONArray().put(JSONObject().put("path", "/storage/emulated/0/Comics/a.cbz").put("page", 3)))
             .put("hidden_pages", JSONObject().put("/storage/emulated/0/Comics/a.cbz", JSONArray().put(1)))
-        library.importAll(old)
+        library.importAll(UpstreamBackup.library(old, ReaderLayout()))
         assertTrue(library.readSet().isEmpty())
         assertTrue(library.history().isEmpty())
         assertTrue(library.hiddenAll().isEmpty())

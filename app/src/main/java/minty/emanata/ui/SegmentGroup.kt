@@ -81,7 +81,8 @@ class SegmentGroup @JvmOverloads constructor(context: Context, attrs: AttributeS
             // Read by this very pass, so no new one is asked for.
             (button.layoutParams as LinearLayout.LayoutParams).apply {
                 width = if (stacked) LinearLayout.LayoutParams.MATCH_PARENT else 0
-                height = if (!stacked && lines > 1) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT
+                // Side by side all are as tall as the tallest: a line and an icon differ, and so do scripts.
+                height = if (stacked) LinearLayout.LayoutParams.WRAP_CONTENT else LinearLayout.LayoutParams.MATCH_PARENT
                 weight = if (stacked) 0f else 1f
             }
         }

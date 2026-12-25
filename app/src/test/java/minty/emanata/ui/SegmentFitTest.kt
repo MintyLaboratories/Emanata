@@ -63,6 +63,8 @@ class SegmentFitTest {
                     val buttons = group.children.filterIsInstance<MaterialButton>().filter { it.visibility == View.VISIBLE }.toList()
                     buttons.forEach { b -> cut(b)?.let { wrong += "$at: ${b.text}: $it" } }
                     val form = if (group.orientation == LinearLayout.VERTICAL) "stacked" else if (buttons.any { it.icon != null }) "arrows" else "${buttons.maxOf { it.lineCount }} lines"
+                    val heights = buttons.map { it.height }
+                    if (form != "stacked" && heights.distinct().size > 1) wrong += "$at: heights $heights"
                     if (group.id != R.id.sheet_dir) continue
                     val names = listOf(R.string.reading_ltr, R.string.reading_rtl, R.string.reading_ttb).map(context::getString)
                     if (form == "stacked" || form == "2 lines") wrong += "$at: $form"

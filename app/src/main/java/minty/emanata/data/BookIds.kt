@@ -6,6 +6,7 @@ import minty.emanata.net.FileEnds
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteInput
+import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
 import minty.emanata.reader.BookDirection
 import minty.emanata.util.Timing
@@ -48,7 +49,7 @@ object BookIds {
     private const val UNINDEXED = 1024
 
     /** Files being hashed now, by path, size and time, so a second ask waits for the first. */
-    private val hashing = ConcurrentHashMap<String, FutureTask<BookId>>()
+    private val hashing = ConcurrentHashMap<String, FutureTask<Found>>()
 
     /** Reads a share file's other end while the asking thread reads the first. */
     private val ENDS: Executor by lazy {
@@ -125,22 +126,46 @@ object BookIds {
      * a book's pages be read but not its file: that one stands by what its catalog calls it.
      */
     @Throws(IOException::class)
-    fun of(file: File): BookId {
+    fun of(file: File): BookId = found(file).id
+
+    /** An ID found; not [asListed] for a share file put in the place of the one listed before it was read. */
+    private class Found(val id: BookId, val asListed: Boolean = true)
+
+    private fun found(file: File): Found {
         val path = file.absolutePath
         val (size, modified) = statOf(file) ?: throw FileNotFoundException(path)
         load()
-        known(path, size, modified)?.let { return it }
+        known(path, size, modified)?.let { return Found(it) }
         return try {
             // Reading even its ends from such a share would stream the whole file, maybe twice.
-            if (file is RemoteFile && !Remotes.seekable(path)) kept(path, size, modified, byCatalog(file) ?: throw NotInPlaceException(path))
+            if (file is RemoteFile && !Remotes.seekable(path)) Found(kept(path, size, modified, byCatalog(file) ?: throw NotInPlaceException(path)))
             else hashed(file, size, modified)
         } catch (e: RemoteException) {
-            (file as? RemoteFile)?.let { refused(it, e) } ?: throw e
+            Found((file as? RemoteFile)?.let { refused(it, e) } ?: throw e)
         }
     }
 
+    /**
+     * The ID of share file [file] as it was listed at [stat]: known, else read now; null when it cannot be read, or is
+     * another file by then. Blocking.
+     */
+    fun find(file: RemoteFile, stat: RemoteStat): BookId? {
+        load()
+        known(file.path, stat.size, stat.modified)?.let { return it }
+        val found = try {
+            found(file)
+        } catch (e: IOException) {
+            return null
+        }
+        return found.id.takeIf { found.asListed && isStill(file, stat.size, stat.modified) }
+    }
+
+    /** True when share file [file] is still known as listed at [size] and [modified]; a size left out then may be told by now. */
+    private fun isStill(file: RemoteFile, size: Long, modified: Long): Boolean =
+        file.stat().let { it != null && it.modified == modified && (size < 0 || it.size == size) }
+
     /** Hashes [file], listed at [size] and [modified], or waits for whoever is at it. */
-    private fun hashed(file: File, size: Long, modified: Long): BookId {
+    private fun hashed(file: File, size: Long, modified: Long): Found {
         val key = "${file.absolutePath}|$size|$modified"
         val mine = FutureTask { hashNow(file, size, modified) }
         val task = hashing.putIfAbsent(key, mine) ?: mine
@@ -197,16 +222,21 @@ object BookIds {
     private const val IDENTITY = "catalog book\n"
 
     /** The cache key of [file]'s contents: its ID when it can be found, else its path, size and time. Blocking. */
-    fun keyOf(file: File): String = find(file)?.let { "id:${it.hex}" } ?: "${file.absolutePath}|${file.length()}|${file.lastModified()}"
+    fun keyOf(file: File): String = keyOf(find(file)) ?: "${file.absolutePath}|${file.length()}|${file.lastModified()}"
+
+    /** The cache key of what share file [file] held when it was listed at [stat], whatever took its place since ([find]). Blocking. */
+    fun keyOf(file: RemoteFile, stat: RemoteStat): String = keyOf(find(file, stat)) ?: "${file.path}|${stat.size}|${stat.modified}"
+
+    private fun keyOf(id: BookId?): String? = id?.let { "id:${it.hex}" }
 
     /** The ID a cache key made by [keyOf] holds; null for a key made without one. */
     fun parseKey(key: String): BookId? = if (key.startsWith("id:")) BookId.parse(key.substring(3)) else null
 
     /** Hashes [file], listed at [size] and [modified], and remembers the ID found, unless it is that of a share file put in its place since. */
-    private fun hashNow(file: File, size: Long, modified: Long): BookId {
+    private fun hashNow(file: File, size: Long, modified: Long): Found {
         val layout = Timing.span("book id") { bytesOf(file, modified) }
-        if (file is RemoteFile && file.stat()?.modified != modified) return BookIdBytes.idOf(layout, hash())
-        return remember(file.absolutePath, size, modified, layout)
+        if (file is RemoteFile && !isStill(file, size, modified)) return Found(BookIdBytes.idOf(layout, hash()), asListed = false)
+        return Found(remember(file.absolutePath, size, modified, layout))
     }
 
     /**

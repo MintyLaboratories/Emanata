@@ -128,6 +128,22 @@ class OpdsCatalogTest {
     }
 
     @Test
+    fun aBookOfArchivesReplacedWithoutBeingListedAnewReadsAsTheNewOneThroughout() {
+        fun inner(from: Int) = Fixtures.tarBytes(*Array(2) { Fixtures.entry("p$it.jpg", image(from + it)) })
+        fun serve(from: Int, day: Int) {
+            web.file("books.example", "/f/1.cbz", Fixtures.zipBytes(Fixtures.entry("1.cbt", inner(from)))) { "\"v$day\"" }
+            val answer = web.answerOf("books.example", "/f/1.cbz")
+            web.on("books.example", "/f/1.cbz") { answer(it).setHeader("Last-Modified", "Mon, 0$day Jan 2024 10:00:00 GMT") }
+        }
+        assertEquals("as long, so nothing but the file's time tells", image(0).size, image(10).size)
+        serve(from = 0, day = 1)
+        val list = series(server.book("urn:1", "One", server.file("/f/1.cbz", "application/zip")))
+        open(list, "One.cbz").use { assertArrayEquals(image(0), it.pageBytes(0)) }
+        serve(from = 10, day = 8)
+        open(list, "One.cbz").use { book -> for (i in 0..1) assertArrayEquals("page $i", image(10 + i), book.pageBytes(i)) }
+    }
+
+    @Test
     fun aListGoesOnAndItsBooksStayInOneFolder() {
         server.feed("", "Books", server.place("All", "/all"))
         web.on("books.example", "/opds/all") { r ->

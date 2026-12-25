@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.data.BookIds
 import minty.emanata.data.EntryType
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.RemoteChannel
@@ -90,14 +91,26 @@ object PageSources {
         local ?: return null
         val kind = ArchiveKind.detect(local)
         if (kind == null || kind == ArchiveKind.PDF) return null
-        val reader = ArchiveReader.open(local, charsetName, kind) ?: return null
+        var opened: Opened? = null
+        val reader = ArchiveReader.open(local, charsetName, kind) { opened = Opened(file as RemoteFile, it) } ?: return null
         val nested = NestedArchives(NestedArchives.dirIn(cacheDir), charsetName)
-        return ArchiveSource(reader, NestedArchives.keyOf(file), nested).use { it.pageKeys }
+        return ArchiveSource(reader, opened?.key() ?: NestedArchives.keyOf(file), nested).use { it.pageKeys }
+    }
+
+    /** Share file [file] just opened, by its server [modified] then: what is kept of it goes by how it is listed now, as finding its ID may tell of another put in its place since. */
+    private class Opened(val file: RemoteFile, modified: Long) {
+        val stat = file.stat()
+
+        /** When a catalog's book was modified, as its list may not tell that its file was replaced; null on other shares. */
+        val version = modified.takeIf { it > 0 && Remotes.isCatalog(file.path) }
+
+        /** What its inner archives are keyed by. Blocking: an unseen file is read. */
+        fun key(): String = (if (stat == null) NestedArchives.keyOf(file) else BookIds.keyOf(file, stat)) + version?.let { "\n$it" }.orEmpty()
     }
 
     /** [source] leaving page previews under [cacheDir] ([PreviewingSource]). */
     private fun previewing(file: File, cacheDir: File, source: PageSource): PageSource =
-        PreviewingSource(source, PreviewStore(PreviewStore.dirIn(cacheDir)), PreviewStore.bookId(file))
+        PreviewingSource(source, PreviewStore(PreviewStore.dirIn(cacheDir)), source.bookKey ?: PreviewStore.bookId(file))
 
     private fun openRaw(
         file: File,
@@ -177,21 +190,20 @@ object PageSources {
         streamSolid: Boolean,
         sampled: Boolean
     ): PageSource {
-        var modified = 0L
-        val opened = ArchiveReader.open(file, charsetName, kind, sampled) { modified = it } ?: throw IOException("Unsupported archive: ${file.name}")
-        val reader = if (opened.randomAccess) {
-            opened
+        lateinit var opened: Opened
+        val archive = ArchiveReader.open(file, charsetName, kind, sampled) { opened = Opened(file, it) } ?: throw IOException("Unsupported archive: ${file.name}")
+        val reader = if (archive.randomAccess) {
+            archive
         } else {
             if (!streamSolid) {
-                runCatching { opened.close() }
+                runCatching { archive.close() }
                 throw IOException("Not streamed: ${file.name}")
             }
-            // A catalog's list may not tell that a book's file was replaced.
-            val pages = RemoteCache.pagesOf(file, cacheDir, modified.takeIf { it > 0 && Remotes.isCatalog(file.path) })
-            ExtractingReader(opened, pages) { RemoteCache.release(pages, cacheDir) }
+            val pages = RemoteCache.pagesOf(file, cacheDir, opened.version, opened.stat)
+            ExtractingReader(archive, pages) { RemoteCache.release(pages, cacheDir) }
         }
         // Failing, the source closes the reader.
-        return ArchiveSource(reader, NestedArchives.keyOf(file), nested, pageLimit)
+        return ArchiveSource(reader, opened.key(), nested, pageLimit)
     }
 
     /** Opens [copy], the local copy of [book]; an image's is held until closed ([RemoteCache.held]), null when it is gone already. */

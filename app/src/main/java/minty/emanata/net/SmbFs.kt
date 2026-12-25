@@ -34,6 +34,7 @@ import java.lang.reflect.Field
 import java.util.EnumSet
 import java.util.UUID
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -55,9 +56,13 @@ import com.hierynomus.smbj.share.File as SmbFile
  * tried again until [retry]; a host that could not be reached, not for
  * [Remotes.QUIET_MS]; so callers waiting to connect meanwhile fail at once. Long reads
  * keep several requests in flight ([Pipelined]), over a second connection too while
- * they go on ([Lane]).
+ * they go on ([Lane]). Idle checks run on [checks] as [schedule] says their time has come.
  */
-class SmbFs(private val share: Share) : RemoteFs {
+class SmbFs(
+    private val share: Share,
+    private val checks: Executor = CHECKS,
+    private val schedule: (delayMs: Long, task: () -> Unit) -> Unit = { delayMs, task -> TIMER.schedule(Runnable(task), delayMs, TimeUnit.MILLISECONDS) }
+) : RemoteFs {
     private val where = share.path as? SharePath ?: throw IllegalArgumentException("Not an SMB share: $share")
 
     /** Guards the fields below; never held across network I/O, so [close] never waits on it. */
@@ -86,7 +91,7 @@ class SmbFs(private val share: Share) : RemoteFs {
         shut = { l: Lane -> shut(l.parts) },
         answerMsOf = { it.answerMs },
         run = checks,
-        schedule = { delayMs, check -> timer.schedule({ checks.execute(check) }, delayMs, TimeUnit.MILLISECONDS) },
+        schedule = ::later,
         thrifty = { RemoteChannel.thrifty }
     )
 
@@ -752,8 +757,11 @@ class SmbFs(private val share: Share) : RemoteFs {
      * keep it. Runs on [checks], so one share's slow echo never holds back another's.
      * Stops with the connection.
      */
-    private fun idleCheck() {
-        timer.schedule({ checks.execute(::idleStep) }, KEEPALIVE_MS, TimeUnit.MILLISECONDS)
+    private fun idleCheck() = later(KEEPALIVE_MS, ::idleStep)
+
+    /** Runs [check] on [checks] after [delayMs]; while that fails, as with no memory for a thread, tries again every [CHECK_AGAIN_MS]. */
+    private fun later(delayMs: Long, check: () -> Unit) {
+        schedule(delayMs) { if (runCatching { checks.execute(check) }.isFailure) later(CHECK_AGAIN_MS, check) }
     }
 
     private fun idleStep() {
@@ -1069,6 +1077,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         /** How often an unused connection is echoed, and checked for [IDLE_MS]. */
         const val KEEPALIVE_MS = 2 * 60_000L
 
+        /** How soon a check no thread could be started for is tried again. */
+        private const val CHECK_AGAIN_MS = 10_000L
+
         /** Lets a check that runs a little early still echo. */
         private const val ECHO_SLACK_MS = 5_000L
 
@@ -1181,12 +1192,12 @@ class SmbFs(private val share: Share) : RemoteFs {
             else -> IdleAction.NONE
         }
 
-        private val timer: ScheduledExecutorService by lazy {
+        private val TIMER: ScheduledExecutorService by lazy {
             Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "smb-idle").apply { isDaemon = true } }
         }
 
         /** Runs idle checks, each share's on its own thread while it waits on the network; threads go once unused. */
-        private val checks: ExecutorService by lazy {
+        private val CHECKS: ExecutorService by lazy {
             Executors.newCachedThreadPool { r -> Thread(r, "smb-idle-check").apply { isDaemon = true } }
         }
 

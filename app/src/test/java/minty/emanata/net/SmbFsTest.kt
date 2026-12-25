@@ -171,6 +171,40 @@ class SmbFsTest {
         }
     }
 
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun idleChecksGoOnAfterNoThreadCouldBeStartedForOne() {
+        FakeSmbServer(listOf(FakeSmbServer.SMB_2_1), sessions = { FakeSmbServer.Answer() }).use { server ->
+            for (refusal in listOf(OutOfMemoryError("No thread"), java.util.concurrent.RejectedExecutionException())) {
+                var refused = false
+                var ran = 0
+                val due = ArrayDeque<Pair<Long, () -> Unit>>()
+                val fs = SmbFs(share(server.port), checks = { if (refused) throw refusal else it.run().also { ran++ } }, schedule = { ms, task -> due += ms to task })
+                /** Runs the one check due, a failure staying with it as with a timer's task. */
+                fun check() = due.removeFirst().let { (_, task) -> runCatching(task) }
+                assertNull(fs.stat("probe"))
+                assertEquals(listOf(SmbFs.KEEPALIVE_MS), due.map { it.first })
+                refused = true
+                repeat(3) {
+                    check()
+                    assertEquals("checks due after $refusal", 1, due.size)
+                }
+                refused = false
+                check()
+                assertEquals(1, ran)
+                assertEquals(listOf(SmbFs.KEEPALIVE_MS), due.map { it.first })
+                // A later connection is watched by the same checks, until the share is closed.
+                server.hangUp()
+                assertNull(fs.stat("probe"))
+                check()
+                assertEquals(2, ran)
+                assertEquals(listOf(SmbFs.KEEPALIVE_MS), due.map { it.first })
+                fs.close()
+                check()
+                assertTrue(due.isEmpty())
+            }
+        }
+    }
+
     @Test
     fun anUnusedConnectionIsEchoedThenClosedAfterTheIdleTime() {
         val used = 1_000_000L

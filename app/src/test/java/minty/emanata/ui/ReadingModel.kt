@@ -72,6 +72,9 @@ internal class ReadingModel(val case: ReadingCase) {
     var half = Half.WHOLE
     var second = false
 
+    /** The page gone to where the layout leaves it out, an inserted one: [page] shows in its place until a layout shows it. */
+    var leftOut: Int? = null
+
     /** The device is held in landscape. */
     var held = false
 

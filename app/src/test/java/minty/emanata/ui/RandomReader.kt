@@ -421,7 +421,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         val open = if (past) listOf(Cell(s.book, s.read)) else s.cells.filter { it.book == model.book }
 
         need(open.any { it.page == s.read }) { "the indicator names page ${s.read}, on screen are ${s.cells}" }
-        model.page = standing(model.page, s)
+        model.page = model.leftOut?.takeIf { p -> open.any { it.page == p } } ?: standing(model.page, s)
         need(open.any { it.page == model.page }) { "page ${model.page} is not on screen: $s" }
         if (!moved && s.items.all { it.size == 1 }) need(s.read == model.page) { "page ${s.read} is read, not ${model.page}: $s" }
         val half = s.cells.singleOrNull()?.half ?: Half.WHOLE
@@ -437,7 +437,10 @@ internal class RandomReader(private val context: Application, private val dir: F
             model.half = half
             model.second = second
         }
-        if (moved) model.page = aimed?.let { standing(it, s) } ?: s.read
+        if (moved) {
+            model.page = aimed?.let { standing(it, s) } ?: s.read
+            model.leftOut = aimed?.takeIf { it != model.page }
+        }
         aimed = null
         if (!s.last) model.landed = false
         if (s.last && !model.landed) model.finished[model.book] = true
@@ -995,8 +998,8 @@ internal class RandomReader(private val context: Application, private val dir: F
         val panel = viewer.findViewById<RecyclerView>(R.id.seek_panel)
         need(panel.adapter?.itemCount == seen.items.size) { "${panel.adapter?.itemCount} previews of ${seen.items.size} items" }
         panel.scrollToPosition(item)
-        pass(20)
-        (panel.findViewHolderForAdapterPosition(item) ?: throw Wrong("no preview $item")).itemView.performClick()
+        idleUntil("preview $item", step = { pass(20) }) { panel.findViewHolderForAdapterPosition(item) != null }
+        panel.findViewHolderForAdapterPosition(item)!!.itemView.performClick()
     }
 
     /** Goes to folder [which] of the book from the chapter drawer. */

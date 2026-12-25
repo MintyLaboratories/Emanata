@@ -92,12 +92,11 @@ Values found in the background:
 
 ## View options
 
-### Grid dimensions
+### Grid columns
 
-- **Grid dimensions** are columns × rows, each Auto or 1–6.
-- They are picked on a 7 × 7 table: tap a cell, or drag and release. With a keyboard the arrows move and Enter picks; a screen reader finds each cell as a button. The table shrinks to fit a small window; among a tab's other view settings it scrolls with them, following the arrows.
-- Rows share the height below the Recent row and above the floating button.
-- On a phone, Auto columns get wider with larger text while it is held upright, and Auto rows change height by up to a quarter so that, before you scroll, the floating button covers no name or details.
+- **Grid columns** are Auto or 1–6. The grid follows each pick.
+- Auto makes columns about 120 dp wide, 2 to 6 of them. On a phone held upright they get wider with larger text.
+- A row is as high as its thumbnails in their [shape](#shape-fit-and-spacing), with the title and details below.
 
 ### Title display
 
@@ -153,8 +152,8 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 | **Keep when cropping** (advanced) | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
-- Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.
-- The Auto shape takes all the room there is: with set rows, what the cell leaves above its text; with Auto rows, a fixed height; in a list, 3:4.
+- In the grid, a thumbnail is as wide as its column and as high as the shape makes it.
+- The Auto shape is 3:4: next to no cover is wider, so with the Auto fit most show whole, without a gap above or below.
 - In a list, a thumbnail takes at most half the window's width; one too wide for that is smaller, in the same shape.
 - Fill crops the thumbnail to its box.
 - Fit shows it whole over a blurred, filled copy of itself.

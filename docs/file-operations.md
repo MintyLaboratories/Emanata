@@ -925,7 +925,7 @@ Kept of it are a hash, the page names and the file name.
 ### The scan
 
 - It walks archives and PDFs.
-- Known files cost no reads. An unseen file is read only when its size is a missing book's, or when a missing book's size isn't known (several at once).
+- Known files cost no reads. An unseen file is read only when its size is a missing book's, or when a missing book's size isn't known and its last location can be reached (several at once).
 - A linked folder on a share is looked through where the server lists it as a folder, as Samba does; one that leads back to a folder it is in is not gone round again.
 - Loose images and books opened from outside every location are looked for where they were.
 - A book found elsewhere notes where.

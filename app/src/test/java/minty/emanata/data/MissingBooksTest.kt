@@ -277,6 +277,37 @@ class MissingBooksTest {
     }
 
     @Test
+    fun aBookOfUnknownSizeLeftBeHasNoFileReadForItAlone() {
+        val file = File(shelf, "b.cbz").apply { writeBytes(ByteArray(300) { 3 }) }
+        val onCard = BookRef(BookIds.peek(file), "/storage/AAAA-1111/Comics/a.cbz")
+        library.setRead(onCard, true)
+
+        val result = MissingBooks(library, listOf(device, card)).run()!!
+
+        assertEquals(emptyList<BookId>() to listOf("Card"), result.missing.map { it.id } to result.skipped)
+        assertNull(BookIds.known(file.path, file.length(), file.lastModified()))
+
+        // Read for another book, the file is found to be it.
+        library.setRead(BookRef(BookId(0xbeef), File(shelf, "gone.cbz").path), true)
+        assertEquals(listOf(BookId(0xbeef)), MissingBooks(library, listOf(device, card)).run()!!.missing.map { it.id })
+        assertEquals(file.path, library.pathOf(onCard.id))
+    }
+
+    @Test
+    fun aBookOfUnknownSizeOnAShareGoneMeanwhileHasNoFileRead() = onShare { dir, fs, locations ->
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        val other = File(shelf, "other.cbz").apply { writeBytes(ByteArray(700) { 1 }) }
+        fs.step = { what, done -> if (!done && what.startsWith("open .kept")) fs.offline = true }
+
+        assertEquals(listOf("Share"), MissingBooks(library, locations).run()!!.skipped)
+
+        assertTrue("the share went away", fs.offline)
+        assertNull(BookIds.known(other.path, other.length(), other.lastModified()))
+    }
+
+    @Test
     fun aBookWhosePathHoldsAnotherFileNowIsListedUnticked() {
         val edited = keep(File(shelf, "edited.cbz"), 300, 3)
         File(edited.path).writeBytes(ByteArray(320) { 9 })

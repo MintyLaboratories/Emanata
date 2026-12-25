@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * location holds any more. Every location is walked for archives and PDFs; a file the
  * [BookIds] index knows at its size and time costs no read, and an unknown one is hashed
  * only when its size is that of a book still missing (a Book ID holds its file's size), or
- * when such a book's size is not known.
+ * when such a book's size is not known and its location can be reached.
  * Books not found so are looked for where last seen ([lanes] at a time, as are the unknown
  * files hashed): loose images, and books in hidden folders or outside every location.
  * A book found anywhere reachable notes where ([Library.seenAll]);
@@ -139,11 +139,12 @@ class MissingBooks(
         // Looked at where last seen: loose images, books outside every location or where the
         // walk did not go (hidden folders).
         val atSeen = (wanted - foundAt.keys).filter { id -> seen[id]?.let { !skipped(it) } == true }
-        // Unknown files of the size of a book still missing may be it; any may be, where its size is not known.
+        // Unknown files of the size of a book still missing may be it; any may be, where its size is not known. One
+        // left be in any case has none read for that alone.
         val sizes = library.sizes() + BookIds.sizesOf(wanted)
         fun maybe(): List<Entry> {
             val left = wanted - foundAt.keys
-            if (left.any { id -> id !in sizes && seen[id]?.let { FolderReads.isLooseImage(it.path) } != true }) return unknown
+            if (left.any { id -> id !in sizes && seen[id]?.let { FolderReads.isLooseImage(it.path) || skipped(it) } != true }) return unknown
             val known = left.mapNotNullTo(HashSet()) { sizes[it] }
             return unknown.filter { it.size in known }
         }
@@ -170,7 +171,10 @@ class MissingBooks(
                     val at = await(f) ?: return null
                     val id = atSeen[i]
                     when {
-                        at !is AtPath -> lost += seen.getValue(id).location
+                        at !is AtPath -> seen.getValue(id).location.let {
+                            lost += it
+                            failedKeys += it
+                        }
                         at.id == id -> foundAt[id] = seen.getValue(id).path
                         !at.read -> unsure += id
                         at.present -> changed += id
@@ -196,7 +200,6 @@ class MissingBooks(
             }
         }
         failed += locations.filter { it.key in lost }
-        failedKeys += lost
 
         library.seenAll(foundAt.filter { (id, path) -> seen[id]?.path != path }.map { (id, path) -> BookRef(id, path) })
 

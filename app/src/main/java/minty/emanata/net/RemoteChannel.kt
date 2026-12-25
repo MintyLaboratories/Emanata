@@ -589,6 +589,10 @@ class RemoteChannel(
         }
     }
 
+    /** False when the server told another size or time as it opened the file than [listed]. */
+    fun isOf(listed: RemoteStat): Boolean =
+        (listed.size < 0 || listed.size == size) && (listed.modified == 0L || input.modified == 0L || listed.modified == input.modified)
+
     override fun write(src: ByteBuffer): Int = throw NonWritableChannelException()
 
     @Synchronized

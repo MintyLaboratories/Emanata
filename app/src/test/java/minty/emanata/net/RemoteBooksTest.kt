@@ -12,6 +12,7 @@ import minty.emanata.reader.RarReader
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -208,6 +209,34 @@ class RemoteBooksTest {
             src.pageSize(2)
         }
         assertTrue("read ${fake.bytesRead - before} bytes", fake.bytesRead - before < File(share, "s.cbr").length() / 2)
+    }
+
+    /** Some pages of the book listed are kept, and another is in its place as it is opened again. */
+    @Test
+    fun aSolidRarReplacedSinceItWasListedReadsAsTheNewOneThroughout() {
+        val old = File(share, "s.cbr").apply { writeBytes(Fixtures.rar5Bytes(*bigPages(4, 5), solid = true)); setLastModified(1_600_000_000_000) }
+        val listed = Remotes.list("/net/s1").single()
+        PageSources.open(listed, "UTF-8", cacheDir).use { it.pageBytes(1) }
+        for ((seed, size) in listOf(6 to 4, 7 to 5)) {
+            val new = bigPages(size, seed)
+            old.writeBytes(Fixtures.rar5Bytes(*new, solid = true))
+            old.setLastModified(1_600_000_000_000 + seed * 60_000)
+            PageSources.open(listed, "UTF-8", cacheDir).use { src ->
+                for (i in new.indices) assertArrayEquals("page $i of $size", new[i].second, src.pageBytes(i))
+            }
+        }
+        assertEquals(3, RemoteCache.pagesIn(cacheDir).list()!!.size)
+    }
+
+    /** The folder for its pages made, the share gone before the first one came. */
+    @Test
+    fun aSolidRarNoPageIsReadOfLeavesNothingKept() {
+        File(share, "s.cbr").writeBytes(Fixtures.rar5Bytes(*bigPages(4, 5), solid = true))
+        PageSources.open(remote("s.cbr"), "UTF-8", cacheDir).use { src ->
+            fake.offline = true
+            assertThrows(IOException::class.java) { src.pageBytes(3) }
+        }
+        assertEquals(0, RemoteCache.pagesIn(cacheDir).list()!!.size)
     }
 
     @Test

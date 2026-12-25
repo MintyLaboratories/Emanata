@@ -94,7 +94,7 @@ interface ArchiveReader : Closeable {
             if (kind == null || kind == ArchiveKind.PDF) return null
             // A server sending files only whole would send this one again for each seek.
             if (!Remotes.seekable(file.path)) throw IOException("Not readable in place: ${file.name}")
-            val channel = RemoteChannel.open(file.path, entriesAhead = !sampled)
+            val channel = channelOf(file, sampled)
             return when (kind) {
                 ArchiveKind.ZIP -> ChannelZipReader(channel, charsetName)
                 ArchiveKind.RAR -> RarReader.inPlace(channel)
@@ -107,6 +107,26 @@ interface ArchiveReader : Closeable {
                 ArchiveKind.PDF -> null
             }
         }
+
+        /**
+         * Share file [file] open. Where its server tells that it is no longer the one it was listed as, it
+         * is looked at anew and opened again, so that what is kept of it goes by the file read.
+         */
+        private fun channelOf(file: RemoteFile, sampled: Boolean): RemoteChannel {
+            repeat(REOPENS) {
+                val listed = file.stat()
+                val channel = RemoteChannel.open(file.path, entriesAhead = !sampled)
+                if (listed == null || Remotes.isCatalog(file.path) || channel.isOf(listed)) return channel
+                file.refresh()
+                // Some servers tell other times as they send a file than as they list it.
+                if (file.stat() == listed) return channel
+                channel.close()
+            }
+            return RemoteChannel.open(file.path, entriesAhead = !sampled)
+        }
+
+        /** How often a file is opened again as it changes meanwhile. */
+        private const val REOPENS = 3
 
         private inline fun closingOnFailure(channel: Closeable, open: () -> ArchiveReader): ArchiveReader = try {
             open()

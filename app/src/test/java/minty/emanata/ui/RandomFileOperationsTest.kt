@@ -295,7 +295,7 @@ internal class RandomFileOperationsTest {
         private var saved: Saved? = null
         private val strange = ArrayList<Strange>()
 
-        /** The books other programs took away or wrote over somewhere. */
+        /** The books other programs took away or wrote over somewhere, or the app just before it stopped: it takes a share's for still there. */
         private val estranged = HashSet<BookId>()
 
         /** What is kept for books, and the favorite folders. */
@@ -627,7 +627,7 @@ internal class RandomFileOperationsTest {
             if (trace) println("    -> another program at $path: $was, now $now")
             if (rawsAt(file) == raws) return
             whole += rawsAt(file).values
-            estranged += ids
+            estranged += ids + library.seenUnder(path)
             strange += Strange(path, was, now, step)
         }
 
@@ -944,6 +944,7 @@ internal class RandomFileOperationsTest {
                 val killed = stopped
                 stopped = false
                 if (killed) {
+                    before.filterKeys { path -> ask.items.any { Transfer.isWithin(path, it) } }.values.mapNotNullTo(estranged) { it.id }
                     saved!!.restore()
                     saved = null
                     BookIds.close()
@@ -1311,7 +1312,7 @@ internal class RandomFileOperationsTest {
                     if (at != null) {
                         left -= at
                         placed[item] = at
-                    } else if (!was.dir && !isStrange(item) && after[item]?.raw != was.raw) {
+                    } else if (!was.dir && was.holds != null && !isStrange(item) && after[item]?.raw != was.raw) {
                         broken("neither old nor new", item)
                     }
                 }
@@ -1344,7 +1345,8 @@ internal class RandomFileOperationsTest {
                 for (top in over) folders.keys.filter { within(it, top) }.forEach { folders.remove(it) }
                 if (renames) for ((item, now) in placed) {
                     for ((path, raw) in seen.toList()) if (within(path, item) && before[path]?.raw == raw) seen[moved(path, item, now)] = raw
-                    if (!ask.move && ask.op != Op.RENAME || item in after && !now.equals(item, ignoreCase = true)) continue
+                    // A folder whose files all went has gone, though it could not be deleted.
+                    if (!ask.move && ask.op != Op.RENAME || !now.equals(item, ignoreCase = true) && tree(after, item).values.any { it != FOLDER }) continue
                     for (dir in folders.keys.filter { within(it, item) }) {
                         folders.remove(dir)
                         folders[moved(dir, item, now)] = true

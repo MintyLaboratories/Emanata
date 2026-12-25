@@ -921,6 +921,7 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 
 - It walks archives and PDFs.
 - Known files cost no reads. An unseen file is read only when its size is a missing book's (several at once).
+- A linked folder on a share is looked through where the server lists it as a folder, as Samba does; one that leads back to a folder it is in is not gone round again.
 - Loose images, books opened from outside every location and books of unknown size are looked for where they were.
 - A book found elsewhere notes where.
 
@@ -930,6 +931,7 @@ Books found nowhere are listed for review before anything is forgotten.
 
 - Books last seen in a location not reachable now (a share offline, also one that goes offline during the scan, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
 - Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
+- Also unticked: books last seen in a folder the server lists as a link, as Windows does. The scan doesn't go in there.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.
 - The list may be old by the time you tap Forget, so each selected book is looked at again first. One that is back, was seen elsewhere since or has other data now is not forgotten, nor is one whose location can't be reached. The message counts those forgotten.

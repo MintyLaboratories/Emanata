@@ -109,6 +109,48 @@ class MissingBooksTest {
         }
     }
 
+    /** As a share whose folders are links to other disks. */
+    @Test
+    fun aBookRenamedInALinkedFolderOfAShareIsFound() = onShare { dir, fs, locations ->
+        fs.links += "Linked"
+        File(dir, "top.cbz").writeBytes(ByteArray(300) { 1 })
+        File(dir, "Linked/Inner").mkdirs()
+        val books = listOf("Linked/a.cbz", "Linked/Inner/b.cbz").mapIndexed { i, path ->
+            File(dir, path).writeBytes(ByteArray(400 + i) { (it * 3).toByte() })
+            BookRef(BookIds.of(Remotes.file("/net/s1/$path")), "/net/s1/$path").also { library.setRead(it, true) }
+        }
+        assertEquals(0, fs.openFiles.get())
+        assertTrue(File(dir, "Linked/a.cbz").renameTo(File(dir, "Linked/a 1.cbz")))
+        assertTrue(File(dir, "Linked/Inner/b.cbz").renameTo(File(dir, "Linked/b.cbz")))
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertEquals(emptyList<BookId>() to 2, result.missing.map { it.id } to result.found)
+        assertEquals(listOf("/net/s1/Linked/a 1.cbz", "/net/s1/Linked/b.cbz"), books.map { library.pathOf(it.id) })
+    }
+
+    /** As Windows lists links, which the scan does not go into. */
+    @Test
+    fun aBookLastSeenInAFolderListedAsALinkIsLeftUnticked() = onShare { dir, fs, locations ->
+        val told = object : RemoteFs by fs {
+            override fun list(path: String, unread: (name: String) -> Unit) = fs.list(path, unread).map { if (it.name == "Linked") it.copy(isLink = true) else it }
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { told }
+        File(dir, "top.cbz").writeBytes(ByteArray(300) { 1 })
+        val books = listOf("Linked/a.cbz", "Linked 2/b.cbz").mapIndexed { i, path ->
+            File(dir, path).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(400 + i) { (it * 3).toByte() })
+            BookRef(BookIds.of(Remotes.file("/net/s1/$path")), "/net/s1/$path").also { library.setRead(it, true) }
+        }
+        assertEquals(0, fs.openFiles.get())
+        assertTrue(File(dir, "Linked/a.cbz").renameTo(File(dir, "Linked/a 1.cbz")))
+        assertTrue(File(dir, "Linked 2/b.cbz").delete())
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue(result.complete)
+        assertEquals(books.map { it.id }.zip(listOf(false, true)).toMap(), result.missing.associate { it.id to result.ticked(it) })
+    }
+
     @Test
     fun booksLastSeenWhereNoScanReachedAreKeptAndTheRestLeftUnticked() {
         val gone = keep(File(shelf, "gone.cbz"), 500, 7)

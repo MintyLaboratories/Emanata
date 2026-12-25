@@ -931,6 +931,17 @@ internal class RandomFileOperationsTest {
             unheard.remove(item.path)
         }
 
+        /** By book, its pages a bookmark of which would go where the book has one of another page: hidden ones, as theirs go to the next page shown. */
+        private fun filledOf(): Map<BookId, Set<String>> = library.bookmarks().groupBy { it.id }.mapValues { (id, own) ->
+            val all = pages[id].orEmpty()
+            val hidden = library.hiddenPages(id)
+            val last = shownOf(id, all).size - 1
+            all.filterIndexedTo(HashSet()) { i, page ->
+                val at = minOf((0 until i).count { it !in hidden }, last)
+                own.any { it.page == at && page !in it.note.lines() }
+            }
+        }
+
         /** Those of book [id]'s [pages] that are not hidden. */
         private fun shownOf(id: BookId, pages: List<String>) = library.hiddenPages(id).let { hidden -> pages.filterIndexed { i, _ -> i !in hidden } }
 
@@ -986,6 +997,7 @@ internal class RandomFileOperationsTest {
                 fired = misspelled(ask, before)
                 val wasOpen = open.keys.toList()
                 val hides = pages.mapValues { (id, all) -> library.hiddenPages(id).mapNotNullTo(HashSet(), all::getOrNull) }
+                val filled = filledOf()
                 lastSeen = library.seenAt()
                 picked = FileClipboard.clips.value.flatMap { it.items }.mapTo(HashSet()) { it.path }
                 val thread = Thread.currentThread()
@@ -1021,7 +1033,7 @@ internal class RandomFileOperationsTest {
                 if (killed) wasKilled = true
                 val came = if (killed) "stopped" else outcome!!.javaClass.simpleName + ((outcome as? FileWork.Outcome.Failed)?.error?.let { " " + ((it as? FileProblem)?.kind ?: (it as? ChangeRefused)?.why ?: (it as? RemoteException)?.reason ?: it.javaClass.simpleName) } ?: "")
                 tally.merge("${ask.op}${if (fired) " crossed by ${ask.step.fault}" else ""}: $came", 1, Int::plus)
-                val rules = { after: TreeMap<String, Thing> -> Rules(ask, strange.toList(), hides, before, after, killed, outcome, wasOpen.filter { it in open }) }
+                val rules = { after: TreeMap<String, Thing> -> Rules(ask, strange.toList(), hides, filled, before, after, killed, outcome, wasOpen.filter { it in open }) }
                 if (ask.step.once || heap.isNotEmpty()) {
                     // What it left stays for now, and the share is still gone.
                     if (heap.isEmpty()) first = before
@@ -1103,11 +1115,12 @@ internal class RandomFileOperationsTest {
 
         // ---------------------------------------------------------------- the rules
 
-        /** What must hold once [ask] ended with [outcome], or was [killed] with the app: there was [before], and is [after]; the reader has had [stillOpen] open all along, and it [hides] these pages of books. */
+        /** What must hold once [ask] ended with [outcome], or was [killed] with the app: there was [before], and is [after]; the reader has had [stillOpen] open all along, it [hides] these pages of books, and those [filled] have no place for a bookmark more ([filledOf]). */
         private inner class Rules(
             private val ask: Ask,
             private val strange: List<Strange>,
             private val hides: Map<BookId, Set<String>>,
+            private val filled: Map<BookId, Set<String>>,
             private val before: TreeMap<String, Thing>,
             private val after: TreeMap<String, Thing>,
             private val killed: Boolean,
@@ -1452,7 +1465,9 @@ internal class RandomFileOperationsTest {
                             }
                             if (images.isEmpty() && item !in folders) continue
                             val mark = marks.getOrPut(id) { Mark() }
-                            for (image in images) mark.join(Mark(image.notes, image.favorite))
+                            // Of a folder that is to stay, which keeps its bookmarks, the book takes none where it has its own.
+                            val own = if (Remotes.isRemote(item) && !Remotes.isRemote(now)) filled[id].orEmpty() else emptySet()
+                            for (image in images) mark.join(Mark((image.notes - own).toHashSet(), image.favorite))
                             if (folders.remove(item) != null) mark.favorite = true
                         } else if (was.id != id) {
                             // Its data goes with the new file, also from a book that stays.

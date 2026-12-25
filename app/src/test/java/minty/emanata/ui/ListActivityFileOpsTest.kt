@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import minty.emanata.testing.assertTyping
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.toggleFavorite
 import minty.emanata.testing.ref
 import minty.emanata.testing.bookId
@@ -559,6 +560,22 @@ class ListActivityFileOpsTest {
         latest().getButton(button).performClick()
         idle()
         return activity
+    }
+
+    /** As by turning the device while the folder is looked at. */
+    @Test
+    fun aPackConfirmedGoesOnThoughTheScreenClosesAtOnce() {
+        File(other, "1.png").writeBytes(ByteArray(300) { 4 })
+        val activity = launch()
+        activity.select(other.absolutePath)
+        activity.moreItem(MoreAction.PACK).performClick()
+        idle()
+        val sheet = latest()
+        launched.last().closeRightAfter { sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("the folder packed") { File(shelf, "Other.cbz").isFile && !other.exists() }
+        // Told on the next screen.
+        launch()
+        settle()
     }
 
     private fun unusualFiles() {

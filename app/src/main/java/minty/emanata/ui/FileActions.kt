@@ -19,6 +19,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.catalog.CatalogDownloads
@@ -104,6 +105,12 @@ internal class FileActions(
 
     /** Runs [block] on the screen's scope, kept in [launched]. */
     private fun launchPlan(block: suspend CoroutineScope.() -> Unit): Job = activity.lifecycleScope.launch(block = block).also { planning += it }
+
+    /** [launchPlan] for what was confirmed already: gone through with though the screen closes or is made anew meanwhile, up to a question ([asks]). */
+    private fun launchConfirmed(block: suspend CoroutineScope.() -> Unit): Job = launchPlan { withContext(NonCancellable, block) }
+
+    /** Whether the screen is still there to ask on. */
+    private val asks: Boolean get() = !activity.isDestroyed
 
     /** Looks books up for the Upscale sheet: another tap waits for it. */
     private var looking: Job? = null
@@ -286,7 +293,7 @@ internal class FileActions(
                 val embedding = embed.confirmed()
                 val skipHidden = how == FileJobs.Rebuild.COMPACT && skip.isChecked
                 weighed(paths, back, canceled = { asked.set(false) }) { largeOk ->
-                    onConfirmed()
+                    if (asks) onConfirmed()
                     startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embedding, back, largeOk)
                     // Asked once, as the first operation starts: operations show their progress there while the app is away.
                     notificationAsk.once()
@@ -308,9 +315,10 @@ internal class FileActions(
     private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, filled: Boolean = false, go: (largeOk: Boolean) -> Unit) {
         val rules = prefs.netRules
         if (paths.none(Remotes::overNetwork) || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go(false)
-        launchPlan {
+        launchConfirmed {
             val bytes = withContext(AppDispatchers.io) { MeteredTurn.converting(paths, back) { filled && sentWhole(it) } }
-            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go(false)
+            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchConfirmed go(false)
+            if (!asks) return@launchConfirmed canceled()
             AlertDialog.Builder(activity)
                 .setTitle(R.string.convert_large_title)
                 .setMessage(activity.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(activity, bytes)))
@@ -356,7 +364,7 @@ internal class FileActions(
                     notificationAsk.once()
                 }
                 if (!choice.inPlace || folders.isEmpty()) go(folders.map { plan(it, emptyList(), false) })
-                else launchPlan { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
+                else launchConfirmed { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
             }.show()
         }
     }
@@ -383,6 +391,8 @@ internal class FileActions(
         }
         if (blocked(open)) return
         weighed(open, open.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) { largeOk ->
+            // Its dialogs need the screen.
+            if (!asks) return@weighed
             val embedding = Embedding(zips, others, fixed, largeOk, EmbedReview.Asked(open))
             reviews.embedding = embedding
             review(embedding, onConfirmed)
@@ -466,8 +476,8 @@ internal class FileActions(
                 val back = writeBack.confirm()
                 val embedding = embed.confirmed()
                 weighed(paths, back, canceled = {}) { largeOk ->
-                    onConfirmed()
-                    launchPlan {
+                    if (asks) onConfirmed()
+                    launchConfirmed {
                         planPack(folders, back) { plans ->
                             startPack(jobs, plans, compacted, embedding, back, largeOk)
                             if (plans.isNotEmpty()) notificationAsk.once()
@@ -502,11 +512,12 @@ internal class FileActions(
                 if (folders.size > 1) activity.getString(R.string.pack_why_named, dir.name, names) else names
             }
         }
+        if (!asks) return
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { then(unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { then(unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchConfirmed { then(unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchConfirmed { then(unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -531,6 +542,7 @@ internal class FileActions(
         val plans = folders.filter { there[it] == null }.map { plan(it, packName(it)) }
         val clashes = folders.filter { there[it] != null }
         if (clashes.isEmpty()) return pack(plans)
+        if (!asks) return
         fun keepBoth(dir: File) = Transfer.keepBothName(packName(dir), false) { at(dir, it) != null }
         AlertDialog.Builder(activity).apply {
             setTitle(
@@ -544,7 +556,7 @@ internal class FileActions(
                 }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ ->
-                launchPlan {
+                launchConfirmed {
                     val kept = withContext(AppDispatchers.io) { clashes.map { plan(it, keepBoth(it)) } }
                     pack(plans + kept)
                 }

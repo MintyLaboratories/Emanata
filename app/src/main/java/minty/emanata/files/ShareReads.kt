@@ -23,9 +23,6 @@ class ShareReads(
     private var closed = false
     private var changed = false
 
-    /** Round trips made so far; for tests. */
-    val fetches: Int @Synchronized get() = channel?.fetches ?: 0
-
     /** Fills [into] with up to [count] bytes at [offset]; fewer only at the end, 0 past it. */
     @Synchronized
     @Throws(IOException::class)

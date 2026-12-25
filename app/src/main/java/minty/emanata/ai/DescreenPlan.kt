@@ -1,6 +1,5 @@
 package minty.emanata.ai
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -62,9 +61,8 @@ internal object DescreenPlan {
     /** The sparse remnants' density Gaussian, in periods. */
     const val SIG_S = 0.6
 
-    /** R is rounded by a Gaussian of this sigma (periods) and kept where it reaches [R_TH]. */
+    /** R is rounded by a Gaussian of this sigma (periods) and kept where it reaches 0.35 ([DescreenShaders]). */
     const val SIG_R = 0.4
-    const val R_TH = 0.35
 
     /** Mesh tones' Gaussian (periods), and the dense dark areas' (periods). */
     const val SIG_MESH = 0.35
@@ -167,7 +165,7 @@ internal object DescreenPlan {
         return (0 until 8).map { it * 180.0 / 8 }.filter { d -> axes.all { a -> min(abs(d - a), 180 - abs(d - a)) > 12 } }
     }
 
-    /** A segment of half-length [half] px at [deg], as the texels nearest to steps of one pixel (dx, dy; y down). */
+    /** A segment of half-length [half] px at [deg], as the texels nearest to one-pixel steps along its longer axis (dx, dy; y down). */
     fun segment(half: Double, deg: Double): List<IntArray> {
         val c = cos(Math.toRadians(deg))
         val s = -sin(Math.toRadians(deg))

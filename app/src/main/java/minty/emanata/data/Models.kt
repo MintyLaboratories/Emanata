@@ -73,8 +73,6 @@ data class HistoryItem(
     val id: BookId,
     val again: Boolean = false
 ) {
-    val ref: BookRef get() = BookRef(id, path)
-
     /** True once its last page was reached. */
     val atEnd: Boolean get() = total > 0 && page >= total - 1
 
@@ -90,9 +88,7 @@ data class Bookmark(
     val note: String,
     val time: Long,
     val id: BookId
-) {
-    val ref: BookRef get() = BookRef(id, path)
-}
+)
 
 /** Aggregated reading statistics. */
 data class ReadingStats(

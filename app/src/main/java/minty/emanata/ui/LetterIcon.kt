@@ -24,9 +24,6 @@ class LetterIcon(context: Context, name: String) : Drawable() {
         typeface = UiFont.typeface(context, bold = true)
     }
 
-    /** The circle's color. */
-    val color: Int get() = circle.color
-
     override fun getIntrinsicWidth() = size
 
     override fun getIntrinsicHeight() = size

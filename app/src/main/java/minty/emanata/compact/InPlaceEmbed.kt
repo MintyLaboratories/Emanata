@@ -260,7 +260,7 @@ class InPlaceEmbed(
     // ------------------------------------------------------------------ the archive as found
 
     /** A central directory record as stored ([bytes]); [offset] of its local header as recorded; [rootInfo] for a root ComicInfo.xml. */
-    private class Record(val bytes: ByteArray, val flags: Int, val method: Int, val compressedSize: Long, val size: Long, val offset: Long, val rootInfo: Boolean)
+    private class Record(val bytes: ByteArray, val method: Int, val compressedSize: Long, val size: Long, val offset: Long, val rootInfo: Boolean)
 
     /**
      * A ZIP as found: its [records], its directory at [directoryAt] (where it is, not where its
@@ -331,7 +331,7 @@ class InPlaceEmbed(
             if (flags and (ENCRYPTED_FLAG or STRONG_FLAG) != 0 || method == AES_METHOD) throw Refused(Why.ENCRYPTED, name)
             val entryName = String(ByteArray(nameLength).also { dir.position(p + CENTRAL_BYTES); dir.get(it) }, Charsets.ISO_8859_1)
             val bytes = ByteArray(total).also { dir.position(p); dir.get(it) }
-            records += Record(bytes, flags, method, compressed, plain, offset, isRootInfo(entryName))
+            records += Record(bytes, method, compressed, plain, offset, isRootInfo(entryName))
             p += total
         }
         if (records.size.toLong() != count) throw Refused(Why.NOT_ZIP, name)

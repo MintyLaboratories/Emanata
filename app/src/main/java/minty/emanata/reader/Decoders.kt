@@ -784,8 +784,8 @@ object Decoders {
      * metadata).
      */
     fun quickBytes(input: InputStream): ByteArray? {
-        var head = ByteArray(ImageKind.HEADER_BYTES)
-        var n = readFully(input, head, 0)
+        val head = ByteArray(ImageKind.HEADER_BYTES)
+        val n = readFully(input, head, 0)
         val kind = ImageKind.sniff(head, n)
         if (kind !in QUICK) return null
         if (kind != ImageKind.AVIF) return head.copyOf(n) + BitmapUtils.readCapped(input)

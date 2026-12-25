@@ -6303,7 +6303,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** Leaves [page] out of the open book; the last page shown stays. */
     private fun hidePage(page: Int) {
-        val f = file ?: return
+        if (file == null) return
         val src = source ?: return
         if (page !in 0 until src.pageCount) return
         if (src.pageCount <= 1) {
@@ -6320,7 +6320,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * marks pages to show again.
      */
     private fun showHiddenPages() {
-        val f = file ?: return
+        if (file == null) return
         val src = source as? HidingSource ?: return
         val hidden = library.hiddenPages(bookId).filter { it < src.inner.pageCount }.sorted()
         if (hidden.isEmpty()) return

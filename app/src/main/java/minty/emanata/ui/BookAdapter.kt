@@ -421,7 +421,6 @@ class BookAdapter(
 
         /** The card's own color. */
         val cardColor: ColorStateList? = (view as? MaterialCardView)?.cardBackgroundColor
-        val chevron: ImageView = view.findViewById(R.id.chevron)
     }
 
     override fun getItemViewType(position: Int): Int = when {

@@ -58,7 +58,7 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 - Items without a value sort last.
 - **Folders first** is on by default.
 - Browse and Favorites start by name, History and Bookmarks by last access (adding a bookmark counts).
-- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on), else the detected one, else the default. The filter reads it the same way.
+- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on; one kept Continuous reads top to bottom), else the detected one, else the default. The filter reads it the same way.
 
 Values found in the background:
 

@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
+import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.PageAction
 import minty.emanata.data.PageActions
@@ -253,7 +254,18 @@ class ViewerActivityPageMenuTest {
     }
 
     @Test
+    fun theLastPageShownBeforeAHiddenInsertedOnePairsWithNone() {
+        Prefs(context).insertedPages = InsertedPages.HIDE
+        val names = listOf("01", "02", "03", "04", "04b")
+        val viewer = launch(Fixtures.zip(File(tmp.newFolder("inserted"), "Book 02.cbz"), *names.map { Fixtures.entry("Page $it.png", TestImages.png(26, 40)) }.toTypedArray()))
+        idleUntil("the inserted page left out") { viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter?.itemCount == 4 }
+        assertEquals("Pair with next", viewer.menu(2).rowLabels().last())
+        assertEquals("Page info", viewer.menu(3).rowLabels().last())
+    }
+
+    @Test
     fun twoPagesAScreenShowAPageAloneOrPairItAndUndoTheChoice() {
+
         Prefs(context).twoPage = TwoPage.ON
         val book = book()
         val id = bookId(book)

@@ -6306,8 +6306,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 PageAction.SPREAD -> {
                     if (!spreadChoosable()) continue
                     val alone = layout.shownAlone(page, src.pageCount)
-                    // The last page pairs with none.
-                    if (alone && page + 1 >= src.pageCount) continue
+                    // The last page shown pairs with none.
+                    if (alone && layout.isLastItem(layout.itemOf(page), src.pageCount)) continue
+
                     if (alone) PageActionsDialog.iconOf(action) to R.string.page_pair_next else R.drawable.ic_crop_portrait to R.string.page_show_alone
                 }
             }

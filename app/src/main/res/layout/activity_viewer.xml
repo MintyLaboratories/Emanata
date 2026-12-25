@@ -189,7 +189,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Auto-scroll's speed and controls, placed just above the bottom bar; clickable, so no tap beside its buttons reaches the page. -->
+    <!-- Auto-scroll's speed and controls, placed just above the bottom bar. -->
     <LinearLayout
         android:id="@+id/auto_chip"
         android:layout_width="wrap_content"
@@ -198,8 +198,6 @@
         android:layout_marginHorizontal="@dimen/space_2"
         android:alpha="0"
         android:background="@drawable/bg_reader_bottom"
-        android:clickable="true"
-        android:focusable="false"
         android:gravity="center"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/space_2"

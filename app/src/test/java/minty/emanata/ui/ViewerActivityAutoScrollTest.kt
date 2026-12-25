@@ -342,6 +342,24 @@ class ViewerActivityAutoScrollTest {
     }
 
     @Test
+    fun aTapBesideTheChipsButtonsReachesNeitherThePageNorAScreenReader() {
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        val chip = viewer.findViewById<View>(R.id.auto_chip)
+        idleUntil("the chip laid out") { chip.height > 0 && !chip.isLayoutRequested }
+        val node = chip.createAccessibilityNodeInfo()
+        assertFalse(node.isClickable)
+        assertFalse(AccessibilityNodeInfo.AccessibilityAction.ACTION_CLICK in node.actionList)
+        val at = IntArray(2).also(viewer.findViewById<View>(R.id.auto_speed)::getLocationInWindow)
+        val t = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) viewer.dispatchTouchEvent(MotionEvent.obtain(t, t + 20, action, at[0] + 2f, at[1] + 2f, 0))
+        pass(1_000)
+        assertEquals(listOf(true, true), barsShown(viewer))
+        assertTrue(viewer.chipShown())
+    }
+
+    @Test
     fun theChipStepsThroughTheSheetsSpeedsAndBothStayInStep() {
         prefs.autoSpeed = 1.5f
         val viewer = launch()

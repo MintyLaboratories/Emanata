@@ -6189,8 +6189,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True while a menu, a dialog or another screen has the focus; the app beside this one in a split screen covers nothing. */
     private fun covered(): Boolean = focusLost && (topResumed || !isInMultiWindowMode)
 
+    @SuppressLint("ClickableViewAccessibility") // Swallows touches; as a clickable view it would offer screen readers a click that does nothing.
     private fun bindAutoChip() {
         autoChip = findViewById(R.id.auto_chip)
+        autoChip.setOnTouchListener { _, _ -> true }
         autoSpeedText = findViewById(R.id.auto_speed)
         autoSpeedSize = autoSpeedText.textSize
         autoSpeedLine = autoSpeedText.lineHeight

@@ -1633,6 +1633,12 @@ internal class FileJobs(
         for (f in packed.files) if (f.page != null && f.id != null) pages[f.page] = BookRef(f.id, File(folder, f.path).absolutePath)
         library.carryFolder(folder, pages.toList(), book, packed.pageCount, shared, keep)
         if (upscaled) library.setAiPicks(book, AiPicks.NONE)
+        known(book.path)
+    }
+
+    /** Has the Book ID index know the new file at [target], when that is on the device, so that what is kept for it stays when a copy of it goes. */
+    private fun known(target: String) {
+        if (!Remotes.isRemote(target)) BookIds.find(File(target))
     }
 
     /** What packing one folder on a share came to: its CBZ at [path], as [result] tells; [removed] when the folder went; [why] when its removal failed. */
@@ -2177,6 +2183,7 @@ internal class FileJobs(
             library.seen(ref)
         }
         embedded?.let { library.setEmbeddedDirection(new, it.direction) }
+        known(target)
         if (removed) FileClipboard.edit { items -> items.map { if (it.path == path) it.copy(path = target) else it } }
     }
 

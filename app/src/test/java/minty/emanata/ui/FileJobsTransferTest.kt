@@ -7,6 +7,7 @@ import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
 import minty.emanata.files.FileClipboard
@@ -506,6 +507,22 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertEquals(listOf(item.path), outcome.gone)
         assertTrue("$outcome", outcome is FileWork.Outcome.Done)
         assertForgotten(id)
+    }
+
+    /** Neither listed since. */
+    @Test
+    fun aRepackedBookKeepsItsDataOnceItsCopyIsDeleted() {
+        val dir = File(folder("Here", false))
+        val book = File(dir, "Book.cbz").apply { writeBytes(zipBytes((1..3).map { "$it.jpg" to jpeg(it) })) }
+        val id = keep(book.path)
+        val done = jobs.rebuild(listOf(book.path), FileJobs.Rebuild.REPACK, true, false, jobs.look(listOf(book.path)), Heard()) as FileWork.Outcome.Done
+        val new = library.history().single { it.path == done.path }.id
+        assertFalse(id == new)
+        val card = folder("Card", false)
+        paste(book.path, card, move = false)
+        library.seen(BookRef(new, Transfer.child(card, "Book.cbz")))
+        delete(Transfer.child(card, "Book.cbz"))
+        assertKeptFor(new, book.path)
     }
 
     /** Its history would open the other book. */

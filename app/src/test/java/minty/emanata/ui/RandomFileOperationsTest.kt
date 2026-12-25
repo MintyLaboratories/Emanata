@@ -690,7 +690,8 @@ internal class RandomFileOperationsTest {
                 }
                 Op.PICK_COPY, Op.PICK_MOVE -> choose(r, all).takeIf { it.isNotEmpty() }?.let { FileClipboard.add(FileClipboard.Clip(it, step.op == Op.PICK_MOVE)) }
                 Op.PASTE -> FileClipboard.clips.value.lastOrNull()?.let { paste(step, r, it, folder(r, all), all) }
-                Op.RENAME -> choose(r, all).firstOrNull()?.let { rename(step, r, it, all) }
+                // The app names the Output location's folder itself.
+                Op.RENAME -> choose(r, all) { path, _ -> path != OutputLocation.place(prefs).dir.path }.firstOrNull()?.let { rename(step, r, it, all) }
                 Op.DELETE -> {
                     // Now and then the original of a copy still to be made, or one of two copies something is kept for.
                     val copied = asks.randomOrNull(r)?.items.orEmpty().filter { it in all }.map { FileClipboard.Item(it, all.getValue(it).dir) }
@@ -741,7 +742,7 @@ internal class RandomFileOperationsTest {
             val taken = (names + claimed).toHashSet()
             fun keepBoth(item: FileClipboard.Item) = Transfer.keepBothName(item.name, item.isDir) { it.lowercase(Locale.ROOT) in taken }.also { taken += it.lowercase(Locale.ROOT) }
             for (i in plans.indices) if (plans[i].name.isEmpty()) plans[i] = plans[i].copy(name = keepBoth(plans[i].item))
-            val replaces = clashes.none { Transfer.isWithin(it.path, Transfer.child(dir, it.name), ignoreCase = true) }
+            val replaces = clashes.none { clash -> clashes.any { Transfer.isWithin(it.path, Transfer.child(dir, clash.name), ignoreCase = true) } }
             when (r.nextInt(5)) {
                 0, 1, 2 -> clashes.mapTo(plans) { if (replaces) FileJobs.Plan(it, it.name, replace = true, over = there[it]) else FileJobs.Plan(it, keepBoth(it)) }
                 3 -> clashes.mapTo(plans) { FileJobs.Plan(it, keepBoth(it)) }
@@ -923,8 +924,8 @@ internal class RandomFileOperationsTest {
                 context.durable = libraryNow()
                 strange.clear()
                 point = 0
-                // One asked for by names that changed case since is left uncrossed: what it leaves is found by the names it had.
-                fired = (ask.items + listOfNotNull(ask.into)).any { it in before && before.ceilingKey(it) != it }
+                // What it leaves is found by the names it had.
+                fired = misspelled(ask, before)
                 val wasOpen = open.keys.toList()
                 val hides = pages.mapValues { (id, all) -> library.hiddenPages(id).mapNotNullTo(HashSet(), all::getOrNull) }
                 picked = FileClipboard.clips.value.flatMap { it.items }.mapTo(HashSet()) { it.path }
@@ -952,6 +953,8 @@ internal class RandomFileOperationsTest {
                 } else {
                     ended(ask, outcome!!)
                 }
+                // A device's paths have the separators of shares.
+                if (File.separatorChar != '/') FileClipboard.edit { items -> items.map { it.copy(path = if (Remotes.isRemote(it.path)) it.path.replace(File.separatorChar, '/') else it.path.replace('/', File.separatorChar)) } }
                 if (trace) println("  ${if (killed) "KILLED" else outcome.toString()}")
                 if (killed) wasKilled = true
                 val came = if (killed) "stopped" else outcome!!.javaClass.simpleName + ((outcome as? FileWork.Outcome.Failed)?.error?.let { " " + ((it as? FileProblem)?.kind ?: (it as? ChangeRefused)?.why ?: (it as? RemoteException)?.reason ?: it.javaClass.simpleName) } ?: "")
@@ -987,6 +990,9 @@ internal class RandomFileOperationsTest {
 
         /** Whether the app was stopped since all was put right last. */
         private var wasKilled = false
+
+        /** Whether [ask] names anything as it was before its name changed case. */
+        private fun misspelled(ask: Ask, there: TreeMap<String, Thing>) = (ask.items + listOfNotNull(ask.into)).any { it in there && there.ceilingKey(it) != it }
 
         private fun ended(ask: Ask, outcome: FileWork.Outcome) {
             asks -= ask
@@ -1042,13 +1048,13 @@ internal class RandomFileOperationsTest {
             private val outcome: FileWork.Outcome?,
             private val stillOpen: List<String>
         ) {
-            private val changed = strange.isNotEmpty()
+            private val changed = strange.isNotEmpty() || misspelled(ask, before)
 
             /** True when all that happened is what the app did, to its end. */
             private val plain = !killed && !changed
 
-            /** [plain], and the app heard how it ended. */
-            private val heard = plain && ask.step.fault != Fault.LOSE
+            /** [plain], and the app heard how it ended, new books going where they are looked for. */
+            private val heard = plain && ask.step.fault != Fault.LOSE && outcome?.rebuilt?.onDevice?.fellBack != true
             private val transfers = ask.plans.isNotEmpty()
             private val converts = ask.op == Op.CONVERT || ask.op == Op.EMBED
             private val out = OutputLocation.place(prefs).dir.path
@@ -1100,7 +1106,6 @@ internal class RandomFileOperationsTest {
                         library.replacePath(told, path)
                     }
                 }
-                FileClipboard.edit { items -> items.map { item -> item.copy(path = if (Remotes.isRemote(item.path)) item.path.replace('\\', '/') else item.path.replace('/', '\\')) } }
             }
 
             fun check() {
@@ -1110,7 +1115,7 @@ internal class RandomFileOperationsTest {
                 learn(after)
                 nothingLost()
                 nothingElseTouched()
-                for (path in stillOpen) if (!isStrange(path) && path in before && after[path]?.raw != before[path]?.raw) broken("open book taken", path)
+                for (path in stillOpen) if (!isStrange(path) && before.ceilingKey(path) == path && after[path]?.raw != before[path]?.raw) broken("open book taken", path)
                 when {
                     transfers -> itemsMoved()
                     ask.op == Op.DELETE -> itemsDeleted()
@@ -1169,7 +1174,10 @@ internal class RandomFileOperationsTest {
                 ask.items.forEach { item -> before[item]?.let { may += hiddenIn(it) } }
                 // Written over in the very moment it is written.
                 if (ask.op == Op.EMBED) strange.filter { it.at.startsWith("did embed") && !it.at.endsWith("SAVED") }.forEach { may += it.new + held(before, listOf(it.path)) }
-                for (plan in ask.packs) if (!plan.unusualToo) may += held(before, plan.unusual.map { Transfer.child(plan.folder, it) })
+                for (plan in ask.packs) if (!plan.unusualToo) for (file in plan.unusual.map { Transfer.child(plan.folder, it) }) {
+                    may += held(before, listOf(file))
+                    strange.filter { it.path == file }.forEach { may += it.new }
+                }
                 return may
             }
 
@@ -1401,7 +1409,7 @@ internal class RandomFileOperationsTest {
                     val at = there(id, after)
                     if (at.none { it in seen }) {
                         val deleted = at.isEmpty() && there(id, before).let { was -> was.isNotEmpty() && was.all { path -> ask.items.any { Transfer.isWithin(path, it) } } } && plain && ask.op == Op.DELETE && ask.step.fault == Fault.NONE
-                        if (deleted && library.historyFor(id) != null) broken("history of a deleted book", "$id ${there(id, before)}")
+                        if (deleted && id !in estranged && library.historyFor(id) != null) broken("history of a deleted book", "$id ${there(id, before)}")
                         marks -= id
                         continue
                     }

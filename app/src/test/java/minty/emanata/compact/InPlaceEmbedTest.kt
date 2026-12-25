@@ -393,7 +393,9 @@ class InPlaceEmbedTest {
             val time = book.lastModified()
             // Of the same pages: one as the book was, one embedded whole, and one with a tail of its own.
             val copy = File(tmp.root, "A copy.cbz").apply { writeBytes(original) }
+            // Of the book's time, which embedding writes into it.
             val done = File(tmp.root, "Another.cbz").apply { writeBytes(original) }
+            assertTrue(done.setLastModified(time))
             embed(done)
             val embedded = done.readBytes()
             val e = embedder { if (it == at) throw Crash() }

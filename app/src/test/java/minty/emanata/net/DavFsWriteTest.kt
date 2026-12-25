@@ -210,8 +210,13 @@ class DavFsWriteTest {
             }
             server.unread["002.cbz"] = 404
             assertTrue(presence.stat("/net/d1/002.cbz").missing)
+            // Listed again without it, it is asked for before it counts as gone.
             Remotes.list("/net/d1")
-            assertTrue(presence.quick("/net/d1/002.cbz").missing)
+            val listed = presence.quick("/net/d1/002.cbz")
+            assertEquals(Presence.MISSING, listed.presence)
+            assertFalse(listed.missing)
+            assertTrue(presence.asks("/net/d1/002.cbz", listed))
+            assertTrue(presence.stat("/net/d1/002.cbz").missing)
         } finally {
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }

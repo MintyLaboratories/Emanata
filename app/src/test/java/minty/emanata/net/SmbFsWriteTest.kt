@@ -168,6 +168,28 @@ class SmbFsWriteTest {
         }
     }
 
+    /** A folder is asked itself whether it is a link, which tells no tag. */
+    @Test
+    fun filesAndFoldersTieredToACloudAreNoLinks() {
+        for (folder in listOf("Series", "Series/Tiered", "Series/Linked")) fs.mkdir(folder)
+        create("Series/Tiered/a.cbz", ByteArray(3))
+        create("Series/Linked/b.cbz", ByteArray(4))
+        files.tags["Series/Tiered"] = FakeSmbFiles.TIERED_FOLDER_TAG
+        files.tags["Series/Tiered/a.cbz"] = FakeSmbFiles.TIERED_TAG
+        files.tags["Series/Linked"] = FakeSmbFiles.LINK_TAG
+        files.links += "Series/Linked"
+        assertEquals(mapOf("Tiered" to false, "Linked" to true), fs.list("Series").associate { it.name to it.isLink })
+        assertEquals(listOf(false, true), listOf("Tiered", "Linked").map { fs.isLink("Series/$it") })
+        Remotes.serve(listOf(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "", ""))) { fs }
+        try {
+            val copied = File(Transfer().run("/net/s1/Series", tmp.newFolder("device").path, "Series", move = false, replace = false).path)
+            assertEquals(listOf("Tiered", "Tiered/a.cbz"), copied.walk().drop(1).map { it.relativeTo(copied).path.replace('\\', '/') }.toList())
+            assertEquals(3L, File(copied, "Tiered/a.cbz").length())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
     @Test
     fun aLinkIsRenamedAndDeletedAsItself() {
         create("Link.cbz", ByteArray(4))

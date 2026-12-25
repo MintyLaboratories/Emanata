@@ -277,7 +277,19 @@ class SmbFs(private val share: Share) : RemoteFs {
     private fun entryAt(p: String): Entry = call { d ->
         d.open(
             p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
-        ).use { entryOf(p, it.getFileInformation(FileBasicInformation::class.java).fileAttributes) }
+        ).use {
+            val attributes = it.getFileInformation(FileBasicInformation::class.java).fileAttributes
+            entryOf(p, attributes, if (isLink(attributes)) tagOf(d, p) else 0)
+        }
+    }
+
+    /** The reparse tag of what is at [p], as its folder lists it; 0 when that does not tell one. */
+    private fun tagOf(d: DiskShare, p: String): Long = try {
+        val name = p.substringAfterLast('\\')
+        d.list(p.substringBeforeLast('\\', ""), name)
+            .firstOrNull { it.fileName.equals(name, ignoreCase = true) && isLink(it.fileAttributes) }?.eaSize ?: 0
+    } catch (e: SMBApiException) {
+        0
     }
 
     override fun isLink(path: String): Boolean = entryAt(smbPath(path)).isLink
@@ -1312,8 +1324,8 @@ class SmbFs(private val share: Share) : RemoteFs {
         private fun isLink(attributes: Long, tag: Long = 0) =
             attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L && tag !in STORED_TAGS && tag and CLOUD_MASK != CLOUD_TAG
 
-        /** Reparse tags of files stored another way: deduplicated, single instance, compressed by the system, moved to slower storage. */
-        private val STORED_TAGS = setOf(0x80000013L, 0x80000007L, 0x80000017L, 0xC0000004L, 0x80000006L)
+        /** Reparse tags of files stored another way: deduplicated, single instance, compressed by the system, moved to slower storage, tiered by Azure File Sync (and its folders). */
+        private val STORED_TAGS = setOf(0x80000013L, 0x80000007L, 0x80000017L, 0xC0000004L, 0x80000006L, 0x8000001EL, 0x90000027L)
 
         /** The reparse tag of what a sync app keeps in a cloud, but for the digit under [CLOUD_MASK] that varies. */
         private const val CLOUD_TAG = 0x9000001AL

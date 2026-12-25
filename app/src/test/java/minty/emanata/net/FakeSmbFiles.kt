@@ -270,9 +270,11 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val LINK = 0x400
         private const val READ_ONLY = 0x1
 
-        /** The reparse tags of a symbolic link and of a deduplicated file. */
+        /** The reparse tags of a symbolic link, of a deduplicated file, and of a file and a folder tiered to a cloud. */
         const val LINK_TAG = 0xA000000CL
         const val DEDUPLICATED_TAG = 0x80000013L
+        const val TIERED_TAG = 0x8000001EL
+        const val TIERED_FOLDER_TAG = 0x90000027L
 
         private const val FILE_SYSTEM = 2
         private const val BASIC = 4

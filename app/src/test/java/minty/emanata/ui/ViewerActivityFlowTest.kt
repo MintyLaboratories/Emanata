@@ -17,9 +17,12 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.Thumbs
 import minty.emanata.reader.Fixtures
+import minty.emanata.testing.CoverLooks
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.ref
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -34,11 +37,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 /** Page flow and reading direction in the reader's sheet: Continuous is always there and reads top to bottom, Paged as before it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ViewerActivityFlowTest {
 
     @get:Rule
@@ -71,11 +77,12 @@ class ViewerActivityFlowTest {
         return Fixtures.zip(File(dir, name), *(pages + info).toTypedArray())
     }
 
-    private fun launch(book: File, page: Int = 0): ViewerActivity {
+    private fun start(book: File, page: Int = 0): ViewerActivity {
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, page)
-        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().also { open += it }
-        return controller.get().also { it.settle() }
+        return Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().also { open += it }.get()
     }
+
+    private fun launch(book: File, page: Int = 0): ViewerActivity = start(book, page).also { it.settle() }
 
     private fun ViewerActivity.settle() = idleUntil("the book open") { pageAdapter != null && openSettled() }
 
@@ -211,20 +218,53 @@ class ViewerActivityFlowTest {
         assertEquals(listOf("paged", "ltr", null), listOf(prefs.pageMode, prefs.readingDir, prefs.pagedDir))
     }
 
+    /**
+     * Opens a book whose cover alone tells right to left and turns a page while that is looked at,
+     * then runs [meanwhile]; once the direction is found, [then] runs with the reader and the book.
+     */
+    private fun foundLate(meanwhile: (ViewerActivity) -> Unit = {}, then: (ViewerActivity, File) -> Unit) {
+        val detector = Thumbs.detector
+        val asked = CountDownLatch(1)
+        val look = CountDownLatch(1)
+        Thumbs.clear(context)
+        try {
+            Thumbs.detector = {
+                CoverLooks.titleOnRed {
+                    asked.countDown()
+                    look.await()
+                }
+            }
+            val pages = (1 until 6).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(it.toByte())) }
+            val book = Fixtures.zip(File(dir, "Book 1.cbz"), Fixtures.entry("p00.png", CoverLooks.wraparound()), *pages.toTypedArray())
+            val viewer = start(book)
+            idleUntil("the cover looked at") { viewer.pageAdapter != null && asked.count == 0L }
+            viewer.findViewById<ViewPager2>(R.id.viewer_pager).setCurrentItem(1, false)
+            idleUntil("the page turned") { viewer.findViewById<SeekBar>(R.id.viewer_seek).progress == 1 }
+            meanwhile(viewer)
+            look.countDown()
+            viewer.settle()
+            then(viewer, book)
+        } finally {
+            look.countDown()
+            Thumbs.detector = detector
+            Thumbs.clear(context)
+        }
+    }
+
     @Test
-    fun aDirectionFoundLateDoesNotEndContinuous() {
-        // Its ComicInfo.xml lies behind the pages of a solid archive: read only once the book shows.
-        val pages = (0 until 6).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(0)) }
-        val info = Fixtures.entry("ComicInfo.xml", "<ComicInfo><Manga>YesAndRightToLeft</Manga></ComicInfo>".toByteArray())
-        val manga = File(dir, "Book 1.cbr").apply { writeBytes(Fixtures.rar5Bytes(*(pages + info).toTypedArray(), solid = true)) }
-        prefs.suggestRepack = false
-        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, manga.absolutePath)
-        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().also { open += it }.get()
-        idleUntil("the book open") { viewer.pageAdapter != null }
-        ReaderSheet(viewer).tap(R.id.btn_mode_continuous).dialog.dismiss()
-        viewer.settle()
+    fun continuousPickedBeforeTheDirectionIsFoundStays() = foundLate({ ReaderSheet(it).tap(R.id.btn_mode_continuous).dialog.dismiss() }) { viewer, book ->
         assertEquals("strip", viewer.reads())
-        assertEquals("strip", launch(manga).reads())
+        assertEquals("strip", launch(book).reads())
+        ReaderSheet(viewer).tap(R.id.btn_mode_paged)
+        assertEquals("rtl", viewer.reads())
+    }
+
+    @Test
+    fun continuousPickedAfterADirectionWasFoundLateStays() = foundLate { viewer, book ->
+        assertEquals("read on as it opened", "ltr", viewer.reads())
+        ReaderSheet(viewer).tap(R.id.btn_mode_continuous).dialog.dismiss()
+        assertEquals("strip", viewer.reads())
+        assertEquals("strip", launch(book).reads())
         ReaderSheet(viewer).tap(R.id.btn_mode_paged)
         assertEquals("rtl", viewer.reads())
     }

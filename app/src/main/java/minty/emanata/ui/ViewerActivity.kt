@@ -5090,12 +5090,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (newMode == chosenMode && newMode == mode) return
         stripPicked = newMode == MODE_CONTINUOUS
         layoutPicked = true
-        if (!stripPicked) {
-            leaveTallStrip()
-            // Found while the strip was read on in: it need not wait for the next open.
-            detectionNext?.let { detection = it }
-            detectionNext = null
-        }
+        // Found too late to turn the book: laid out anew, it need not wait for the next open.
+        detectionNext?.let { detection = it }
+        detectionNext = null
+        if (!stripPicked) leaveTallStrip()
         val folder = layoutFolder()
         val kept = folderLayout
         if (kept !is FolderLayout.Frozen) prefs.pageMode = newMode

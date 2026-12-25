@@ -57,6 +57,9 @@ class RemoteChannel(
     @Volatile
     private var open = true
     private val size = input.length
+
+    /** When the file was modified ([RemoteInput.modified]). */
+    val modified: Long get() = input.modified
     private var minBlock = minBlock
 
     /** How long a run fetched after a seek is: small while walking an archive's headers, larger for its pages. */
@@ -589,10 +592,6 @@ class RemoteChannel(
         }
     }
 
-    /** False when the server told another size or time as it opened the file than [listed]. */
-    fun isOf(listed: RemoteStat): Boolean =
-        (listed.size < 0 || listed.size == size) && (listed.modified == 0L || input.modified == 0L || listed.modified == input.modified)
-
     override fun write(src: ByteBuffer): Int = throw NonWritableChannelException()
 
     @Synchronized
@@ -710,7 +709,7 @@ class RemoteChannel(
          */
         @Throws(IOException::class)
         fun open(path: String, entriesAhead: Boolean = true): RemoteChannel = RemoteChannel(Remotes.open(path), entriesAhead = entriesAhead).also { channel ->
-            for ((start, bytes) in FileEnds.of(path, channel.size, channel.input.modified)) channel.seed(start, bytes)
+            for ((start, bytes) in FileEnds.of(path, channel.size, channel.modified)) channel.seed(start, bytes)
         }
     }
 }

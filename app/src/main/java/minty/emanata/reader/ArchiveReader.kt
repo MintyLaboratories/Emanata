@@ -109,17 +109,13 @@ interface ArchiveReader : Closeable {
         }
 
         /**
-         * Share file [file] open. Where its server tells that it is no longer the one it was listed as, it
-         * is looked at anew and opened again, so that what is kept of it goes by the file read.
+         * Share file [file] open; opened again where it was replaced since it was listed ([RemoteFile.wasReplaced]), so
+         * that what is kept of it goes by the file read.
          */
         private fun channelOf(file: RemoteFile, sampled: Boolean): RemoteChannel {
             repeat(REOPENS) {
-                val listed = file.stat()
                 val channel = RemoteChannel.open(file.path, entriesAhead = !sampled)
-                if (listed == null || Remotes.isCatalog(file.path) || channel.isOf(listed)) return channel
-                file.refresh()
-                // Some servers tell other times as they send a file than as they list it.
-                if (file.stat() == listed) return channel
+                if (!file.wasReplaced(channel.size(), channel.modified)) return channel
                 channel.close()
             }
             return RemoteChannel.open(file.path, entriesAhead = !sampled)

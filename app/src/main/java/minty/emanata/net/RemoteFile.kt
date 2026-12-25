@@ -55,6 +55,19 @@ class RemoteFile(
     }
 
     /**
+     * True when it was replaced since it was listed: opened, its server tells another [size] or time ([modified]) than
+     * then, and it is listed otherwise now ([refresh]). Some servers tell other times as they send a file than as they list it.
+     */
+    fun wasReplaced(size: Long, modified: Long): Boolean {
+        val listed = stat() ?: return false
+        if (Remotes.isCatalog(where)) return false
+        val same = (listed.size < 0 || listed.size == size) && (listed.modified == 0L || modified == 0L || listed.modified == modified)
+        if (same) return false
+        refresh()
+        return stat() != listed
+    }
+
+    /**
      * The bytes the file takes to fetch: as sure, else as only listed, else as its server tells on
      * opening it; 0 when nothing does. Blocking; throws when its stat cannot be had.
      */

@@ -201,9 +201,12 @@ object BookIds {
     /** The ID a cache key made by [keyOf] holds; null for a key made without one. */
     fun parseKey(key: String): BookId? = if (key.startsWith("id:")) BookId.parse(key.substring(3)) else null
 
-    /** Hashes [file], listed at [size] and [modified], and remembers the ID found. */
-    private fun hashNow(file: File, size: Long, modified: Long): BookId =
-        remember(file.absolutePath, size, modified, Timing.span("book id") { bytesOf(file, modified) })
+    /** Hashes [file], listed at [size] and [modified], and remembers the ID found, unless it is that of a share file put in its place since. */
+    private fun hashNow(file: File, size: Long, modified: Long): BookId {
+        val layout = Timing.span("book id") { bytesOf(file, modified) }
+        if (file is RemoteFile && file.stat()?.modified != modified) return BookIdBytes.idOf(layout, hash())
+        return remember(file.absolutePath, size, modified, layout)
+    }
 
     /**
      * The ID of share file [file], listed at [size] and [modified], hashed from [copy], its
@@ -267,7 +270,7 @@ object BookIds {
         }
     }
 
-    /** Both ends of share file [file] asked for at once, kept in [FileEnds] for whatever opens it next. */
+    /** Both ends of share file [file] asked for at once, kept in [FileEnds] for whatever opens it next; looked at anew where it was replaced since it was listed. */
     private fun remoteBytes(file: RemoteFile, modified: Long): ByteArray = Remotes.open(file.path).use { input ->
         val size = input.length
         val layout = BookIdBytes.start(size)
@@ -287,6 +290,7 @@ object BookIds {
             }
         }
         FileEnds.put(file.path, size, modified, input.modified, layout)
+        file.wasReplaced(size, input.modified)
         layout
     }
 

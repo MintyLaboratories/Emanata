@@ -225,7 +225,7 @@ internal class FileJobs(
     internal class Down {
         private val ids = HashSet<String>()
 
-        /** Notes the shares of [paths] unreachable when [error] says one is: those that count as such now, else all of them. */
+        /** Notes the shares of [paths] unreachable when [error] says one is, not just one file there: those that count as such now, else all of them. */
         fun heard(error: Throwable?, vararg paths: String) {
             if (!unreachable(error)) return
             val shares = paths.mapNotNull { Remotes.idOf(it) }.distinct()
@@ -237,7 +237,7 @@ internal class FileJobs(
         fun blocks(vararg paths: String): Boolean = paths.any { p -> Remotes.idOf(p)?.let { it in ids } == true }
 
         private fun unreachable(error: Throwable?): Boolean =
-            generateSequence(error) { it.cause }.take(8).any { it is RemoteException && it.reason == RemoteException.Reason.UNREACHABLE }
+            generateSequence(error) { it.cause }.take(8).any { it is RemoteException && it.reason == RemoteException.Reason.UNREACHABLE && !it.oneFile }
     }
 
     /**

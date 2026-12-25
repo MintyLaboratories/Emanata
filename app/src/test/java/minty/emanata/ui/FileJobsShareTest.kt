@@ -417,6 +417,19 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** As a folder from another app does with a file it can't give, or an online catalog with one on another server. */
+    @Test
+    fun aBookThatAloneCannotBeHadLeavesTheOthersOfItsShareTheirTurn() {
+        val bad = book("Bad.cbz")
+        val good = book("Good.cbz")
+        for ((alone, done) in listOf(true to 1, false to 0)) {
+            fake.step = { what, _ -> if (what == "open Shelf/Bad.cbz") throw RemoteException(RemoteException.Reason.UNREACHABLE, oneFile = alone) }
+            val outcome = run(bad, good, back = false) as FileWork.Outcome.Failed
+            assertEquals("alone: $alone", done, outcome.done)
+        }
+        assertEquals(listOf("Good.cbz"), converted())
+    }
+
     @Test
     fun canceledInEachPhaseNothingIsLeft() {
         val phases = listOf("open Shelf/Book.cb7", "write Shelf/~Book.cbz", "open Shelf/~Book.cbz")

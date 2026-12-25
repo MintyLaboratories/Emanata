@@ -58,7 +58,7 @@ Picking a folder (a location's Location, or "Other folder…" of Startup locatio
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
 - At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there. A card or drive plugged in or out shows at once; when the folder shown was on it, the picker goes back to `Storage` with a note. The list with "Other folder…" follows them too.
 - Online catalogs are never offered: they are no place to start in or keep files.
-- Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
+- Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker. Going up shows the list where you left it.
 - **OK** picks the folder shown; **Cancel** closes.
 - **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a location's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
 - Suggested folders are shown in the theme's color: folders named like comics ("Comics", "Manga", "BD"…), and folders holding CBZ or CBR books, in themselves or one folder down. Only folders on the device, SD cards and USB drives are looked into, at most 400 folders each time; shares are not.

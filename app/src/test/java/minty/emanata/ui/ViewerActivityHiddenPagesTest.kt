@@ -6,9 +6,12 @@ import minty.emanata.testing.bookId
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
@@ -36,6 +39,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.io.File
@@ -73,14 +77,18 @@ class ViewerActivityHiddenPagesTest {
         return this
     }
 
-    private fun launch(book: File, page: Int): ViewerActivity {
-        val intent = Intent(context, ViewerActivity::class.java)
-            .putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
-            .putExtra(ViewerActivity.EXTRA_PAGE, page)
-        return Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get().settle()
-    }
+    private fun intentOf(book: File, page: Int) = Intent(context, ViewerActivity::class.java)
+        .putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        .putExtra(ViewerActivity.EXTRA_PAGE, page)
+
+    private fun controllerOf(book: File, page: Int): ActivityController<ViewerActivity> =
+        Robolectric.buildActivity(ViewerActivity::class.java, intentOf(book, page)).setup().also { it.get().settle() }
+
+    private fun launch(book: File, page: Int): ViewerActivity = controllerOf(book, page).get()
 
     private fun ViewerActivity.pager() = findViewById<ViewPager2>(R.id.viewer_pager)
+
+    private fun ViewerActivity.indicator() = findViewById<TextView>(R.id.viewer_page_text).text.toString()
 
     /** Opens Book info once the book's details are read. */
     private fun ViewerActivity.bookInfo(): AlertDialog {
@@ -89,6 +97,10 @@ class ViewerActivityHiddenPagesTest {
         idleUntil("Book info shown") { latestDialogOrNullOf(this) !== before }
         return latestDialogOf(this) as AlertDialog
     }
+
+    /** The text field in [v], or null. */
+    private fun fieldIn(v: View): EditText? =
+        v as? EditText ?: (v as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { fieldIn(group.getChildAt(it)) } }
 
     private fun AlertDialog.message() = findViewById<TextView>(android.R.id.message)!!.text.toString()
 
@@ -243,7 +255,73 @@ class ViewerActivityHiddenPagesTest {
         shadowOf((latestDialogOf(viewer) as AlertDialog).listView).performItemClick(1)
         idle()
         viewer.settle()
-        assertEquals("4 / 6", viewer.findViewById<TextView>(R.id.viewer_page_text).text.toString())
+        assertEquals("4 / 6", viewer.indicator())
+    }
+
+    @Test
+    fun aPageGoneToOnTheScreenShownThenHiddenLeavesTheOneBesideIt() {
+        val viewer = launch(book(9), 3)
+        // [1] [2 3] [4 5] [6 7] [8 9]
+        ReaderSheet(viewer).tap(R.id.btn_two_on).dialog.dismiss()
+        shadowOf(viewer).clickMenuItem(R.id.menu_jump)
+        idle()
+        val jump = latestDialogOf(viewer) as AlertDialog
+        fieldIn(jump.window!!.decorView)!!.setText("5")
+        jump.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals("5 / 9", viewer.indicator())
+        shadowOf(viewer).clickMenuItem(R.id.menu_hide_page)
+        idle()
+        shadowOf((latestDialogOf(viewer) as AlertDialog).listView).performItemClick(1)
+        idle()
+        viewer.settle()
+        assertEquals("4 / 8", viewer.indicator())
+    }
+
+    @Test
+    fun ofTwoPagesOnTheScreenTheOneNotHiddenElsewhereStays() {
+        val book = book(7)
+        val controller = controllerOf(book, 4)
+        val viewer = controller.get()
+        ReaderSheet(viewer).tap(R.id.btn_two_on).dialog.dismiss()
+        assertEquals(2, viewer.pager().currentItem)
+        controller.pause().stop()
+        library.setHiddenPages(ref(book), setOf(4), 7)
+        controller.restart().start().resume()
+        idleUntil("the page left out") { viewer.indicator().endsWith("/ 6") }
+        viewer.settle()
+        assertEquals("4 / 6", viewer.indicator())
+    }
+
+    @Test
+    fun ofTwoPagesOnTheScreenTheOneNotHiddenSinceShowsInARestoredReader() {
+        val book = book(7)
+        val controller = controllerOf(book, 4)
+        ReaderSheet(controller.get()).tap(R.id.btn_two_on).dialog.dismiss()
+        val state = Bundle()
+        controller.pause().stop().saveInstanceState(state).destroy()
+        library.setHiddenPages(ref(book), setOf(4), 7)
+        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intentOf(book, 4)).setup(state).get().settle()
+        assertEquals("4 / 6", viewer.indicator())
+    }
+
+    @Test
+    fun aWidePageShownForOneHiddenElsewhereStartsAtItsFirstHalf() {
+        Prefs(context).spreads = SpreadDisplay.SPLIT
+        val pages = (1..7).map { Fixtures.entry("Book 07-%03d.png".format(it), TestImages.png(if (it in 3..4) 52 else 26, 40)) }
+        val book = Fixtures.zip(File(tmp.newFolder("wide"), "Book 07.cbz"), *pages.toTypedArray())
+        val controller = controllerOf(book, 2)
+        val viewer = controller.get()
+        idleUntil("the wide pages split") { viewer.pager().adapter?.itemCount == 9 }
+        viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        idle()
+        assertEquals("4 / 9", viewer.indicator())
+        controller.pause().stop()
+        library.setHiddenPages(ref(book), setOf(2), 7)
+        controller.restart().start().resume()
+        idleUntil("the page left out") { viewer.indicator().endsWith("/ 7") }
+        viewer.settle()
+        assertEquals("3 / 7", viewer.indicator())
     }
 
     @Test

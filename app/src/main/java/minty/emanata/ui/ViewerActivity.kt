@@ -578,8 +578,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The file name charset the open book was read in ([NameCharset.forBook]); null before it opens. */
     private var openedCharset: String? = null
 
-    /** Book page [page] of [path], by its [second] half where split in two, read in [charset], for the next open of [path] to land on ([reopen], [onCreate]). */
-    private class Carry(val path: String, val page: Int, val charset: String?, val second: Boolean)
+    /**
+     * Book page [page] of [path], by its [second] half where split in two, read in [charset], for the next open of [path]
+     * to land on ([reopen], [onCreate]); hidden by then, the page [beside] it on the screen instead (-1 for none).
+     */
+    private class Carry(val path: String, val page: Int, val charset: String?, val second: Boolean, val beside: Int)
 
     /** Where [reopen] or a recreated reader asked the book to open again, until an open of it lands there. */
     private var carry: Carry? = null
@@ -769,7 +772,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         savedInstanceState?.getString(STATE_PATH)?.let {
             intent.putExtra(EXTRA_PATH, it)
             if (savedInstanceState.containsKey(STATE_START)) intent.putExtra(EXTRA_PAGE, savedInstanceState.getInt(STATE_START))
-            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET), savedInstanceState.getBoolean(STATE_SECOND_HALF))
+            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET), savedInstanceState.getBoolean(STATE_SECOND_HALF), savedInstanceState.getInt(STATE_BESIDE, -1))
         }
 
         setSupportActionBar(toolbar)
@@ -967,22 +970,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Leaves the book pages [hidden] out of the open book and opens it again at the page
-     * on screen, or the next one shown when that one is hidden. Its history and
+     * on screen; that one hidden, at the one beside it, or the next one shown. Its history and
      * bookmarks follow the new numbering ([Library.setHiddenPages]).
      */
     private fun applyHidden(hidden: Set<Int>) {
         val ref = book() ?: return
         val src = source ?: return
         val path = file?.absolutePath ?: return
-        val place = placeIn(src, path)
+        carry = placeIn(src, path)
         stopAutoScroll()
         flushInPlace()
         saveHistory()
         library.setHiddenPages(ref, hidden, HiddenPages.bookCount(src))
-        val gone = place.page in library.hiddenPages(ref.id)
-        // Of two on the screen, the one left stays; the page shown in a hidden one's place shows from its start.
-        val page = if (gone) HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)) else place.page
-        carry = Carry(path, page, place.charset, place.second && !gone)
         openJob?.cancel()
         closeSource()
         endDismissed = false
@@ -1012,12 +1011,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         outState.putInt(STATE_BOOK_PAGE, c.page)
         outState.putString(STATE_CHARSET, c.charset)
         outState.putBoolean(STATE_SECOND_HALF, c.second)
+        outState.putInt(STATE_BESIDE, c.beside)
     }
 
     /** The place on screen in the open book [src] at [path], for it to open at again. */
     private fun placeIn(src: PageSource, path: String): Carry {
         val second = secondHalfOf == currentIndex || mode == MODE_PAGED && currentItem > pageToItem(currentIndex)
-        return Carry(path, HiddenPages.bookIndex(src, pageRead().coerceIn(0, src.pageCount - 1)), openedCharset, second)
+        val read = pageRead().coerceIn(0, src.pageCount - 1)
+        val beside = if (mode != MODE_PAGED) null else listOf(layout.firstPage(currentItem), layout.lastPage(currentItem, src.pageCount)).firstOrNull { it != read && it in 0 until src.pageCount }
+        return Carry(path, HiddenPages.bookIndex(src, read), openedCharset, second, beside?.let { HiddenPages.bookIndex(src, it) } ?: -1)
     }
 
     /** The page read: of two on a screen the one come to, which is not always the first ([pairedPage]). */
@@ -1827,7 +1829,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val strip = mode != MODE_PAGED
             val charset = prefs.charset
             var readIn: String? = null
-            var landing: Int? = null
+            var landing: Landing? = null
             var known: KnownPages? = null
             var sliceSizes: List<IntArray?> = emptyList()
             var sliced: DirectionDetection.Detected? = null
@@ -1876,7 +1878,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                         Traces.section("open: direction") { runCatching { detectBeforeOpen(target, src, siblings) }.getOrNull() }
                     }
                     known = s.getOrNull()?.let { src ->
-                        val opening = startOf(src.pageCount, id, landing ?: intent.getIntExtra(EXTRA_PAGE, -1)).page
+                        val opening = startOf(src.pageCount, id, landing?.page ?: intent.getIntExtra(EXTRA_PAGE, -1)).page
                         knownSizes(target, src, opening, strip = strip && own == null && found?.detected == null)
                     }
                     // Slices found before, or whose shape alone tells, read as one column from the first page; seams wait.
@@ -1900,9 +1902,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             openedCharset = readIn
             if (carried != null) {
                 carry = null
-                landing?.let { intent.putExtra(EXTRA_PAGE, it) }
+                landing?.let { intent.putExtra(EXTRA_PAGE, it.page) }
             }
-            var second = carried?.second == true && landing != null
+            var second = landing?.second == true
             if (pickedPage >= 0) {
                 intent.putExtra(EXTRA_PAGE, pickedPage)
                 pickedPage = -1
@@ -2566,18 +2568,27 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True when book [id], reached from another chapter, opens past its first page. */
     private fun resumes(id: BookId?): Boolean = id != null && startOf(library.pageFor(id) + 1, id, KEPT_PAGE).page > 0
 
+    /** Page [page] of a book opened again, by its [second] half where split in two. */
+    private class Landing(val page: Int, val second: Boolean)
+
     /**
-     * The index in [src], [target] opened with names read in [charset], of the book page
-     * [c] carries: moved with its entry when the names read in another charset reorder
-     * the pages ([PageMoves]), then counted without the pages hidden now. Blocking.
+     * Where [c] lands in [src], [target] opened with names read in [charset]: its pages moved
+     * with their entries when the names read in another charset reorder them ([PageMoves]),
+     * then counted without the pages hidden now. Blocking.
      */
-    private fun carriedPage(c: Carry, target: File, charset: String?, src: PageSource): Int {
-        val page = if (c.charset == null || charset == null || c.charset == charset) c.page else runCatching {
+    private fun carriedPage(c: Carry, target: File, charset: String?, src: PageSource): Landing {
+        val moves = if (c.charset == null || charset == null || c.charset == charset) null else runCatching {
             val before = PageSources.pageKeys(target, c.charset, cacheDir)
             val after = PageSources.pageKeys(target, charset, cacheDir)
-            if (before == null || after == null) null else PageMoves.of(before, after).getOrNull(c.page)?.takeIf { it >= 0 }
-        }.getOrNull() ?: c.page
-        return HiddenPages.shownIndex(src, page).coerceIn(0, src.pageCount - 1)
+            if (before == null || after == null) null else PageMoves.of(before, after)
+        }.getOrNull()
+        fun now(page: Int) = moves?.getOrNull(page)?.takeIf { it >= 0 } ?: page
+        fun shows(page: Int) = HiddenPages.shownIndex(src, page).let { it < src.pageCount && HiddenPages.bookIndex(src, it) == page }
+        val page = now(c.page)
+        val beside = if (c.beside >= 0) now(c.beside) else -1
+        val to = if (!shows(page) && beside >= 0 && shows(beside)) beside else page
+        // Another page in a hidden one's place shows from its start.
+        return Landing(HiddenPages.shownIndex(src, to).coerceIn(0, src.pageCount - 1), c.second && shows(page))
     }
 
     /**
@@ -6724,6 +6735,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_BOOK_PAGE = "state_book_page"
         private const val STATE_CHARSET = "state_charset"
         private const val STATE_SECOND_HALF = "state_second_half"
+        private const val STATE_BESIDE = "state_beside"
         private const val STATE_START = "state_start"
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"

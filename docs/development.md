@@ -138,6 +138,17 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 
 A search ends after 11 minutes unless `-Demanata.library.minutes` says otherwise; `-Demanata.library.log` names a file that is told what it finds and did.
 
+### Random conversions
+
+`RandomConversionsTest` makes books of odd pages (JPEG, PNG, WebP, GIF, BMP, TIFF and stand-ins for JPEG XL, AVIF and JPEG 2000; turned, in color profiles, see-through, animated), names, nesting, ComicInfo.xml and other files, and converts them one job on top of another: Compact, Make compatible, Repack, Pack, Upscale with stand-in models and Embed metadata, while pages fail, storage runs full, jobs are canceled or the app ends. After each job every page must show what it did, in its order, all else in the book and all kept for its pages must still be there, and what the job tells must be so; a job that did not finish must leave all as it was, and the same job again must change nothing. The suite plays a few fixed seeds; these search longer, and repeat a failure by the line it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomConversionsTest' -Demanata.conversions.runs=5000 -Demanata.conversions.seed=1000
+./gradlew :app:testDebugUnitTest --tests '*RandomConversionsTest' '-Demanata.conversions.replay=7: COMPACT:12 COMPATIBLE:4'
+```
+
+A search ends after 11 minutes unless `-Demanata.conversions.minutes` says otherwise; `-Demanata.conversions.log` names a file that is told what it finds and did. JPEG XL itself is a stand-in here: what libjxl makes is checked on a device (`CompactCheckService`).
+
 ### Random walks through the screens
 
 `RandomScreensTest` taps, holds and types on whatever the app shows, from the library to the reader and Settings, turns, resizes and darkens the device, changes its language, leaves and ends the app, and has other apps answer late. After each step nothing may have crashed, logged an exception or changed place, a tap must do something, and all that shows must be named for screen readers and in the app's language; closed screens must be let go of. The suite walks a few fixed seeds; these search longer, listing what they find in the file named, and repeat a failure from a file holding the seed and steps it prints:

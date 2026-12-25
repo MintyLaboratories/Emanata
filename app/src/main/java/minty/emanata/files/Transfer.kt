@@ -341,7 +341,7 @@ class Transfer(
         if (size >= 0 && read.count != size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
         // As a server that wants a sign-in, or one between, sends for any file.
-        if (Remotes.isCatalog(source) && WEB_PAGE.containsMatchIn(String(to.peek(target, 0, WEB_PAGE_BYTES), Charsets.ISO_8859_1))) {
+        if (Remotes.isCatalog(source) && isMessage(to.peek(target, 0, MESSAGE_BYTES))) {
             throw FileProblem(FileProblem.Kind.NOT_READ, nameOf(source))
         }
         val was = node.copy(size = read.count)
@@ -417,9 +417,12 @@ class Transfer(
         /** The size a file on a share is looked at again from after a plain copy: books, not their pages. */
         private const val ASK_AGAIN_BYTES = 8L shl 20
 
-        /** How a web page starts, a byte order mark or white space before it aside, and the bytes read to tell. */
-        private val WEB_PAGE = Regex("""^(?:\u00EF\u00BB\u00BF)?\s*<(?:!doctype\s+html|html|head)\b""", RegexOption.IGNORE_CASE)
-        private const val WEB_PAGE_BYTES = 512
+        /** The bytes read to tell [isMessage]. */
+        private const val MESSAGE_BYTES = 1024
+
+        /** True when a file starting with [head] is text, as a web page or an error a server tells is, or empty: archives hold control characters from the start, and a PDF names itself. */
+        internal fun isMessage(head: ByteArray): Boolean =
+            head.none { it in 0..31 && it.toInt().toChar() !in "\t\n\u000B\u000C\r" } && "%PDF-" !in String(head, Charsets.ISO_8859_1)
 
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)

@@ -29,10 +29,12 @@ import minty.emanata.data.BookCaches
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookEntry
 import minty.emanata.data.BookIds
+import minty.emanata.data.CoversAbove
 import minty.emanata.data.Crumbs
 import minty.emanata.data.EntryType
 import minty.emanata.data.Library
 import minty.emanata.data.LibrarySnapshot
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.SimilarFinder
 import minty.emanata.data.SimilarStore
@@ -42,8 +44,10 @@ import minty.emanata.data.Thrift
 import minty.emanata.data.Thumbs
 import minty.emanata.data.withDetectedDirection
 import minty.emanata.files.DeviceSpace
+import minty.emanata.files.FileProblem
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveJunk
@@ -150,6 +154,16 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /** True in a share folder: nothing is selected or deleted. */
     private var readOnly = false
 
+    /** The folder searched. */
+    private lateinit var root: File
+
+    /** Why the search could not list all of its share; null while it could. */
+    @Volatile
+    private var unlisted: RemoteException? = null
+
+    /** When each file of the device was last modified as the search came by it, by path. */
+    private val modified = ConcurrentHashMap<String, Long>()
+
     /** Every file deleted here, so a search under way when they went lists none of them. */
     private val deleted = HashSet<String>()
 
@@ -172,7 +186,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         setContentView(R.layout.activity_cleanup)
 
         mode = if (intent.getStringExtra(EXTRA_MODE) == MODE_LARGE) MODE_LARGE else MODE_DUPES
-        val root = Remotes.file(intent.getStringExtra(EXTRA_ROOT) ?: android.os.Environment.getExternalStorageDirectory().absolutePath)
+        root = Remotes.file(intent.getStringExtra(EXTRA_ROOT) ?: android.os.Environment.getExternalStorageDirectory().absolutePath)
         readOnly = root is RemoteFile
 
         val toolbar = findViewById<MaterialToolbar>(R.id.cleanup_toolbar)
@@ -212,14 +226,14 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         selectButton.setOnClickListener { selectExtras() }
         deleteButton.visibility = if (readOnly) View.GONE else View.VISIBLE
         deleteButton.setOnClickListener { confirmDelete() }
-        updateDeleteButton()
+        updateButtons()
 
         // Share folders are offered only while the setting is on: one reopened after it was turned off reads nothing.
         if (readOnly && !prefs.similarShares) {
             finish()
             return
         }
-        scan(root)
+        scan()
     }
 
     @Deprecated("Deprecated in Java")
@@ -269,11 +283,12 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
      * Lists what the mode looks for below [root]. Duplicates: the exact copies, then the similar
      * books; [asked] (a Compare tap) reads share files whatever [NetPolicy] says.
      */
-    private fun scan(root: File, asked: Boolean = false) {
+    private fun scan(asked: Boolean = false) {
         progress.visibility = View.VISIBLE
         dupesAsked = asked
         skippedFiles.clear()
         skippedWhy = null
+        unlisted = null
         dupesMetered = false
         similarMetered = false
         lifecycleScope.launch {
@@ -296,7 +311,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             show(found)
             val again = { ->
                 stopped = false
-                scan(root, asked = true)
+                scan(asked = true)
             }
             if (!findSimilar(files, asked, again.takeIf { skippedFiles.isNotEmpty() })) endBar(emptyList(), again.takeIf { skippedFiles.isNotEmpty() })
         }
@@ -307,6 +322,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         rows.clear()
         rows.addAll(found)
         tickAgain()
+        updateButtons()
         progress.visibility = View.GONE
         empty.setText(R.string.cleanup_nothing)
         updateEmpty()
@@ -320,18 +336,36 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     /**
-     * Comic files below [root], without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
+     * Comic files below [root], itself whatever its name, without hidden files and folders, OS litter folders or `Android/`. Symbolic links are
      * skipped, so a link loop cannot hang the scan and a link is never offered for deletion.
+     * A share folder that cannot be listed is noted ([noteUnlisted]).
      */
     private fun walk(root: File, alive: () -> Boolean): Sequence<File> =
         root.walkTopDown()
             .maxDepth(MAX_DEPTH)
-            .onEnter { !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
+            .onEnter { it == root || !HiddenNames.isHidden(it) && !ArchiveJunk.isLitterFolder(it.name) && it.name != "Android" && !isLink(it) }
+            .onFail { f, _ -> if (f is RemoteFile) noteUnlisted(f) }
             .takeWhile { alive() }
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.typeOf(it.name) != EntryType.OTHER && !isLink(it) }
+            .onEach { if (it !is RemoteFile) modified[it.absolutePath] = it.lastModified() }
 
-    /** True for a symbolic link, on the device or on a share (as its listing says). */
-    private fun isLink(f: File): Boolean = if (f is RemoteFile) f.stat()?.isLink == true else Files.isSymbolicLink(f.toPath())
+    /** Notes why share folder [dir] could not be listed; one inside [root] that its share alone keeps closed, or that went since, is passed over. */
+    private fun noteUnlisted(dir: RemoteFile) {
+        val why = runCatching { dir.entries() }.exceptionOrNull() as? RemoteException ?: RemoteException(RemoteException.Reason.UNREACHABLE)
+        if (dir.path == root.path || why.lasting || why.reason != RemoteException.Reason.DENIED && why.reason != RemoteException.Reason.MISSING) unlisted = why
+    }
+
+    /** What keeps the search from telling of all of its share, in a sentence; null when nothing does, as on the device. */
+    private fun shareLost(): String? {
+        val share = Remotes.idOf(root.path)?.let(Remotes::share) ?: return null
+        val why = unlisted ?: RemoteException(RemoteException.Reason.UNREACHABLE).takeIf { Remotes.unreachable(share.id) } ?: return null
+        return getString(LocationSheet.failureTextNamed(why, share), share.name)
+    }
+
+    /** True for a symbolic link, on the device or on a share; a folder there is asked itself, as Samba lists a link to one as that folder. */
+    private fun isLink(f: File): Boolean = if (f is RemoteFile) {
+        f.stat()?.isLink == true || f.isDirectory && runCatching { Remotes.isLink(f.path) }.getOrDefault(false)
+    } else Files.isSymbolicLink(f.toPath())
 
     /**
      * [f]'s bytes for [Duplicates]: a share's file read in place, each piece asked for at once.
@@ -511,7 +545,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         }
         adapter.notifyDataSetChanged()
         updateEmpty()
-        updateDeleteButton()
+        updateButtons()
     }
 
     /** Shows the similar-books bar saying [text]: with progress and Stop while [running], else with Compare. */
@@ -527,21 +561,27 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /**
      * Ends the search's bar: says [dupesNote] and [notes], one a line, with Compare doing
-     * [compare] when given; hidden with nothing to say. Compare does not read share books left
+     * [compare] when given; hidden with nothing to say. With the share out of reach by now
+     * ([shareLost]) it says so first, and Compare searches all of it again. Compare does not read share books left
      * unread on a metered connection while what the user starts is blocked there ([NetPolicy.start]).
      */
     private fun endBar(notes: List<String>, compare: (() -> Unit)? = null) {
         comparing = false
-        val lines = listOfNotNull(dupesNote) + notes
+        val lost = shareLost()
+        val lines = listOfNotNull(lost, dupesNote) + notes
         if (lines.isEmpty()) {
             similarBar.visibility = View.GONE
             return
         }
         showSimilarBar(lines.joinToString("\n"), running = false)
-        similarCompare.visibility = if (compare == null) View.GONE else View.VISIBLE
+        similarCompare.visibility = if (compare == null && lost == null) View.GONE else View.VISIBLE
         similarCompare.setOnClickListener {
             if ((dupesMetered || similarMetered) && NetPolicy.startNow(0) == NetPolicy.Start.BLOCK) {
                 Toast.makeText(this, R.string.compare_blocked, Toast.LENGTH_LONG).show()
+            } else if (lost != null) {
+                Remotes.idOf(root.path)?.let(Remotes::retry)
+                stopped = false
+                scan(dupesAsked)
             } else {
                 compare?.invoke()
             }
@@ -577,7 +617,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         for (group in books) group.files.drop(1).forEach { selected.add(it.absolutePath) }
         if (images.isNotEmpty()) Toast.makeText(this, R.string.dupes_images_left, Toast.LENGTH_LONG).show()
         adapter.notifyDataSetChanged()
-        updateDeleteButton()
+        updateButtons()
     }
 
     /** Ticks the files listed now that were ticked before the screen was made again; never one not listed. */
@@ -586,7 +626,6 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         val back = sizes().keys.filter { it in ticks.waiting }
         selected += back
         ticks.waiting -= back.toSet()
-        updateDeleteButton()
     }
 
     /** Ticks [file] or clears it, and shows it so in every other row listing it. */
@@ -594,7 +633,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         val path = file.absolutePath
         if (!selected.add(path)) selected.remove(path)
         for ((i, row) in rows.withIndex()) if (row !== from && path in sizesOf(row)) adapter.notifyItemChanged(i)
-        updateDeleteButton()
+        updateButtons()
     }
 
     /** The files [row] lists, with their sizes. */
@@ -608,7 +647,9 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /** Every file listed, with its size. */
     private fun sizes(): Map<String, Long> = buildMap { for (row in rows) putAll(sizesOf(row)) }
 
-    private fun updateDeleteButton() {
+    /** The buttons follow what is listed and ticked. */
+    private fun updateButtons() {
+        selectButton.isEnabled = rows.any { it is Row.Group }
         val sizes = sizes()
         val bytes = selected.sumOf { sizes[it] ?: 0L }
         deleteButton.isEnabled = selected.isNotEmpty()
@@ -630,14 +671,27 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             .show()
     }
 
+    /**
+     * Deletes the files at [paths], but for one open in the reader, one no longer as it was found,
+     * and one that is all that is left of the copies, or books alike, it is listed with: the rest
+     * of those was to stay ([whyStays]).
+     */
     private fun deletePaths(paths: List<String>) {
+        val sizes = sizes()
+        val alike = HashMap<String, MutableList<List<String>>>()
+        for (row in rows) if (row is Row.Group || row is Row.Similar) sizesOf(row).keys.toList().let { all -> for (path in all) alike.getOrPut(path) { ArrayList() } += all }
+        val going = paths.toHashSet()
         lifecycleScope.launch {
             val app = applicationContext
             val failures = LinkedHashMap<String, Throwable>()
             // Confirmed: all go even when the screen closes meanwhile.
             val deleted = AskedWrites.make {
-                for (path in paths) runCatching { DeviceSpace.remove(path) }.onFailure { failures[path] = it }
-                (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
+                for (path in paths) runCatching {
+                    whyStays(path, alike[path].orEmpty(), going, sizes)?.let { throw it }
+                    OpenBooks.unlessOpenUnder(listOf(path)) { DeviceSpace.remove(path) }
+                }.onFailure { failures[path] = it }
+                val covers = CoversAbove(app)
+                (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it, covers = covers) }.also { covers.ended() }
             }
             if (failures.isNotEmpty()) {
                 val what = resources.getQuantityString(R.plurals.delete_selected_failed, failures.size, failures.size)
@@ -648,8 +702,24 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             forget(deleted)
             updateEmpty()
             adapter.notifyDataSetChanged()
-            updateDeleteButton()
+            updateButtons()
         }
+    }
+
+    /**
+     * Why the file at [path] is not to be deleted: another file is there than the one found, or in one of
+     * the lists it is in ([alike]) none of the others that are not [going] too is there as found, of its
+     * size in [sizes]. Null when it may go. Blocking.
+     */
+    private fun whyStays(path: String, alike: List<List<String>>, going: Set<String>, sizes: Map<String, Long>): FileProblem? {
+        fun altered(file: File) = file.isFile && (file.length() != sizes[file.path] || file.lastModified() != modified[file.path])
+        if (altered(File(path))) return FileProblem(FileProblem.Kind.ALTERED, File(path).name)
+        for (list in alike) {
+            val staying = list.filter { it !in going }.map(::File)
+            val first = staying.firstOrNull() ?: continue
+            if (staying.none { it.isFile && !altered(it) }) return FileProblem(if (first.exists()) FileProblem.Kind.ALTERED else FileProblem.Kind.GONE, first.name)
+        }
+        return null
     }
 
     /**

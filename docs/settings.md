@@ -16,7 +16,7 @@ The settings screen and what each section holds.
 
 ### Search
 
-**Search** (toolbar) finds settings by title, description or any of a list's options.
+**Search** (toolbar) finds settings by title, description or any of a list's options, typed with or without accents and special letters ("ecran" for "Écran", "groesse" or "grosse" for "Größe").
 
 - It ignores case and accents, and lists title matches first.
 - Each result shows its section, and its heading there. A step shows its chain.
@@ -41,7 +41,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 - **Theme** opens the Theme screen; the row shows the theme and appearance ("Infinity · System"). Settings search finds it by the appearances, theme names and key color names.
   - **Appearance:** System / Light / Dark, for any theme.
-  - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins keep their colors; Save as… copies one. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
+  - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins keep their colors; Save as… copies one; turning the device keeps the name typed. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
   - **Preview:** real components in the theme's light and dark, side by side; in a narrow window, one under the other.
   - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives all of that mode anew, as every color must read on the new surfaces (dark mode's also changes the reader's accent, which both modes share). A key's button opens the color picker: hexagon swatches, a lightness × chroma square with a hue strip, a hex field (`#RRGGBB` or `#RGB`), a row of the last 8 colors picked and the mode's key colors, and the key's contrast against the mode's background (none for Background itself; the derived color may be moved to reach the ratios above). OK applies it; Cancel or Back changes nothing; turning the device keeps the picker and what was typed. On a keyboard, left and right change the square's chroma; Enter makes up and down change its lightness, and Enter again lets them move on.
   - **Background image:** a picture behind the library, and around the pages where [Image background](reader.md#image-background) is Theme, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
@@ -59,7 +59,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
   - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.
   - A change applies at once. A book already open takes it when opened again.
-- **Language:** the system's, or one of [those the app is translated into](translating.md): today, English (Simplified, en-US). From Android 13 the system's settings offer the same choice.
+- **Language:** the system's, or one of [those the app is translated into](translating.md): English (Simplified, en-US, or Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. All but the English ones are machine translations; an asterisk, explained under the setting and its list, marks them, Polish aside. From Android 13 the system's settings offer the same choice, Pirate aside.
 - **[Keep it simple](#keep-it-simple)** (on).
 - **Archive filename charset** (advanced): Auto (default), UTF-8, CP437, Windows-1252, Windows-1251, CP949, Shift_JIS, GBK or Big5. An open book stays on its page when the new names reorder its pages.
 
@@ -147,6 +147,7 @@ Upscaling also offers:
 | Anime4K's GPU shaders | Modes A, B and C, Upscale, Upscale + Denoise, in every size from S to UL |
 | CuNNy DS | Seven sizes: faster, fast, 4x12, 4x16, 4x24, 4x32, 8x32 |
 | ArtCNN DS | Two sizes: C4F16, C4F32 |
+| NomosUni | 2×; removes JPEG artifacts while it upscales |
 | [xBRZ](ai-engine.md#xbrz-for-pixel-art), for pixel art | 2×, 4×; built in |
 
 xBRZ is only used where you pick it: for a book, a folder or a default chain. The app does not tell pixel art from other pages. Pick it for lossless pages (PNG, GIF, lossless WebP); on JPEG pages it does much less, and so it does after an Artifact removal or Descreen model.
@@ -418,18 +419,18 @@ Good to know:
 **Search sites** lists the websites you can search for a book. Each site has a name and a URL in which `{q}` stands for what you search for, for example `https://example.com/search?q={q}`.
 
 - The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
-- Tap a site to edit or delete it; drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, a keyboard with Alt or Ctrl and the up and down keys on the focused handle, as in every list with handles); **Add site** adds one at the end.
+- Tap a site to edit or delete it (turning the device keeps what you typed); drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, a keyboard with Alt or Ctrl and the up and down keys on the focused handle, as in every list with handles); **Add site** adds one at the end.
 - The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked), with no user name before an `@` (in `https://comics.example@other.example/`, the site asked is `other.example`). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
 - **Lists series only** (off for a site you add) is for a site with pages for series but none for single issues or volumes, where a number finds nothing or other titles: [Search…](file-operations.md#search) and [Drop…](library.md#drop) then leave a book's number out. What you type yourself is sent as typed.
 - The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
 - **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
-- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (advanced, off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
+- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (advanced, off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old or Clear cache deleted them, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
 - Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off). MangaUpdates and AniList are set to list series only.
 - Backups include the sites.
 
 ### Drop
 
-**Drop** is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). Backups include it.
+**Drop** is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). A site renamed in **Search sites** stays the one Drop searches, in folders too. Backups include it.
 
 ## Network
 
@@ -494,12 +495,12 @@ The first calibration's screen also asks:
 
 ### Clear and reset
 
-Each asks first. All but Clear cache are advanced.
+Each asks first. All but Clear cache are advanced. Clear library data, Clear all favorites, Export backup and Restore backup first wait for marks and favorites still on their way to a slow share, and say so.
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Thumbnails, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
-| **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
+| **Clear cache** | Thumbnails, page previews, processed pages, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, search sites' icons, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. The books listed in online catalogs stay until the catalog is removed. |
+| **Clear library data** | Everything kept about your books and folders, shared-book links and the last folder browsed, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
 | **Clear all history** | History, with the page each book was left on | |
 | **Clear all bookmarks** | Every bookmark in every book | |

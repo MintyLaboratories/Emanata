@@ -17,6 +17,8 @@ import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
 import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.Bookmark
 import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
 import minty.emanata.data.MoreActions
@@ -27,16 +29,19 @@ import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.Fixtures
+import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.NameCharset
+import minty.emanata.reader.ZipReader
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
-import minty.emanata.testing.close
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileOnItsWay
 import minty.emanata.testing.withHeldWrite
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -49,8 +54,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.nio.charset.Charset
 import java.util.concurrent.CountDownLatch
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import javax.crypto.spec.SecretKeySpec
 
 /** What is asked for in the library with a tap is kept though it closes before that is done, and the last of two taps wins. */
@@ -204,6 +213,41 @@ class ListActivityAskedWritesTest {
         assertEquals(1, library.readSet().size)
     }
 
+    @Test
+    fun aShareGoneAfterTheTapIsToldThoughTheLibraryClosesMeanwhile() {
+        val taps = listOf<Pair<(ListActivity) -> () -> Unit, String>>(
+            { a: ListActivity -> { a.markAll(R.id.menu_mark_all_read) } } to "Share A isn't reachable",
+            { a: ListActivity -> a.more(MoreAction.MARK_READ, Remotes.file("/net/s1/far.cbz")) } to context.getString(R.string.error_open)
+        )
+        for ((tap, said) in taps) {
+            val fake = share()
+            val go = tap(launch())
+            ShadowToast.reset()
+            val slow = CountDownLatch(1)
+            fake.slow = slow
+            go()
+            idleUntil("the share asked") { fake.held.get() > 0 }
+            controller.close()
+            fake.offline = true
+            fake.slow = null
+            slow.countDown()
+            awaitLeftoverWork()
+            assertEquals(said, ShadowToast.getTextOfLatestToast())
+            assertEquals(emptySet<BookId>(), library.readSet())
+            tmp.root.resolve("share").deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aMarkMadeAfterTheLibraryClosedSaysNothing() {
+        val fake = share()
+        val tap = launch().more(MoreAction.MARK_READ, Remotes.file("/net/s1/far.cbz"))
+        ShadowToast.reset()
+        closeWhileAsked(fake, tap)
+        assertEquals(1, library.readSet().size)
+        assertNull(ShadowToast.getTextOfLatestToast())
+    }
+
     /** Time for a write that wrongly does not wait for an earlier one to be made. */
     private fun letLaterWritesRun() = repeat(25) {
         shadowOf(Looper.getMainLooper()).idle()
@@ -224,6 +268,33 @@ class ListActivityAskedWritesTest {
         slow.countDown()
         awaitLeftoverWork()
         assertEquals(emptySet<BookId>(), library.readSet())
+    }
+
+    @Test
+    fun aFolderWhoseShareIsOfflineIsNotSaidToBeMarkedNorReadThrough() {
+        val fake = share()
+        val activity = launch()
+        fake.offline = true
+        val offline = activity.getString(R.string.share_unreachable_named, "Share A")
+        for (id in listOf(R.id.menu_mark_all_read, R.id.menu_mark_all_unread)) {
+            ShadowToast.reset()
+            activity.markAll(id)
+            idle()
+            assertEquals(offline, ShadowToast.getTextOfLatestToast())
+        }
+        assertEquals(emptySet<BookId>(), library.readSet())
+        ShadowToast.reset()
+        activity.onOptionsItemSelected(activity.item(R.id.menu_continue))
+        idleUntil("the reason told") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals(offline, ShadowToast.getTextOfLatestToast())
+
+        fake.offline = false
+        Remotes.retry("s1")
+        ShadowToast.reset()
+        activity.markAll(R.id.menu_mark_all_read)
+        idle()
+        assertEquals(activity.getString(R.string.marked_read), ShadowToast.getTextOfLatestToast())
+        assertEquals(1, library.readSet().size)
     }
 
     @Test
@@ -273,6 +344,38 @@ class ListActivityAskedWritesTest {
         assertEquals("Shift_JIS", library.nameCharset(bookId(one)))
     }
 
+    /** Read in another charset a book's pages come in another order, and its bookmarks move with them: the list follows. */
+    @Test
+    fun aBookmarkShownFollowsItsPageToAnotherCharset() {
+        val names = listOf("表紙.jpg", "目次.jpg", "第一話.jpg", "第二話.jpg", "あとがき.jpg", "奥付.jpg", "裏表紙.jpg", "001.jpg")
+        val book = File(shelf, "sjis.cbz")
+        ZipOutputStream(book.outputStream(), Charset.forName("Shift_JIS")).use { zip ->
+            for ((i, name) in names.withIndex()) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(i)
+                zip.closeEntry()
+            }
+        }
+        val id = bookId(book)
+        fun order(charset: String) = ArchiveSource(ZipReader(book, charset)).use { pages -> (0 until pages.pageCount).map { i -> pages.readPage(i) { it.read() } } }
+        val (before, after) = order(NameCharset.AUTO) to order("windows-1251")
+        val page = before.indices.first { before[it] != after[it] }
+        library.addBookmark(Bookmark(book.absolutePath, book.name, page, "", 1L, id))
+        prefs.startupTab = Prefs.TAB_BOOKMARKS
+        val activity = launch()
+        fun told() = activity.holder(book.absolutePath).subtitle.text.toString()
+        assertEquals(activity.getString(R.string.page_number, page + 1), told())
+        activity.more(MoreAction.NAME_CHARSET, book)()
+        val list = (ShadowDialog.getLatestDialog() as AlertDialog).listView
+        val at = (0 until list.adapter.count).first { list.adapter.getItem(it).toString().contains("windows-1251", ignoreCase = true) }
+        shadowOf(list).performItemClick(at)
+        idleUntil("the charset kept") { library.nameCharset(id) != null && !AskedWrites.busy }
+        idle()
+        val now = after.indexOf(before[page])
+        assertEquals(now, library.bookmarksFor(id).single().page)
+        assertEquals(activity.getString(R.string.page_number, now + 1), told())
+    }
+
     @Test
     fun aNewFolderIsMadeThoughTheLibraryClosesAtOnce() {
         val activity = launch()
@@ -283,5 +386,20 @@ class ListActivityAskedWritesTest {
         controller.closeRightAfter { ok().performClick() }
         awaitLeftoverWork()
         assertTrue(File(shelf, "Fresh").isDirectory)
+    }
+
+    @Test
+    fun aStarStillOnItsWayIsClearedWithTheFavorites() {
+        library.toggleFavoriteFolder(shelf.absolutePath)
+        prefs.startupTab = Prefs.TAB_FAVORITES
+        val activity = launch()
+        activity.invalidateOptionsMenu()
+        whileOnItsWay(AskedWrites.Kind.FAVORITES, "/net/s1/far.cbz", { library.setFavorite(BookRef(BookId(1), "/net/s1/far.cbz"), true) }) {
+            shadowOf(activity).clickMenuItem(R.id.menu_clear_all)
+            shadowOf(Looper.getMainLooper()).idle()
+            ok().performClick()
+        }
+        idle()
+        assertEquals(emptyList<String>(), library.favorites())
     }
 }

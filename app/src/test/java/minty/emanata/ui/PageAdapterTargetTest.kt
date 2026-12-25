@@ -315,7 +315,7 @@ class PageAdapterTargetTest {
     }
 
     /** Shows page 0 at fit screen on a portrait screen, the next decodes held by [GatedSource.gate]. */
-    private fun shownAtFitScreen(source: GatedSource, adapter: PageAdapter): Pair<RecyclerView, ZoomImageView> {
+    private fun shownAtFitScreen(adapter: PageAdapter): Pair<RecyclerView, ZoomImageView> {
         val rv = recycler(adapter, 1848, 2960)
         val image = (rv.findViewHolderForAdapterPosition(0) as PageAdapter.PageHolder).images[0]
         idleUntil("the page shown") { image.drawable != null }
@@ -326,7 +326,7 @@ class PageAdapterTargetTest {
     fun aNewPageGapRescalesTheShownBitmapThenSwapsInItsExactSize() {
         val source = GatedSource(1)
         val adapter = adapter(source)
-        val (rv, image) = shownAtFitScreen(source, adapter)
+        val (rv, image) = shownAtFitScreen(adapter)
         val holder = rv.findViewHolderForAdapterPosition(0)
         val screen = shownBitmap(image)
 
@@ -348,7 +348,7 @@ class PageAdapterTargetTest {
     fun rotatingRescalesTheShownBitmapThenSwapsInItsExactSize() {
         val source = GatedSource(1)
         val adapter = adapter(source)
-        val (rv, image) = shownAtFitScreen(source, adapter)
+        val (rv, image) = shownAtFitScreen(adapter)
         val holder = rv.findViewHolderForAdapterPosition(0)
         val portrait = shownBitmap(image)
 
@@ -409,5 +409,24 @@ class PageAdapterTargetTest {
         assertEquals(24, holder.container.paddingBottom)
         assertEquals(0, holder.container.paddingTop)
         adapter.release()
+    }
+
+    /** How far right of its place the first page's left edge shows, at fit height on a screen narrower than the page. */
+    private fun leftEdgeAtFitHeight(rtl: Boolean): Float {
+        val source = RecordingSource(1)
+        val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, rtl = rtl, preload = 0)
+        adapter.fitMode = ZoomImageView.FitMode.HEIGHT
+        val rv = recycler(adapter, 1000, 3000)
+        idleUntil("the page shown") { source.requests.isNotEmpty() && !adapter.decoding }
+        rv.layOut(1000, 3000)
+        val image = (rv.findViewHolderForAdapterPosition(0) as PageAdapter.PageHolder).images[0]
+        assertEquals(2000, image.drawable.intrinsicWidth)
+        return FloatArray(9).also { image.imageMatrix.getValues(it) }[Matrix.MTRANS_X].also { adapter.release() }
+    }
+
+    @Test
+    fun aPageWiderThanTheScreenStartsAtTheSideReadFirst() {
+        assertEquals(0f, leftEdgeAtFitHeight(rtl = false), 0f)
+        assertEquals(-1000f, leftEdgeAtFitHeight(rtl = true), 0f)
     }
 }

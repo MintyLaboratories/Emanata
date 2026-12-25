@@ -12,7 +12,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ScrollView
-import androidx.appcompat.app.AlertDialog
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
@@ -20,6 +19,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
+import minty.emanata.data.BookFactsCache
+import minty.emanata.data.LibraryFilter
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchOpen
@@ -50,7 +51,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.io.IOException
@@ -527,6 +527,50 @@ class ListActivitySearchTest {
             inner.name in activity.listed()
         }
         assertEquals(listOf(inner.name), activity.listed())
+    }
+
+    /** Types [text] in the search and waits until the list holds [names]. */
+    private fun ListActivity.searchTill(text: String, vararg names: String) {
+        openSearch()
+        searchView!!.setQuery(text, false)
+        idleUntil("found $names", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) { listed() == names.toList() }
+    }
+
+    @Test
+    fun aFilterReadsTheBooksFoundInSubfolders() {
+        BookFactsCache.reset()
+        val page = TestImages.png(4, 6)
+        val long = Fixtures.zip(File(folder, "Zorp Tales 20.cbz"), "01.png" to page, "02.png" to TestImages.png(5, 6))
+        Fixtures.zip(File(folder, "Zorp Tales 21.cbz"), "01.png" to TestImages.png(6, 6))
+        prefs.deepSearch = true
+        prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter(minLength = 2))
+        launch().searchTill("zorp tales", long.name)
+    }
+
+    @Test
+    fun subfoldersOfAHiddenFolderOpenedItselfAreSearched() {
+        val hidden = File(dir, ".vault").apply { mkdirs() }
+        val own = Fixtures.zip(File(hidden, "Zorp Tales 30.cbz"), "01.png" to TestImages.png(4, 6))
+        val inner = Fixtures.zip(File(File(hidden, "Inner").apply { mkdirs() }, "Zorp Tales 31.cbz"), "01.png" to TestImages.png(5, 6))
+        prefs.deepSearch = true
+        prefs.lastPath = hidden.absolutePath
+        launch().searchTill("zorp tales", own.name, inner.name)
+    }
+
+    /** The keyboard's search key only puts the keyboard away: what was found as the text was typed stays. */
+    @Test
+    fun committingASearchKeepsWhatWasFoundInSubfolders() {
+        val inner = File(folder, "Zorp Tales 10.cbz").apply { writeBytes(ByteArray(0)) }
+        prefs.deepSearch = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", false)
+        idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) { inner.name in activity.listed() }
+        val found = activity.listed()
+        activity.holdSearch()
+        activity.searchView!!.setQuery("zorp tales", true)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(found, activity.listed())
     }
 
     @Test

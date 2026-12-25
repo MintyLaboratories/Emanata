@@ -32,18 +32,22 @@ class SharingService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val check = Runnable { step() }
 
+    /** The last start heard of: one asked for since is not stopped, as it must be answered in the foreground. */
+    private var started = 0
+
     /** When the service was last started, by [SystemClock.elapsedRealtime]. */
     private var startedAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        started = startId
         // Started as a foreground service: in the foreground at once, even to stop.
         try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), TYPE)
         } catch (e: IllegalStateException) {
             // Refused (the app went to the background first): the files are shared unkept.
-            stopSelf()
+            stopSelf(started)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
@@ -63,7 +67,7 @@ class SharingService : Service() {
     private fun finish() {
         handler.removeCallbacks(check)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(started)
     }
 
     /** Android 15+ ends a data sync service after 6 hours a day: sharing goes on, unkept. */

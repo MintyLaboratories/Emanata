@@ -6,7 +6,6 @@ import okhttp3.HttpUrl
 import okhttp3.mockwebserver.MockResponse
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
 
 /**
  * The Internet Archive on [web], in the shapes its APIs answer with: search, item metadata,
@@ -156,9 +155,5 @@ class FakeArchive(private val web: FakeWeb) {
     fun pageNumbers(id: String, stem: String, labels: Map<Int, String>) {
         val pages = JSONArray(labels.map { (leaf, label) -> JSONObject().put("leafNum", leaf).put("confidence", JSONObject.NULL).put("pageNumber", label) })
         serve(id, "${stem}_page_numbers.json", JSONObject().put("identifier", id).put("confidence", 31).put("pages", pages).toString().toByteArray())
-    }
-
-    companion object {
-        fun plus(text: String): String = URLEncoder.encode(text, "UTF-8")
     }
 }

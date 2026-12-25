@@ -8,6 +8,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SearchView
+import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -378,6 +380,34 @@ class CatalogActivityTest {
         screen.onBackPressedDispatcher.onBackPressed()
         settle()
         assertEquals(listOf("Red Moon", "Blue Sun"), titles())
+    }
+
+    @Test
+    fun whatIsTypedOutlivesTheProcess() {
+        fun again() {
+            val saved = Bundle()
+            controller!!.pause().stop().saveInstanceState(saved).destroy()
+            launch(saved = saved)
+        }
+        fun field() = screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_search).let { it.isActionViewExpanded to (it.actionView as SearchView).query.toString() }
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"), archive.pdf("Two.pdf"))
+        launch()
+        screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_search).expandActionView()
+        (screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_search).actionView as SearchView).setQuery("moon", false)
+        again()
+        assertEquals(true to "moon", field())
+        assertEquals("a search not asked for yet", listOf("Item A"), titles())
+        // A list left forgets it; a folder's filter filters again.
+        tap("Item A")
+        screen.filter("tw")
+        again()
+        assertEquals(true to "tw", field())
+        assertEquals(listOf("Two"), titles())
+        screen.onBackPressedDispatcher.onBackPressed()
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(listOf("Item A"), titles())
+        assertEquals(false to "", field())
     }
 
     @Test

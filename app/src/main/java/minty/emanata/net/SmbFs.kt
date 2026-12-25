@@ -34,6 +34,7 @@ import java.lang.reflect.Field
 import java.util.EnumSet
 import java.util.UUID
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -55,9 +56,14 @@ import com.hierynomus.smbj.share.File as SmbFile
  * tried again until [retry]; a host that could not be reached, not for
  * [Remotes.QUIET_MS]; so callers waiting to connect meanwhile fail at once. Long reads
  * keep several requests in flight ([Pipelined]), over a second connection too while
- * they go on ([Lane]).
+ * they go on ([Lane]). Idle checks run on [checks] as [schedule] says their time has come.
  */
-class SmbFs(private val share: Share) : RemoteFs {
+class SmbFs(
+    private val share: Share,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val checks: Executor = CHECKS,
+    private val schedule: (delayMs: Long, task: () -> Unit) -> Unit = { delayMs, task -> TIMER.schedule(Runnable(task), delayMs, TimeUnit.MILLISECONDS) }
+) : RemoteFs {
     private val where = share.path as? SharePath ?: throw IllegalArgumentException("Not an SMB share: $share")
 
     /** Guards the fields below; never held across network I/O, so [close] never waits on it. */
@@ -83,10 +89,10 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** The second connection for long reads ([Lane]), made when one is wanted; none while battery saver holds back read-ahead. */
     private val lanes = Lanes(
         make = ::makeLane,
-        shut = { l: Lane -> shut(l.parts) },
+        shut = { l: Lane -> shut(l.parts, lost = true) },
         answerMsOf = { it.answerMs },
         run = checks,
-        schedule = { delayMs, check -> timer.schedule({ checks.execute(check) }, delayMs, TimeUnit.MILLISECONDS) },
+        schedule = ::later,
         thrifty = { RemoteChannel.thrifty }
     )
 
@@ -96,7 +102,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     @Volatile
     private var closed = false
 
-    /** Why connecting last failed, and when. */
+    /** Why connecting last failed, and when by [clock]. */
     private var failure: RemoteException? = null
     private var failedAt = 0L
 
@@ -113,14 +119,15 @@ class SmbFs(private val share: Share) : RemoteFs {
             d.list(smbPath(path))
                 .filter { it.fileName != "." && it.fileName != ".." }
                 .map {
-                    RemoteStat(
-                        it.fileName, isDirectory(it.fileAttributes), it.endOfFile, millis(it.lastWriteTime), millis(it.creationTime),
-                        isLink(it.fileAttributes)
-                    )
+                    val link = isLink(it.fileAttributes, it.eaSize)
+                    val dir = isDirectory(it.fileAttributes)
+                    // The size listed for a link is its own, not that of the file it points to.
+                    RemoteStat(it.fileName, dir, if (link && !dir) -1 else it.endOfFile, millis(it.lastWriteTime), millis(it.creationTime), link)
                 }
         }
     }
 
+    /** What a link points to is told, so nothing found this way is one. */
     override fun stat(path: String): RemoteStat? = try {
         call { d ->
             val info = d.getFileInformation(smbPath(path))
@@ -128,7 +135,7 @@ class SmbFs(private val share: Share) : RemoteFs {
             val dir = info.standardInformation.isDirectory || isDirectory(basic.fileAttributes)
             RemoteStat(
                 path.substringAfterLast('/'), dir, if (dir) 0 else info.standardInformation.endOfFile,
-                millis(basic.lastWriteTime), millis(basic.creationTime), isLink(basic.fileAttributes)
+                millis(basic.lastWriteTime), millis(basic.creationTime)
             )
         }
     } catch (e: RemoteException) {
@@ -141,8 +148,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     }
 
     override fun open(path: String): RemoteInput {
-        val (file, length) = openFile(path)
-        return SmbInput(path, file, length).also { synchronized(lock) { inputs += it } }
+        return SmbInput(path, call { d -> opened(d, path) }).also { synchronized(lock) { inputs += it } }
     }
 
     override fun space(): Pair<Long, Long>? = call { d ->
@@ -150,8 +156,12 @@ class SmbFs(private val share: Share) : RemoteFs {
         if (info.totalSpace <= 0) null else info.freeSpace to info.totalSpace
     }
 
+    /** After a failure SMB 3 is tried first again: the host may no longer speak SMB 2. */
     override fun retry() {
-        synchronized(lock) { failure = null }
+        synchronized(lock) {
+            if (failure != null) overSmb2 = false
+            failure = null
+        }
     }
 
     /**
@@ -277,14 +287,26 @@ class SmbFs(private val share: Share) : RemoteFs {
     private fun entryAt(p: String): Entry = call { d ->
         d.open(
             p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
-        ).use { entryOf(p, it.getFileInformation(FileBasicInformation::class.java).fileAttributes) }
+        ).use {
+            val attributes = it.getFileInformation(FileBasicInformation::class.java).fileAttributes
+            entryOf(p, attributes, if (isLink(attributes)) tagOf(d, p) else 0)
+        }
+    }
+
+    /** The reparse tag of what is at [p], as its folder lists it; 0 when that does not tell one. */
+    private fun tagOf(d: DiskShare, p: String): Long = try {
+        val name = p.substringAfterLast('\\')
+        d.list(p.substringBeforeLast('\\', ""), name)
+            .firstOrNull { it.fileName.equals(name, ignoreCase = true) && isLink(it.fileAttributes) }?.eaSize ?: 0
+    } catch (e: SMBApiException) {
+        0
     }
 
     override fun isLink(path: String): Boolean = entryAt(smbPath(path)).isLink
 
     /** The entries of folder [dir], by their paths inside the share; each folder asked itself whether it is a link, as Samba lists one as the folder it points to. */
     private fun entriesOf(dir: String): List<Entry> = call { d ->
-        d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes) }
+        d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes, it.eaSize) }
     }.map { if (it.isDirectory && !it.isLink) entryAt(it.path) else it }
 
     /**
@@ -374,12 +396,22 @@ class SmbFs(private val share: Share) : RemoteFs {
         disconnect()
     }
 
-    private fun openFile(path: String): Pair<SmbFile, Long> = call { d ->
+    /** A [file] open for reading, and what tells its version: its [length] and when it was [written] last. */
+    private class Opened(val file: SmbFile, val length: Long, val written: Long)
+
+    /** The file at [path] opened for reading on [d], a connection's share. */
+    private fun opened(d: DiskShare, path: String): Opened {
         val file = d.openFile(
             smbPath(path), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL,
             SMB2CreateDisposition.FILE_OPEN, null
         )
-        file to file.getFileInformation(FileStandardInformation::class.java).endOfFile
+        try {
+            val info = file.getFileInformation()
+            return Opened(file, info.standardInformation.endOfFile, millis(info.basicInformation.lastWriteTime))
+        } catch (e: Exception) {
+            runCatching { file.close() }
+            throw e
+        }
     }
 
     /** [path] inside the share, with the share's folder in front and `\` between names. */
@@ -417,7 +449,7 @@ class SmbFs(private val share: Share) : RemoteFs {
         } catch (e: Exception) {
             val failure = translate(e)
             if (failure !is Dropped) throw failure.toRemote()
-            disconnect()
+            disconnect(d)
             val again = connected()
             try {
                 block(again)
@@ -434,7 +466,7 @@ class SmbFs(private val share: Share) : RemoteFs {
             block(d)
         } catch (e: Exception) {
             val failure = translate(e)
-            if (failure is Dropped) disconnect()
+            if (failure is Dropped) disconnect(d)
             throw failure.toRemote()
         }
     }
@@ -531,8 +563,8 @@ class SmbFs(private val share: Share) : RemoteFs {
      * SMB 3, takes no guest (or, requiring signing, one SMBJ refuses to use unsigned), and
      * grants an anonymous session SMBJ cannot use (Samba leaves such sessions unflagged, so
      * SMBJ derives SMB 3 keys from a session key there is none of), the share is reached
-     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
-     * next connection back to SMB 3. A user whose password was not what was turned down is
+     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2, or a [retry] after a
+     * failure, sends the next connection back to SMB 3. A user whose password was not what was turned down is
      * tried once more encrypting everything, as a host or share requiring it answers the
      * same way as one denying access; not offered at first, as reading is slower so. With
      * [Share.encrypt] there is one way only, encrypted, which a guest has no key for: a user the
@@ -654,7 +686,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** The failure to repeat instead of connecting: a refusal until [retry], else one from the last [Remotes.QUIET_MS]. */
     private fun remembered(): RemoteException? = synchronized(lock) {
         val f = failure ?: return null
-        if (!f.lasting && System.currentTimeMillis() - failedAt >= Remotes.QUIET_MS) {
+        if (!f.lasting && clock() - failedAt >= Remotes.QUIET_MS) {
             failure = null
             return null
         }
@@ -671,14 +703,14 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
         synchronized(lock) {
             failure = kept
-            failedAt = System.currentTimeMillis()
+            failedAt = clock()
         }
         return kept
     }
 
-    /** Drops the connection, closing it outside [lock]. */
-    private fun disconnect() {
-        synchronized(lock) { take() }?.let(::shut)
+    /** Drops the connection, closing it outside [lock]; the one [broken] was on alone when given, not one made since. */
+    private fun disconnect(broken: DiskShare? = null) {
+        synchronized(lock) { if (broken == null || disk === broken) take() else null }?.let { shut(it, lost = true) }
     }
 
     /** A connection's parts, closed together, with the [lane] beside it. */
@@ -696,12 +728,15 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
     }
 
-    private fun shut(parts: Parts) {
-        runCatching { parts.disk?.close() }
-        runCatching { parts.session?.close() }
+    /** Closes [parts]; those of a connection [lost] without a word to the server, which may never answer. */
+    private fun shut(parts: Parts, lost: Boolean = false) {
+        if (!lost) {
+            runCatching { parts.disk?.close() }
+            runCatching { parts.session?.close() }
+        }
         runCatching { parts.connection?.close(true) }
         runCatching { parts.client?.close() }
-        parts.lane?.let { shut(it.parts) }
+        parts.lane?.let { shut(it.parts, lost = true) }
     }
 
     /**
@@ -743,8 +778,11 @@ class SmbFs(private val share: Share) : RemoteFs {
      * keep it. Runs on [checks], so one share's slow echo never holds back another's.
      * Stops with the connection.
      */
-    private fun idleCheck() {
-        timer.schedule({ checks.execute(::idleStep) }, KEEPALIVE_MS, TimeUnit.MILLISECONDS)
+    private fun idleCheck() = later(KEEPALIVE_MS, ::idleStep)
+
+    /** Runs [check] on [checks] after [delayMs]; while that fails, as with no memory for a thread, tries again every [CHECK_AGAIN_MS]. */
+    private fun later(delayMs: Long, check: () -> Unit) {
+        schedule(delayMs) { if (runCatching { checks.execute(check) }.isFailure) later(CHECK_AGAIN_MS, check) }
     }
 
     private fun idleStep() {
@@ -798,23 +836,60 @@ class SmbFs(private val share: Share) : RemoteFs {
             } else {
                 null
             }
-        }?.let(::shut)
+        }?.let { shut(it, lost = true) }
         return ok
     }
 
     /**
-     * A file open for reading; it opens again on a new connection when the old one dropped.
+     * A file open for reading; it opens again on a new connection when the old one dropped, and
+     * fails to read when another version of it is there by then. One replaced by another file goes on
+     * being read as it was; one written over in place is noticed only when asked about ([isUnchanged]).
      * Once closed it never opens again: reads still under way fail as closed, never as a
      * dropped connection, so they leave no handle behind and never drop the connection.
      */
-    private inner class SmbInput(private val path: String, private var file: SmbFile?, override val length: Long) : RemoteInput {
+    private inner class SmbInput(private val path: String, private val first: Opened) : RemoteInput {
+        private var file: SmbFile? = first.file
+
+        override val length: Long get() = first.length
+
+        override val modified: Long get() = first.written
+
         @Volatile
         private var closed = false
 
         /** The file open now, opened again when it was let go; throws once closed. Under this input's monitor. */
         private fun fileNow(): SmbFile = synchronized(this) {
             if (closed) throw IOException("Closed")
-            file ?: openFile(path).first.also { file = it }
+            file ?: (sameAsFirst(call { d -> opened(d, path) }) ?: throw FileReplaced("Changed on ${share.name}: $path")).also { file = it }
+        }
+
+        /** Runs [block] on the file open now; once more on a new connection, opened there again ([fileNow]), when the old one dropped. */
+        private inline fun <T> onFile(block: (SmbFile) -> T): T {
+            var retried = false
+            while (true) {
+                val f = fileNow()
+                try {
+                    synchronized(lock) { lastUsed = System.currentTimeMillis() }
+                    return block(f)
+                } catch (e: Exception) {
+                    val failure = failureOf(e)
+                    if (failure !is Dropped || retried) throw failure.toRemote()
+                    retried = true
+                    disconnect(f.diskShare)
+                    synchronized(this) {
+                        runCatching { f.close() }
+                        // Another thread reading it may have opened it again.
+                        if (file === f) file = null
+                    }
+                }
+            }
+        }
+
+        /** [again]'s file when it is of the version opened first; null, closed, when it is not. */
+        private fun sameAsFirst(again: Opened): SmbFile? {
+            if (again.length == first.length && again.written == first.written) return again.file
+            runCatching { again.file.close() }
+            return null
         }
 
         /** Why a read failed: [e] sorted ([translate]), or closed when this input was closed meanwhile. */
@@ -823,26 +898,21 @@ class SmbFs(private val share: Share) : RemoteFs {
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int =
             busy { readNow(position, buffer, offset, count) }
 
+        override fun isUnchanged(): Boolean = busy {
+            try {
+                onFile { f ->
+                    val now = f.getFileInformation()
+                    now.standardInformation.endOfFile == first.length && millis(now.basicInformation.lastWriteTime) == first.written
+                }
+            } catch (e: FileReplaced) {
+                false
+            }
+        }
+
         private fun readNow(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
             if (position >= length) return -1
-            var retried = false
-            while (true) {
-                val f = fileNow()
-                try {
-                    synchronized(lock) { lastUsed = System.currentTimeMillis() }
-                    val n = f.read(buffer, position, offset, count)
-                    return if (n <= 0) -1 else n
-                } catch (e: Exception) {
-                    val failure = failureOf(e)
-                    if (failure !is Dropped || retried) throw failure.toRemote()
-                    retried = true
-                    synchronized(this) {
-                        runCatching { f.close() }
-                        file = null
-                    }
-                    disconnect()
-                }
-            }
+            val n = onFile { f -> f.read(buffer, position, offset, count) }
+            return if (n <= 0) -1 else n
         }
 
         /**
@@ -857,8 +927,12 @@ class SmbFs(private val share: Share) : RemoteFs {
         private var laneFile: SmbFile? = null
         private var laneOf: Lane? = null
 
+        /** True when [laneOf] was found to open another version of the file: reads of this one keep off it. */
+        private var laneOther = false
+
         /**
-         * Reads of the file on the lane, opened there first; null without a lane, or when
+         * Reads of the file on the lane, opened there first; null without a lane, when another
+         * version of the file is there by now, or when
          * opening fails: the lane is dropped as failed only when its connection did.
          */
         private fun laneReads(): Pair<Lane, Reads>? {
@@ -870,11 +944,13 @@ class SmbFs(private val share: Share) : RemoteFs {
                         runCatching { laneFile?.close() }
                         laneFile = null
                         laneOf = l
+                        laneOther = false
                     }
-                    laneFile ?: l.disk.openFile(
-                        smbPath(path), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL,
-                        SMB2CreateDisposition.FILE_OPEN, null
-                    ).also { laneFile = it }
+                    if (laneFile == null && !laneOther) {
+                        laneFile = sameAsFirst(opened(l.disk, path))
+                        laneOther = laneFile == null
+                    }
+                    laneFile ?: return null
                 }
                 l to Reads(f) { closed }
             } catch (e: Exception) {
@@ -888,32 +964,18 @@ class SmbFs(private val share: Share) : RemoteFs {
             if (position >= length) return -1
             val wanted = minOf(count.toLong(), length - position).toInt()
             if (wanted <= PIECE_BYTES) return super.readFully(position, buffer, offset, wanted, heard)
-            var retried = false
-            while (true) {
-                val f = fileNow()
-                try {
-                    synchronized(lock) { lastUsed = System.currentTimeMillis() }
-                    val first = Reads(f) { closed }
-                    val second = if (wanted >= STRIPE_FROM_BYTES) laneReads() else null
-                    if (second == null) {
-                        if (wanted >= STRIPE_FROM_BYTES) wantLane()
-                        return Pipelined.fill(first, position, buffer, offset, wanted, first.piece, DEPTH, Remotes.answerMs, heard)
-                    }
-                    val striped = Pipelined.Striped(listOf(first, second.second))
-                    val piece = minOf(first.piece, second.second.piece)
-                    val n = Pipelined.fill(striped, position, buffer, offset, wanted, piece, DEPTH, Remotes.answerMs, heard)
-                    if (striped.broken == 1 && !closed) dropLane(second.first, failed = true)
-                    return n
-                } catch (e: Exception) {
-                    val failure = failureOf(e)
-                    if (failure !is Dropped || retried) throw failure.toRemote()
-                    retried = true
-                    synchronized(this) {
-                        runCatching { f.close() }
-                        file = null
-                    }
-                    disconnect()
+            return onFile { f ->
+                val first = Reads(f) { closed }
+                val second = if (wanted >= STRIPE_FROM_BYTES) laneReads() else null
+                if (second == null) {
+                    if (wanted >= STRIPE_FROM_BYTES) wantLane()
+                    return Pipelined.fill(first, position, buffer, offset, wanted, first.piece, DEPTH, Remotes.answerMs, heard)
                 }
+                val striped = Pipelined.Striped(listOf(first, second.second))
+                val piece = minOf(first.piece, second.second.piece)
+                val n = Pipelined.fill(striped, position, buffer, offset, wanted, piece, DEPTH, Remotes.answerMs, heard)
+                if (striped.broken == 1 && !closed) dropLane(second.first, failed = true)
+                n
             }
         }
 
@@ -1041,6 +1103,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         /** How often an unused connection is echoed, and checked for [IDLE_MS]. */
         const val KEEPALIVE_MS = 2 * 60_000L
 
+        /** How soon a check no thread could be started for is tried again. */
+        private const val CHECK_AGAIN_MS = 10_000L
+
         /** Lets a check that runs a little early still echo. */
         private const val ECHO_SLACK_MS = 5_000L
 
@@ -1153,12 +1218,12 @@ class SmbFs(private val share: Share) : RemoteFs {
             else -> IdleAction.NONE
         }
 
-        private val timer: ScheduledExecutorService by lazy {
+        private val TIMER: ScheduledExecutorService by lazy {
             Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "smb-idle").apply { isDaemon = true } }
         }
 
         /** Runs idle checks, each share's on its own thread while it waits on the network; threads go once unused. */
-        private val checks: ExecutorService by lazy {
+        private val CHECKS: ExecutorService by lazy {
             Executors.newCachedThreadPool { r -> Thread(r, "smb-idle-check").apply { isDaemon = true } }
         }
 
@@ -1276,10 +1341,21 @@ class SmbFs(private val share: Share) : RemoteFs {
 
         private fun isDirectory(attributes: Long) = attributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
 
-        /** True for a reparse point: a junction, symbolic link or mount point. */
-        private fun isLink(attributes: Long) = attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L
+        /**
+         * True for a reparse point: a junction, symbolic link or mount point; not for a file or folder the
+         * server only stores another way, as its [tag] tells, which a listing gives as the size of extended attributes (0: not told).
+         */
+        private fun isLink(attributes: Long, tag: Long = 0) =
+            attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L && tag !in STORED_TAGS && tag and CLOUD_MASK != CLOUD_TAG
 
-        private fun entryOf(path: String, attributes: Long) = Entry(path, isDirectory(attributes), isLink(attributes))
+        /** Reparse tags of files stored another way: deduplicated, single instance, compressed by the system, moved to slower storage, tiered by Azure File Sync (and its folders). */
+        private val STORED_TAGS = setOf(0x80000013L, 0x80000007L, 0x80000017L, 0xC0000004L, 0x80000006L, 0x8000001EL, 0x90000027L)
+
+        /** The reparse tag of what a sync app keeps in a cloud, but for the digit under [CLOUD_MASK] that varies. */
+        private const val CLOUD_TAG = 0x9000001AL
+        private const val CLOUD_MASK = 0xFFFF0FFFL
+
+        private fun entryOf(path: String, attributes: Long, tag: Long = 0) = Entry(path, isDirectory(attributes), isLink(attributes, tag))
 
         /**
          * Deletes [top] with everything inside, deepest first: a folder's entries from

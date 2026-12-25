@@ -133,6 +133,25 @@ class FileJobsRepackTest {
         }
     }
 
+    /** The new book beside it could be part old, part new; one deleted meanwhile lives on in its new book. */
+    @Test
+    fun aBookWrittenOverWhileItIsRebuiltBesideItselfMakesNoOther() {
+        for (deleted in listOf(false, true)) {
+            val dir = tmp.newFolder()
+            val book = File(dir, "Book.cbr").apply { writeBytes(Fixtures.rar5Bytes(*files, solid = true)) }
+            val old = ref(book)
+            library.setFavorite(old, true)
+            val outcome = run(book, FileJobs.Rebuild.REPACK, inPlace = false, p = onWriting { if (deleted) assertTrue(book.delete()) else book.writeBytes(Fixtures.rar5Bytes(*files.copyOf(2).requireNoNulls())) })
+            assertEquals(listOf(if (deleted) "Book.cbz" else "Book.cbr"), dir.list()!!.toList())
+            if (deleted) {
+                assertTrue("$outcome", outcome is FileWork.Outcome.Done)
+            } else {
+                assertEquals(FileProblem.Kind.ALTERED, ((outcome as FileWork.Outcome.Failed).error as FileProblem).kind)
+                assertTrue(library.isFavorite(old.id))
+            }
+        }
+    }
+
     private fun entries(zip: File): List<Pair<String, ByteArray>> = ZipFile(zip).use { z ->
         z.entries().toList().map { e ->
             assertEquals(ZipEntry.STORED, e.method)

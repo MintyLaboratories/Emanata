@@ -12,7 +12,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+import android.widget.CompoundButton
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.descendants
 import androidx.core.widget.NestedScrollView
 import androidx.preference.PreferenceManager
@@ -25,6 +27,8 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
+import minty.emanata.data.BookRef
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -32,9 +36,12 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.data.ScreenBrightness
 import minty.emanata.data.TwoPage
 import minty.emanata.data.WidePages
+import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Filters
 import minty.emanata.reader.Fixtures
+import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -137,6 +144,115 @@ class ViewerActivitySheetTest {
         sheet.tap(R.id.btn_fit_height).tap(R.id.btn_fit_height)
         assertEquals("height", prefs.fit)
         assertEquals(R.id.btn_fit_height, sheet.view<MaterialButtonToggleGroup>(R.id.sheet_fit).checkedButtonId)
+    }
+
+    @Test
+    fun theOpenSheetFollowsTheReaderIntoTheNextBook() {
+        prefs.twoPage = TwoPage.ON
+        val next = Fixtures.zip(File(book.parentFile!!, "Book 02.cbz"), *(0 until 5).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(1)) }.toTypedArray())
+        val library = Library(context)
+        val ref = BookRef(bookId(next), next.path)
+        library.setAdjustments(ref, Adjustments(0, 30, 0))
+        library.setFirstPageAlone(ref, false)
+        for (strip in listOf(false, true)) {
+            if (strip) {
+                prefs.readingDir = "ttb"
+                prefs.pageMode = "continuous"
+            }
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)).setup()
+            val viewer = controller.get()
+            fun awaitOpen() = idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
+            awaitOpen()
+            val sheet = ReaderSheet(viewer)
+            val contrast = sheet.view<Slider>(R.id.adjust_contrast)
+            val alone = sheet.view<CompoundButton>(R.id.sheet_first_alone)
+            assertEquals(0f, contrast.value, 0f)
+            assertTrue(alone.isChecked)
+            // As auto-scroll does at the end of a book, the sheet open.
+            if (strip) {
+                idleUntil("the next book laid in") { viewer.pageAdapter!!.itemCount == 9 }
+                repeat(4) { viewer.findViewById<View>(R.id.btn_next_page).performClick() }
+            } else {
+                viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+                controller.newIntent(shadowOf(viewer).nextStartedActivity)
+            }
+            awaitOpen()
+            assertEquals("strip: $strip", 30, viewer.pageAdapter!!.adjustments.contrast)
+            assertEquals("strip: $strip", 30f, contrast.value, 0f)
+            // Read with the next book's page sizes, in the background.
+            idleUntil("strip: $strip, the next book's First page alone") { !alone.isChecked }
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun anAdjustmentChangedWhileTheBookOpensIsKeptBesideThoseStored() {
+        val library = Library(context)
+        val id = bookId(book)
+        for (own in listOf(null, Adjustments(contrast = 30, saturation = 10))) {
+            library.setAdjustments(BookRef(id, book.path), own)
+            val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent)
+            val viewer = controller.get()
+            // The sheet left open the first time, closed before the book opened the second.
+            val contrast = withIoBusy {
+                controller.setup()
+                val sheet = ReaderSheet(viewer)
+                val slider = sheet.view<Slider>(R.id.adjust_contrast)
+                assertEquals("still opening", 0f, slider.value, 0f)
+                slider.onKeyDown(KeyEvent.KEYCODE_PLUS, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PLUS))
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue("$own", slider.value > 0f)
+                if (own != null) sheet.dialog.dismiss()
+                shadowOf(Looper.getMainLooper()).idle()
+                assertEquals("still opening", View.VISIBLE, viewer.findViewById<View>(R.id.viewer_progress).visibility)
+                slider.value.toInt()
+            }
+            idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
+            val kept = Adjustments(contrast = contrast, saturation = own?.saturation ?: 0)
+            assertEquals(kept, library.adjustmentsFor(id))
+            assertEquals(kept, viewer.pageAdapter!!.adjustments)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun anAdjustmentChangedWhileTheBookOpensIsKeptThoughTheReaderCloses() {
+        val library = Library(context)
+        val id = bookId(book)
+        for (own in listOf(null, Adjustments(contrast = 30, saturation = 10))) for (turned in listOf(false, true)) {
+            library.setAdjustments(BookRef(id, book.path), own)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath))
+            val contrast = withIoBusy {
+                controller.setup()
+                val slider = ReaderSheet(controller.get()).view<Slider>(R.id.adjust_contrast)
+                slider.onKeyDown(KeyEvent.KEYCODE_PLUS, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PLUS))
+                shadowOf(Looper.getMainLooper()).idle()
+                // For good, or to be made anew.
+                if (!turned) controller.get().finish()
+                controller.close()
+                slider.value.toInt()
+            }
+            idleUntil("all asked for made") { !AskedWrites.busy }
+            assertEquals("$own", Adjustments(contrast = contrast, saturation = own?.saturation ?: 0), library.adjustmentsFor(id))
+        }
+    }
+
+    /** Reset while the book's own adjustments aren't known yet, and so can't be asked about. */
+    @Test
+    fun aResetWhileTheBookOpensLeavesItsStoredAdjustments() {
+        val library = Library(context)
+        val own = Adjustments(contrast = 30)
+        library.setAdjustments(BookRef(bookId(book), book.path), own)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath))
+        val viewer = controller.get()
+        withIoBusy {
+            controller.setup()
+            ReaderSheet(viewer).tap(R.id.adjust_reset)
+        }
+        idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
+        assertEquals(own, library.adjustmentsFor(bookId(book)))
+        assertEquals(own, viewer.pageAdapter!!.adjustments)
     }
 
     @Test
@@ -333,5 +449,20 @@ class ViewerActivitySheetTest {
         val half = viewer.resources.displayMetrics.heightPixels / 2
         assertNotEquals(portrait, half)
         assertEquals(half, sheet.dialog.behavior.peekHeight)
+    }
+
+    @Test
+    fun everySliderSaysWhatItSets() {
+        val viewer = launch()
+        val seek = viewer.findViewById<View>(R.id.viewer_seek)
+        assertEquals("Pages", seek.contentDescription)
+        assertEquals("1 / 4", ViewCompat.getStateDescription(seek).toString())
+        viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        assertEquals("2 / 4", ViewCompat.getStateDescription(seek).toString())
+
+        val sheet = ReaderSheet(viewer)
+        val names = listOf(R.id.sheet_spacing, R.id.sheet_auto_speed, R.id.screen_brightness, R.id.adjust_brightness, R.id.adjust_contrast, R.id.adjust_saturation)
+            .map { sheet.view<View>(it).contentDescription }
+        assertEquals(listOf("Page gap", "Auto-scroll speed", "Screen brightness", "Brightness", "Contrast", "Saturation"), names)
     }
 }

@@ -45,12 +45,25 @@ class LibraryEmbeddedMarkTest {
     @Test
     fun aCopyTakesTheMarkAndItsDirectionOver() {
         library.setEmbedSeeded(a, ReadingDirection.RTL)
-        // What the copy was marked with is replaced.
-        library.setEmbedSeeded(b, null)
         library.carryOver(a.id, b, IntArray(0), 0)
         assertFalse(library.embedSeeded(a.id))
         assertTrue(library.embedSeeded(b.id))
         assertEquals(ReadingDirection.RTL, library.embeddedDirection(b.id))
+    }
+
+    @Test
+    fun aCopyReadInItselfKeepsWhatItsOwnFileSaid() {
+        for (merge in listOf(false, true)) {
+            library.setEmbedSeeded(a, ReadingDirection.RTL)
+            library.setEmbedSeeded(b, null)
+            library.carryOver(a.id, b, IntArray(0), 0, merge)
+            assertFalse(library.embedSeeded(a.id))
+            assertTrue(library.embedSeeded(b.id))
+            assertNull(library.embeddedDirection(b.id))
+            // Nor is it read in again for a book never opened.
+            library.carryOver(c.id, b, IntArray(0), 0, merge)
+            assertTrue(library.embedSeeded(b.id))
+        }
     }
 
     @Test

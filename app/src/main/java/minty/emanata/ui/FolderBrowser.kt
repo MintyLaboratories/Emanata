@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
@@ -54,7 +55,7 @@ import java.io.File
  * [listRoots]'s, listed again whenever a volume comes or goes ([volumesChanged]). Folders are read
  * in [scope] off the main thread; the dialog shows once the first folder is read,
  * and each later one replaces the list when it is read, a newer move winning over
- * an older one still reading. [forLocation] marks picking a root's Location:
+ * an older one still reading; going back up shows a list where it was left. [forLocation] marks picking a root's Location:
  * New then takes a warning color at a volume's root.
  */
 class FolderBrowser(
@@ -64,6 +65,7 @@ class FolderBrowser(
     private val forLocation: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
+    @SuppressLint("InflateParams") // A dialog's content has no parent yet.
     private val view: View = LayoutInflater.from(context).inflate(R.layout.dialog_folder_picker, null)
     private val crumbBar: CrumbBar = view.findViewById(R.id.picker_crumbs)
     private val home: ImageButton = view.findViewById(R.id.picker_home)
@@ -118,8 +120,14 @@ class FolderBrowser(
     /** Paths of the folders shown that are suggested. */
     private val suggested = HashSet<String>()
 
-    /** True from [toTop] until the list is laid out at its first row. */
-    private var topDue = false
+    /** Where the list is to be scrolled, from [scrollTo] until it is laid out there. */
+    private var due: Place? = null
+
+    /** The first row on screen, and how far down it starts. */
+    private class Place(val row: Int, val top: Int)
+
+    /** Where the list was as a folder in it was opened, by path: going back up shows it there. */
+    private val left = HashMap<String, Place>()
 
     private var dialog: AlertDialog? = null
 
@@ -134,7 +142,7 @@ class FolderBrowser(
         crumbBar.onCrumbClick = { open(Remotes.file(it.path)) }
         home.setOnClickListener { open(Remotes.file(storage)) }
         list.adapter = rows
-        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> topDue = false }
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> due = null }
         list.setOnItemClickListener { _, _, position, _ ->
             when (val row = rows.items[position]) {
                 is Row.Up -> up?.invoke()
@@ -144,10 +152,21 @@ class FolderBrowser(
         }
     }
 
-    /** Scrolls the list to its first row. */
-    private fun toTop() {
-        topDue = true
-        list.setSelection(0)
+    /** Scrolls the list to [place]; for null, to its first row. */
+    private fun scrollTo(place: Place?) {
+        val at = place ?: Place(0, 0)
+        due = at
+        list.setSelectionFromTop(at.row, at.top)
+    }
+
+    /** The place to show [dir] at, moving there from the folder shown: where it was left for one inside it, else none. */
+    private fun placeOf(dir: File): Place? {
+        val path = dir.absolutePath
+        val from = shown?.absolutePath ?: return null
+        if (from != path && Transfer.isWithin(path, from)) {
+            left[from] = due ?: Place(list.firstVisiblePosition, (list.getChildAt(0)?.top ?: 0) - list.paddingTop)
+        }
+        return if (from != path && Transfer.isWithin(from, path)) left.remove(path) else null
     }
 
     /** Drops the read and the search under way. */
@@ -198,10 +217,11 @@ class FolderBrowser(
         handler.removeCallbacks(showProgress)
         progress.visibility = View.INVISIBLE
         val path = dir.absolutePath
+        val place = placeOf(dir)
         shown = dir
         atVolumes = false
         bindRows(dir, folders.map { Row.Folder(it) })
-        toTop()
+        scrollTo(place)
         empty.text = failure ?: context.getString(R.string.picker_empty)
         empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
         crumbBar.show(Crumbs.of(path, crumbRoots))
@@ -264,7 +284,7 @@ class FolderBrowser(
         back.isEnabled = false
         suggested.clear()
         rows.items = volumes.map { Row.Volume(it) }
-        toTop()
+        scrollTo(null)
         empty.visibility = View.GONE
         crumbBar.show(listOf(Crumb(context.getString(R.string.picker_volumes), "", isRoot = true)))
         home.visibility = View.VISIBLE
@@ -351,7 +371,7 @@ class FolderBrowser(
         newFolderDialog = AlertDialog.Builder(context)
             .setTitle(R.string.menu_new_folder)
             .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
+            .setPositiveButton(R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
             .setNegativeButton(R.string.cancel, null)
             .showTyping(input)
     }
@@ -399,7 +419,7 @@ class FolderBrowser(
     private fun create(): AlertDialog {
         val d = AlertDialog.Builder(context)
             .setView(view)
-            .setPositiveButton(android.R.string.ok) { _, _ -> shown?.let { onPick(it.absolutePath) } }
+            .setPositiveButton(R.string.ok) { _, _ -> shown?.let { onPick(it.absolutePath) } }
             .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.picker_new, null)
             .create()
@@ -430,10 +450,10 @@ class FolderBrowser(
                 notifyDataSetChanged()
             }
 
-        /** A changed list keeps its scroll as last laid out, dropping one still due: [toTop] is asked again. */
+        /** A changed list keeps its scroll as last laid out, dropping one still [due], which is asked for again. */
         override fun notifyDataSetChanged() {
             super.notifyDataSetChanged()
-            if (topDue) list.setSelection(0)
+            due?.let { list.setSelectionFromTop(it.row, it.top) }
         }
 
         override fun getCount() = items.size

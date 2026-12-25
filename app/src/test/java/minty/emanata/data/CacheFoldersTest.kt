@@ -26,7 +26,7 @@ class CacheFoldersTest {
     /** What Clear cache leaves alone. */
     private val kept = mapOf(
         "cache/calibration" to "the pages calibration times, one of each size",
-        "cache/crop_src.png" to "the picture being cropped",
+        "cache/crop" to "the pictures being cropped",
         "cache/incoming" to "the document another app handed in, while it is read",
         "cache/shader-programs" to "the AI shaders' compiled programs, one file for each chain",
         "cache/shared" to "the page and thumbnail last shared, deleted at start",
@@ -147,7 +147,8 @@ class CacheFoldersTest {
             "DropDialog.kt: return listOf(File(context.applicationInfo.dataDir), context.filesDir, context.cacheDir).none { dir ->",
             "ViewerActivity.kt: val own = listOfNotNull(dataDir, externalCacheDir?.parentFile).map { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }",
             // Asks whether a book lies in there.
-            "ViewerActivity.kt: private fun handedIn(f: File): Boolean = f.absolutePath.startsWith(cacheDir.absolutePath + File.separator)"
+            "ViewerActivity.kt: private fun handedIn(f: File): Boolean = f.absolutePath.startsWith(cacheDir.absolutePath + File.separator)",
+            "ListActivity.kt: private fun isOwnCopy(path: String): Boolean = Transfer.isWithin(path, cacheDir.absolutePath)"
         )
         val found = sources.flatMap { (file, text) -> otherUses(text, taking).map { "$file: $it" } }
         assertEquals(known.sorted().joinToString("\n"), found.sorted().joinToString("\n"))

@@ -2,4 +2,12 @@
 <!-- The languages Android 13+ offers for the app in the system's settings: those shipped (TranslationsTest compares). -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="en-US" />
+    <locale android:name="es" />
+    <locale android:name="fr" />
+    <locale android:name="de" />
+    <locale android:name="pl" />
+    <locale android:name="uk" />
+    <locale android:name="ko" />
+    <locale android:name="ja" />
+    <locale android:name="zh-CN" />
 </locale-config>

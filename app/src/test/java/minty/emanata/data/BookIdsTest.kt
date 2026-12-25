@@ -10,6 +10,8 @@ import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.awaitUntil
+import minty.emanata.testing.refuseDatabase
+import minty.emanata.testing.refuseRows
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -192,6 +194,44 @@ class BookIdsTest {
         assertEquals(id, BookIds.known(file))
     }
 
+    /** Listed as it was, its ID read, then replaced by one as long: opened, it is the new file throughout. */
+    @Test
+    fun theEndsReadOfAFileReplacedSinceAreNotTakenForTheNewOnes() {
+        val shareDir = tmp.newFolder("share")
+        val old = File(shareDir, "a.cbz").apply { writeBytes(Random(5).nextBytes(200_000)); setLastModified(1_600_000_000_000) }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shareDir) }
+        val file = Remotes.list("/net/s1").single()
+        BookIds.of(file)
+        val new = Random(6).nextBytes(200_000)
+        old.writeBytes(new)
+        assertTrue(old.setLastModified(1_600_000_060_000))
+        RemoteChannel.open(file.path).use { channel ->
+            val read = ByteBuffer.allocate(new.size)
+            while (read.hasRemaining() && channel.read(read) >= 0) Unit
+            assertArrayEquals(new, read.array())
+        }
+    }
+
+    /** As folders swapped and swapped back: the ID read meanwhile is the other file's. */
+    @Test
+    fun theIdOfAFilePutInItsPlaceIsNotKeptForTheFileListed() {
+        val shareDir = tmp.newFolder("share")
+        val at = File(shareDir, "a.cbz")
+        fun put(seed: Int) {
+            at.writeBytes(Random(seed).nextBytes(100_000))
+            assertTrue(at.setLastModified(1_600_000_000_000 + seed * 60_000))
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shareDir) }
+        put(1)
+        val file = Remotes.list("/net/s1").single()
+        put(2)
+        val other = BookIds.of(file)
+        assertEquals(expected(Random(2).nextBytes(100_000)), other)
+        assertEquals("listed anew", other, BookIds.of(file))
+        put(1)
+        assertEquals(expected(Random(1).nextBytes(100_000)), BookIds.of(Remotes.list("/net/s1").single()))
+    }
+
     @Test
     fun oneFileIsHashedOnceHoweverManyAsk() {
         val shareDir = tmp.newFolder("share")
@@ -223,5 +263,32 @@ class BookIdsTest {
         assertEquals("volume:1234-ABCD", BookLocation.of("/storage/1234-ABCD/Comics/a.cbz"))
         assertEquals("volume:1234-ABCD", BookLocation.of("/mnt/media_rw/1234-ABCD/a.cbz"))
         assertEquals("share:s1", BookLocation.of("/net/s1/Comics/a.cbz"))
+    }
+
+    @Test
+    fun anIdIsFoundThoughTheIndexCannotStoreIt() {
+        val first = book("first.cbz", 100, seed = 1)
+        BookIds.of(first)
+        refuseRows(context, "book_ids.db", "ids")
+        val book = book("book.cbz", 200, seed = 2)
+        assertEquals(expected(book.readBytes()), BookIds.find(book))
+        assertEquals(expected(book.readBytes()), BookIds.known(book))
+        // Several at once, and moved.
+        val other = book("other.cbz", 300, seed = 3)
+        assertEquals(expected(other.readBytes()), BookIds.together { BookIds.of(other) })
+        BookIds.moved(first.path, first.path + ".old")
+        assertEquals(expected(first.readBytes()), BookIds.last(first.path + ".old"))
+        assertNull(BookIds.last(first.path))
+        BookIds.removed(first.path + ".old")
+        assertNull(BookIds.last(first.path + ".old"))
+    }
+
+    @Test
+    fun idsAreFoundThoughTheIndexCannotBeOpened() {
+        refuseDatabase(context, "book_ids.db")
+        BookIds.load()
+        val book = book("book.cbz", 200, seed = 2)
+        assertEquals(expected(book.readBytes()), BookIds.find(book))
+        assertEquals(expected(book.readBytes()), BookIds.known(book))
     }
 }

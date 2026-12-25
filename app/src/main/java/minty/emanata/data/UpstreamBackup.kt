@@ -1,12 +1,14 @@
 package minty.emanata.data
 
 import minty.emanata.reader.TapZones
+import minty.emanata.util.Formats
 import minty.emanata.util.Languages
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * Backups made by upstream ComicReader, read into today's settings and folder layouts.
- * Upstream kept books by path; [Library.importAll] keeps only their folders.
+ * Upstream kept books by path; only their folders are kept.
  */
 object UpstreamBackup {
     /** The app name upstream's backups carry. */
@@ -70,15 +72,20 @@ object UpstreamBackup {
      * [library] with upstream's folder layouts (mode, direction, fit and two-page, all kept
      * whenever a direction was chosen) in today's form: one whose mode, fit and two-page
      * match [defaults] keeps only its direction; one that differs keeps its whole layout.
+     * Of its favorites, the folders are left: those not named as a book.
      */
     fun library(library: JSONObject, defaults: ReaderLayout): JSONObject {
-        val series = library.optJSONObject(SERIES) ?: return library
-        val out = JSONObject()
+        val out = JSONObject(library.toString())
+        library.optJSONArray(FAVORITES)?.let { all ->
+            out.put(FAVORITES, JSONArray((0 until all.length()).map { all.optString(it, "") }.filterNot { Formats.isOpenable(it.substringAfterLast('/')) }))
+        }
+        val series = library.optJSONObject(SERIES) ?: return out
+        val layouts = JSONObject()
         for (k in series.keys()) {
             val o = series.optJSONObject(k) ?: continue
-            out.put(k, folderLayout(o, defaults).encode())
+            layouts.put(k, folderLayout(o, defaults).encode())
         }
-        return JSONObject(library.toString()).put(SERIES, out)
+        return out.put(SERIES, layouts)
     }
 
     /** Upstream's layout [o] for a folder, as [library] reads it. */
@@ -120,4 +127,7 @@ object UpstreamBackup {
 
     /** Where upstream's backup keeps folder layouts, by folder path. */
     private const val SERIES = "series"
+
+    /** Where it keeps the paths of favorite books and folders. */
+    private const val FAVORITES = "favorites"
 }

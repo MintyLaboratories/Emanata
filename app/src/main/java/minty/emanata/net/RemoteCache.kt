@@ -5,9 +5,11 @@ import minty.emanata.data.BookIds
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Local copies of files on shares, for what cannot be read in place: PDFs, loose images,
@@ -29,7 +31,7 @@ object RemoteCache {
     @Volatile
     var limitBytes: Long = DEFAULT_LIMIT_BYTES
 
-    /** Copies being written and page folders in use now, by path, each with its users, so trimming leaves them be. */
+    /** Copies being written or [held] and page folders in use now, by path, each with its users, so trimming leaves them be. */
     private val writing = HashMap<String, Int>()
 
     private fun hold(path: String) = synchronized(writing) { writing[path] = (writing[path] ?: 0) + 1 }
@@ -44,21 +46,24 @@ object RemoteCache {
     fun pagesIn(cacheDir: File) = File(cacheDir, PAGES_DIR)
 
     /**
-     * The folder pages unpacked from [file] are kept in, by its Book ID ([nameOf]), marked
+     * The folder pages unpacked from [file], listed at [stat], are kept in, by its Book ID ([nameOf]), and by when it was [modified] where given, marked
      * as just used and held from trimming until [release]d as often as asked for. Blocking:
      * an unseen file's ends are read.
      */
-    fun pagesOf(file: RemoteFile, cacheDir: File): File {
-        val stat = file.stat()
-        val dir = File(pagesIn(cacheDir), stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path))
+    fun pagesOf(file: RemoteFile, cacheDir: File, modified: Long? = null, stat: RemoteStat? = file.stat()): File {
+        val name = stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path)
+        val dir = File(pagesIn(cacheDir), if (modified == null) name else "$name.$modified")
         hold(dir.path)
         if (dir.isDirectory) touch(dir)
         return dir
     }
 
-    /** Lets trimming take [pages], a folder from [pagesOf], again, then trims what [cacheDir] keeps. */
+    /** Lets trimming take [pages], a folder from [pagesOf], again, an empty one going now, then trims what [cacheDir] keeps. */
     fun release(pages: File, cacheDir: File) {
-        letGo(pages.path)
+        synchronized(writing) {
+            letGo(pages.path)
+            if (pages.path !in writing) pages.delete()
+        }
         trim(dirIn(cacheDir))
     }
 
@@ -84,19 +89,37 @@ object RemoteCache {
         }
     }
 
+    /**
+     * Keeps [copy], a local copy, from trimming until closed, for a reader that opens it anew for each read; null when it
+     * is gone already.
+     */
+    fun held(copy: File): Closeable? {
+        hold(copy.path)
+        if (!copy.isFile) {
+            letGo(copy.path)
+            return null
+        }
+        val open = AtomicBoolean(true)
+        return Closeable { if (open.compareAndSet(true, false)) letGo(copy.path) }
+    }
+
     private fun whole(copy: File, stat: RemoteStat): Boolean = copy.isFile && (stat.size < 0 || copy.length() == stat.size)
 
     /**
      * The local copy of [file], fetched first when there is none: written aside and
      * renamed when whole. [progress] hears bytes done and the total; fetching stops,
-     * throwing, once [canceled] turns true. Blocking.
+     * throwing, once [canceled] turns true. A file found to be of another size as it opens, or of
+     * none told, as one replaced since its catalog listed it, or written over while it was read, is
+     * looked at anew, once. Blocking.
      */
     fun fetch(
         file: RemoteFile,
         cacheDir: File,
         canceled: () -> Boolean = { false },
         progress: (Long, Long) -> Unit = { _, _ -> }
-    ): File {
+    ): File = fetch(file, cacheDir, canceled, progress, again = true)
+
+    private fun fetch(file: RemoteFile, cacheDir: File, canceled: () -> Boolean, progress: (Long, Long) -> Unit, again: Boolean): File {
         val stat = file.fresh() ?: throw IOException("Not found: ${file.name}")
         val dir = dirIn(cacheDir)
         val target = copyOf(file, stat, dir, read = true)
@@ -113,6 +136,11 @@ object RemoteCache {
                 Remotes.open(file.path)
             } catch (e: LengthUnknown) {
                 null
+            }
+            if (stat.size >= 0 && opened?.length != stat.size) {
+                opened?.close()
+                if (again) return fetch(file, cacheDir, canceled, progress, again = false)
+                if (opened != null) throw IOException("Changed: ${file.name}")
             }
             // Read front to back in growing runs, the next fetched while one is written.
             if (opened == null) streamInto(part, file, stat, canceled, progress) else RemoteChannel(opened, minBlock = CHUNK_BYTES, toEnd = true).use { input ->
@@ -133,14 +161,18 @@ object RemoteCache {
                     }
                     if (done != size) throw IOException("Short read: ${file.name}")
                 }
+                if (!opened.isUnchanged()) {
+                    if (again) return fetch(file, cacheDir, canceled, progress, again = false)
+                    throw IOException("Changed: ${file.name}")
+                }
             }
             val named = idNamed(file, stat, part, target)
-            if (named != target && whole(named, stat)) {
-                // The same book, copied before from elsewhere.
+            if (whole(named, stat)) {
+                // The same book, copied before from elsewhere, or meanwhile.
                 touch(named)
                 return named
             }
-            if (!part.renameTo(named)) {
+            if (!part.renameTo(named) && !whole(named, stat)) {
                 named.delete()
                 if (!part.renameTo(named)) throw IOException("Could not store ${file.name}")
             }
@@ -183,28 +215,32 @@ object RemoteCache {
         var total = copies.sumOf { it.second } + pages.sumOf { it.second }
         for ((f, size) in (copies + pages).sortedBy { it.first.lastModified() }) {
             if (total <= maxBytes) break
-            if (f.deleteRecursively()) total -= size
+            if (deleteUnused(f)) total -= size
         }
     }
 
+    /** Deletes [f], a copy or a folder of kept pages, unless it is in use by now ([writing]); whether it did. */
+    private fun deleteUnused(f: File): Boolean = synchronized(writing) { f.path !in writing && f.deleteRecursively() }
+
     /**
      * The name [file]'s copy or kept pages go by: a hash of its Book ID, found by reading its
-     * ends when unknown and [read] says so; else of its path, size and time ([pathName]).
+     * ends when unknown and [read] says so; else, or found replaced then, of its path, size and time ([pathName]).
      */
     private fun nameOf(file: RemoteFile, stat: RemoteStat, read: Boolean): String {
         BookIds.load()
-        val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file) else null
+        val id = if (read) BookIds.find(file, stat) else BookIds.known(file.path, stat.size, stat.modified)
         return id?.let { nameOf(it) } ?: pathName(file.path, "${file.path}|${stat.size}|${stat.modified}")
     }
 
     /**
-     * Where [part], the whole copy of [file] just fetched, is kept: [target], unless that
-     * is named by path because the ID was unknown (a share sending files only whole is
-     * never read for it), in which case it is found from the copy and named by it.
+     * Where [part], the whole copy of [file] just fetched, is kept: [target], unless that is named by path as
+     * the ID was unknown (a share sending files only whole is never read for it), or the file was replaced after its
+     * ID was found: then the copy's own ID names it. A catalog may call its book by another ID than its file's.
      */
     private fun idNamed(file: RemoteFile, stat: RemoteStat, part: File, target: File): File {
-        val id = BookIds.known(file.path, stat.size, stat.modified) ?: try {
-            BookIds.ofCopy(file, stat.size, stat.modified, part)
+        val id = try {
+            BookIds.known(file.path, stat.size, stat.modified)?.takeIf { Remotes.isCatalog(file.path) || it == BookIds.peek(part) }
+                ?: BookIds.ofCopy(file, stat.size, stat.modified, part)
         } catch (e: IOException) {
             return target
         }
@@ -223,11 +259,10 @@ object RemoteCache {
      */
     fun forget(ids: Set<BookId>, cacheDir: File, shareId: String? = null) {
         val names = ids.mapTo(HashSet(), ::nameOf)
-        val busy = synchronized(writing) { writing.keys.toSet() }
         for (dir in listOf(dirIn(cacheDir), pagesIn(cacheDir))) {
             for (f in dir.listFiles().orEmpty()) {
                 val name = f.name.substringBefore('.')
-                if ((name in names || shareId != null && CacheFiles.ofShare(name, shareId)) && f.path !in busy) f.deleteRecursively()
+                if (name in names || shareId != null && CacheFiles.ofShare(name, shareId)) deleteUnused(f)
             }
         }
     }
@@ -243,5 +278,5 @@ object RemoteCache {
     }
 
     /** A file larger than the whole cache may hold. */
-    class TooLargeException(val size: Long, val limit: Long) : IOException("File of $size bytes exceeds the network cache ($limit bytes)")
+    class TooLargeException(val size: Long, limit: Long) : IOException("File of $size bytes exceeds the network cache ($limit bytes)")
 }

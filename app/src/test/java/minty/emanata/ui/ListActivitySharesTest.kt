@@ -1,10 +1,19 @@
 package minty.emanata.ui
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.launch
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
+import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookIds
+import minty.emanata.data.Bookmark
 import android.Manifest
 import android.app.Application
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -19,8 +28,11 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
+import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.Presence
+import minty.emanata.data.PresenceCheck
 import minty.emanata.data.ShareRemoval
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
@@ -34,17 +46,25 @@ import minty.emanata.files.ShareUpload
 import minty.emanata.files.UploadJournal
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.ServerFailure
 import minty.emanata.net.SecretBox
 import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareSpeeds
 import minty.emanata.net.ShareStore
 import minty.emanata.net.SpeedMeter
+import minty.emanata.reader.Fixtures
+import minty.emanata.testing.Xxh3Port
+import minty.emanata.testing.toggleFavorite
+import minty.emanata.testing.whileNotStored
+import minty.emanata.util.AppDispatchers
 import minty.emanata.util.CacheFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -58,6 +78,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.FutureTask
 import javax.crypto.spec.SecretKeySpec
 
 /** Network shares in the library: the location picker, browsing, failures and the share form. */
@@ -444,6 +465,27 @@ class ListActivitySharesTest {
         assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
     }
 
+    @Test
+    fun aShareThereIsNoRoomForKeepsTheFormOpenSayingSo() {
+        val activity = launch()
+        openSheet(activity)
+        addLocation(R.string.share_add)
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val password = dialog.findViewById<TextInputLayout>(R.id.share_password_layout)!!
+        dialog.findViewById<TextView>(R.id.share_path)!!.text = "nas.local/books"
+        fun saved(typed: String): String {
+            password.editText!!.setText(typed)
+            password.error = null
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the store's failure said") { password.error != null }
+            return password.error.toString()
+        }
+        whileNotStored(context, "shares") { for (typed in listOf("", "pw")) assertEquals("Couldn't save it; check the free space", saved(typed)) }
+        assertTrue(dialog.isShowing)
+        assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
+    }
+
     /** Taps Remove in the menu of "Share A" in the location picker. */
     private fun tapRemove(activity: ListActivity) {
         openSheet(activity)
@@ -521,14 +563,14 @@ class ListActivitySharesTest {
             assertEquals(context.getString(R.string.share_remove_in_use, "Share A"), ShadowToast.getTextOfLatestToast())
             assertEquals("nothing asked", null, ShadowDialog.getLatestDialog().findViewById<View>(R.id.dialog_check))
             // Started while the question was open.
-            assertFalse(ShareRemoval.remove(context, "s1", dropLists = true))
+            assertFalse(ShareRemoval.remove(context, "s1"))
             assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
             assertEquals(1, library.history().size)
         } finally {
             go.release()
             FileWork.reset()
         }
-        assertTrue(ShareRemoval.remove(context, "s1", dropLists = false))
+        assertTrue(ShareRemoval.remove(context, "s1"))
     }
 
     @Test
@@ -537,10 +579,49 @@ class ListActivitySharesTest {
         library.setRead(loose, true)
         val activity = launch()
         removeShare(activity, forget = true)
+        idleUntil("its lists forgotten") { !AskedWrites.busy }
         assertEquals(listOf("/books/attic"), library.favorites())
         assertEquals(0, library.history().size)
         assertEquals(0, library.bookmarks().size)
         assertTrue("read marks are not named, so they stay", library.isRead(loose.id))
+    }
+
+    @Test
+    fun aShareWhoseRemovalCannotBeStoredStays() {
+        val library = fillLibrary()
+        val activity = launch()
+        tapRemove(activity)
+        val confirm = ShadowDialog.getLatestDialog() as AlertDialog
+        confirm.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.isChecked = true
+        ShadowToast.reset()
+        whileNotStored(context, "shares") {
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+        }
+        idle()
+        assertEquals(context.getString(R.string.file_not_done), ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf("Share A"), ShareStore(context, box).all().map { it.name })
+        assertEquals(2, library.favorites().size)
+        assertEquals(1, library.history().size)
+    }
+
+    @Test
+    fun aStarStillOnItsWayAsItsShareIsRemovedIsForgottenToo() {
+        val library = fillLibrary()
+        val activity = launch()
+        val hold = CompletableDeferred<Unit>()
+        CoroutineScope(AppDispatchers.main).launch {
+            AskedWrites.make(AskedWrites.Kind.FAVORITES.at(listOf(loose.path)), read = { hold.await() }) { library.setFavorite(loose, true) }
+        }
+        try {
+            removeShare(activity, forget = true)
+        } finally {
+            hold.complete(Unit)
+        }
+        idleUntil("the star made") { !AskedWrites.busy }
+        idle()
+        assertEquals(listOf("/books/attic"), library.favorites())
+        assertEquals(0, library.history().size)
     }
 
     @Test
@@ -693,8 +774,48 @@ class ListActivitySharesTest {
         assertNotNull(activity)
     }
 
+    /** Listed before the share is asked, its books have no size yet: its answer brings it, and the order. */
+    @Test
+    fun historyOnAShareIsSortedBySizeOnceTheShareToldIt() {
+        val library = Library(context)
+        for ((i, book) in listOf("A small" to 10, "B large" to 1_000).withIndex()) {
+            File(tmp.root, "share/Series/${book.first}.cbz").writeBytes(ByteArray(book.second))
+            library.addHistory(minty.emanata.data.HistoryItem("/net/s1/Series/${book.first}.cbz", "${book.first}.cbz", 2, 10, 1000L + i, BookId(70L + i)))
+        }
+        Prefs(context).startupTab = Prefs.TAB_HISTORY
+        Prefs(context).setSort(Prefs.TAB_HISTORY, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        val entries = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+        assertEquals(listOf("B large.cbz" to 1_000L, "A small.cbz" to 10L), entries.map { it.name to it.size })
+    }
+
+    /** As after a restart, the folder's listing kept on disk says the books are there, not how large they are. */
+    @Test
+    fun booksOfAShareFolderListedInAnEarlierRunAreSortedBySizeToo() {
+        val library = Library(context)
+        for ((i, book) in listOf("A small" to 10, "B large" to 1_000).withIndex()) {
+            val (name, size) = book
+            File(tmp.root, "share/Series/$name.cbz").writeBytes(ByteArray(size))
+            val ref = BookRef(BookId(70L + i), "/net/s1/Series/$name.cbz")
+            library.addHistory(HistoryItem(ref.path, "$name.cbz", 2, 10, 1000L + i, ref.id))
+            library.addBookmark(Bookmark(ref.path, "$name.cbz", 1, "", 1000L + i, ref.id))
+            library.toggleFavorite(ref)
+        }
+        AppDispatchers.io.asExecutor().let { io -> FutureTask { Remotes.list("/net/s1/Series") }.also(io::execute).get() }
+        for (tab in listOf(Prefs.TAB_HISTORY, Prefs.TAB_FAVORITES, Prefs.TAB_BOOKMARKS)) {
+            Remotes.init(context)
+            assertEquals(setOf("001.cbz", "A small.cbz", "B large.cbz"), Remotes.cachedNames("/net/s1/Series"))
+            assertNull(Remotes.cachedStat("/net/s1/Series/B large.cbz"))
+            Prefs(context).startupTab = tab
+            Prefs(context).setSort(tab, TabSort(SortLevel(SortKey.SIZE)))
+            val entries = (launch().findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+            assertEquals("tab $tab", listOf("B large.cbz" to 1_000L, "A small.cbz" to 10L), entries.map { it.file.name to it.size })
+        }
+    }
+
     @Test
     fun aLostPasswordIsAskedForWithoutReplacingAFormBeingFilled() {
+        ShareStore(context, box).remove("s1")
         ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
         val activity = launch()
         openSheet(activity)
@@ -714,6 +835,46 @@ class ListActivitySharesTest {
         idle()
         assertTrue("the form being filled stays", typing === ShareDialog.find(activity))
         assertEquals("Half typed", (typing.dialog as AlertDialog).findViewById<TextView>(R.id.share_name)!!.text.toString())
+    }
+
+    @Test
+    fun aFolderRefusedIsListedOnceItsShareIsPutRight() {
+        ShareStore(context, box).remove("s1")
+        ShareStore(context, box).put(FakeRemoteFs.share().copy(password = "", passwordLost = true))
+        fake.refuse = RemoteException.Reason.DENIED
+        val activity = launch()
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.empty_retry).visibility)
+        val form = ShareDialog.find(activity)!!.dialog as AlertDialog
+        form.findViewById<TextView>(R.id.share_password)!!.text = "secret"
+        fake.refuse = null
+        form.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the form closed") { !form.isShowing }
+        idle()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.empty_view).visibility)
+        assertEquals(listOf("Loose.cbz", "Series"), rows(activity.findViewById(R.id.recycler)).sorted())
+    }
+
+    @Test
+    fun aBookInHistoryIsReachableOnceItsShareIsPutRight() {
+        Library(context).addHistory(HistoryItem("/net/s1/Loose.cbz", "Loose.cbz", 2, 10, 1000, BookId(0xf1)))
+        Prefs(context).startupTab = Prefs.TAB_HISTORY
+        PresenceCheck.Memo.shared.clear()
+        fake.offline = true
+        val activity = launch()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        fun offline(): Int {
+            assertEquals(listOf("Loose.cbz"), rows(recycler))
+            return recycler.getChildAt(0).findViewById<View>(R.id.offline).visibility
+        }
+        assertEquals(View.VISIBLE, offline())
+        fake.offline = false
+        ShareStore(context).put(FakeRemoteFs.share().copy(password = "another"))
+        activity.onSharesChanged()
+        idle()
+        assertEquals(View.GONE, offline())
     }
 
     /** The subtitle of the row titled [name]. */
@@ -766,5 +927,157 @@ class ListActivitySharesTest {
         activity.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
         idle()
         assertEquals(listOf("Added.cbz", "Loose.cbz", "Series"), rows(recycler).sorted())
+    }
+
+    /** Goes to the device, then to the share, its folder listed anew. */
+    private fun comeBack(activity: ListActivity) = listOf("Device", "Share A").forEach { name ->
+        openSheet(activity)
+        row(name).performClick()
+        idle()
+    }
+
+    @Test
+    fun booksOfAShareThatWentOutOfReachAreReadForTheirPagesOnceItIsBack() = assertPagesReadOnceBack { fake.offline = true }
+
+    @Test
+    fun booksABusyServerRefusedAreReadForTheirPagesOnceItAnswers() = assertPagesReadOnceBack { throw ServerFailure("HTTP 429") }
+
+    /** Books that could not be read, as [fails] has it when one is opened, are read once their share answers again. */
+    private fun assertPagesReadOnceBack(fails: () -> Unit) {
+        BookIds.hasher = Xxh3Port
+        try {
+            for (name in listOf("One", "Two")) Fixtures.zip(File(tmp.root, "share/$name.cbz"), Fixtures.entry("1.jpg"), Fixtures.entry("2.jpg"))
+            ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+            Remotes.init(context)
+            Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.LENGTH)))
+            var failed = false
+            fake.step = { what, _ ->
+                if (what.startsWith("open ")) {
+                    failed = true
+                    fails()
+                }
+            }
+            val activity = launch()
+            comeBack(activity)
+            assertTrue(failed)
+            fun pages() = listOf("One", "Two").map { name -> BookIds.last("/net/s1/$name.cbz")?.let { BookFactsCache(context).get(it) }?.pages }
+            assertEquals(listOf(null, null), pages())
+            fake.step = { _, _ -> }
+            fake.offline = false
+            Remotes.retry("s1")
+            comeBack(activity)
+            assertEquals(listOf(2, 2), pages())
+        } finally {
+            fake.step = { _, _ -> }
+            awaitLeftoverWork()
+            BookIds.reset()
+        }
+    }
+
+    @Test
+    fun historyAsksASharesFolderOnceThenForEachBookNotListedThere() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        for (i in 1..30) File(tmp.root, "share/Series/$i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        val library = Library(context)
+        for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get().also { shown = it }
+        idle()
+        val (lists, stats) = fake.lists to fake.stats
+        activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        assertEquals(1 to 10, fake.lists - lists to fake.stats - stats)
+        val entries = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+        assertEquals((31..40).map { "$it.cbz" }.toSet(), entries.filter { it.presence == Presence.MISSING }.map { it.name }.toSet())
+        assertEquals(30, entries.count { it.presence == Presence.PRESENT })
+    }
+
+    /** Every return lists the tab again. */
+    @Test
+    fun returningToATabAsksItsSharesNothingWhileTheirAnswersStand() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        for (i in 1..5) File(tmp.root, "share/Set $i").mkdirs()
+        for (i in 1..40) File(tmp.root, "share/Series/$i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        val library = Library(context)
+        for (i in 1..5) library.toggleFavoriteFolder("/net/s1/Set $i")
+        for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))
+        Prefs(context).groupFavorites = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
+        idle()
+        for (tab in listOf(1, 2)) {
+            val (lists, stats) = fake.lists to fake.stats
+            activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(tab)!!.select()
+            idle()
+            if (tab == 2) assertEquals("one listing for the folder's books", 1 to 0, fake.lists - lists to fake.stats - stats)
+            val tries = fake.tries
+            controller.pause().stop().start().resume()
+            idle()
+            assertEquals("tab $tab", tries, fake.tries)
+        }
+        // Asked for by the user, they are looked into again.
+        activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        idle()
+        val tries = fake.tries
+        shadowOf(activity).clickMenuItem(R.id.menu_refresh)
+        idle()
+        assertTrue(fake.tries > tries)
+    }
+
+    @Test
+    fun aFolderCountedAsCleanUpOpensIsCountedAgain() {
+        val book = File(tmp.root, "share/A large/Set/1.cbz").apply { parentFile!!.mkdirs() }.apply { writeBytes(ByteArray(1_000)) }
+        File(tmp.root, "share/B small/1.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(100))
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        Prefs(context).similarShares = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
+        idle()
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        val counting = java.util.concurrent.CountDownLatch(1)
+        val deleted = java.util.concurrent.CountDownLatch(1)
+        // Only a count looks into the folder's own folders.
+        fake.step = { what, done ->
+            if (done && what == "list A large/Set" && counting.count > 0) {
+                counting.countDown()
+                deleted.await()
+            }
+        }
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE).let { if (it.descending) it else it.flip() }))
+        controller.pause().stop().start().resume()
+        idleUntil("the folder being counted") { counting.count == 0L }
+        val counted = activity.factsJob!!
+        activity.invalidateOptionsMenu()
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(activity).clickMenuItem(R.id.menu_dupes)
+        assertTrue(book.delete())
+        deleted.countDown()
+        idleUntil("the count over") { counted.isCompleted }
+        controller.pause().stop().start().resume()
+        idle()
+        assertEquals(listOf("B small", "A large"), rows(activity.findViewById(R.id.recycler)).filter { it in setOf("A large", "B small") })
+    }
+
+    @Test
+    fun foldersOfAShareThatWasOutOfReachAreSortedByTheirSizeOnceItIsBack() {
+        for ((name, size) in listOf("A small" to 10, "B large" to 1_000)) File(tmp.root, "share/$name/1.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(size))
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        val activity = launch()
+        comeBack(activity)
+        fun folders() = rows(activity.findViewById(R.id.recycler)).filter { it in setOf("A small", "B large") }
+        assertEquals(listOf("A small", "B large"), folders())
+        fake.offline = true
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE).let { if (it.descending) it else it.flip() }))
+        comeBack(activity)
+        assertEquals(listOf("A small", "B large"), folders())
+        fake.offline = false
+        Remotes.retry("s1")
+        comeBack(activity)
+        assertEquals(listOf("B large", "A small"), folders())
     }
 }

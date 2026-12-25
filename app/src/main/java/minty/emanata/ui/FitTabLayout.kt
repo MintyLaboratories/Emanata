@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.AttributeSet
 import android.widget.TextView
@@ -26,6 +27,7 @@ class FitTabLayout @JvmOverloads constructor(
     private var styledPad = -1
 
     /** The tab text's style, as the tabs' own text would take it. */
+    @SuppressLint("CustomViewStyleable") // The attributes are TabLayout's, read as it reads them.
     private val textStyle = context.obtainStyledAttributes(
         attrs, com.google.android.material.R.styleable.TabLayout, defStyleAttr, com.google.android.material.R.style.Widget_Design_TabLayout
     ).use { it.getResourceId(com.google.android.material.R.styleable.TabLayout_tabTextAppearance, 0) }

@@ -41,7 +41,8 @@ internal object UpscaleRuns {
             val downloads = upscale.chains.values.flatMap { it.models + it.alternates }.map { it.id }.distinct().filter { ModelDownloads.job(it) != null }
             kept.keep(UpscaleJournal.Run(books + dirs, upscale.quality, upscale.effort, inPlace, skipHidden, embed?.reviewed, downloads))
         }, FileJobs.Looks.executor)
-        queue(kept, paths + folders.map { it.folder }) { p ->
+        val dirPaths = folders.map { it.folder }
+        queue(kept, paths + dirPaths, jobs.staying(paths, inPlace) + dirPaths) { p ->
             // What the run does is told of what is kept of it.
             runCatching { keeping.get() }
             kept.starts()
@@ -52,7 +53,8 @@ internal object UpscaleRuns {
     /**
      * Queues the runs the app was stopped in the middle of, as they were asked for, for what
      * they had not done: finished pages are found again, a book changed or gone since is left
-     * out and said, and models still downloading then are downloaded on. One the app was
+     * out and said, and models still downloading then are downloaded on. A folder whose book was
+     * just put in place is done with first ([FileJobs.finishFolder]), and one that stays told of. One the app was
      * stopped in [MAX_TRIES] times without finishing a page is only told of. Blocking.
      */
     fun resume(context: Context, jobs: FileJobs) {
@@ -60,23 +62,31 @@ internal object UpscaleRuns {
         // Their books' data first, where a new file just took its place.
         jobs.recover()
         for (l in left) {
-            val items = l.run.items.filterNot(jobs::upscaledAt)
+            val (made, items) = l.run.items.partition(jobs::upscaledAt)
+            for (item in made) {
+                finish(jobs, item)
+                l.job.done(item.path)
+            }
             if (items.isEmpty()) {
                 l.job.end()
                 continue
             }
+            val (books, dirs) = items.partition { it.folder == null }
+            val originals = jobs.staying(books.map { it.path }, l.run.inPlace) + dirs.map { it.path }
             if (l.tries >= MAX_TRIES) {
-                queue(l.job, items.map { it.path }) { FileWork.Outcome.Failed(UpscaleStopped(UpscaleStopped.Why.APP_STOPPED), 0, items.size) }
+                queue(l.job, items.map { it.path }, originals) {
+                    FileJobs.WaitingDeletes.left(originals)
+                    FileWork.Outcome.Failed(UpscaleStopped(UpscaleStopped.Why.APP_STOPPED), 0, items.size)
+                }
                 continue
             }
             val store = ModelStore.of(context)
             // Asked for and confirmed before.
             for (id in l.run.downloads) (Models.byId(id) as? FileSet)?.let { ModelDownloads.start(store, it, optional = true, confirmed = true) }
-            val (books, dirs) = items.partition { it.folder == null }
             // Left out where a model is no longer known: the pages would come out otherwise than those finished.
             val chains = items.mapNotNull { item -> UpscaleChain.of(item.models, item.over)?.let { item.path to it } }.toMap()
             val plans = dirs.map { d -> d.folder!!.let { FileJobs.PackPlan(d.path, it.name, unusual = it.unusual, unusualToo = it.unusualToo, keepFolder = it.keep) } }
-            queue(l.job, items.map { it.path }) { p ->
+            queue(l.job, items.map { it.path }, originals) { p ->
                 l.job.starts()
                 jobs.upscale(
                     books.map { it.path }, FileJobs.Upscale(chains, l.run.quality, l.run.effort), l.run.inPlace, l.run.skipHidden, chosen(books), p,
@@ -86,13 +96,28 @@ internal object UpscaleRuns {
         }
     }
 
+    /** Finishes the folder [item] names ([FileJobs.finishFolder]); where it stays though it should have gone, an operation tells why, its book counted as made. */
+    private fun finish(jobs: FileJobs, item: UpscaleJournal.Item) {
+        val why = try {
+            jobs.finishFolder(item)
+        } catch (e: Exception) {
+            e
+        } ?: return
+        FileWork.start(FileWork.Kind.UPSCALE, File(item.path).name, paths = listOf(item.path)) { FileWork.Outcome.Failed(why, 1, 1) }
+    }
+
     /** What was at each of [items] when they were chosen, as [FileJobs.look] told it. */
     private fun chosen(items: List<UpscaleJournal.Item>): Future<List<Result<Node?>>> =
         CompletableFuture.completedFuture(items.map { item -> item.was?.let { Result.success(it) } ?: Result.failure(IOException("Not known")) })
 
-    /** Queues [work] on the items at [paths], [kept] until it ends; not when an [Error] ends the app with it. */
-    private fun queue(kept: UpscaleJournal.Job, paths: List<String>, work: (FileWork.Progress) -> FileWork.Outcome) {
-        fun unrun() = 0.also { kept.end() }
+    /** Queues [work] on the items at [paths], [kept] until it ends; not when an [Error] ends the app with it. Canceled before, it leaves [originals] without a new file ([FileJobs.WaitingDeletes]). */
+    private fun queue(kept: UpscaleJournal.Job, paths: List<String>, originals: List<String>, work: (FileWork.Progress) -> FileWork.Outcome) {
+        val asked = FileWork.nextOrder()
+        fun unrun(): Int {
+            kept.end()
+            FileJobs.WaitingDeletes.left(originals, asked)
+            return 0
+        }
         FileWork.start(FileWork.Kind.UPSCALE, File(paths.first()).name, paths.size, unrun = ::unrun, canceled = kept::end, paths = paths) { p ->
             val outcome = try {
                 work(p)

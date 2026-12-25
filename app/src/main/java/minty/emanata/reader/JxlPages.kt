@@ -74,8 +74,7 @@ object JxlPages {
     }
 
     /**
-     * [placement] for a region decode ([LibJxl.region]); off ([enabled]), one unpinned thread,
-     * as region decodes ran before this path.
+     * [placement] for a region decode ([LibJxl.region]); off ([enabled]), one unpinned thread.
      */
     internal fun regionPlacement(urgent: Boolean): Pair<Int, Long> = if (enabled) placement(urgent) else 1 to 0L
 

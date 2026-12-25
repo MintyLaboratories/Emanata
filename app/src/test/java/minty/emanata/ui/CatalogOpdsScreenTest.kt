@@ -29,10 +29,12 @@ import minty.emanata.net.AesGcmBox
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.OpdsAddress
 import minty.emanata.net.Remotes
+import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareStore
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileNotStored
 import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -264,6 +266,69 @@ class CatalogOpdsScreenTest {
         settle()
         assertEquals(listOf("Book 2"), titles())
         assertFalse("searched again from its results", screen.model.top.isFolder)
+    }
+
+    @Test
+    fun aListLeftBeforeItWasListedAgainIsListedOnReturn() {
+        pages("/shelf", comic(1), comic(2))
+        server.feed("", "Books", server.place("Shelf", "/shelf"))
+        server.feed("/find", "Found", comic(2))
+        server.search()
+        add()
+        launch()
+        tap("Shelf")
+        idleUntil("its second page") { titles().size == 2 }
+        settle()
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        pages("/shelf", comic(3), comic(1), comic(2))
+        val newer = web.answerOf("books.example", "/opds/shelf")
+        val gate = CountDownLatch(1)
+        web.on("books.example", "/opds/shelf") { gate.await(); newer(it) }
+        try {
+            grid.findViewHolderForAdapterPosition(0)!!.itemView.performClick()
+            idleUntil("the list as kept") { titles() == listOf("Book 1", "Book 2") }
+            assertTrue(screen.model.top.loading)
+            screen.search("2")
+            idleUntil("the search") { titles() == listOf("Book 2") }
+        } finally {
+            gate.countDown()
+        }
+        settle()
+        screen.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+        repeat(5) { settle() }
+        assertEquals(listOf("Book 3", "Book 1", "Book 2"), titles())
+    }
+
+    @Test
+    fun aListLeftWhileItIsRefreshedIsListedOnReturn() {
+        pages("/shelf", comic(1), comic(2))
+        server.feed("", "Books", server.place("Shelf", "/shelf"))
+        server.feed("/find", "Found", comic(2))
+        server.search()
+        add()
+        launch()
+        tap("Shelf")
+        idleUntil("its second page") { titles().size == 2 }
+        settle()
+        pages("/shelf", comic(3), comic(1), comic(2))
+        val newer = web.answerOf("books.example", "/opds/shelf")
+        val gate = CountDownLatch(1)
+        web.on("books.example", "/opds/shelf") { gate.await(); newer(it) }
+        try {
+            screen.model.refresh()
+            assertTrue(screen.model.top.loading)
+            screen.search("2")
+            idleUntil("the search") { titles() == listOf("Book 2") }
+        } finally {
+            gate.countDown()
+        }
+        settle()
+        screen.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+        repeat(5) { settle() }
+        assertEquals(listOf("Book 3", "Book 1", "Book 2"), titles())
     }
 
     @Test
@@ -547,6 +612,33 @@ class CatalogOpdsScreenTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(true, false, true), (0..2).map(adapter::isWide))
         assertEquals(listOf(false, false, true), (0..2).map(adapter::isFoot))
+    }
+
+    @Test
+    fun theFormSaysWhetherThereWasNoRoomOrThePasswordCannotBeSealed() {
+        server.feed("", "Books", server.place("All", "/all"))
+        add("ann", "secret")
+        launch()
+        fun failure(): String {
+            CatalogDialog.show(screen, "s1")
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = form()!!
+            dialog.type(R.id.catalog_name, "Comics")
+            dialog.save()
+            idleUntil("the failure said") { dialog.layout(R.id.catalog_password_layout).error != null }
+            assertTrue(dialog.isShowing)
+            return dialog.layout(R.id.catalog_password_layout).error.toString().also {
+                dialog.dismiss()
+                idleUntil("the form closed") { form() == null }
+            }
+        }
+        assertEquals(context.getString(R.string.share_not_stored), whileNotStored(context, "shares", ::failure))
+        val box = ShareStore.defaultBox
+        ShareStore.defaultBox = object : SecretBox by box {
+            override fun seal(plain: ByteArray): ByteArray = throw java.security.GeneralSecurityException("keystore")
+        }
+        assertEquals(context.getString(R.string.share_save_failed), failure())
+        assertEquals("Books", store.get("s1")!!.name)
     }
 
     @Test

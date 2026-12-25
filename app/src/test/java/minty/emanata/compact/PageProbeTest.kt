@@ -109,6 +109,14 @@ class PageProbeTest {
             ByteBuffer.wrap(it, 18, 8).order(ByteOrder.LITTLE_ENDIAN).putInt(1200).putInt(-1700)
         }
         assertArrayEquals(intArrayOf(1200, 1700), PageProbe.sizeOf(bmp))
+        // OS/2's header gives its sizes in 16 bits, then the planes and bits.
+        val old = ByteArray(26).also {
+            it[0] = 'B'.code.toByte()
+            it[1] = 'M'.code.toByte()
+            ByteBuffer.wrap(it, 14, 12).order(ByteOrder.LITTLE_ENDIAN).putInt(12).putShort(1200).putShort(1700).putShort(1).putShort(24)
+        }
+        assertArrayEquals(intArrayOf(1200, 1700), PageProbe.sizeOf(old))
+        assertArrayEquals(intArrayOf(1200, 1700), PageProbe.shownSize(old))
         assertNull(PageProbe.sizeOf("GIF89a....".toByteArray()))
     }
 

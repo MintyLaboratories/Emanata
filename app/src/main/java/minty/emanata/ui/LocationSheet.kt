@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.ActivityNotFoundException
 import android.net.Uri
@@ -55,7 +56,7 @@ import minty.emanata.util.AppDispatchers
  * tries it again, a long press edits or removes it, or sets its Location
  * ([Prefs.locationStart]). A long press on the device sets its Location or renames it.
  * Tapping a root hands it to the [Host] activity. [update] redraws an open sheet as
- * drives and shares come and go; the sheet comes back after a rotation. Free space
+ * drives and shares come and go; the sheet comes back after a rotation, with the name being typed. Free space
  * is read off the main thread and kept ([LocationSpace]): a share's shows as kept and
  * is asked over the network only when that is over an hour old.
  */
@@ -79,6 +80,12 @@ class LocationSheet : BottomSheetDialogFragment() {
     /** The rows shown, for tests. */
     internal val shownRoots = ArrayList<StorageRoot>()
 
+    /** The dialog asking for the device's name, and its field. */
+    private var naming: Pair<AlertDialog, EditText>? = null
+
+    /** What was typed there before the screen was made again, until it is asked for again. */
+    private var typed: String? = null
+
     val isShowing: Boolean get() = dialog?.isShowing == true
 
     private val host: Host? get() = activity as? Host
@@ -86,6 +93,7 @@ class LocationSheet : BottomSheetDialogFragment() {
     /** The system's folder picker; what it gives is added as a folder from another app. */
     private val pickTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> tree?.let { addTree(it) } }
 
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.sheet_locations, null)
         list = view.findViewById(R.id.locations_list)
@@ -98,13 +106,28 @@ class LocationSheet : BottomSheetDialogFragment() {
         }
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        typed = savedInstanceState?.getString(STATE_TYPED)
+    }
+
     override fun onStart() {
         super.onStart()
         host?.let { fill(it.locationRoots) }
+        typed?.let(::renameDevice)
+        typed = null
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val now = naming?.takeIf { (dialog, _) -> dialog.isShowing }?.second?.text?.toString() ?: typed
+        now?.let { outState.putString(STATE_TYPED, it) }
     }
 
     override fun onDestroyView() {
         cancelSpace()
+        // The name goes on being asked for when only the sheet closes.
+        if (!isRemoving) naming?.first?.dismiss()
         list = null
         super.onDestroyView()
     }
@@ -167,6 +190,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             }
             details += detail
             row.isActivated = root.path == current
+            row.isSelected = root.path == current
             row.setOnClickListener {
                 val picked = host
                 dismissAllowingStateLoss()
@@ -242,8 +266,11 @@ class LocationSheet : BottomSheetDialogFragment() {
         val share = Catalogs.archive(owner)
         val app = owner.applicationContext
         owner.lifecycleScope.launch {
-            withContext(NonCancellable + AppDispatchers.io) { ShareStore(app).put(share) }
-            (owner as? Host)?.onSharesChanged()
+            val added = withContext(NonCancellable + AppDispatchers.io) { runCatching { ShareStore(app).put(share) } }
+            added.onSuccess { (owner as? Host)?.onSharesChanged() }.onFailure {
+                Log.w(TAG, "Adding a catalog failed", it)
+                Toast.makeText(owner, R.string.file_not_done, Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -276,31 +303,31 @@ class LocationSheet : BottomSheetDialogFragment() {
             .show()
     }
 
-    /** Asks for the device's name; blank goes back to "Device". */
-    private fun renameDevice() {
+    /** Asks for the device's name; blank goes back to "Device". [typed] is what was in the field already. */
+    private fun renameDevice(typed: String? = null) {
         val context = requireContext()
         val prefs = Prefs(context)
         val input = EditText(context).apply {
             id = R.id.location_name
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             hint = context.getString(R.string.root_device)
-            setText(prefs.deviceName)
-            selectAll()
+            setText(typed ?: prefs.deviceName)
+            if (typed == null) selectAll() else setSelection(length())
         }
         val pad = resources.getDimensionPixelSize(R.dimen.space_5)
         val container = LinearLayout(context).apply {
             setPadding(pad, pad / 2, pad, 0)
             addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        AlertDialog.Builder(context)
+        naming = AlertDialog.Builder(context)
             .setTitle(R.string.menu_rename)
             .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setPositiveButton(R.string.ok) { _, _ ->
                 prefs.deviceName = input.text.toString()
                 host?.onSharesChanged()
             }
             .setNegativeButton(R.string.cancel, null)
-            .showTyping(input)
+            .showTyping(input) to input
     }
 
     /** "Location…", naming where [root] opens when that is not its top. */
@@ -378,13 +405,20 @@ class LocationSheet : BottomSheetDialogFragment() {
                 owner.lifecycleScope.launch {
                     // Finishes even when the screen closes meanwhile.
                     withContext(NonCancellable) {
-                        val removed = withContext(AppDispatchers.io) { ShareRemoval.remove(app, id, dropLibrary) }
+                        val removed = withContext(AppDispatchers.io) { runCatching { ShareRemoval.remove(app, id) } }.getOrElse {
+                            Log.w(TAG, "Removing a location failed", it)
+                            Toast.makeText(app, R.string.file_not_done, Toast.LENGTH_SHORT).show()
+                            return@withContext
+                        }
                         when {
                             owner.isDestroyed -> Unit
                             removed -> (owner as? Host)?.onSharesChanged()
                             else -> inUse()
                         }
-                        if (removed) withContext(AppDispatchers.io) { ShareRemoval.clearCaches(app, id) }
+                        if (removed) {
+                            if (dropLibrary) ShareRemoval.forgetLists(app, id)
+                            withContext(AppDispatchers.io) { ShareRemoval.clearCaches(app, id) }
+                        }
                     }
                 }
             }
@@ -395,6 +429,7 @@ class LocationSheet : BottomSheetDialogFragment() {
     companion object {
         private const val TAG = "locations"
         private const val ARG_CURRENT = "current"
+        private const val STATE_TYPED = "typed"
 
         /**
          * Opens the sheet over [activity], which must be a [Host], with [current] highlighted;

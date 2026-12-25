@@ -1,5 +1,6 @@
 package minty.emanata.util
 
+import android.icu.util.ULocale
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
@@ -38,9 +39,12 @@ object Languages {
 
     fun of(tags: List<String>): List<Language> = known.filter { it.tag in tags }
 
-    /** The one of [languages] that [locale] asks for: its own tag, else its language in any region; null for none. */
+    /** The one of [languages] that [locale] asks for: its own tag, else its language and script in any region; null for none. */
     fun matching(locale: Locale, languages: List<Language> = shipped): Language? =
-        languages.firstOrNull { it.tag == locale.toLanguageTag() } ?: languages.firstOrNull { Locale.forLanguageTag(it.tag).language == locale.language }
+        languages.firstOrNull { it.tag == locale.toLanguageTag() } ?: languages.firstOrNull { written(Locale.forLanguageTag(it.tag)) == written(locale) }
+
+    /** [locale]'s language and the script it is written in, the usual one unless it names another. */
+    private fun written(locale: Locale): Pair<String, String> = ULocale.addLikelySubtags(ULocale.forLocale(locale)).let { it.language to it.script }
 
     /** [language] as the setting lists it: "English (Simplified)   en-US" with the mark smaller, "Deutsch*" for a machine translation. */
     fun label(language: Language): CharSequence {

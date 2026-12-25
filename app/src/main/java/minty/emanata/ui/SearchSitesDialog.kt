@@ -1,7 +1,9 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -24,15 +26,43 @@ import minty.emanata.util.listed
  * deletes it), a handle to drag it into place, and Add. Every change is written at once.
  */
 object SearchSitesDialog {
+    private const val STATE_SITE = "site"
+    private const val STATE_FORM = "form"
 
     /** The enabled sites' names, e.g. "AniList, Goodreads"; "None" without any. */
     fun summary(context: Context, prefs: Prefs): String =
         prefs.searchSites.enabled.listed(context) { it.name }.ifEmpty { context.getString(R.string.toolbar_buttons_none) }
 
-    /** Shows the setting; [onDismiss] runs when it closes. */
-    fun show(context: Context, prefs: Prefs, onDismiss: () -> Unit = {}): AlertDialog {
+    /** The setting's dialogs open now, so what is typed in a site's form outlives the screen being made again. */
+    class Open {
+        internal var list: AlertDialog? = null
+        internal var form: AlertDialog? = null
+
+        /** The site [form] is for; null for a new one. */
+        internal var site: Int? = null
+
+        /** The form as filled in, for [show]; null without one open. */
+        fun save(): Bundle? = form?.takeIf { it.isShowing }?.let { form ->
+            Bundle().apply {
+                site?.let { putInt(STATE_SITE, it) }
+                putBundle(STATE_FORM, form.onSaveInstanceState())
+            }
+        }
+
+        fun close() {
+            form?.dismiss()
+            list?.dismiss()
+        }
+    }
+
+    /** Shows the setting, noting its dialogs in [open], with the form [left] open ([Open.save]) if any; [onDismiss] runs when it closes. */
+    fun show(context: Context, prefs: Prefs, open: Open = Open(), left: Bundle? = null, onDismiss: () -> Unit = {}): AlertDialog {
         val adapter = Rows(prefs)
-        adapter.onEdit = { at -> editor(context, prefs, at) { adapter.notifyDataSetChanged() } }
+        fun edit(site: Int?) {
+            open.site = site
+            open.form = editor(context, prefs, site) { adapter.notifyDataSetChanged() }
+        }
+        adapter.onEdit = ::edit
         val list = adapter.order.list(context, R.id.search_sites_list, adapter, context.getText(R.string.search_sites_note))
         val dialog = AlertDialog.Builder(context)
             .setTitle(R.string.pref_search_sites)
@@ -42,8 +72,11 @@ object SearchSitesDialog {
             .setOnDismissListener { onDismiss() }
             .show()
         // Add keeps this dialog open.
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-            editor(context, prefs, null) { adapter.notifyDataSetChanged() }
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { edit(null) }
+        open.list = dialog
+        left?.getBundle(STATE_FORM)?.let { form ->
+            edit(if (left.containsKey(STATE_SITE)) left.getInt(STATE_SITE) else null)
+            open.form?.onRestoreInstanceState(form)
         }
         return dialog
     }
@@ -52,6 +85,7 @@ object SearchSitesDialog {
      * The form for the site at [index], or a new one when null: Save checks the name and URL
      * ([SearchSites.problem]) and stays open on a problem; Delete removes an existing site. [changed] runs after either.
      */
+    @SuppressLint("SetTextI18n") // The start of an address.
     fun editor(context: Context, prefs: Prefs, index: Int?, changed: () -> Unit): AlertDialog {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_search_site, null)
         val nameLayout = view.findViewById<TextInputLayout>(R.id.search_site_name_layout)
@@ -95,6 +129,7 @@ object SearchSitesDialog {
             if (problem != null) return@setOnClickListener
             val site = SearchSite(n, u, old?.enabled ?: true, seriesOnly.isChecked)
             prefs.searchSites = if (at != null && old != null) sites.replaced(at, site) else sites.added(site)
+            if (old != null && old.name != n) DropDialog.followSite(context, prefs, old.name, n)
             changed()
             dialog.dismiss()
         }

@@ -16,8 +16,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CancellationException
 import kotlin.math.abs
 
 /** [Decoders] against the real platform decoders (Robolectric native graphics). */
@@ -65,6 +67,18 @@ class DecodersPlatformTest {
         val bitmap = Decoders.decode(file(encoded(400, 300, Bitmap.CompressFormat.JPEG)), Target(150, 150))
         assertEquals(150, bitmap.width)
         assertEquals(113, bitmap.height)
+    }
+
+    @Test
+    fun aPageNoLongerWantedIsNotLoggedAsFailed() {
+        val book = Fixtures.zip(File(temp.root, "book.cbz"), Fixtures.entry("1.png", encoded(400, 300, Bitmap.CompressFormat.PNG)), Fixtures.entry("2.png", ByteArray(9)))
+        ArchiveSource(ArchiveReader.open(book, "UTF-8")!!).use { source ->
+            ShadowLog.clear()
+            assertThrows(CancellationException::class.java) { Cancellation.during({ true }) { source.loadPage(0, Target(150, 150)) } }
+            assertEquals(emptyList<String>(), ShadowLog.getLogsForTag("ArchiveSource").map { it.msg })
+            assertThrows(Exception::class.java) { source.loadPage(1, Target(150, 150)) }
+            assertEquals(1, ShadowLog.getLogsForTag("ArchiveSource").size)
+        }
     }
 
     /** A [w] x [h] PNG with a diagonal color ramp and a soft alpha edge. */

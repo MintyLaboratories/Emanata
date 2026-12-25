@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.files.ShareSpace
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveEntry
@@ -43,9 +44,9 @@ object PackFolders {
             if (it is RemoteFile) filesOf(it) else if (it.isDirectory) it.walkTopDown().filter { f -> f.isFile }.toList() else listOf(it)
         }
 
-        /** [file], or the files in that folder on a share, linked folders left out; throws when the share does not list one. */
+        /** [file], or the files in that folder on a share, linked folders left out; throws when the share does not list one whole. */
         private fun filesOf(file: RemoteFile): List<File> =
-            if (!file.isDirectory) listOf(file) else if (isLink(file)) emptyList() else file.entries().flatMap(::filesOf)
+            if (!file.isDirectory) listOf(file) else if (isLink(file)) emptyList() else ShareSpace.wholeOf(file.path).flatMap(::filesOf)
     }
 
     /** OS litter beside the images, left out and removed with the folder. */

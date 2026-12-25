@@ -75,6 +75,7 @@ class NameMatchTest {
         assertEquals(ADJACENT, rank("istanbul zorp", "İSTANBUL_Zorp.cbz"))
         // Combining diacritics go in every script.
         assertEquals("и е", NameMatch.normalize("й ё"))
+        assertEquals("гудзик", NameMatch.normalize("Ґудзик"))
         assertEquals("αθηνα", NameMatch.normalize("Αθήνα"))
     }
 

@@ -3,6 +3,8 @@ package minty.emanata.data
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.AiPicks
+import minty.emanata.ai.ChainKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -79,5 +81,64 @@ class LibraryRemoveTest {
         assertTrue(library.history().isEmpty())
         assertTrue(library.bookmarks().isEmpty())
         assertEquals(3, library.favoriteItems().size)
+    }
+
+    @Test
+    fun aMovedFolderKeepsItsOwnDataOverWhatIsLeftOfOneGone() {
+        val new = "/storage/emulated/0/Comics/Another"
+        // In either order: which was kept first tells nothing.
+        for (first in listOf(folder, new)) {
+            library.clearFavorites()
+            for (f in listOf(folder, new)) library.setFolderLayout(f, null)
+            for (f in listOf(first, if (first == folder) new else folder)) {
+                library.toggleFavoriteFolder(f)
+                library.setFolderLayout(f, FolderLayout.Direction(if (f == folder) "rtl" else "ttb"))
+            }
+            library.replacePath(folder, new)
+            assertEquals(listOf(new), library.favorites())
+            assertEquals("rtl", library.folderLayout(new)?.dir)
+            assertEquals(null, library.folderLayout(folder))
+        }
+    }
+
+    /** As once the app was stopped before it was told that this was done. */
+    @Test
+    fun aFolderRePointedAgainKeepsWhatItHas() {
+        val new = "/storage/emulated/0/Comics/Another"
+        library.clearFavorites()
+        library.toggleFavoriteFolder(folder)
+        library.setFolderLayout(folder, FolderLayout.Direction("rtl"))
+        library.replacePath(folder, new, again = true)
+        // Kept for one kind only, the other re-pointed before.
+        library.setFolderRead(folder, true)
+        for (n in 1..2) library.replacePath(folder, new, again = true)
+        assertEquals(listOf(new), library.favorites())
+        assertEquals("rtl", library.folderLayout(new)?.dir)
+        assertEquals(listOf(true, false), listOf(new, folder).map(library::isFolderRead))
+    }
+
+    @Test
+    fun aMovedFolderTakesNothingOfOneGoneThatHadItsNewName() {
+        val new = "/storage/emulated/0/Comics/Another"
+        val beside = "$new Two"
+        library.clearFavorites()
+        val all = listOf(new, "$new/Inside", beside)
+        for (f in all) {
+            library.toggleFavoriteFolder(f)
+            library.setFolderLayout(f, FolderLayout.Direction("rtl"))
+            library.setFolderTallStrip(f, true)
+            library.setFolderRead(f, true)
+            library.setFolderChainKind(f, ChainKind.MANGA)
+            library.setFolderDrop(f, DropChoice(DropDoes.DELETE))
+            library.setFolderAiPicks(f, AiPicks())
+            library.setAiSuggestDeclined(f, true)
+        }
+        fun kept(f: String) = listOf(
+            library.isFavoriteFolder(f), library.folderLayout(f) != null, library.folderTallStrip(f) != null, library.isFolderRead(f), library.folderChainKind(f) != null,
+            library.folderDrop(f) != null, library.folderAiPicks(f) != null, library.aiSuggestDeclined(f)
+        )
+        for (f in all) assertEquals(f, List(8) { true }, kept(f))
+        library.replacePath(folder, new)
+        assertEquals(listOf(List(8) { false }, List(8) { false }, List(8) { true }), all.map(::kept))
     }
 }

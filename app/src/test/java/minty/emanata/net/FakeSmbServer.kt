@@ -46,6 +46,14 @@ internal class FakeSmbServer(
 
     enum class Drop { NONE, BEFORE, AFTER }
 
+    /** Stands around the answering of each file request not dropped, by its label: may wait, change files before it, or answer otherwise; null drops the connection. */
+    @Volatile
+    var around: (String, () -> FakeSmbFiles.Reply) -> FakeSmbFiles.Reply? = { _, answer -> answer() }
+
+    /** Connections open now. */
+    val live: Int get() = serving.get()
+    private val serving = AtomicInteger()
+
     val events = CopyOnWriteArrayList<String>()
 
     /** Whether each connection offered to encrypt, in order. */
@@ -82,6 +90,14 @@ internal class FakeSmbServer(
         sockets.forEach { runCatching { it.close() } }
     }
 
+    /** From now on takes what comes on the connections now open, and never answers. */
+    fun fallSilent() {
+        hungUp += sockets.filter { !it.isClosed }.associateWith { CountDownLatch(1) }
+    }
+
+    /** Drops every connection now open. */
+    fun dropAll() = sockets.forEach { runCatching { it.close() } }
+
     /**
      * Ends the server's side of every connection now open: the client reads the end of the
      * stream, while what it sends is taken and never answered, nor refused with a reset.
@@ -97,6 +113,8 @@ internal class FakeSmbServer(
     private fun serve(socket: Socket) {
         val input = DataInputStream(socket.getInputStream())
         val output = socket.getOutputStream()
+        val sessions = HashSet<Long>()
+        serving.incrementAndGet()
         try {
             while (true) {
                 val frame = input.readInt()
@@ -106,7 +124,9 @@ internal class FakeSmbServer(
                     it.countDown()
                     continue
                 }
-                val reply = answer(ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)) ?: break
+                val request = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+                sessions += request.getLong(40)
+                val reply = answer(request) ?: break
                 val out = ByteBuffer.allocate(4 + reply.size).order(ByteOrder.BIG_ENDIAN).putInt(reply.size).put(reply)
                 output.write(out.array())
                 output.flush()
@@ -115,6 +135,8 @@ internal class FakeSmbServer(
         } catch (_: java.io.IOException) {
         } finally {
             runCatching { socket.close() }
+            files?.ended(sessions)
+            serving.decrementAndGet()
             hungUp[socket]?.countDown()
         }
     }
@@ -132,7 +154,7 @@ internal class FakeSmbServer(
             events += label
             val lost = drop(label)
             if (lost == Drop.BEFORE) return null
-            val reply = files.answer(command, r)
+            val reply = around(label) { files.answer(command, r) } ?: return null
             if (lost == Drop.AFTER) return null
             if (reply.status != 0L) return error(reply.status, command, messageId, sessionId)
             return packet(0, command, messageId, sessionId, room = reply.body.size) { put(reply.body) }
@@ -291,6 +313,7 @@ internal class FakeSmbServer(
         const val STATUS_ACCESS_DENIED = 0xC0000022L
         const val STATUS_LOGON_FAILURE = 0xC000006DL
         const val STATUS_INSUFF_SERVER_RESOURCES = 0xC0000205L
+        const val STATUS_NETWORK_SESSION_EXPIRED = 0xC000035CL
         private const val STATUS_MORE_PROCESSING_REQUIRED = 0xC0000016L
         private const val STATUS_NOT_SUPPORTED = 0xC00000BBL
         private const val STATUS_BAD_NETWORK_NAME = 0xC00000CCL

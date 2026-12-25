@@ -44,6 +44,7 @@ import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.OutcomeNotices
+import minty.emanata.ui.FrontScreen
 import minty.emanata.ui.PureBlack
 import minty.emanata.ui.UpscaleRuns
 import minty.emanata.util.FileUtils
@@ -63,6 +64,7 @@ open class App : Application() {
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
         PureBlack.register(this)
         LiveTheme.register(this)
+        FrontScreen.register(this)
         Locales.start(this, prefs)
         ShareSpeeds.init(this)
         Remotes.init(this)
@@ -171,8 +173,8 @@ open class App : Application() {
 
         /**
          * Files shared out of the reader. Not those a screen restored after the app was
-         * stopped still reads, one of each at most: the document copied in from another app
-         * ("incoming") and the picture being cropped.
+         * stopped still reads: the document copied in from another app ("incoming"), one at
+         * most, and the pictures being cropped ("crop"), one for each reader.
          */
         private val TEMP_DIRS = listOf("shared", "pictures", "cropped")
         private const val STALE_MS = 10L * 60 * 1000

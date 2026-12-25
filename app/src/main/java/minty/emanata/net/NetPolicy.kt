@@ -1,6 +1,5 @@
 package minty.emanata.net
 
-import androidx.annotation.VisibleForTesting
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Network work nobody asked for, by what the skip choices ([NetSkip]) say of it. */

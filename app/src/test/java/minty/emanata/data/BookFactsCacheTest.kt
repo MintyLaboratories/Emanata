@@ -7,6 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Slices
 import minty.emanata.reader.Wraparound
+import minty.emanata.testing.refuseDatabase
+import minty.emanata.testing.refuseRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -111,6 +113,21 @@ class BookFactsCacheTest {
     }
 
     @Test
+    fun aPageCountFillsInOnlyWhereItIsUnknown() {
+        val cache = BookFactsCache(context)
+        cache.keepPages(a, 12)
+        assertNull(cache.get(a))
+        cache.put(a, BookFacts(-1, 2001))
+        cache.put(b, BookFacts(5, 2001))
+        cache.keepPages(a, 12)
+        cache.keepPages(b, 12)
+        BookFactsCache.reset()
+        val read = BookFactsCache(context).apply { load() }
+        assertEquals(BookFacts(12, 2001), read.get(a))
+        assertEquals(BookFacts(5, 2001), read.get(b))
+    }
+
+    @Test
     fun slicesAreKeptOnlyWithFacts() {
         val seams = Slices.Checked(DirectionDetection.Detected(ReadingDirection.TTB, DirectionDetection.Source.SEAMS))
         val cache = BookFactsCache(context)
@@ -187,5 +204,25 @@ class BookFactsCacheTest {
     private companion object {
         /** A cover-focus version. */
         const val V = "1-test"
+    }
+
+    @Test
+    fun factsServeThisRunThoughTheyCannotBeStored() {
+        BookFactsCache(context).put(a, BookFacts(24, 2014))
+        refuseRows(context, "book_facts.db", "facts")
+        BookFactsCache(context).put(b, BookFacts(12, 2014))
+        assertEquals(BookFacts(12, 2014), BookFactsCache(context).get(b))
+        BookFactsCache(context).carry(b, c, move = true)
+        assertEquals(BookFacts(12, 2014), BookFactsCache(context).get(c))
+        assertNull(BookFactsCache(context).get(b))
+    }
+
+    @Test
+    fun factsServeThisRunThoughTheDatabaseCannotBeOpened() {
+        refuseDatabase(context, "book_facts.db")
+        val cache = BookFactsCache(context).apply { load() }
+        assertTrue(cache.isLoaded)
+        cache.put(a, BookFacts(24, 2014))
+        assertEquals(BookFacts(24, 2014), cache.get(a))
     }
 }

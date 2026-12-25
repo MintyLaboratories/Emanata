@@ -56,6 +56,35 @@ class ArchiveItemTest {
         assertNull(bare.pages)
     }
 
+    /** As the Archive's own scanners upload them: raw images, and pages cropped from them. */
+    @Test
+    fun theRawImagesOfAScanAreNoBook() {
+        val pdf = file("scan.pdf", "derivative", "scan_page_numbers.json")
+        for (pages in listOf(file("scan_jp2.zip", "original"), file("scan_jp2.zip", "derivative", "scan_raw_jp2.zip"))) {
+            val scan = books(listOf(file("scan_raw_jp2.zip", "original"), pages, pdf).joinToString(",")).single()
+            assertEquals("scan.pdf" to "item-a/scan_jp2.zip", scan.name to scan.identity)
+        }
+        assertEquals("scan_raw.cbz", books(file("scan_raw_jp2.zip", "original")).single().name)
+    }
+
+    @Test
+    fun aScanWithoutPagesToReadOneByOneIsReadFromItsPdf() {
+        val pdf = file("scan.pdf", "derivative", "scan_page_numbers.json")
+        for (images in listOf("scan_tif.zip", "scan_TIF.zip", "scan_jp2.tar")) {
+            val scan = books(file(images, "original") + "," + pdf).single()
+            assertEquals("scan.pdf" to "https://archive.org/download/item-a/scan.pdf", scan.name to scan.original)
+            assertEquals("item-a/$images", scan.identity)
+            assertNull(scan.pages)
+        }
+        assertEquals(listOf("a.cbz", "b.cbt"), books(file("a_TIF.zip", "original") + "," + file("b_jp2.tar", "original")).map { it.name })
+        // Both kinds: the one read page by page.
+        assertTrue(books(listOf(file("scan_tif.zip", "original"), file("scan_jp2.zip", "derivative", "scan_tif.zip"), pdf).joinToString(",")).single().pages is BookPages.Zip)
+        // Made of an uploaded PDF, or uploaded beside it, they are no second book.
+        for (of in listOf("a.pdf", null)) for (images in listOf("a_tif.zip", "a_jp2.tar", "a_jp2.zip")) {
+            assertEquals(listOf("a.pdf"), books(file("a.pdf", "original") + "," + file(images, if (of == null) "original" else "derivative", of)).map { it.name })
+        }
+    }
+
     @Test
     fun anUploadWithoutPagesMadeOfItIsReadAsItIs() {
         val books = books(file("b.cbz", "original") + "," + file("a.pdf", "original") + "," + file("notes.txt", "original"))

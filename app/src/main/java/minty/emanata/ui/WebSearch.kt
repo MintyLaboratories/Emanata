@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
@@ -97,6 +98,7 @@ object WebSearch {
         private var series: String,
         private val searchFiles: (String) -> Unit
     ) {
+        @SuppressLint("InflateParams") // A dialog's content has no parent yet.
         private val view = LayoutInflater.from(context).inflate(R.layout.dialog_search_item, null)
         private val layout = view.findViewById<TextInputLayout>(R.id.search_item_query_layout)
         val input: TextInputEditText = view.findViewById(R.id.search_item_query_input)

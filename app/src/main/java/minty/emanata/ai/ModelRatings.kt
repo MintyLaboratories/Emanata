@@ -47,12 +47,13 @@ object ModelRatings {
         put("waifu2x-upconv7-2x-denoise3", stars(4, 10, 4, 6, 8))
         for (x in listOf(2, 4)) put("opencomic-ai-upscale-${x}x-compact-v2", stars(6, 10, 8, 8, 5))
         put("4x-lsdir-compact-c3", stars(8, 8, 5, 4, 5))
+        put("2x-nomosuni-compact-multijpg", stars(7, 10, 7, 5, 5))
         for (x in listOf(2, 4)) put("realesr-animevideov3-x$x", stars(10, 6, 2, 10, 10))
-        put("anime4k-a-ul", stars(3, 10, 6, WORSE, 6))
-        put("anime4k-b-ul", stars(3, 10, 6, 4, 7))
-        put("anime4k-c-ul", stars(3, 10, 7, 3, 5))
-        put("anime4k-upscale-ul", stars(3, 10, 7, WORSE, 4))
-        put("anime4k-upscale-denoise-ul", stars(2, 10, 7, 3, 5))
+        put("anime4k-a-ul", stars(3, 10, 5, WORSE, 6))
+        put("anime4k-b-ul", stars(3, 10, 5, 4, 7))
+        put("anime4k-c-ul", stars(3, 10, 6, 3, 5))
+        put("anime4k-upscale-ul", stars(3, 10, 6, WORSE, 4))
+        put("anime4k-upscale-denoise-ul", stars(2, 10, 6, 3, 5))
     }
 
     /** [m]'s ratings, in [RatingCategory] order; empty when it was never rated. */

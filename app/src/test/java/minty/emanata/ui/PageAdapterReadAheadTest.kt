@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicIntegerArray
 
 /** Reading ahead waits for the first pages shown after opening, then runs beside the pages shown. */
 @RunWith(RobolectricTestRunner::class)
@@ -334,6 +335,40 @@ class PageAdapterReadAheadTest {
         turnForward(adapter, source, from = 5, turns = 4) { 5 + it }
         assertEquals(9, source.total())
         assertTrue(source.loads.all { it <= 1 })
+        adapter.release()
+    }
+
+    @Test
+    fun aColumnsCacheGrowsToHoldThePagesShownAndAhead() {
+        val loads = AtomicIntegerArray(8)
+        val source = object : PageSource {
+            override val pageCount = 8
+
+            override fun pageSize(index: Int) = intArrayOf(1000, 1500)
+
+            override fun loadPage(index: Int, target: Target): Bitmap {
+                loads.incrementAndGet(index)
+                val plan = target.plan(1000.0, 1500.0)
+                return Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
+            }
+
+            override fun close() {}
+        }
+        val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.CONTINUOUS, onTap = { _, _ -> }, doubleTapZoom = false, preload = 2)
+        // Pages of 1600 x 2400: a sixth of it holds one, half of it six.
+        adapter.heapBytes = 12L * 1600 * 2400 * 4
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+            this.adapter = adapter
+            measure(View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 1600, 1200)
+        }
+        for (page in 0..4) {
+            idleUntil("page $page and those ahead decoded") { loads[page + 2] > 0 && !adapter.decoding }
+            shadowOf(Looper.getMainLooper()).idle()
+            if (page < 4) rv.scrollBy(0, 2400)
+        }
+        assertEquals(List(7) { 1 }, List(7) { loads[it] })
         adapter.release()
     }
 

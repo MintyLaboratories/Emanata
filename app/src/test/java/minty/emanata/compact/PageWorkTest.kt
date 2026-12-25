@@ -426,6 +426,20 @@ class PageWorkTest {
     }
 
     @Test
+    fun aGrayProfileGoesIntoAPngAndBackThroughCompact() {
+        val random = Random(7)
+        val stored = pixels(1) { random.nextInt() }
+        val icc = IccProfiles.gray(460)
+        val compacted = work.compact(Png.encode(stored, icc))!!
+        assertEquals("jxl", compacted.ext)
+        val made = work.compatible(compacted.bytes)!!
+        assertEquals("png", made.ext)
+        assertArrayEquals(icc, PageProbe.pngIcc(made.bytes))
+        assertTrue(stored.same(Png.decode(made.bytes)))
+        assertFalse(made.reencoded)
+    }
+
+    @Test
     fun withoutLosslessWebpOrForSixteenBitsItIsAPng() {
         images.losslessWebp = false
         val made = work.compatible(jxl.encode(pixels(3).data, 40, 30, 3, 8, null, 7))!!

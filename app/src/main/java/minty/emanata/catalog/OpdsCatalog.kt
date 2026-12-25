@@ -1,7 +1,6 @@
 package minty.emanata.catalog
 
 import minty.emanata.catalog.ArchiveItem.Companion.clean
-import minty.emanata.net.RemoteException
 import minty.emanata.net.WebClient
 import minty.emanata.reader.PagesReader
 import minty.emanata.util.Formats

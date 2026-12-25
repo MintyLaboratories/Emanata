@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="color_picker_swatches">Nuancier</string>
+    <string name="color_picker_offered">Couleurs récentes et du thème</string>
+    <string name="color_picker_hex">Code hexadécimal</string>
+    <string name="color_picker_hex_helper">Comme #4F46E5 ou #F0A</string>
+    <string name="color_picker_hex_error">Utilisez 6 ou 3 chiffres hexadécimaux (0–9, A–F), comme #4F46E5 ou #F0A</string>
+    <string name="color_picker_selected">Sélectionnée</string>
+    <string name="color_picker_contrast">Contraste %1$s:1</string>
+    <string name="color_picker_contrast_low">Contraste %1$s:1, faible</string>
+    <string name="color_picker_tone">Clarté et vivacité</string>
+    <string name="color_picker_tone_state">Clarté %1$d %%, vivacité %2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s, les touches haut et bas changent la clarté</string>
+    <string name="color_picker_tone_keys">Touches : gauche et droite pour la vivacité. Entrée, puis haut et bas, pour la clarté.</string>
+    <string name="color_picker_lighter">Plus claire</string>
+    <string name="color_picker_darker">Plus foncée</string>
+    <string name="color_picker_more_vivid">Plus vive</string>
+    <string name="color_picker_less_vivid">Moins vive</string>
+    <string name="color_picker_hue">Teinte</string>
+    <string name="color_picker_hue_state">%1$s, %2$d°</string>
+    <string name="color_described">%1$s, %2$s</string>
+    <string name="color_light">%1$s clair</string>
+    <string name="color_dark">%1$s foncé</string>
+    <string name="color_muted">%1$s grisâtre</string>
+    <string name="color_white">blanc</string>
+    <string name="color_black">noir</string>
+    <string name="color_gray">gris</string>
+    <string name="color_light_gray">gris clair</string>
+    <string name="color_dark_gray">gris foncé</string>
+    <string name="color_pink">rose</string>
+    <string name="color_red">rouge</string>
+    <string name="color_orange">orange</string>
+    <string name="color_yellow">jaune</string>
+    <string name="color_yellow_green">vert-jaune</string>
+    <string name="color_green">vert</string>
+    <string name="color_teal">bleu sarcelle</string>
+    <string name="color_cyan">cyan</string>
+    <string name="color_blue">bleu</string>
+    <string name="color_violet">violet</string>
+    <string name="color_purple">pourpre</string>
+    <string name="color_magenta">magenta</string>
+</resources>

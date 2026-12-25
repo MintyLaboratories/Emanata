@@ -3,6 +3,7 @@ package minty.emanata.ai
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.management.ManagementFactory
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import kotlin.math.PI
@@ -104,6 +105,17 @@ class ScreenFinderTest {
         assertTrue(ScreenFinder.screens(List(50) { v(2.4, 45.0) }).isEmpty())
         // One vote is no screen.
         assertTrue(ScreenFinder.screens(listOf(v(7.5, 45.0))).isEmpty())
+    }
+
+    @Test
+    fun aLargePageFullOfOneScreenTakesLittleMemory() {
+        // A 4000 x 6000 page: 61 x 92 tiles, each voting alike.
+        val votes = List(5_612) { doubleArrayOf(7.5 + (it % 5) * 0.02, 45.0 + it % 3) }
+        val threads = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val before = threads.currentThreadAllocatedBytes
+        assertEquals(votes.size, ScreenFinder.screens(votes).single().votes)
+        val mb = (threads.currentThreadAllocatedBytes - before) shr 20
+        assertTrue("$mb MB", mb < 16)
     }
 
     @Test

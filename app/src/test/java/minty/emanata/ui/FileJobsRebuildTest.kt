@@ -16,17 +16,22 @@ import minty.emanata.data.Library
 import minty.emanata.data.PageCounts
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
+import minty.emanata.data.Thumbs
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.net.ChangeRefused
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileNotStored
+import minty.emanata.util.CacheFiles
 import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,9 +40,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.FileInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import minty.emanata.testing.PrefsDisk
+import org.junit.Assert.assertNull
 
 /** Compact and Make compatible as queued: each book rebuilt, and what the library keeps for it follows its new file. */
 @RunWith(RobolectricTestRunner::class)
@@ -160,6 +168,29 @@ class FileJobsRebuildTest {
         assertFalse(library.isRead(old.id))
     }
 
+    /** Converted again beside itself, a book makes the same new book: one that was read since. */
+    @Test
+    fun aBookConvertedAgainJoinsItsDataToThatOfTheSameNewBook() {
+        val book = sevenZip("Book.cb7", 3)
+        val old = ref(book)
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 0, 3, 5, old.id))
+        val first = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        val made = ref(first)
+        library.addHistory(HistoryItem(first.absolutePath, first.name, 2, 3, 6, made.id))
+        library.addBookmark(Bookmark(first.absolutePath, first.name, 1, "note", 6, made.id))
+        library.setRead(made, true)
+        // The original, looked at once more.
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 0, 3, 7, old.id))
+        library.addBookmark(Bookmark(book.absolutePath, book.name, 0, "start", 7, old.id))
+        val second = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        assertEquals(made.id, bookId(second))
+        assertTrue(first.exists())
+        assertEquals(listOf("start", "note"), library.bookmarksFor(made.id).map { it.note })
+        assertEquals(2, library.historyFor(made.id)!!.page)
+        assertTrue(library.isRead(made.id))
+        assertFalse(library.hasData(old.id))
+    }
+
     @Test
     fun makeCompatibleGivesTheJpegsBackAndTheBookItsIdAgain() {
         val book = sevenZip("Book.cb7", 2)
@@ -276,10 +307,85 @@ class FileJobsRebuildTest {
         book.delete()
         // One whose new file never took its place is let go.
         jobs.handovers.add(Handovers.Entry(old.id, BookId(42), book.absolutePath, File(tmp.root, "Never.cbz").absolutePath, true, intArrayOf(0, 1), 2))
+        val folderCover = File(Thumbs.dirIn(context.cacheDir), CacheFiles.nameOf(tmp.root.parent!!, "cover")).apply { parentFile!!.mkdirs() }
+        folderCover.writeText("of the old file")
         jobs.recover()
+        assertFalse("a folder above may show another cover", folderCover.exists())
         assertTrue(library.isFavorite(new))
         assertFalse(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** Its new file names its pages in UTF-8: the charset the book was read in must not come with its data. */
+    @Test
+    fun aRebuiltBookIsLeftNoCharsetWhereverTheAppStopped() {
+        class Stopped : Error()
+        val disk = PrefsDisk(context)
+        val book = sevenZip("Named.cb7", 2)
+        val old = ref(book)
+        val cbz = File(tmp.root, "Named.cbz").apply { writeBytes(ByteArray(300) { it.toByte() }) }
+        val new = BookIds.peek(cbz)
+        book.delete()
+        var at = 0
+        do {
+            val before = Library(disk)
+            before.forgetBooks(setOf(new))
+            before.setFavorite(old, true)
+            before.setNameCharset(old, "Shift_JIS")
+            val stopping = FileJobs(disk, before, prefs)
+            stopping.handovers.add(Handovers.Entry(old.id, new, book.absolutePath, cbz.absolutePath, true, intArrayOf(0, 1), 2))
+            Handovers.stopped()
+            var left = at++
+            disk.heard = { if (left-- == 0) throw Stopped() }
+            val stopped = runCatching { stopping.recover() }.exceptionOrNull()
+            disk.heard = {}
+            if (stopped != null && stopped !is Stopped) throw stopped
+            Handovers.stopped()
+            disk.restart()
+            val after = Library(disk)
+            FileJobs(disk, after, prefs).recover()
+            assertTrue("stopped at $at", after.isFavorite(new))
+            assertNull("stopped at $at", after.nameCharset(new))
+        } while (stopped != null)
+    }
+
+    /** What the library has on storage, as the app would find it had it stopped now. */
+    private fun onStorage() = File(context.dataDir, "shared_prefs/library.xml").takeIf { it.isFile }?.readText().orEmpty()
+
+    /** The app may stop right after: its new file is in place, and nothing else tells of the data. */
+    @Test
+    fun dataThatCannotBeStoredIsHandedOverAgain() {
+        val book = sevenZip("Book.cb7", 2)
+        library.setFavorite(ref(book), true)
+        whileNotStored(context, "library") { rebuild(book) }
+        val now = bookId(File(tmp.root, "Book.cbz"))
+        assertEquals(now, jobs.handovers.entries().single().new)
+        assertFalse(now.hex in onStorage())
+        jobs.recover()
+        assertTrue(library.isFavorite(now))
+        assertTrue(jobs.handovers.entries().isEmpty())
+        assertTrue(now.hex in onStorage())
+    }
+
+    /** The new file is in place by then, so its data follows as it is opened. */
+    @Test
+    fun dataFollowsTheNewFileOfABookThatCouldNotBeDeleted() {
+        val book = sevenZip("Held.cb7", 2)
+        val old = ref(book)
+        library.setFavorite(old, true)
+        val outcome = FileInputStream(book).use { rebuild(book) }
+        // Some systems delete an open file.
+        assumeTrue(book.exists())
+        assertEquals(FileProblem.Kind.NOT_DELETED, ((outcome as FileWork.Outcome.Failed).error as FileProblem).kind)
+        val cbz = File(tmp.root, "Held.cbz")
+        val now = bookId(cbz)
+        assertFalse(library.isFavorite(now))
+        jobs.recoverAt(cbz.absolutePath)
+        assertTrue(library.isFavorite(now))
+        assertFalse(library.hasData(old.id))
+        assertTrue(jobs.handovers.entries().isEmpty())
+        // The index still knows the book left there.
+        assertEquals(old.id, BookIds.known(book))
     }
 
     @Test

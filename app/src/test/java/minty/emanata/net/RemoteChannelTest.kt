@@ -19,6 +19,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -508,6 +509,62 @@ class RemoteChannelTest {
         assertEquals(listOf(0L, 16_384L, 16_384L), input.asked)
     }
 
+    /** Reads [channel] in pieces while [refusing] what runs ahead need, then lets them come: all of [big] is read, and nothing stays counted. */
+    private fun readThroughRefusal(channel: RemoteChannel, big: ByteArray, refusing: (Boolean) -> Unit) {
+        val budget = RemoteChannel.aheadBytes
+        RemoteChannel.heapRoom = { Long.MAX_VALUE / 2 }
+        try {
+            val got = ByteArrayOutputStream()
+            val piece = ByteArray(4096)
+            channel.expect(0, big.size.toLong())
+            refusing(true)
+            got.write(piece, 0, channel.read(piece, 0, piece.size))
+            assertEquals(budget, RemoteChannel.aheadBytes)
+            // Read on where the run refused was to come from.
+            got.write(piece, 0, channel.read(piece, 0, piece.size))
+            assertEquals(budget, RemoteChannel.aheadBytes)
+            refusing(false)
+            while (true) got.write(piece, 0, channel.read(piece, 0, piece.size).takeIf { it > 0 } ?: break)
+            assertArrayEquals(big, got.toByteArray())
+            assertTrue(channel.aheads > 0)
+        } finally {
+            channel.close()
+        }
+        assertEquals(budget, RemoteChannel.aheadBytes)
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aRunAheadNoThreadCanBeStartedForIsNeverWaitedFor() {
+        val big = ByteArray(30_000) { (it * 7).toByte() }
+        for (refusal in listOf(OutOfMemoryError("No thread"), java.util.concurrent.RejectedExecutionException())) {
+            var refused = false
+            val background = Executor { if (refused) throw refusal else it.run() }
+            readThroughRefusal(RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = background), big) { refused = it }
+
+            val budget = RemoteChannel.aheadBytes
+            val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = background)
+            channel.streamAt(0, big.size.toLong()).use { stream ->
+                refused = true
+                val got = ByteArrayOutputStream()
+                got.write(stream.readNBytes(5000))
+                assertEquals(budget, RemoteChannel.aheadBytes)
+                refused = false
+                got.write(stream.readBytes())
+                assertArrayEquals(big, got.toByteArray())
+            }
+            channel.close()
+            assertEquals(budget, RemoteChannel.aheadBytes)
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aRunAheadWithNoMemoryForItsArrayStaysUncounted() {
+        val big = ByteArray(30_000) { (it * 7).toByte() }
+        readThroughRefusal(RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = now), big) { refused ->
+            RemoteChannel.beforeAheadArray = { if (refused) throw OutOfMemoryError("No array") }
+        }
+    }
+
     /** [big] as a file whose reads past the first run wait for [go], each giving half of what it asks; [asked] lists them. */
     private class Gated(private val big: ByteArray, private val first: Int) : RemoteInput {
         val go = CountDownLatch(1)
@@ -892,9 +949,9 @@ class RemoteChannelTest {
         val pool = Executors.newFixedThreadPool(threads)
         val background = Executors.newFixedThreadPool(4)
         val budget = RemoteChannel.aheadBytes
+        // Few runs kept, so most reads fetch; streams closed half read let go of the runs they have coming.
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 16_384, background = background)
         try {
-            // Few runs kept, so most reads fetch; streams closed half read let go of the runs they have coming.
-            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 16_384, background = background)
             val jobs = (0 until threads).map { t ->
                 pool.submit(Callable {
                     val r = Random(t)
@@ -913,8 +970,7 @@ class RemoteChannelTest {
             assertTrue("${input.checks.get()} checks", input.checks.get() > 100)
             assertNull(input.short.get(), input.short.get())
         } finally {
-            pool.shutdownNow()
-            background.shutdownNow()
+            end(channel, pool, background)
         }
     }
 
@@ -969,14 +1025,13 @@ class RemoteChannelTest {
         assertEquals(4, channel.fetches)
     }
 
-    /** [bytes] on a share read from any thread, each read logged; each read lets other threads run first, as a share's wait would. */
+    /** [bytes] on a share read from any thread, each read logged. */
     private class SharedBytes(private val bytes: ByteArray) : RemoteInput {
         val asked = ConcurrentLinkedQueue<Pair<Long, Int>>()
         override val length: Long = bytes.size.toLong()
 
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
             asked += position to count
-            Thread.yield()
             if (position >= bytes.size) return -1
             val n = minOf(count.toLong(), bytes.size - position).toInt()
             System.arraycopy(bytes, position.toInt(), buffer, offset, n)
@@ -994,10 +1049,20 @@ class RemoteChannelTest {
             val n = if (random.nextInt(8) == 0) stream.read().also { if (it >= 0) out.write(it) }.let { if (it < 0) -1 else 1 }
             else stream.read(piece, 0, random.nextInt(1, piece.size)).also { if (it > 0) out.write(piece, 0, it) }
             if (n < 0) break
-            // Reads elsewhere get a turn while a run is held.
-            Thread.yield()
         }
         return out.toByteArray()
+    }
+
+    /**
+     * Ends the reads of [channel] on [readers], and the fills on [background], those queued too: a reader may wait
+     * on one, and its bytes stay counted, in the tests after this, until it has run.
+     */
+    private fun end(channel: RemoteChannel?, readers: ExecutorService, background: ExecutorService) {
+        // Never here: a channel whose reader hangs holds up its closing.
+        channel?.let { background.execute(it::close) }
+        background.shutdown()
+        readers.shutdownNow()
+        for (pool in listOf(readers, background)) pool.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
     }
 
     @Test
@@ -1008,10 +1073,12 @@ class RemoteChannelTest {
         val pool = Executors.newFixedThreadPool(threads)
         val background = Executors.newFixedThreadPool(4)
         val budget = RemoteChannel.aheadBytes
+        var last: RemoteChannel? = null
         try {
             repeat(40) { round ->
                 // Few runs kept, so readers keep letting go of runs others still read.
                 val channel = RemoteChannel(SharedBytes(big), minBlock = 1024, maxBlock = 8192, maxCached = 32_768, background = background)
+                last = channel
                 val start = CountDownLatch(1)
                 val jobs = (0 until threads).map { t ->
                     pool.submit(Callable {
@@ -1047,8 +1114,7 @@ class RemoteChannelTest {
                 awaitUntil("round $round's runs coming ahead to stop") { RemoteChannel.aheadBytes == budget }
             }
         } finally {
-            pool.shutdownNow()
-            background.shutdownNow()
+            end(last, pool, background)
         }
     }
 
@@ -1059,8 +1125,8 @@ class RemoteChannelTest {
         val input = SharedBytes(big)
         val pool = Executors.newFixedThreadPool(6)
         val background = Executors.newFixedThreadPool(4)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 8192, maxCached = 1L shl 20, background = background)
         try {
-            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 8192, maxCached = 1L shl 20, background = background)
             /** Reads [spans] at once, each through a stream of its own. */
             fun readAtOnce(spans: List<IntRange>) {
                 val start = CountDownLatch(1)
@@ -1092,8 +1158,7 @@ class RemoteChannelTest {
             assertTrue(input.asked.size > asked)
             channel.close()
         } finally {
-            pool.shutdownNow()
-            background.shutdownNow()
+            end(channel, pool, background)
         }
     }
 }

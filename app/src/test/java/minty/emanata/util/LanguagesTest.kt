@@ -46,14 +46,15 @@ class LanguagesTest {
     // ------------------------------------------------------------------ the list
 
     @Test
-    fun onlyEnglishShips() {
-        assertEquals(listOf("en-US"), Languages.shipped.map { it.tag })
-        assertEquals("Language", Languages.title())
+    fun everyKnownLanguageShips() {
+        assertEquals(listOf("en-US", "en-Qaaa", "es", "fr", "de", "pl", "uk", "ko", "ja", "zh-CN"), Languages.shipped.map { it.tag })
+        assertEquals(Languages.known, Languages.shipped)
+        assertEquals("Language · Idioma · Langue · Sprache · Język · Мова · 언어 · 言語 · 语言", Languages.title())
     }
 
     @Test
     fun anEnglishShowsItsMarkSmallerOnTheSameLine() {
-        val label = Languages.label(Languages.shipped.single()) as Spanned
+        val label = Languages.label(Languages.shipped.first()) as Spanned
         assertEquals("English (Simplified)\u00A0\u00A0\u00A0en-US", label.toString())
         val small = label.getSpans(0, label.length, RelativeSizeSpan::class.java).single()
         assertEquals("en-US", label.subSequence(label.getSpanStart(small), label.getSpanEnd(small)).toString())
@@ -80,6 +81,9 @@ class LanguagesTest {
         assertEquals("en-Qaaa", tag("en-Qaaa"))
         assertEquals("en-US", tag("en-GB"))
         assertNull(tag("de"))
+        // Simplified and traditional Chinese are two scripts, as Android's resources have it.
+        assertEquals("zh-CN", tag("zh-SG"))
+        assertNull(tag("zh-TW"))
     }
 
     // ------------------------------------------------------------------ the choice
@@ -103,7 +107,7 @@ class LanguagesTest {
 
     @Test
     fun aLanguageNotShippedIsTheSystems() {
-        Locales.apply(context, "pl")
+        Locales.apply(context, "it")
         assertEquals("", system.applicationLocales.toLanguageTags())
     }
 
@@ -115,6 +119,8 @@ class LanguagesTest {
         Locales.start(context, prefs)
         assertEquals("en-US", AppCompatDelegate.getApplicationLocales().toLanguageTags())
         prefs.localeTag = "pl"
+        assertEquals("pl", Locales.chosen(context, prefs))
+        prefs.localeTag = "it"
         assertEquals("system", Locales.chosen(context, prefs))
         Locales.apply(context, Languages.SYSTEM)
         assertEquals("", AppCompatDelegate.getApplicationLocales().toLanguageTags())
@@ -145,11 +151,10 @@ class LanguagesTest {
         assertEquals("512Mo", Locales.megabytes(fr, 512).filterNot { it.isWhitespace() || it == '\u00A0' || it == '\u202F' })
     }
 
-    /** The English texts stand in, as Polish has none; its numbers do not. */
     @Test
     fun autoScrollSpeedsFollowTheLanguage() {
-        assertEquals("0,25 screens/min · 4 min a page", AutoScrollText.of(resources("pl").resources, 0.25f))
-        assertEquals("45 screens/min · 1,3 s a page", AutoScrollText.of(resources("pl").resources, 45f))
+        assertEquals("0,25 ekranu/min · 4 min na stronę", AutoScrollText.of(resources("pl").resources, 0.25f))
+        assertEquals("45 ekranów/min · 1,3 s na stronę", AutoScrollText.of(resources("pl").resources, 45f))
         assertEquals("1 screen/min · 1 min a page", AutoScrollText.of(resources("en-US").resources, 1f))
     }
 
@@ -167,13 +172,14 @@ class LanguagesTest {
     /** Android gives en-XA a script code of its own, as the Pirate has: it shows only when chosen, and every other English is plain. */
     @Test
     fun anEnglishOfItsOwnShowsOnlyWhenChosen() {
-        for (tag in listOf("en", "en-US", "en-GB", "en-CA", "en-AU", "en-PH", "en-PL", "de", "ja")) {
+        for (tag in listOf("en", "en-US", "en-GB", "en-CA", "en-AU", "en-PH", "en-PL", "it", "zh-TW")) {
             assertEquals(tag, "Settings", resources(tag).getString(R.string.settings))
             assertEquals(tag, "2 items", resources(tag).resources.getQuantityString(R.plurals.books_count, 2, 2))
         }
         val own = resources("en-XA").getString(R.string.settings)
         assertEquals(own, false, own == "Settings")
+        assertEquals("Rigging", resources("en-Qaaa").getString(R.string.settings))
         // A text it lacks is in plain English.
-        assertEquals(context.getString(R.string.app_name), resources("en-XA").getString(R.string.app_name))
+        assertEquals("Page gap", resources("en-Qaaa").getString(R.string.pref_page_spacing))
     }
 }

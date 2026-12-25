@@ -1,6 +1,8 @@
 package minty.emanata.files
 
 import android.database.sqlite.SQLiteFullException
+import minty.emanata.net.RemoteException
+import minty.emanata.net.ServerFailure
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.NoSuchFileException
@@ -38,6 +40,9 @@ enum class FileFault(private vararg val said: String) {
 
         /** [error], then what caused it, and so on. */
         fun chain(error: Throwable): Sequence<Throwable> = generateSequence(error) { it.cause }.take(DEEPEST)
+
+        /** True when a share or its server failed, as [error] or what caused it says: that tells nothing of what was read from it. */
+        fun ofShare(error: Throwable): Boolean = chain(error).any { it is RemoteException || it is ServerFailure }
 
         /** True when storage was full, as [error] or what caused it says. */
         fun full(error: Throwable): Boolean = chain(error).any { of(it) == FULL }

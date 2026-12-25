@@ -4,7 +4,6 @@ import android.app.Dialog
 import android.content.DialogInterface
 import android.content.res.Configuration
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -62,7 +61,7 @@ class ColorPickerDialog : DialogFragment() {
         val args = requireArguments()
         val context = requireContext()
         color = PickerColors.opaque(savedInstanceState?.getInt(STATE_COLOR) ?: args.getInt(ARG_INITIAL))
-        val form = LayoutInflater.from(context).inflate(R.layout.color_picker_dialog, null)
+        val form = layoutInflater.inflate(R.layout.color_picker_dialog, null)
         swatches = form.findViewById(R.id.color_picker_swatches)
         hexLayout = form.findViewById(R.id.color_picker_hex_layout)
         hex = form.findViewById(R.id.color_picker_hex)

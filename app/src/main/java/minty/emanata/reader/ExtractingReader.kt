@@ -106,11 +106,11 @@ class ExtractingReader(
         throw NotWritten(e)
     }
 
-    /** Unpacks [entry] into its file, written aside and renamed once whole. */
+    /** Unpacks [entry] into its file, written aside, apart from what other readers of [dir] write, and renamed once whole. */
     private fun keep(entry: ArchiveEntry) {
         dir.mkdirs()
         val target = fileOf(entry)
-        val part = File(dir, "${entry.index}.part")
+        val part = writing { File.createTempFile("entry${entry.index}-", ".part", dir) }
         try {
             inner.read(entry) { input ->
                 writing { part.outputStream() }.use { out ->
@@ -123,10 +123,8 @@ class ExtractingReader(
                 }
             }
             unpacked++
-            if (!part.renameTo(target)) {
-                target.delete()
-                if (!part.renameTo(target)) throw NotWritten(IOException("Could not keep ${entry.path}"))
-            }
+            // Another reader of the same archive may have kept it meanwhile.
+            if (!part.renameTo(target) && !target.isFile) throw NotWritten(IOException("Could not keep ${entry.path}"))
         } finally {
             part.delete()
         }

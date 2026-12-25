@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
+import minty.emanata.data.NameMatch
 import minty.emanata.data.Prefs
 import java.text.Normalizer
 import java.util.Locale
@@ -38,17 +39,37 @@ data class SettingEntry(
     val options: String = "",
 )
 
-/** Finds settings by their titles, summaries and a list's options, ignoring case and accents. */
+/** Finds settings by their titles, summaries and a list's options, typed in any case, with or without accents and special letters. */
 object SettingsSearch {
     private val MARKS = Regex("\\p{Mn}+")
+
+    /** Marks where a long word may break. */
+    private const val SOFT_HYPHEN = '\u00AD'
+
+    /** German's umlauts as they are spelled without them. */
+    private val SPELLED = mapOf('ä' to "ae", 'ö' to "oe", 'ü' to "ue")
     private val SPACES = Regex("\\s+")
 
     /** Places joined: a section, then a heading in it. */
     const val PLACE_SEPARATOR = " › "
 
-    /** [text] lowercased, its accents and compatibility forms dropped: "Écran" and "ecran" match. */
-    fun fold(text: CharSequence): String =
-        Normalizer.normalize(text.toString().lowercase(Locale.ROOT), Normalizer.Form.NFKD).replace(MARKS, "")
+    /**
+     * [text] as it is compared: in lower case, accents, apostrophes and compatibility forms dropped, special
+     * letters plain ([NameMatch.plain]). "Écran" is "ecran", "Größe" "grosse", "wył." "wyl." and "Пам'ять" "память".
+     */
+    fun fold(text: CharSequence): String {
+        val bare = Normalizer.normalize(text.filterNot { it in NameMatch.APOSTROPHES || it == SOFT_HYPHEN }, Normalizer.Form.NFKD).replace(MARKS, "")
+        val plain = buildString(bare.length) { for (c in bare) append(NameMatch.plain(c) ?: c) }
+        // Up, then down: ß only becomes ss in capitals.
+        return plain.uppercase(Locale.ROOT).lowercase(Locale.ROOT)
+    }
+
+    /** [text] folded, and folded once more with its umlauts spelled out where it has any: "grosse" and "groesse" are in "Größe". */
+    private fun searched(text: CharSequence): String {
+        val lower = Normalizer.normalize(text.toString().lowercase(Locale.ROOT), Normalizer.Form.NFC)
+        if (lower.none { it in SPELLED }) return fold(text)
+        return fold(text) + "\n" + fold(buildString { for (c in lower) append(SPELLED[c] ?: c) })
+    }
 
     /**
      * The [entries] holding every word of [query] in their title, summary or options, in their order,
@@ -58,8 +79,8 @@ object SettingsSearch {
         val words = fold(query).split(SPACES).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val found = entries.mapNotNull { entry ->
-            val title = fold(entry.title)
-            val all = title + "\n" + fold(entry.summary) + "\n" + fold(entry.options)
+            val title = searched(entry.title)
+            val all = title + "\n" + searched(entry.summary) + "\n" + searched(entry.options)
             if (words.all { it in all }) entry to words.all { it in title } else null
         }
         return found.sortedBy { (_, inTitle) -> if (inTitle) 0 else 1 }.map { it.first }

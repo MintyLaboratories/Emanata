@@ -74,7 +74,7 @@ Manga-style page names (`c001 (v01) - p000`) do not decide on their own, as west
 A page is tall when it is at least 1.2 times as tall for its width as the upright screen ([Tall page threshold](settings.md#tall-page-threshold)).
 
 - Page by page, a tall page shows alone, at fit width, from its top.
-- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image.
+- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image. Another layout or direction picked later takes a Yes back, and with it Top to bottom.
 - It is not asked where the folder keeps a layout or direction.
 
 ### Apply to: This folder / All books
@@ -183,13 +183,14 @@ In continuous reading, in landscape and in split screen nothing turns.
 
 The fit modes are fit screen, fit width, fit height and stretch.
 
+- A page larger than the screen starts at its top, and at the side read first: the left, or the right in right-to-left.
 - Each page is scaled with Lanczos3 to the exact size it fills on screen (a spread half, or the whole row for a lone page) and drawn pixel for pixel, unfiltered.
 - A new fit shows at once, the page rescaled on the GPU. Its exact bitmap takes over in place when ready.
 - Recent fits of the pages on screen stay cached.
 
 ### Zoom / pan
 
-- Pinch to zoom, drag to pan, double-tap to zoom or reset.
+- Pinch to zoom, drag to pan, double-tap to zoom or reset. A reset keeps the place on a page larger than the screen.
 - Where tap zones turn pages, double-tap works only between them, so turning never waits for a second tap.
 - **Double-tap to zoom anywhere** (advanced, off by default) makes a tap in a turn zone wait to rule out a second tap (the system's double-tap timeout) before it turns; a double tap there zooms as in the middle. With tap zones off, double-tap zooms anywhere whatever this setting says.
 
@@ -312,7 +313,8 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
 - In paged mode a tall page scrolls to its bottom first, most of a screen each time.
 - At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
-- Touching the screen takes over.
+- A swipe, a volume key, the page previews, or a change between paged and continuous stops it.
+- So does a menu or question about the open book: the Page menu, **Go to page…**, **Chapters**, **Bookmarks**, **Book info**, the lists of pages to hide or show again, and the question before its adjustments are reset.
 - Leaving the reader stops it, also while the next book opens.
 
 ### Bookmarks and favorites
@@ -327,7 +329,7 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 
 - Ask offers *Resume* or *First page*, with the page number and percentage.
 - Ticking *Don't ask again* turns the answer into Yes or No.
-- Only a book with a saved position asks. A finished book opens at the first page, as does one left on its last page and marked unread to read again.
+- Only a book with a saved position asks. A finished book opens at the first page, as does one left on its last page and marked unread to read again. One left at the first half of a split last page opens there.
 - A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.
 - Chapters opened explicitly (history's Continue reading, bookmark, chapter drawer, next-chapter) never ask.
 - A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No.
@@ -358,7 +360,8 @@ In a book with chapters, the bottom bar names the one on screen. The top bar nam
 
 - Reaching the last page rolls straight into the next chapter, and the end-of-chapter card is skipped entirely.
 - The card still appears when the setting is off, or on the last chapter of a folder.
-- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off. A begun book isn't laid in: it opens where you left it once you go on past the end.
+- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off. A begun book isn't laid in: it opens where you left it once you go on past the end. Nor is one that opens in another layout or direction by itself: by a choice of its own, its Emanata data, detection, or a No to the tall pages question.
+- A next book that is renamed, converted, moved or deleted while you read this one is followed: Next chapter and the strip go on in its new file, or in the book after it.
 - A swipe opens the next chapter only from the end of this one, and not when it panned a zoomed page.
 
 ### Previous chapter on repeated back
@@ -385,6 +388,7 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 **Page actions** (Page ▸ in the menu) share or save the page as an image, crop it, hide it, or rotate the screen.
 
 - Saved pages and crops are PNGs in `Pictures/Emanata`.
+- A corner of the crop at the screen's edge can be dragged: the back gesture doesn't start on it.
 - Without touch, each edge of the crop is a slider: a screen reader steps or sets it, and with a keyboard Tab picks an edge and the arrows move it (with Shift, ten times as far).
 - With two pages on screen, the menu's **Hide this page** asks which one.
 
@@ -478,7 +482,7 @@ The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸
 
 ### Screen options
 
-The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars.
+The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars. Without touch, an arrow key, Tab or Enter brings hidden bars back and stops auto-scroll; a screen reader's click on the page brings them back too.
 
 ### Book info
 

@@ -65,8 +65,13 @@ data class EmbeddedSeed(
         return SpreadOverrides(alone, paired)
     }
 
+    /** [seams] between the pages [names] names, in book order. */
+    fun seamsOf(names: List<String>): List<EmanataData.Seam> = seams.entries.sortedBy { it.key }.mapNotNull { (i, v) ->
+        EmanataData.Seam(names.getOrNull(i) ?: return@mapNotNull null, names.getOrNull(i + 1) ?: return@mapNotNull null, v.first, v.second)
+    }
+
     /** Puts the sizes and seams [store] does not know yet into it. */
-    private fun fill(store: StoredPages) {
+    fun fill(store: StoredPages) {
         if (sizes.isNotEmpty()) {
             val known = store.readSizes()
             var any = false

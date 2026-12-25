@@ -58,7 +58,7 @@ Picking a folder (a location's Location, or "Other folder…" of Startup locatio
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
 - At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there. A card or drive plugged in or out shows at once; when the folder shown was on it, the picker goes back to `Storage` with a note. The list with "Other folder…" follows them too.
 - Online catalogs are never offered: they are no place to start in or keep files.
-- Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
+- Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker. Going up shows the list where you left it.
 - **OK** picks the folder shown; **Cancel** closes.
 - **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a location's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
 - Suggested folders are shown in the theme's color: folders named like comics ("Comics", "Manga", "BD"…), and folders holding CBZ or CBR books, in themselves or one folder down. Only folders on the device, SD cards and USB drives are looked into, at most 400 folders each time; shares are not.
@@ -101,7 +101,7 @@ SMB with a blank user tries, in order: anonymous, then the user "Guest", then an
 
 WebDAV notes:
 
-- Tested with rclone; other servers are untested.
+- Tested with Apache (mod_dav), nginx (with its dav-ext module) and rclone; other servers are untested.
 - An answer with a document type (`<!DOCTYPE`) counts as unreadable.
 - Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. The form then warns that comics cross the network unencrypted or, with a password, that anyone on the same network can read it.
 
@@ -188,12 +188,14 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - **Backup password (optional)** in the export locks them with a password you type:
     - They restore on any device, once you enter it. A wrong one is told, and restores nothing.
     - **Skip** restores the rest. Shares then ask for their password, and OPDS catalogs for their address, when opened.
+    - Turning the device keeps what you typed, in memory only.
     - Emanata does not keep it. If you forget it, the share passwords and catalog addresses in that file are lost.
 - Without a backup password, the key is derived from the device ID Android gives the app (`ANDROID_ID`):
     - A restore on the same device, even after a reinstall, keeps the passwords and addresses.
     - On another device each share asks for its password, and each OPDS catalog for its address, when opened. So do they after a factory reset, or in an Emanata signed with another key: both change the ID.
     - A device that gives no ID leaves the passwords and addresses out.
 - "Without passwords" in the export leaves them out.
+- A password or address Android can't open is left out too, and the message says so.
 - Both keys are made with PBKDF2-HMAC-SHA256 and a random salt, and seal with AES-256-GCM. A typed password takes 600,000 iterations, the device ID (64 random bits) 120,000. The file states the number; a restore accepts at most 1,000,000.
 - A restore never replaces a password that works with one left out or older.
 
@@ -202,9 +204,11 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 **Add location…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
 
 - It is browsed and read like a share: crumbs, favorites, history, bookmarks, thumbnails and the reader work the same.
-- It is read-only: rename, delete, move, copy and New folder say so.
+- It is read-only: rename, delete, move and New folder say so. Its books and folders can be copied out.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
-- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
+- A `/` or `\` in a name, which some cloud drives allow, shows as `_`. Of two items with one name, only the first shows.
+- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is. So is one the app says it could not list whole. One of which nothing came fails to open, and what was listed before stays kept. A book not among what came does not count as missing.
+- One folder or file the app refuses or fails to give fails alone; the rest stays readable.
 - Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
 - Backups leave these folders out: the access belongs to this device.
@@ -232,6 +236,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 - Each link opens its own book, on top of one being read. Back leads to the link's item, then to that book.
 - An item with several books, or a collection, is listed when the link names no book of it.
 - The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them. In a downloaded copy too; a page the copy leaves out leads to the next one it has.
+- Without a connection a downloaded copy opens all the same: at a PDF's page given by its place, else where you left it.
 - While the Internet Archive is not a location yet, the app asks before it adds it and contacts archive.org.
 - On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
 - Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.
@@ -243,7 +248,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 | CBZ | In place, page by page, as uploaded |
 | PDF, CBR, CB7, CBT | From the page images the Archive made of it (JPEG 2000), page by page. A downloaded copy may look slightly better |
 | A book the Archive made no page images of | As from a WebDAV share |
-| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included |
+| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included. A scan with TIFF images, or images in a TAR, is read from the PDF made of it |
 
 - Favorites, history, bookmarks and thumbnails work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
 - The next chapter is the next book of the item, by name.
@@ -286,7 +291,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - Books go to `!Downloaded` in the device's [Location](#adding-and-naming), shown as **Downloaded**. A book of several that belong together goes to a folder there named after its item.
 - Characters that SD cards and drives refuse in names become `_`.
 - It is queued like a [copy](file-operations.md#operation-stack), with the same notification and Cancel, and goes on with the screen closed. A name already there asks: Replace, Keep both or Skip.
-- A download cut off or canceled leaves nothing behind.
+- A download cut off or canceled leaves nothing behind. So does one the server answers with text or nothing instead of a book, such as a web page once a sign-in ran out: it fails.
 - A book the server gives only as pages has no file: it can't be downloaded, copied or converted, and Share sends its title and cover.
 - A downloaded book says **Downloaded** on its thumbnail and opens from the device. Long-press it → **Read online** opens it from the server.
 - It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.

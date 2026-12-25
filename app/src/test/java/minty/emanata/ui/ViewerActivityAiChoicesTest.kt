@@ -608,6 +608,36 @@ class ViewerActivityAiChoicesTest {
     }
 
     @Test
+    fun modelsPickedInAnotherWindowRunOnceTheReaderIsTurnedTo() {
+        prefs.aiEnabled = true
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        idleUntil("the book open") { viewer.pageAdapter != null && viewer.openSettled() }
+        assertEquals(listOf(upscaler), viewer.aiChainRun())
+        Library(context).setFolderAiPicks(folder, AiPicks(mapOf(AiStep.UPSCALE to openComic.id)))
+        controller.windowFocusChanged(false).windowFocusChanged(true)
+        assertEquals(listOf(openComic), viewer.aiChainRun())
+    }
+
+    @Test
+    fun aClearedLibrarysModelsNoLongerRunForTheOpenBook() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        library.setFolderAiPicks(folder, AiPicks(mapOf(AiStep.UPSCALE to openComic.id)))
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        idleUntil("the book open") { viewer.pageAdapter != null && viewer.openSettled() }
+        assertEquals(listOf(openComic), viewer.aiChainRun())
+        controller.pause().stop()
+        library.clearLibraryData()
+        controller.start().resume()
+        idleUntil("the book open again") { viewer.pageAdapter != null && viewer.openSettled() }
+        assertEquals(listOf(upscaler), viewer.aiChainRun())
+    }
+
+    @Test
     fun anImportedModelDeletedMeanwhileLeavesTheOpenBooksChain() {
         prefs.aiEnabled = true
         try {

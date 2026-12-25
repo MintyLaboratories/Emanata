@@ -57,6 +57,9 @@ class PageLayout(
     /** The item showing [part]; for a part no view holds, the first item showing its page. */
     fun itemOf(part: Part): Int = itemOfPart?.get(part) ?: itemOf(part.page)
 
+    /** The item showing the [half][Part.half] [part] is; null for a whole page, and where no view holds that half. */
+    fun itemShowing(part: Part): Int? = if (part.half == Half.WHOLE) null else itemOfPart?.get(part)
+
     /** Items needed to show [pageCount] pages. */
     fun itemCount(pageCount: Int): Int = when {
         views != null -> views.size
@@ -72,6 +75,12 @@ class PageLayout(
             page >= map.size -> views!!.size + (page - map.size)
             else -> map[page]
         }
+    }
+
+    /** The last item showing [page]: its second half's, once it is split in two. */
+    fun lastItemOf(page: Int): Int {
+        val item = itemOf(page)
+        return if (views?.getOrNull(item + 1)?.first()?.page == page) item + 1 else item
     }
 
     /** [page], or the first page of the item standing for it when it is [leftOut]. */

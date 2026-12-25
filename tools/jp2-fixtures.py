@@ -2,9 +2,14 @@
 
 Run by hand from the repository root when the fixture set changes:
     uv run --no-project --with pillow python tools/jp2-fixtures.py
+With the path of OpenJPEG's opj_compress as argument, those whose components differ in
+resolution too, which Pillow cannot write.
 Synthetic patterns only. The tests read their headers (OpenJPEG does not load on the JVM).
 """
 import pathlib
+import subprocess
+import sys
+import tempfile
 
 from PIL import Image
 
@@ -50,6 +55,27 @@ for name, (image, options) in FIXTURES.items():
 # The tiled image cut short: whole headers, missing data. OpenJPEG's strict mode, its default, refuses it.
 tiled = (OUT / "tiled.jp2").read_bytes()
 (OUT / "tiled-cut.jp2").write_bytes(tiled[: len(tiled) * 2 // 3])
+
+# Per component, how many pixels across and rows down one sample stands for.
+UNEVEN = {
+    "chroma-420.j2k": [(1, 1), (2, 2), (2, 2)],
+    "alpha-half.jp2": [(1, 1), (1, 1), (1, 1), (2, 2)],
+    "gray-alpha-half.j2k": [(1, 1), (2, 2)],
+}
+
+
+def planes(w, h, steps):
+    for c, (across, down) in enumerate(steps):
+        cw, ch = -(-w // across), -(-h // down)
+        yield bytes((40 + 50 * c + x * 60 // cw + y * 30 // ch) & 0xFF for y in range(ch) for x in range(cw))
+
+
+for name, steps in UNEVEN.items() if len(sys.argv) > 1 else ():
+    with tempfile.TemporaryDirectory() as folder:
+        raw = pathlib.Path(folder, "planes.raw")
+        raw.write_bytes(b"".join(planes(64, 48, steps)))
+        layout = f"64,48,{len(steps)},8,u@" + ":".join(f"{a}x{d}" for a, d in steps)
+        subprocess.run([sys.argv[1], "-i", raw, "-o", OUT / name, "-F", layout, "-n", "3", "-mct", "0"], check=True)
 
 for path in sorted(OUT.glob("*")):
     print(path.name, path.stat().st_size)

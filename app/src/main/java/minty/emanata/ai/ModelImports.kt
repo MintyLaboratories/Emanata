@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import minty.emanata.data.FreeSpace
@@ -218,11 +219,11 @@ object ModelImports {
         launched.start()
     }
 
-    /** Stops an import under way, keeping nothing of it. */
+    /** Stops an import or a [save] under way, keeping nothing of it; a model taken in just before stays, and is told of. */
     fun cancel() {
         job?.cancel()
         job = null
-        _state.value = ImportState.Idle
+        _state.update { it as? ImportState.Imported ?: ImportState.Idle }
     }
 
     /** Back to nothing under way, dropping a fit model not saved. */
@@ -251,15 +252,22 @@ object ModelImports {
         if (fit.warned || fit.previewing) return
         require(step in steps(fit.scale)) { "$step does not suit ${fit.scale}x" }
         val store = ModelStore.of(context)
-        _state.value = ImportState.Working(name, checking = false)
-        scope.launch {
-            _state.value = try {
-                ImportState.Imported(saveNow(store, fit, name, step))
+        val saving = ImportState.Working(name, checking = false)
+        _state.value = saving
+        // Begun even when canceled before its turn: its files go.
+        job = scope.launch(start = CoroutineStart.ATOMIC) {
+            val end = try {
+                ImportState.Imported(saveNow(store, fit, name, step) { !isActive })
+            } catch (e: CancellationException) {
+                store.staging(fit.id).deleteRecursively()
+                return@launch
             } catch (e: IOException) {
                 Log.w(TAG, "${fit.id}: ${e.message}")
                 store.staging(fit.id).deleteRecursively()
                 ImportState.Failed(storing(store.root))
             }
+            // Canceled after the last look at it: taken out again.
+            if (!_state.compareAndSet(saving, end) && !isActive && end is ImportState.Imported) remove(store, end.model)
         }
     }
 
@@ -269,11 +277,14 @@ object ModelImports {
     /** Deletes imported model [m]. */
     fun delete(context: Context, m: UserModel) {
         val store = ModelStore.of(context)
-        scope.launch {
-            store.delete(m)
-            UserModels.load(store)
-            ModelDownloads.changed()
-        }
+        scope.launch { remove(store, m) }
+    }
+
+    /** Deletes [m] and tells of it. Blocking. */
+    private fun remove(store: ModelStore, m: UserModel) {
+        store.delete(m)
+        UserModels.load(store)
+        ModelDownloads.changed()
     }
 
     /** The name of the model whose check ended the app, as [recover] read it; null for none. */
@@ -380,13 +391,18 @@ object ModelImports {
         }
     }
 
-    /** Takes [fit] in as [name] at [step]: the model as saved. Blocking. */
-    internal fun saveNow(store: ModelStore, fit: ImportState.Fit, name: String, step: AiStep): UserModel {
+    /** Takes [fit] in as [name] at [step]: the model as saved. Blocking; throws [CancellationException] once [canceled], nothing taken in. */
+    internal fun saveNow(store: ModelStore, fit: ImportState.Fit, name: String, step: AiStep, canceled: () -> Boolean = { false }): UserModel {
+        fun check() {
+            if (canceled()) throw CancellationException("Save canceled")
+        }
+        check()
         val files = store.userFiles(store.staging(fit.id))
         val m = UserModel(
             fit.id, name.trim().take(UserModel.MAX_NAME).ifEmpty { fit.suggested }, step, fit.scale, fit.pageMs,
             files.param.length(), files.bin.length(), ModelDownloader.sha256(files.param), ModelDownloader.sha256(files.bin), fit.headroom
         )
+        check()
         store.saveUser(m)
         UserModels.load(store)
         ModelDownloads.changed()

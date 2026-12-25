@@ -891,6 +891,9 @@ class Prefs(context: Context) {
         e.apply()
     }
 
+    /** Writes all settings to storage before it returns; false when that fails, as with no space left. Blocking. */
+    fun stored(): Boolean = sp.edit().commit()
+
     /** Every stored setting, for backup; one never changed from its default may be absent. */
     fun exportAll(): Map<String, Any> = sp.all.filter { (k, v) -> fits(k, v) }.mapValues { it.value as Any }
 

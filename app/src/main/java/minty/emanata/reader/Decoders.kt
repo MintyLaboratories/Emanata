@@ -785,8 +785,8 @@ object Decoders {
      * metadata).
      */
     fun quickBytes(input: InputStream): ByteArray? {
-        var head = ByteArray(ImageKind.HEADER_BYTES)
-        var n = readFully(input, head, 0)
+        val head = ByteArray(ImageKind.HEADER_BYTES)
+        val n = readFully(input, head, 0)
         val kind = ImageKind.sniff(head, n)
         if (kind !in QUICK) return null
         if (kind != ImageKind.AVIF) return head.copyOf(n) + BitmapUtils.readCapped(input)
@@ -1046,7 +1046,7 @@ object Decoders {
 
     // ------------------------------------------------------------------ TIFF
 
-    /** The first page, point-sampled under [capPixels] and turned as its Orientation tag says; JPEG strips and tiles go to the platform decoder. */
+    /** The first page, point-sampled under [capPixels], in the colors its profile gives where that suits its samples, and turned as its Orientation tag says; JPEG strips and tiles go to the platform decoder. */
     private fun decodeTiff(input: Tiff.Input, capPixels: Long): Bitmap {
         val page = Tiff.page(input)
         if (page.width.toLong() * page.height > PixelLimits.BY_ROWS) throw PixelLimits.tooLarge(ImageKind.TIFF, page.width, page.height)
@@ -1061,7 +1061,8 @@ object Decoders {
             throw t
         }
         bitmap.setHasAlpha(page.hasAlpha)
-        return OrientedRegions.turned(bitmap, Tiff.orientation(input))
+        val profile = Tiff.icc(input)?.let(IccProfile::of)?.takeIf { it.gray == page.isGray }
+        return OrientedRegions.turned(profile?.toSrgb(bitmap) ?: bitmap, Tiff.orientation(input))
     }
 
     /**

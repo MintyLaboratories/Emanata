@@ -833,7 +833,7 @@
                 android:name="advanced"
                 android:value="true" />
         </Preference>
-        <!-- Stored by Prefs, which reads the old large-book switch while unset. -->
+        <!-- Stored by Prefs, which reads pref_metered_warn while unset. -->
         <ListPreference
             app:entries="@array/metered_start_entries"
             app:entryValues="@array/metered_start_values"

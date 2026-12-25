@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import minty.emanata.testing.assertTyping
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.toggleFavorite
 import minty.emanata.testing.ref
 import minty.emanata.testing.bookId
@@ -18,6 +19,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.reader.Fixtures
@@ -35,6 +37,9 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.SortKey
+import minty.emanata.data.SortLevel
+import minty.emanata.data.TabSort
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
@@ -51,7 +56,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -557,6 +561,22 @@ class ListActivityFileOpsTest {
         return activity
     }
 
+    /** As by turning the device while the folder is looked at. */
+    @Test
+    fun aPackConfirmedGoesOnThoughTheScreenClosesAtOnce() {
+        File(other, "1.png").writeBytes(ByteArray(300) { 4 })
+        val activity = launch()
+        activity.select(other.absolutePath)
+        activity.moreItem(MoreAction.PACK).performClick()
+        idle()
+        val sheet = latest()
+        launched.last().closeRightAfter { sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        idleUntil("the folder packed") { File(shelf, "Other.cbz").isFile && !other.exists() }
+        // Told on the next screen.
+        launch()
+        settle()
+    }
+
     private fun unusualFiles() {
         File(other, "1.png").writeBytes(ByteArray(300) { 4 })
         File(other, ".cover.png").writeBytes(ByteArray(30) { 5 })
@@ -854,6 +874,65 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    fun aFoldersTotalIsCountedAgainOnceItsBooksChanged() {
+        val inside = File(other, "big.cbz").apply { writeBytes(ByteArray(900) { 1 }) }
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Other", "Second"), folders())
+        activity.open(other)
+        activity.act(inside.absolutePath, R.id.selection_delete)
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !inside.exists() }
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        idle()
+        assertEquals(listOf("Second", "Other"), folders())
+    }
+
+    /** What failed, or made several books anew, does not name every folder it changed. */
+    @Test
+    fun totalsAreCountedAgainAfterAnOperationThatDoesNotSayWhereItWrote() {
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Second", "Other"), folders())
+        val pasted = File(other, "pasted.cbz")
+        FileWork.start(FileWork.Kind.COPY, pasted.name, 2) {
+            pasted.writeBytes(bytes)
+            FileWork.Outcome.Failed(java.io.IOException("one of two"), 1, 2)
+        }
+        settle { pasted.isFile }
+        assertEquals(listOf("Other", "Second"), folders())
+        val book = File(second, "small.cbz")
+        FileWork.start(FileWork.Kind.EMBED, "Second", 2) {
+            book.writeBytes(ByteArray(9_000) { 3 })
+            FileWork.Outcome.Done(pasted.absolutePath, count = 2, summary = FileWork.Summary(0))
+        }
+        settle { book.length() == 9_000L }
+        assertEquals(listOf("Second", "Other"), folders())
+    }
+
+    @Test
+    fun refreshCountsFolderTotalsAgain() {
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Second", "Other"), folders())
+        // Put there by another app.
+        File(other, "large.cbz").writeBytes(bytes)
+        shadowOf(activity).clickMenuItem(R.id.menu_refresh)
+        idle()
+        assertEquals(listOf("Other", "Second"), folders())
+    }
+
+    @Test
     fun severalSelectedAreDeletedAfterOneQuestion() {
         val two = File(shelf, "two.cbz").apply { writeBytes(ByteArray(30) { 1 }) }
         val activity = launch()
@@ -915,6 +994,23 @@ class ListActivityFileOpsTest {
     private fun AlertDialog.check(id: Int) = findViewById<android.widget.CompoundButton>(id)!!
 
     @Test
+    fun aBookWithSeveralBookmarksSelectedIsSharedOnce() {
+        for (page in 1..2) library.addBookmark(Bookmark(book.absolutePath, book.name, page, "", page.toLong(), bookId(book)))
+        val activity = launch()
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(3)!!.select()
+        idle()
+        activity.select(book.absolutePath)
+        activity.findViewById<MaterialToolbar>(R.id.selection_bar).menu.performIdentifierAction(R.id.menu_select_all, 0)
+        assertEquals(2, activity.selection.size)
+        activity.bar(R.id.selection_share).performClick()
+        idle()
+        val dialog = latest()
+        assertEquals("one", dialog.findViewById<android.widget.TextView>(R.id.share_title_text)!!.text.toString())
+        assertTrue(dialog.findViewById<android.widget.TextView>(R.id.share_file_text)!!.text.startsWith(book.name))
+        dialog.dismiss()
+    }
+
+    @Test
     fun shareSendsTheChoiceAndRemembersIt() {
         val activity = launch()
         val dialog = activity.shareDialog(book.absolutePath)
@@ -923,6 +1019,7 @@ class ListActivityFileOpsTest {
         assertFalse(dialog.check(R.id.share_file_check).isChecked)
         // Not a real book: no cover, so it cannot be picked.
         settle { !dialog.check(R.id.share_cover_check).isEnabled }
+        assertFalse(dialog.findViewById<View>(R.id.share_cover_row)!!.isEnabled)
         assertFalse(dialog.check(R.id.share_cover_check).isChecked)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.share_cover_none)!!.visibility)
 
@@ -1074,6 +1171,36 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    fun turningTheDeviceKeepsTheNameTyped() {
+        fun typeAndTurn(name: String): AlertDialog {
+            val before = latest()
+            before.edit().setText(name)
+            launched.last().recreate()
+            idle()
+            assertNotSame("asked again", before, latest())
+            assertFalse(before.isShowing)
+            assertEquals(name, latest().edit().text.toString())
+            return latest()
+        }
+        launch().act(book.absolutePath, R.id.selection_rename)
+        idle()
+        typeAndTurn("two.cbz").getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val renamed = File(shelf, "two.cbz")
+        settle { renamed.exists() }
+        val activity = launched.last().get()
+        activity.onOptionsItemSelected(org.robolectric.fakes.RoboMenuItem(R.id.menu_new_folder))
+        val asked = typeAndTurn("Mine")
+        assertEquals(context.getString(R.string.menu_new_folder), asked.title())
+        asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the folder made") { File(shelf, "Mine").isDirectory }
+        idle()
+        // Answered, it is not asked again.
+        launched.last().recreate()
+        idle()
+        assertSame(asked, latest())
+    }
+
+    @Test
     fun movePickedUpInHistorySaysToPasteInBrowse() {
         val activity = launch()
         activity.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
@@ -1148,6 +1275,7 @@ class ListActivityFileOpsTest {
         activity.act(book.absolutePath, R.id.selection_rename)
         idle()
         val ask = latest()
+        assertEquals("Name", ask.edit().hint.toString())
         ask.edit().setText("two.cbz")
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         val renamed = File(shelf, "two.cbz")

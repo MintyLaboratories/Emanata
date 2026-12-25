@@ -13,6 +13,12 @@ interface RemoteFs : Closeable {
     /** The entries of folder [path], without `.` and `..`. */
     fun list(path: String): List<RemoteStat>
 
+    /**
+     * [list], where [unread] hears the name of each entry left out because the server lists it without
+     * telling what it is, an empty one when it tells no name, and [ITSELF] when the folder did not come whole.
+     */
+    fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> = list(path)
+
     /** What [path] is; null when nothing is there. */
     fun stat(path: String): RemoteStat?
 
@@ -103,6 +109,11 @@ interface RemoteFs : Closeable {
      * the caller copies through the device instead.
      */
     fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = false
+
+    companion object {
+        /** The folder listed, among the names left out. */
+        const val ITSELF = "."
+    }
 }
 
 /** A book's pages as its share serves them apart from its file ([RemoteFs.pages]). */
@@ -117,7 +128,10 @@ sealed interface RemotePages {
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
 /** A server's answer that it failed, telling nothing more; the share itself stays reachable. */
-class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+open class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+
+/** What reading a file throws once another is in its place on the server: that tells nothing of the book. */
+class FileReplaced(message: String) : ServerFailure(message)
 
 /** A change the share turned down, by [why], for the item [name] where that matters; the share itself stays reachable. */
 class ChangeRefused(val why: Why, message: String? = null, val name: String? = null) : IOException(message ?: why.name) {
@@ -170,6 +184,9 @@ data class RemoteStat(
 interface RemoteInput : Closeable {
     val length: Long
 
+    /** When the file open here was modified, as its server told on opening it, in milliseconds since the epoch; 0 when it did not. */
+    val modified: Long get() = 0
+
     /** Reads up to [count] bytes at [position] into [buffer] from [offset]; -1 at the end. */
     fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int
 
@@ -194,6 +211,18 @@ interface RemoteInput : Closeable {
         }
         return if (n == 0 && count > 0) -1 else n
     }
+
+    /**
+     * True when the [count] bytes at [position], those up to the file's end, are here already:
+     * reading them asks the share for nothing, and tells nothing of how soon it answers.
+     */
+    fun holds(position: Long, count: Int): Boolean = false
+
+    /**
+     * False when the file open here was written over since: what was read of it may be of both versions. True
+     * where reads of another version fail by themselves, or nothing tells. May ask the share.
+     */
+    fun isUnchanged(): Boolean = true
 
     /**
      * This file for background work, as reads fetched ahead: its requests never count as

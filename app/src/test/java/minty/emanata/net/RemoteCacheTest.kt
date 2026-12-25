@@ -13,6 +13,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.Closeable
 import java.io.File
 import java.io.InterruptedIOException
 
@@ -61,6 +62,18 @@ class RemoteCacheTest {
     }
 
     @Test
+    fun aBookFetchedMeanwhileIsKeptOnceAndReadOn() {
+        var other: File? = null
+        var reading: java.io.InputStream? = null
+        val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir) { _, _ ->
+            other = RemoteCache.fetch(remote("2.cbr"), cacheDir).also { reading = it.inputStream() }
+        }
+        assertEquals(other, copy)
+        reading!!.use { assertArrayEquals(File(share, "2.cbr").readBytes(), it.readBytes()) }
+        assertEquals(listOf(copy.name), RemoteCache.dirIn(cacheDir).list()!!.toList())
+    }
+
+    @Test
     fun aFileReplacedSinceItWasListedIsNotFoundInTheCacheOnceAskedForAnew() {
         Remotes.list("/net/s1")
         val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir)
@@ -93,7 +106,7 @@ class RemoteCacheTest {
         Remotes.list("/net/s1")
         // Its ID cannot be read, so its pages are kept by its path.
         fake.offline = true
-        val pages = RemoteCache.pagesOf(remote("1.cbr"), cacheDir).apply { mkdirs() }
+        val pages = RemoteCache.pagesOf(remote("1.cbr"), cacheDir).apply { mkdirs(); File(this, "0").writeBytes(ByteArray(1)) }
         RemoteCache.forget(emptySet(), cacheDir, "s1")
         assertTrue("in use", pages.exists())
         RemoteCache.release(pages, cacheDir)
@@ -146,6 +159,50 @@ class RemoteCacheTest {
         assertTrue(copy.exists())
         RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
         assertFalse(copy.exists())
+    }
+
+    /** A reader may take a copy into use while trimming still looks at others. */
+    @Test
+    fun aCopyTakenIntoUseWhileTrimmingStays() {
+        val one = RemoteCache.fetch(remote("1.cbr"), cacheDir)
+        val two = RemoteCache.fetch(remote("2.cbr"), cacheDir)
+        var held: Closeable? = null
+        val dir = object : File(RemoteCache.dirIn(cacheDir).path) {
+            override fun listFiles(): Array<File> = arrayOf(
+                object : File(one.path) {
+                    override fun lastModified(): Long = super.lastModified().also { if (held == null) held = RemoteCache.held(two) }
+                },
+                two
+            )
+        }
+        RemoteCache.trim(dir, maxBytes = 0)
+        assertFalse(one.exists())
+        assertTrue(two.exists())
+        held!!.close()
+        RemoteCache.trim(dir, maxBytes = 0)
+        assertFalse(two.exists())
+    }
+
+    /** Written over at the same size once its ID was found, before it is opened for copying. */
+    @Test
+    fun aCopyOfAFileReplacedAfterItsIdWasFoundIsKeptByItsOwn() {
+        val file = File(share, "2.cbr")
+        val old = file.copyTo(File(tmp.newFolder("aside"), "old.cbr"))
+        val new = ByteArray(2000) { (it * 7).toByte() }
+        BookIds.of(remote("2.cbr"))
+        fake.step = { what, done ->
+            if (what == "open 2.cbr" && !done) {
+                file.writeBytes(new)
+                file.setLastModified(file.lastModified() + 60_000)
+            }
+        }
+        val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir)
+        fake.step = { _, _ -> }
+        assertArrayEquals(new, copy.readBytes())
+        assertEquals(copy, RemoteCache.cached(remote("2.cbr"), cacheDir))
+        old.copyTo(File(share, "old.cbr"))
+        assertArrayEquals("the old version elsewhere", old.readBytes(), RemoteCache.fetch(remote("old.cbr"), cacheDir).readBytes())
+        assertEquals("found anew", copy, RemoteCache.fetch(remote("2.cbr"), cacheDir))
     }
 
     @Test

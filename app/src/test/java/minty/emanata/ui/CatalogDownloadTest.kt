@@ -14,12 +14,14 @@ import com.google.android.material.snackbar.Snackbar
 import minty.emanata.R
 import minty.emanata.catalog.CatalogShare
 import minty.emanata.catalog.FakeArchive
+import minty.emanata.data.BookCaches
 import minty.emanata.data.BookIds
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.Remotes
+import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.json.JSONObject
 import org.junit.After
@@ -173,6 +175,19 @@ class CatalogDownloadTest {
         assertEquals(CatalogShare.path("item-a", "One.pdf"), opened())
     }
 
+    /** As by turning the device right after the tap. */
+    @Test
+    fun aDownloadTappedGoesOnThoughTheScreenClosesAtOnce() {
+        archive.item("item-a", "Item: A", one, archive.pdf("Two.pdf"))
+        launch("/net/${CatalogShare.ID}/item-a")
+        val closing = controller!!
+        closing.closeRightAfter { choose("One", "Download") }
+        controller = null
+        val copy = File(top, "Item_ A/One.pdf")
+        idleUntil("the download") { copy.isFile && !FileWork.busy }
+        assertArrayEquals(one.bytes, copy.readBytes())
+    }
+
     @Test
     fun anItemOfOneBookIsDownloadedFromTheList() {
         archive.item("item-a", "Item A", one)
@@ -199,6 +214,24 @@ class CatalogDownloadTest {
         settle()
         assertEquals("Several books are here: long-press one to download it", ShadowToast.getTextOfLatestToast())
         assertFalse(FileWork.busy)
+    }
+
+    @Test
+    fun aCopyIsStillKnownOnceTheCacheIsClearedAndItsFolderListed() {
+        archive.item("item-a", "Item A", one, archive.pdf("Two.pdf"))
+        launch("/net/${CatalogShare.ID}/item-a")
+        choose("One", "Download")
+        val copy = File(top, "Item A/One.pdf")
+        downloaded(copy)
+        close()
+        BookCaches.clear(context)
+        // As the library lists its folder.
+        BookIds.find(copy)
+        launch("/net/${CatalogShare.ID}/item-a")
+        assertEquals("Downloaded" to null, mark("One") to mark("Two"))
+        cell("One").performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(copy.path, opened())
     }
 
     @Test

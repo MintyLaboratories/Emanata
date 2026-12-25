@@ -53,6 +53,7 @@ object FileProblemText {
                 FileProblem.Kind.INCOMPLETE -> R.string.file_incomplete
                 FileProblem.Kind.GONE -> R.string.file_gone
                 FileProblem.Kind.ALTERED -> R.string.file_altered
+                FileProblem.Kind.KEPT -> R.string.file_kept
                 FileProblem.Kind.UNRESTORED -> R.string.file_unrestored
                 FileProblem.Kind.DAMAGED -> R.string.file_damaged
                 FileProblem.Kind.READ_ONLY -> R.string.file_in_read_only

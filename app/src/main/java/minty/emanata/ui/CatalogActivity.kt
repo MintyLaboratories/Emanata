@@ -160,15 +160,10 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
 
     /** Looks which of the books listed have a copy on the device, off the main thread, and marks them. */
     private fun findCopies() {
-        val paths = model.top.entries.orEmpty().mapNotNull { (it as? CatalogEntry.Book)?.let(model::pathOf) }
+        val books = model.top.entries.orEmpty().filterIsInstance<CatalogEntry.Book>()
         copyJob?.cancel()
         copyJob = lifecycleScope.launch {
-            val found = withContext(AppDispatchers.io) {
-                BookIds.load()
-                val ids = paths.mapNotNull { path -> BookIds.last(path)?.let { path to it } }
-                val copies = if (ids.isEmpty()) emptyMap() else BookIds.onDevice(ids.mapTo(HashSet()) { it.second })
-                ids.mapNotNull { (path, id) -> copies[id]?.let { path to it } }.toMap()
-            }
+            val found = withContext(AppDispatchers.io) { model.copiesOf(books) }
             if (found == copies) return@launch
             copies = found
             adapter.markCopies { entry -> model.pathOf(entry) in found }
@@ -239,7 +234,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val entered = level !== shown
         if (entered) {
             // What was typed to search it goes as the list is left; a folder's filter stays.
-            shown?.let { if (!it.isFolder) it.typed = "" }
+            shown?.let { if (!it.isFolder) model.type(it, "") }
             shown = level
         }
         if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) fitMenu(entered)
@@ -387,10 +382,10 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     }
 
     private fun download(entry: CatalogEntry.Book) {
-        lifecycleScope.launch {
-            val folder = withContext(AppDispatchers.io) { Remotes.keptIn(model.share) { it.keptFolder(entry.folder) } }
-            val dir = CatalogDownloads.folderOf(CatalogDownloads.top(Prefs(this@CatalogActivity)), folder)
-            files.download(model.pathOf(entry), dir, CatalogDownloads.nameOf(entry.book))
+        val share = model.share
+        val prefs = Prefs(applicationContext)
+        files.download(model.pathOf(entry), CatalogDownloads.nameOf(entry.book)) {
+            CatalogDownloads.folderOf(CatalogDownloads.top(prefs), Remotes.keptIn(share) { it.keptFolder(entry.folder) })
         }
     }
 
@@ -557,7 +552,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     @VisibleForTesting
     internal fun filter(text: String) {
         if (model.top.typed == text) return
-        model.top.typed = text
+        model.type(model.top, text)
         if (model.top.isFolder) render()
     }
 

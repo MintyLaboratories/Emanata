@@ -9,6 +9,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 
@@ -18,11 +19,12 @@ class ExtractingReaderTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    /** Entries named by index, each holding its name; [reads] logs what is unpacked, in order; those [damaged] fail, and all do while [down] is set. */
+    /** Entries named by index, each holding its name; [reads] logs what is unpacked, in order; those [damaged] fail, and all do while [down] is set. [reading] hears of each read of an entry's contents. */
     private class Solid(count: Int, val damaged: Set<Int> = emptySet()) : ArchiveReader {
         var down: IOException? = null
         val reads = ArrayList<Int>()
         var closed = 0
+        var reading: (Int) -> Unit = {}
         override val entries = List(count) { ArchiveEntry("p$it.jpg", 4, it) }
         override val randomAccess = false
 
@@ -30,7 +32,9 @@ class ExtractingReaderTest {
             reads += entry.index
             down?.let { throw it }
             if (entry.index in damaged) throw IOException("Damaged")
-            return block(ByteArrayInputStream(entry.path.toByteArray()))
+            return block(object : FilterInputStream(ByteArrayInputStream(entry.path.toByteArray())) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { reading(entry.index) }
+            })
         }
 
         override fun close() {
@@ -69,7 +73,7 @@ class ExtractingReaderTest {
         assertEquals(listOf(0, 1, 2, 3, 1), solid.reads)
         // Where its file cannot be written, straight from the archive.
         assertTrue(File(dir, "1").delete())
-        assertTrue(File(dir, "1.part/taken").mkdirs())
+        assertTrue(File(dir, "1/taken").mkdirs())
         assertEquals("p1.jpg", reader.text(1))
     }
 
@@ -153,12 +157,27 @@ class ExtractingReaderTest {
         val solid = Solid(4)
         val dir = tmp.newFolder("pages")
         val reader = ExtractingReader(solid, dir)
-        val taken = File(dir, "1.part").apply { File(this, "x").mkdirs() }
+        val taken = File(dir, "1").apply { File(this, "x").mkdirs() }
         assertThrows(IOException::class.java) { reader.text(3) }
         assertEquals(listOf(0, 1), solid.reads)
         assertTrue(taken.deleteRecursively())
         assertEquals("p3.jpg", reader.text(3))
         assertEquals(listOf("0", "1", "2", "3"), dir.list()!!.sorted())
+    }
+
+    /** Two readers of one book, as the reader and a thumbnail, unpack the same entry in turns. */
+    @Test
+    fun readersUnpackingOneEntryAtOnceBothKeepIt() {
+        val dir = tmp.newFolder("pages")
+        val other = ExtractingReader(Solid(2), dir)
+        val solid = Solid(2)
+        // Thrown in the first one's read, a failure would count as an entry that cannot be read.
+        var beside: Result<String>? = null
+        solid.reading = { if (beside == null) beside = runCatching { other.text(1) } }
+        assertEquals("p1.jpg", ExtractingReader(solid, dir).text(1))
+        assertEquals("p1.jpg", beside!!.getOrThrow())
+        assertEquals("p0.jpg", other.text(0))
+        assertEquals(listOf("0", "1"), dir.list()!!.sorted())
     }
 
     @Test

@@ -3,6 +3,7 @@ package minty.emanata.reader
 import android.util.Log
 import minty.emanata.data.BookIds
 import minty.emanata.data.FreeSpace
+import minty.emanata.files.FileFault
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
@@ -54,7 +55,8 @@ class NestedArchives(
 
     /**
      * Opens [entry] of [outer], whose identity is [outerKey]; null when it is skipped or
-     * unreadable. Throws [UnavailableException] when it cannot be copied right now.
+     * unreadable. Throws [UnavailableException] when it cannot be copied right now, and what
+     * the share holding [outer] failed with.
      */
     fun open(outer: ArchiveReader, outerKey: String, entry: ArchiveEntry): Opened? {
         if (canceled()) throw UnavailableException("Nested archive open canceled")
@@ -65,6 +67,7 @@ class NestedArchives(
         } catch (e: UnavailableException) {
             throw e
         } catch (e: Exception) {
+            if (FileFault.ofShare(e)) throw e
             warn("Could not extract nested archive ${entry.path}", e)
             null
         } ?: return null

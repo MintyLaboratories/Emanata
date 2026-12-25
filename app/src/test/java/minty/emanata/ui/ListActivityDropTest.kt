@@ -27,6 +27,7 @@ import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
+import minty.emanata.data.TitleDisplay
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
@@ -433,6 +434,70 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun deleteWithSearchIsAskedOnTheScreenThatReplacesALibraryTurnedMeanwhile() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        dialog.radio(R.id.drop_delete).isChecked = true
+        withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            launched.last().recreate()
+        }
+        idleUntil("the library asked to ask") { shadowOf(context).peekNextStartedActivity() != null }
+        assertFalse("asked on the screen gone", askedToDelete(tagged.name))
+        launched.last().newIntent(shadowOf(context).nextStartedActivity)
+        idle()
+        assertTrue(askedToDelete(tagged.name))
+        assertTrue(tagged.exists())
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !tagged.exists() }
+        val started = generateSequence { shadowOf(context).nextStartedActivity }.toList()
+        assertTrue(started.toString(), started.any { it.data?.toString() == "https://a.example/s?q=Quux%20Chronicle%207" })
+    }
+
+    @Test
+    fun deleteWithSearchWaitsForTheLibraryWhileAnotherBookIsOpen() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        dialog.radio(R.id.drop_delete).isChecked = true
+        val left = launched.last()
+        val open = android.content.Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, two.absolutePath)
+        val reader = withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            left.pause()
+            Robolectric.buildActivity(ViewerActivity::class.java, open).setup().also { left.stop().destroy() }
+        }
+        idleUntil("the library left done") { left.get().markJob!!.isCompleted }
+        assertNull("the book open stays", shadowOf(context).nextStartedActivity)
+        assertFalse(askedToDelete(tagged.name))
+        reader.pause().stop().destroy()
+        launch()
+        assertTrue(askedToDelete(tagged.name))
+        assertTrue(tagged.exists())
+        ShadowDialog.getShownDialogs().forEach { it.dismiss() }
+        ShadowDialog.reset()
+        launch()
+        assertFalse("asked once", askedToDelete(tagged.name))
+    }
+
+    @Test
+    fun deleteWithSearchDeletesAndAsksNothingOnceTheLibraryIsLeft() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        dialog.radio(R.id.drop_delete).isChecked = true
+        withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            close()
+        }
+        awaitLeftoverWork()
+        assertFalse(askedToDelete(tagged.name))
+        assertNull(shadowOf(context).nextStartedActivity)
+        assertTrue(tagged.exists())
+        assertFalse(library.isDropped(bookId(tagged)))
+    }
+
+    @Test
     fun aListShownAgainFollowsAMarkMadeOnceItShows() {
         val dialog = launch().dropDialog(one.absolutePath)
         withHeldWrite(AskedWrites.Kind.DROPPED, one.absolutePath) { release ->
@@ -603,6 +668,21 @@ class ListActivityDropTest {
         assertEquals(0, started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
     }
 
+    /** Rolled on to as the one before it ended, a book is in the history at its first page. */
+    @Test
+    fun continueReadingOpensTheBookLeftOnItsFirstPage() {
+        library.setRead(ref(one), true)
+        library.addHistory(HistoryItem(tagged.absolutePath, tagged.name, 0, 9, 7L, bookId(tagged)))
+        val activity = launch()
+        shadowOf(activity).clickMenuItem(R.id.menu_continue)
+        var started: android.content.Intent? = null
+        idleUntil("the book opened") {
+            started = started ?: shadowOf(activity).nextStartedActivity
+            started != null
+        }
+        assertEquals(tagged.absolutePath to 0, started!!.getStringExtra(ViewerActivity.EXTRA_PATH) to started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
+
     @Test
     fun continueReadingOpensTheNextBookWhereItWasLeft() {
         library.setRead(ref(one), true)
@@ -665,5 +745,30 @@ class ListActivityDropTest {
         assertTrue(activity.entry(one.absolutePath).dropped)
         activity.select(one.absolutePath)
         assertEquals(listOf(MoreAction.MARK_READ, MoreAction.UNDROP), activity.moreItems().filterIsInstance<MoreAction>().take(2))
+    }
+
+    @Test
+    fun aBookWithoutItsTitleShownIsStillNamed() {
+        library.setDropped(listOf(ref(one)), true)
+        prefs.titleDisplay = TitleDisplay.HIDDEN
+        prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.HIDDEN)
+        val activity = launch()
+        activity.awaitDropped(one.absolutePath)
+        assertEquals("two.cbz", activity.holder(two.absolutePath).thumb.contentDescription?.toString())
+        assertEquals("${one.name}, ${activity.getString(R.string.dropped_note)}", activity.holder(one.absolutePath).thumb.contentDescription?.toString())
+    }
+
+    @Test
+    fun aDroppedBookSaysSoOnceInEveryDetailMode() {
+        library.setDropped(listOf(ref(one)), true)
+        val note = context.getString(R.string.dropped_note)
+        for (detail in DetailDisplay.entries) {
+            prefs.setDetail(Prefs.TAB_BROWSE, detail)
+            val activity = launch()
+            activity.awaitDropped(one.absolutePath)
+            val holder = activity.holder(one.absolutePath)
+            val said = listOfNotNull(holder.thumb.contentDescription, holder.title.contentDescription, holder.subtitle.text.takeIf { holder.subtitle.visibility == View.VISIBLE }).joinToString("\n")
+            assertEquals("$detail: $said", 1, said.split(note).size - 1)
+        }
     }
 }

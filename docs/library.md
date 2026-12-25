@@ -4,7 +4,7 @@ The file browser: tabs, views, thumbnails, sorting, filtering, favorites and the
 
 ## Browsing
 
-Browse local storage by folder, in list and grid layouts. The theme's [background image](settings.md#general) shows behind the list.
+Browse the device, shares and other [locations](locations.md) by folder, in list and grid layouts. The theme's [background image](settings.md#general) shows behind the list.
 
 ### Tabs
 
@@ -21,7 +21,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Recent row
 
 - A **Recent** row sits above the browsing list, empty folders included. The recent folder itself shows none.
-- It opens the folder holding the last chapter you read.
+- It opens the folder holding the last chapter you read; a copy another app handed over has none.
 - It follows a book the moment it is opened, names a share's folder after the share, and redraws only when it changes.
 
 ### Folder rows
@@ -33,7 +33,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Search
 
 - Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
-- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once.
+- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once, and what a filter needs is read from the books found.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
   2. it holds your words side by side, in order;
@@ -51,7 +51,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 **Sort** is on the toolbar and set per tab.
 
 - Options: Name, Year, Added, Accessed, Size, Length, File type or Reading direction.
-- Each is named by its direction (`newest first`); tap the selected option to flip it.
+- Each is named by its direction (`newest first`); tap the selected option to flip it. The [view ring](file-operations.md#view-ring) flips it too, its icon showing the direction.
 - Changes apply live; tap outside to close.
 - Year, File type and Reading direction take a **Then by** level.
 - Name A → Z breaks every tie. It uses natural order, so `page2` sorts before `page10`.
@@ -64,7 +64,7 @@ Values found in the background:
 
 - Page counts, ComicInfo years, detected directions and folder totals are found in the background, paused while a book is open.
 - Directions are detected for slices by their header shape, or taken as the reader found them.
-- Page counts fill in without moving rows.
+- Page counts, years and directions fill in without moving rows, among search results too; the next time the list is sorted, they count. Folder totals sort it once all are in.
 - A book with inner archives not yet copied out takes ComicInfo's `PageCount`.
 
 ### Filter
@@ -83,7 +83,7 @@ Values found in the background:
 
 - It asks what to do, starting from the folder's own choice, else Settings' ([Drop](settings.md#drop)):
   - **Search for the book to rate it** on a [search site](settings.md#search-sites) (one book at a time), with the query [Search…](file-operations.md#search) uses there: without the number on a site that lists series only. Results open as **Open search results in** says.
-  - **Mark as Dropped**, or **Delete the file**, which asks first as Delete does. From the reader, Delete closes the book and the library asks. Delete is offered for book files under a location or on a share. With Delete, a book on a share is searched by its file name, so Delete asks without waiting on the share.
+  - **Mark as Dropped**, or **Delete the file**, which asks first as Delete does. From the reader, Delete closes the book and the library asks; if you are on another screen by then, as in another book, once you are back in the library. Delete is offered for book files under a location or on a share. With Delete, a book on a share is searched by its file name, so Delete asks without waiting on the share.
   - **Do this for every book in** the folder keeps the choices as that folder's own; unticked, the folder follows Settings again.
 - Marking touches no file. Progress, bookmarks, read marks, favorites and all else kept for the book stay.
 - Dropped is kept by Book ID, so it follows a book moved, renamed or copied, on the device and on shares, and is in backups.
@@ -95,7 +95,7 @@ Values found in the background:
 ### Grid dimensions
 
 - **Grid dimensions** are columns × rows, each Auto or 1–6.
-- They are picked on a 7 × 7 table: tap a cell, or drag and release.
+- They are picked on a 7 × 7 table: tap a cell, or drag and release. With a keyboard the arrows move and Enter picks; a screen reader finds each cell as a button. The table shrinks to fit a small window; among a tab's other view settings it scrolls with them, following the arrows.
 - Rows share the height below the Recent row and above the floating button.
 - On a phone, Auto columns get wider with larger text while it is held upright, and Auto rows change height by up to a quarter so that, before you scroll, the floating button covers no name or details.
 
@@ -232,6 +232,7 @@ The model:
 
 - Favorites are marked with a star.
 - **Favorites** are grouped into collapsible **Libraries**, **Sets** and **Comics** by what they hold.
+- A search shows what it finds in collapsed sections too.
 - A folder of comics is a Set; comics two or more levels down make a Library.
 - **Sections in Favorites** (Settings → Library) turns the grouping off.
 - Favorites with the same name get a grayed prefix that tells them apart (`stacks/Comics`, `books…Comics`, `Device…Comics`).
@@ -239,6 +240,7 @@ The model:
 ### History
 
 - Reading history offers jump-back to the last page read.
+- It lists every book read, however many, with the page each was left on.
 - A book whose file changed is a book of its own: both versions are listed, also in Favorites and Bookmarks. Selected together, they are converted once: they are one file.
 - Every history entry shows its **parent folder below the name**, so bare chapters like "Chapter 1" stay recognizable.
 - Tapping a history entry opens the book as **Resume where I left off** says.
@@ -272,7 +274,7 @@ A book opens as [Resume where I left off](reader.md#resume-where-i-left-off) say
 
 ## Housekeeping
 
-The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore. The finder and the list skip hidden folders, `Android/`, `__MACOSX/` and Synology's `@eaDir/`.
+The library's tools: the duplicate file finder, a **largest files** list, reading statistics, and backup and restore. The finder and the list skip hidden folders below the one searched, `Android/`, `__MACOSX/` and Synology's `@eaDir/`.
 
 ### Duplicate file finder
 
@@ -280,6 +282,7 @@ The **duplicate file finder** lists exact copies, SHA-256 verified.
 
 - Each is shown as one thumbnail with every place a copy is.
 - **Keep one of each** selects all copies but the first. It never selects images: folders of images that are chapters share blank and credits pages, and each needs its own.
+- Delete goes by what the search found. It leaves a file changed since, one open in the reader, and one whose copies you left unticked are all gone or changed since, and says why.
 - What you ticked stays ticked when the screen turns. After a change of dark mode, font size or language the search runs again, and ticks it again as it finds it.
 - Spread two fingers on it to peek.
 
@@ -292,6 +295,7 @@ Below the duplicates, the finder lists **similar books** in other files, such as
 - Matches are shown side by side with format, size and page dimensions, never preselected.
 - Pages are read once per book and kept by Book ID.
 - The search shows its progress and can be stopped.
+- When the share searched is out of reach, it says so; **Compare** searches it again.
 - It reads up to 20 new books unasked, more on **Compare**, and none unasked while battery saver pauses scans.
 - It reads fewer at once as the device warms up or saves power.
 
@@ -307,9 +311,10 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 
 **Export backup** and **Restore backup** (Settings → Data) use a JSON file you choose.
 
-- It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs and background pictures.
+- It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs, background pictures and books' [likenesses](file-operations.md#re-encoded-copies).
 - Folders from other apps, downloaded models and imported ones are left out.
 - Passwords: [Passwords and backups](locations.md#passwords-and-backups).
 - A restore replaces your library data and settings: settings the backup does not hold go back to their defaults. Your own themes stay if it has none. Its shares and catalogs are added to yours.
 - Settings that make no sense, as in a file edited by hand, read as the default or the nearest allowed value.
+- When the device has no room for all of it, the message says that it was only partly restored.
 - Backups made by ComicReader restore too.

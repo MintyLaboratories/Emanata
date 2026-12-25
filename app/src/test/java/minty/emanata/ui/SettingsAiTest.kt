@@ -887,4 +887,26 @@ class SettingsAiTest {
         assertEquals(Prefs.AI_NONE, stored.getString(Prefs.aiKey(AiStep.DESCREEN, ChainKind.MANGA), null))
         assertFalse(stored.contains(Prefs.aiKey(AiStep.DESCREEN)))
     }
+
+    @Test
+    fun theAiSummaryFollowsAHiddenSettingChangedFromASearch() {
+        val prefs = Prefs(context)
+        prefs.aiEnabled = true
+        assertTrue(prefs.keepSimple)
+        val fragment = settings() as SettingsFragment
+        val ai = fragment.findPreference<Preference>(Prefs.KEY_AI)!!
+        val chain = ModelText.chains(context, ChainKind.entries.associateWith { AiChain.chosen(prefs, it) })
+        awaitSummary(ai, chain)
+        fragment.reveal(Prefs.fallbackKey(ChainKind.MANGA))
+        val fallback = fragment.findPreference<ListPreference>(Prefs.fallbackKey(ChainKind.MANGA))!!
+        assertTrue(fallback.isVisible)
+        if (fallback.callChangeListener(Prefs.AI_FALLBACK_MAIN)) fallback.value = Prefs.AI_FALLBACK_MAIN
+        val manga = "Manga, large pages: Run main upscaler anyway (slow!)"
+        awaitSummary(ai, chain + "\n" + manga)
+
+        val sizes = android.view.LayoutInflater.from(fragment.requireContext()).inflate(R.layout.preference_ai_sizes, null)
+        fragment.findPreference<AiSizePreference>("pref_ai_sizes")!!.onBindViewHolder(androidx.preference.PreferenceViewHolder.createInstanceForTests(sizes))
+        assertTrue(sizes.findViewById<AiSizeSlider>(R.id.ai_sizes_slider).step(AiSizeSlider.Handle.UPSCALE, -1))
+        awaitSummary(ai, chain + "\n" + manga + "\n" + AiSizeText.changed(context, prefs.aiThresholds))
+    }
 }

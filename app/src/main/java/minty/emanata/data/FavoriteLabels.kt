@@ -71,12 +71,14 @@ object FavoriteLabels {
                 if (root != null) {
                     labels[alone] = FavoriteLabel(root.name + ELLIPSIS, alone.name)
                 } else {
-                    members.forEach { labels[it] = byParents(it, members) }
+                    val above = Above(members)
+                    members.forEach { labels[it] = byParents(it, above) }
                 }
             }
             prefixRepeatsWithRoot(group, labels)
         } else {
-            group.forEach { labels[it] = byParents(it, group) }
+            val above = Above(group)
+            group.forEach { labels[it] = byParents(it, above) }
         }
         return labels
     }
@@ -93,15 +95,34 @@ object FavoriteLabels {
         }
     }
 
-    private fun byParents(item: Item, among: List<Item>): FavoriteLabel {
-        val others = among.filter { it !== item }
+    /** How many of some items each folder name is above, whatever its case: counted once, not compared item by item. */
+    private class Above(items: List<Item>) {
+        private val atDepth = HashMap<Pair<Int, String>, Int>()
+        private val anywhere = HashMap<String, Int>()
+
+        init {
+            for (item in items) {
+                val names = item.ancestors.map { it.lowercase() }
+                names.forEachIndexed { i, name -> atDepth.merge(names.size - i to name, 1, Int::plus) }
+                names.toSet().forEach { anywhere.merge(it, 1, Int::plus) }
+            }
+        }
+
+        /** True when [ancestor], [depth] levels above one of the items, is as far above another too. */
+        fun repeats(ancestor: String, depth: Int): Boolean = atDepth.getValue(depth to ancestor.lowercase()) > 1
+
+        /** True when [ancestor] of one of the items is above another too, at any depth. */
+        fun repeats(ancestor: String): Boolean = anywhere.getValue(ancestor.lowercase()) > 1
+    }
+
+    /** [item]'s label by its parents among the items [above] was counted over, itself included. */
+    private fun byParents(item: Item, above: Above): FavoriteLabel {
         for (depth in 1..item.ancestors.size) {
             val ancestor = item.at(depth) ?: break
-            if (others.any { it.at(depth).equals(ancestor, ignoreCase = true) }) continue
+            if (above.repeats(ancestor, depth)) continue
             val prefix = when {
                 depth == 1 -> ancestor + SEPARATOR
-                others.any { o -> o.ancestors.any { it.equals(ancestor, ignoreCase = true) } } ->
-                    item.ancestors.takeLast(depth).joinToString(SEPARATOR) + SEPARATOR
+                above.repeats(ancestor) -> item.ancestors.takeLast(depth).joinToString(SEPARATOR) + SEPARATOR
                 else -> ancestor + ELLIPSIS
             }
             return FavoriteLabel(prefix, item.name)

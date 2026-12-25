@@ -22,6 +22,7 @@ import minty.emanata.data.FreeSpace
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
+import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
@@ -426,13 +427,41 @@ class FileJobsUpscaleTest {
         assertEquals(FileProblem.Kind.ALTERED, (failed.error as FileProblem).kind)
         assertArrayEquals(other, book.readBytes())
         noneLeftBehind()
-        // Beside it, the new file of what was read harms nothing.
-        val beside = zip("Beside.cbz", 2)
-        UpscaledPages.clear(UpscaledPages.dirIn(context))
-        val at = ai.asked
-        ai.answer = { if (it == at + 1) null.also { beside.writeBytes(other) } else null }
-        assertTrue(upscale(beside) is FileWork.Outcome.Done)
-        assertArrayEquals(other, beside.readBytes())
+    }
+
+    /** The new book beside it could be part old, part new; one deleted meanwhile lives on in its new book. */
+    @Test
+    fun aBookWrittenOverWhileItIsUpscaledBesideItselfMakesNoOther() {
+        val other = zip("Other.cbz", 5).readBytes()
+        for (deleted in listOf(false, true)) {
+            val book = zip("Beside.cbz", 2)
+            val old = ref(book)
+            library.setFavorite(old, true)
+            UpscaledPages.clear(UpscaledPages.dirIn(context))
+            OpenBooks.opened(book.absolutePath)
+            val run = Running()
+            var outcome: FileWork.Outcome? = null
+            val working = thread { outcome = upscale(book, p = run) }
+            try {
+                // Its pages are read by then, and its file closed.
+                awaitUntil("the wait for the reader") { FileWork.Pause.BOOK_OPEN in run.pauses }
+                if (deleted) assertTrue(book.delete()) else book.writeBytes(other)
+            } finally {
+                OpenBooks.closed(book.absolutePath)
+            }
+            working.join(20_000)
+            val new = File(tmp.root, "Beside (upscaled).cbz")
+            assertEquals(deleted, new.exists())
+            if (deleted) {
+                assertTrue("$outcome", outcome is FileWork.Outcome.Done)
+            } else {
+                assertEquals(FileProblem.Kind.ALTERED, ((outcome as FileWork.Outcome.Failed).error as FileProblem).kind)
+                assertArrayEquals(other, book.readBytes())
+                assertTrue(library.isFavorite(old.id))
+            }
+            assertTrue(jobs.handovers.entries().isEmpty())
+            noneLeftBehind()
+        }
     }
 
     @Test
@@ -553,6 +582,15 @@ class FileJobsUpscaleTest {
         FileJobs(context, library, Prefs(context)).recover()
         assertEquals(listOf(ReadingDirection.RTL, ReadingDirection.RTL), directions(out))
         assertEquals(AiPicks.NONE, library.aiPicks(bookId(out)))
+    }
+
+    @Test
+    fun pagesHiddenOnlineAreKnownByTheirPlaceInTheFile() {
+        val book = zip("Book.cbz", 4)
+        // Online, pages 0 and 3 are not in the file.
+        library.setPageCounts(ref(book).id, PageCounts(6, 4, setOf(0, 3)))
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        assertEquals(setOf(0), jobs.upscales.look(listOf(book.absolutePath), emptyList()).single().hidden)
     }
 
     private class StoppedHere : Error("Stopped")

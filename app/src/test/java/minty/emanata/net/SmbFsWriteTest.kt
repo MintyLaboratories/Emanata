@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.files.Transfer
 import minty.emanata.net.FakeSmbServer.Answer
 import minty.emanata.net.FakeSmbServer.Drop
 import minty.emanata.testing.Waits
@@ -139,6 +140,54 @@ class SmbFsWriteTest {
         // The link went; the folder standing in for what it pointed to did not.
         assertEquals(emptySet<String>(), files.links)
         assertEquals(4L, File(dir, "Series/Link/Elsewhere.cbz").length())
+    }
+
+    /** Windows lists both as reparse points; only their tags tell a link from a file kept once for several. */
+    @Test
+    fun aDeduplicatedFileIsNoLinkAndALinksOwnSizeIsNotItsFiles() {
+        fs.mkdir("Series")
+        create("Series/Kept.cbz", ByteArray(3))
+        create("Series/Link.cbz", ByteArray(4))
+        create("Series/Stored.cbz", ByteArray(5))
+        files.tags["Series/Link.cbz"] = FakeSmbFiles.LINK_TAG
+        files.tags["Series/Stored.cbz"] = FakeSmbFiles.DEDUPLICATED_TAG
+        val listed = fs.list("Series").sortedBy { it.name }
+        assertEquals(listOf(false, true, false), listed.map { it.isLink })
+        assertEquals(listOf(3L, -1L, 5L), listed.map { it.size })
+        assertEquals(listOf(false, false), listOf("Link", "Stored").map { fs.stat("Series/$it.cbz")!!.isLink })
+        val device = tmp.newFolder("device")
+        Remotes.serve(listOf(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "", ""))) { fs }
+        try {
+            val copied = Transfer().run("/net/s1/Series", device.path, "Series", move = false, replace = false)
+            assertEquals(listOf("Kept.cbz", "Stored.cbz"), File(copied.path).list()!!.sorted())
+            Transfer().run("/net/s1/Series/Stored.cbz", device.path, "Stored.cbz", move = true, replace = false)
+            assertEquals(5L, File(device, "Stored.cbz").length())
+            assertFalse(File(dir, "Series/Stored.cbz").exists())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** A folder is asked itself whether it is a link, which tells no tag. */
+    @Test
+    fun filesAndFoldersTieredToACloudAreNoLinks() {
+        for (folder in listOf("Series", "Series/Tiered", "Series/Linked")) fs.mkdir(folder)
+        create("Series/Tiered/a.cbz", ByteArray(3))
+        create("Series/Linked/b.cbz", ByteArray(4))
+        files.tags["Series/Tiered"] = FakeSmbFiles.TIERED_FOLDER_TAG
+        files.tags["Series/Tiered/a.cbz"] = FakeSmbFiles.TIERED_TAG
+        files.tags["Series/Linked"] = FakeSmbFiles.LINK_TAG
+        files.links += "Series/Linked"
+        assertEquals(mapOf("Tiered" to false, "Linked" to true), fs.list("Series").associate { it.name to it.isLink })
+        assertEquals(listOf(false, true), listOf("Tiered", "Linked").map { fs.isLink("Series/$it") })
+        Remotes.serve(listOf(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "", ""))) { fs }
+        try {
+            val copied = File(Transfer().run("/net/s1/Series", tmp.newFolder("device").path, "Series", move = false, replace = false).path)
+            assertEquals(listOf("Tiered", "Tiered/a.cbz"), copied.walk().drop(1).map { it.relativeTo(copied).path.replace('\\', '/') }.toList())
+            assertEquals(3L, File(copied, "Tiered/a.cbz").length())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

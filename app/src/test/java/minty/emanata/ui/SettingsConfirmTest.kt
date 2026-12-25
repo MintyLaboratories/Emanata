@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.BookId
 import android.app.Application
@@ -20,6 +21,8 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Adjustments
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.whileOnItsWay
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -103,6 +106,7 @@ class SettingsConfirmTest {
         tap("pref_clear_favorites").press(DialogInterface.BUTTON_NEGATIVE)
         assertEquals(2, library.favoriteItems().size)
         tap("pref_clear_favorites").press(DialogInterface.BUTTON_POSITIVE)
+        idleUntil("the favorites cleared and said so") { ShadowToast.getTextOfLatestToast() == context.getString(R.string.pref_cleared) }
         assertTrue(library.favoriteItems().isEmpty())
     }
 
@@ -172,6 +176,32 @@ class SettingsConfirmTest {
         assertEquals("sepia", prefs.filter)
     }
 
+    /** Does [tap] while [one] is still on its way to be marked read, up to where the screen says [told]. */
+    private fun whileMarkedRead(told: Int, tap: () -> Unit) {
+        whileOnItsWay(AskedWrites.Kind.READ, "/net/s1/one.cbz", { Library(context).setRead(one, true) }, tap)
+        assertTrue("what it waits for told", ShadowToast.showedToast(context.getString(R.string.op_waiting)))
+        idleUntil("all told") { ShadowToast.getTextOfLatestToast() == context.getString(told) }
+    }
+
+    @Test
+    fun aMarkStillOnItsWayIsClearedWithTheLibraryData() {
+        whileMarkedRead(R.string.pref_cleared_library) {
+            val asked = tap("pref_clear_library")
+            asked.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.performClick()
+            asked.press(DialogInterface.BUTTON_POSITIVE)
+        }
+        assertFalse(library.isRead(one.id))
+    }
+
+    @Test
+    fun aStarStillOnItsWayIsClearedWithTheFavorites() {
+        library.toggleFavoriteFolder("/books/attic")
+        whileOnItsWay(AskedWrites.Kind.FAVORITES, "/net/s1/one.cbz", { library.setFavorite(one, true) }) {
+            tap("pref_clear_favorites").press(DialogInterface.BUTTON_POSITIVE)
+        }
+        assertTrue(library.favoriteItems().isEmpty())
+    }
+
     @Test
     fun theCacheIsClearedThoughSettingsClosesAtOnce() {
         val thumb = File(context.cacheDir, "covers/b.png").apply { parentFile!!.mkdirs(); writeText("x") }
@@ -187,6 +217,28 @@ class SettingsConfirmTest {
         asked.findViewById<android.widget.CheckBox>(R.id.dialog_check)!!.performClick()
         controller.closeRightAfter { asked.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         idleUntil("the library data cleared") { !library.isRead(one.id) }
+    }
+
+    @Test
+    fun tappedTwiceEachAsksOnce() {
+        for (key in listOf("pref_clear_cache", "pref_backup")) {
+            controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            idle()
+            val fragment = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+            val pref = fragment.findPreference<Preference>(key)!!
+            val before = ShadowDialog.getShownDialogs().size
+            withIoBusy { repeat(2) { pref.onPreferenceClickListener!!.onPreferenceClick(pref) } }
+            idleUntil("$key's dialog") { ShadowDialog.getShownDialogs().size > before }
+            // What the taps handed over has ended by the time every thread is free for this.
+            withIoBusy { }
+            idle()
+            assertEquals(key, 1, ShadowDialog.getShownDialogs().size - before)
+            // Answered, it asks again.
+            (ShadowDialog.getLatestDialog() as AlertDialog).press(DialogInterface.BUTTON_NEGATIVE)
+            pref.onPreferenceClickListener!!.onPreferenceClick(pref)
+            idleUntil("$key's dialog again") { ShadowDialog.getShownDialogs().size - before == 2 }
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test

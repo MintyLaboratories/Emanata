@@ -32,7 +32,8 @@ class AiChoiceDialog : PreferenceDialogFragmentCompat() {
     private val list get() = preference as ListPreference
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Its title is read anew from the setting, as [ChoiceDialog]'s.
+        super.onCreate(null)
         saved = savedInstanceState
         slid = savedInstanceState?.getString(STATE_SLID)
     }

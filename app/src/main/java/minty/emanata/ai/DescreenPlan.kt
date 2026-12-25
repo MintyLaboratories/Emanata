@@ -1,6 +1,5 @@
 package minty.emanata.ai
 
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -16,7 +15,7 @@ import kotlin.math.sqrt
  * ([ScreenFinder]): the programs of [DescreenShaders] in order, with their textures and uniforms.
  * Pure Kotlin, so the plan is tested on the JVM; [GlesDescreen] runs it.
  *
- * Per screen, coarsest first (prototype "o" with linear light, "p"):
+ * Per screen, coarsest first:
  * - line mask M: grayscale openings of K = 1 - luma by segments of [SEG] P in the directions off
  *   the lattice axes ([directions]);
  * - demodulation at the lattice's fundamentals, blurred by [SIG_D] P, on a grid reduced by
@@ -62,9 +61,8 @@ internal object DescreenPlan {
     /** The sparse remnants' density Gaussian, in periods. */
     const val SIG_S = 0.6
 
-    /** R is rounded by a Gaussian of this sigma (periods) and kept where it reaches [R_TH]. */
+    /** R is rounded by a Gaussian of this sigma (periods) and kept where it reaches 0.35 ([DescreenShaders]). */
     const val SIG_R = 0.4
-    const val R_TH = 0.35
 
     /** Mesh tones' Gaussian (periods), and the dense dark areas' (periods). */
     const val SIG_MESH = 0.35
@@ -72,8 +70,8 @@ internal object DescreenPlan {
 
     /**
      * Gaussians whose result is only thresholded (the claim, mesh and dense tones, the rounding
-     * of R, the sparse remnants' density) are cut at 3 sigmas, not the prototype's 4: the weight
-     * past 3 sigmas is 0.3 % of the whole.
+     * of R, the sparse remnants' density) are cut at 3 sigmas: the weight past them is
+     * 0.3 % of the whole.
      */
     const val MASK_TRUNCATE = 3.0
 
@@ -167,7 +165,7 @@ internal object DescreenPlan {
         return (0 until 8).map { it * 180.0 / 8 }.filter { d -> axes.all { a -> min(abs(d - a), 180 - abs(d - a)) > 12 } }
     }
 
-    /** A segment of half-length [half] px at [deg], as nearest texels (dx, dy; y down) stepped as the prototype does. */
+    /** A segment of half-length [half] px at [deg], as the texels nearest to one-pixel steps along its longer axis (dx, dy; y down). */
     fun segment(half: Double, deg: Double): List<IntArray> {
         val c = cos(Math.toRadians(deg))
         val s = -sin(Math.toRadians(deg))
@@ -251,7 +249,7 @@ internal object DescreenPlan {
         return FloatArray(4 * MAX_PAIRS).also { a -> out.forEachIndexed { j, v -> a[j] = v } } to n
     }
 
-    /** The horizontal reach of a disc of radius [r] (the prototype's, x^2 + y^2 <= r^2 + 1e-6), and its squared radius. */
+    /** The horizontal reach of a disc of radius [r] (x^2 + y^2 <= r^2 + 1e-6), and its squared radius. */
     fun disc(r: Double): Pair<Int, Float> {
         val r2 = r * r + 1e-6
         return floor(sqrt(r2)).toInt() to r2.toFloat()
@@ -331,7 +329,7 @@ internal object DescreenPlan {
 
     /**
      * The passes of one [w] x [h] tile whose page is the rectangle [px0], [py0] to [px1], [py1]
-     * in its pixels (the page's edges: what lies past them counts as the prototype's borders).
+     * in its pixels (the page's edges).
      */
     fun tile(w: Int, h: Int, px0: Int, py0: Int, px1: Int, py1: Int, screens: List<Screen>, accumulator: Format, demod: (Double) -> Int = ::demodStep): Tile {
         var next = 0

@@ -6,6 +6,7 @@ import android.content.DialogInterface
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -18,9 +19,12 @@ import minty.emanata.data.LikenessStore
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.ComicInfo
+import minty.emanata.testing.allFilesAccess
 import minty.emanata.testing.bookId
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.mountCard
+import minty.emanata.testing.refuseRows
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +42,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -105,19 +110,54 @@ class ViewerActivityLikenessTest {
         assertFalse(kept(plain).likeness.strong)
     }
 
-    @Test
-    fun whatIsKeptIsCarriedOverThoughTheReaderClosesAtOnce() {
+    /** Opens a copy of a read book last seen at [seen], and returns it with the question whether to carry over. */
+    private fun asked(seen: String = "/books/owls old.cbr"): Pair<File, AlertDialog> {
         val copy = cbz("owls.cbz", """{"appID": "Tagger/1.0", "ComicBookInfo/1.0": {"series": "Night Owls", "issue": "4"}}""")
-        val old = BookRef(BookId(0x51), "/books/owls old.cbr")
-        val library = Library(context)
-        library.setRead(old, true)
+        val old = BookRef(BookId(0x51), seen)
+        Library(context).setRead(old, true)
         val info = ComicInfo.parse("<ComicInfo><Series>Night Owls</Series><Number>4</Number></ComicInfo>")
         LikenessStore(context).put(old.id, Likeness.of(info, listOf("a", "b", "c"), "owls old.cbr"), "owls old.cbr")
         open(copy)
         idleUntil("the question") { (ShadowDialog.getLatestDialog() as? AlertDialog)?.isShowing == true }
-        controllers.last().closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
+        return copy to ShadowDialog.getLatestDialog() as AlertDialog
+    }
+
+    /** What the question warns of, after what it always says. */
+    private fun AlertDialog.warning(): String = findViewById<TextView>(android.R.id.message)!!.text.toString().substringAfter("\n\n", "")
+
+    private fun warned(seen: String): String = asked(seen).second.run { warning().also { dismiss() } }
+
+    @Test
+    fun whatIsKeptIsCarriedOverThoughTheReaderClosesAtOnce() {
+        val (copy, question) = asked()
+        assertEquals("", question.warning())
+        controllers.last().closeRightAfter { question.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         awaitLeftoverWork()
-        assertTrue(library.isRead(bookId(copy)))
+        assertTrue(Library(context).isRead(bookId(copy)))
+    }
+
+    @Test
+    fun withoutAccessToStorageItSaysTheOtherBookCannotBeCheckedFor() {
+        allFilesAccess(context, given = false)
+        assertEquals("Emanata can't check whether that book is still there; this one may be another book of the same name.", warned("/books/owls old.cbr"))
+    }
+
+    @Test
+    fun aBookSeenWhereItWasIsSaidToBeStillThere() {
+        val other = File(tmp.root, "owls old.cbr").apply { writeBytes(ByteArray(10)) }
+        // Seen, whatever access there is.
+        allFilesAccess(context, given = false)
+        assertEquals("That book is still there, so this one may be another book of the same name.", warned(other.absolutePath))
+    }
+
+    @Test
+    fun aBookOnADriveNotThereCannotBeCheckedFor() =
+        assertEquals(context.getString(R.string.carry_over_cannot_check), warned("/storage/1234-ABCD/owls old.cbr"))
+
+    @Test
+    fun aBookGoneFromADriveThatIsThereIsNotWarnedOf() {
+        mountCard(context, "/storage/1234-ABCD")
+        assertEquals("", warned("/storage/1234-ABCD/owls old.cbr"))
     }
 
     /** The likeness kept for [book], once it is. */
@@ -125,5 +165,21 @@ class ViewerActivityLikenessTest {
         val id = bookId(book)
         idleUntil("the likeness of ${book.name} kept") { LikenessStore(context).get(id) != null }
         return LikenessStore(context).get(id)!!
+    }
+
+    @Test
+    fun aBookOpensThoughItsLikenessCannotBeStored() {
+        refuseRows(context, "likeness.db", "likeness")
+        val book = cbz("book.cbz", null)
+        val failed = CopyOnWriteArrayList<Throwable>()
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> failed += e }
+        try {
+            open(book)
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(handler)
+        }
+        assertEquals(emptyList<Throwable>(), failed)
+        assertFalse(controllers.last().get().isFinishing)
     }
 }

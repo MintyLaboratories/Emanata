@@ -2,8 +2,11 @@ package minty.emanata.data
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.testing.bookId
+import minty.emanata.testing.toggleFavorite
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -116,6 +119,51 @@ class LibraryBookIdsTest {
         assertNull(library.folderLayout("/storage/emulated/0/Comics/Series"))
     }
 
+    /** The app stopping in between would leave it on the pages of the book before. */
+    @Test
+    fun aRebuiltBookTakesAllThatIsKeptInOneStep() {
+        var steps = 0
+        val counting = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val stored = super.getSharedPreferences(name, mode)
+                return object : SharedPreferences by stored {
+                    override fun edit(): SharedPreferences.Editor {
+                        val e = stored.edit()
+                        return object : SharedPreferences.Editor by e {
+                            override fun putString(key: String?, value: String?) = also { e.putString(key, value) }
+
+                            override fun apply() {
+                                steps++
+                                e.apply()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val library = Library(counting)
+        for (merge in listOf(false, true)) {
+            val new = BookRef(BookId(if (merge) 78 else 77), "/storage/emulated/0/Comics/a (compacted).cbz")
+            library.setFavorite(a, true)
+            library.setHiddenPages(a, setOf(0), 5)
+            library.addHistory(HistoryItem(a.path, "a.cbz", 2, 4, 1, a.id))
+            library.addBookmark(Bookmark(a.path, "a.cbz", 3, "note", 1, a.id))
+            if (merge) library.addBookmark(Bookmark(new.path, "a.cbz", 0, "first", 1, new.id))
+            steps = 0
+            library.carryOver(a.id, new, intArrayOf(-1, 0, 1, 2, 3), 4, merge)
+            assertEquals(1, steps)
+            // As the next start of the app reads it.
+            val after = Library(context)
+            assertTrue(after.isFavorite(new.id))
+            assertEquals(emptySet<Int>(), after.hiddenPages(new.id))
+            assertEquals(2, after.historyFor(new.id)!!.page)
+            assertEquals(if (merge) setOf(0 to "first", 3 to "note") else setOf(3 to "note"), after.bookmarksFor(new.id).map { it.page to it.note }.toSet())
+            assertFalse(after.hasData(a.id))
+        }
+    }
+
     @Test
     fun deletingDropsListsButKeepsWhatCopiesShare() {
         library.toggleFavorite(a)
@@ -184,7 +232,7 @@ class LibraryBookIdsTest {
             .put("read", JSONArray().put("/storage/emulated/0/Comics/a.cbz"))
             .put("history", JSONArray().put(JSONObject().put("path", "/storage/emulated/0/Comics/a.cbz").put("page", 3)))
             .put("hidden_pages", JSONObject().put("/storage/emulated/0/Comics/a.cbz", JSONArray().put(1)))
-        library.importAll(old)
+        library.importAll(UpstreamBackup.library(old, ReaderLayout()))
         assertTrue(library.readSet().isEmpty())
         assertTrue(library.history().isEmpty())
         assertTrue(library.hiddenAll().isEmpty())

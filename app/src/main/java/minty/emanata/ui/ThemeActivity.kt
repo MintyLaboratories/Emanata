@@ -5,8 +5,10 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.ContextThemeWrapper
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -17,6 +19,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePaddingRelative
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -63,19 +66,28 @@ class ThemeActivity : ThemedActivity() {
     private data class Editing(val presetId: String, val key: ThemeKey, val dark: Boolean)
     private var editing: Editing? = null
 
+    /** The [dialog] open for a theme's name: a new one for the preset renamed, else one for a copy of it; opened again with what is typed when this screen is made again. */
+    private class Naming(val presetId: String, val rename: Boolean, val dialog: AlertDialog)
+    private var naming: Naming? = null
+
     /** Exports the chosen preset, as the Export button does: it is still the chosen one when the file comes back. */
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
         val theme = exported(current())
         lifecycleScope.launch {
-            // Written even when the screen closes meanwhile.
-            val failure = withContext(NonCancellable + AppDispatchers.io) {
-                val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
-                val text = ThemeJson.export(theme, picture)
-                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.exceptionOrNull()
+            val screen = coroutineContext.job
+            // Written, and a failure told, even when the screen closes meanwhile.
+            withContext(NonCancellable) {
+                val failure = withContext(AppDispatchers.io) {
+                    val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
+                    val text = ThemeJson.export(theme, picture)
+                    runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.exceptionOrNull()
+                }
+                when {
+                    failure != null -> Toast.makeText(applicationContext, FileProblemText.failed(this@ThemeActivity, getString(R.string.theme_export_failed), failure), Toast.LENGTH_LONG).show()
+                    screen.isActive -> toast(R.string.theme_exported)
+                }
             }
-            if (failure == null) return@launch toast(R.string.theme_exported)
-            Toast.makeText(this@ThemeActivity, FileProblemText.failed(this@ThemeActivity, getString(R.string.theme_export_failed), failure), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -86,13 +98,15 @@ class ThemeActivity : ThemedActivity() {
             val screen = coroutineContext.job
             // Added even when the screen closes meanwhile; whichever screen shows then takes its colors.
             val added = withContext(NonCancellable) {
-                val preset = withContext(AppDispatchers.io) { readCapped(uri)?.let(::imported) } ?: return@withContext false
+                val preset = withContext(AppDispatchers.io) { readCapped(uri)?.let(::imported) }
+                // Told in any case, as a failed restore is.
+                    ?: return@withContext false.also { Toast.makeText(applicationContext, getString(R.string.theme_import_failed), Toast.LENGTH_SHORT).show() }
                 store.add(preset.copy(name = freeName(preset.name.ifBlank { getString(R.string.theme_imported_name) })), asked)
                 if (!screen.isActive) LiveTheme.reload(applicationContext)
                 true
             }
             ensureActive()
-            if (added) applyOrShow() else toast(R.string.theme_import_failed)
+            if (added) applyOrShow()
         }
     }
 
@@ -139,6 +153,11 @@ class ThemeActivity : ThemedActivity() {
         setUpMode()
         show()
         background.followAdding()
+        savedInstanceState?.getBundle(STATE_NAME)?.let { typed ->
+            val preset = store.find(savedInstanceState.getString(STATE_NAMED).orEmpty()) ?: return@let
+            if (savedInstanceState.getBoolean(STATE_RENAME)) rename(preset) else saveAs(preset)
+            naming?.dialog?.onRestoreInstanceState(typed)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -147,6 +166,11 @@ class ThemeActivity : ThemedActivity() {
             outState.putString(STATE_PRESET, it.presetId)
             outState.putString(STATE_KEY, it.key.id)
             outState.putBoolean(STATE_DARK, it.dark)
+        }
+        naming?.takeIf { it.dialog.isShowing }?.let {
+            outState.putString(STATE_NAMED, it.presetId)
+            outState.putBoolean(STATE_RENAME, it.rename)
+            outState.putBundle(STATE_NAME, it.dialog.onSaveInstanceState())
         }
     }
 
@@ -249,6 +273,7 @@ class ThemeActivity : ThemedActivity() {
         val inflater = LayoutInflater.from(this)
         val light = current.palette(false)
         val darkPalette = current.palette(true)
+        val rows = ArrayList<View>()
         for (group in ThemeKey.Group.entries) {
             list.addView(TextView(this).apply {
                 setTextAppearance(R.style.TextAppearance_Emanata_Label)
@@ -264,7 +289,24 @@ class ThemeActivity : ThemedActivity() {
                 keyButton(row.findViewById(R.id.key_light), light[key], getString(R.string.theme_light_color, name, ThemeJson.hex(light[key]))) { edit(current, key, dark = false) }
                 keyButton(row.findViewById(R.id.key_dark), darkPalette[key], getString(R.string.theme_dark_color, name, ThemeJson.hex(darkPalette[key]))) { edit(current, key, dark = true) }
                 list.addView(row)
+                rows += row
             }
+        }
+        stackKeys(rows)
+    }
+
+    /** Puts every row's buttons under its name where the longest word of the names would lack the room beside them, as with large text on a phone. */
+    private fun stackKeys(rows: List<View>) {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val buttons = rows.maxOf { it.findViewById<View>(R.id.key_colors).apply { measure(free, free) }.measuredWidth }
+        val word = rows.maxOf { row -> row.findViewById<TextView>(R.id.key_name).let { name -> name.text.split(' ').maxOf { name.paint.measureText(it) } } }
+        val room = resources.displayMetrics.widthPixels - 2 * resources.getDimensionPixelSize(R.dimen.space_4)
+        if (buttons + word <= room) return
+        for (row in rows) {
+            (row as LinearLayout).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.START }
+            row.findViewById<View>(R.id.key_name).updateLayoutParams<LinearLayout.LayoutParams> { width = LinearLayout.LayoutParams.MATCH_PARENT; weight = 0f }
+            // Two buttons at the largest text just about fill a phone's width.
+            for (id in listOf(R.id.key_light, R.id.key_dark)) row.findViewById<View>(id).updatePaddingRelative(start = dp(10), end = dp(10))
         }
     }
 
@@ -345,18 +387,20 @@ class ThemeActivity : ThemedActivity() {
     }
 
     private fun saveAs(current: ThemePreset) {
-        askName(getString(R.string.theme_save_as), freeName(getString(R.string.theme_copy_name, ThemeText.name(this, current))), except = null) { name ->
+        val dialog = askName(getString(R.string.theme_save_as), freeName(getString(R.string.theme_copy_name, ThemeText.name(this, current))), except = null) { name ->
             // As stored now: the opacity slider changes it without filling the screen again.
             store.saveAs(store.find(current.id) ?: current, name)
             applyOrShow()
         }
+        naming = Naming(current.id, rename = false, dialog)
     }
 
     private fun rename(current: ThemePreset) {
-        askName(getString(R.string.theme_rename), current.name, except = current.id) { name ->
+        val dialog = askName(getString(R.string.theme_rename), current.name, except = current.id) { name ->
             store.rename(current.id, name)
             show()
         }
+        naming = Naming(current.id, rename = true, dialog)
     }
 
     private fun delete(current: ThemePreset) {
@@ -385,7 +429,7 @@ class ThemeActivity : ThemedActivity() {
     }
 
     /** Asks for a theme name, refusing an empty one and one a built-in or the user's other themes ([except] aside) have. */
-    private fun askName(title: String, initial: String, except: String?, onName: (String) -> Unit) {
+    private fun askName(title: String, initial: String, except: String?, onName: (String) -> Unit): AlertDialog {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_theme_name, null)
         val layout = view.findViewById<TextInputLayout>(R.id.theme_name_layout)
         val input = view.findViewById<TextInputEditText>(R.id.theme_name_input)
@@ -409,6 +453,7 @@ class ThemeActivity : ThemedActivity() {
             d.dismiss()
             onName(name)
         }
+        return d
     }
 
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
@@ -420,6 +465,9 @@ class ThemeActivity : ThemedActivity() {
         const val STATE_PRESET = "editing_preset"
         const val STATE_KEY = "editing_key"
         const val STATE_DARK = "editing_dark"
+        const val STATE_NAMED = "named_preset"
+        const val STATE_RENAME = "name_renames"
+        const val STATE_NAME = "name_typed"
         const val SWATCH_DP = 18
         /** A theme's colors, and its picture in Base64. */
         const val MAX_IMPORT_BYTES = 64 * 1024 + BackgroundImages.MAX_BYTES / 3 * 4

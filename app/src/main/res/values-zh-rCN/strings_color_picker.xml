@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="color_picker_swatches">色板</string>
+    <string name="color_picker_offered">最近使用的颜色和主题颜色</string>
+    <string name="color_picker_hex">十六进制代码</string>
+    <string name="color_picker_hex_helper">例如 #4F46E5 或 #F0A</string>
+    <string name="color_picker_hex_error">请使用 6 位或 3 位十六进制数字（0–9、A–F），例如 #4F46E5 或 #F0A</string>
+    <string name="color_picker_selected">已选择</string>
+    <string name="color_picker_contrast">对比度 %1$s:1</string>
+    <string name="color_picker_contrast_low">对比度 %1$s:1，偏低</string>
+    <string name="color_picker_tone">明度和鲜艳度</string>
+    <string name="color_picker_tone_state">明度 %1$d%%，鲜艳度 %2$s</string>
+    <string name="color_picker_tone_adjusting">%1$s，按向上键和向下键可更改明度</string>
+    <string name="color_picker_tone_keys">按键：向左键和向右键调整鲜艳度。按 Enter 键后，用向上键和向下键调整明度。</string>
+    <string name="color_picker_lighter">更亮</string>
+    <string name="color_picker_darker">更暗</string>
+    <string name="color_picker_more_vivid">更鲜艳</string>
+    <string name="color_picker_less_vivid">更柔和</string>
+    <string name="color_picker_hue">色相</string>
+    <string name="color_picker_hue_state">%1$s，%2$d°</string>
+    <string name="color_described">%1$s，%2$s</string>
+    <string name="color_light">浅%1$s</string>
+    <string name="color_dark">深%1$s</string>
+    <string name="color_muted">灰%1$s</string>
+    <string name="color_white">白色</string>
+    <string name="color_black">黑色</string>
+    <string name="color_gray">灰色</string>
+    <string name="color_light_gray">浅灰色</string>
+    <string name="color_dark_gray">深灰色</string>
+    <string name="color_pink">粉色</string>
+    <string name="color_red">红色</string>
+    <string name="color_orange">橙色</string>
+    <string name="color_yellow">黄色</string>
+    <string name="color_yellow_green">黄绿色</string>
+    <string name="color_green">绿色</string>
+    <string name="color_teal">青绿色</string>
+    <string name="color_cyan">青色</string>
+    <string name="color_blue">蓝色</string>
+    <string name="color_violet">蓝紫色</string>
+    <string name="color_purple">紫色</string>
+    <string name="color_magenta">洋红色</string>
+</resources>

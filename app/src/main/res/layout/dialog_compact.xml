@@ -103,7 +103,6 @@
         </LinearLayout>
 
         <TextView
-            android:id="@+id/convert_embed_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/embed_metadata_hint"

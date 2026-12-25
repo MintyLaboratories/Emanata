@@ -62,7 +62,7 @@ Dual-licensed components are used under Apache-2.0.
 
 Debug and bench builds only, not release builds: [LiteRT](https://github.com/google-ai-edge/LiteRT) 2.3.2 (`litert`, `litert-api`, `litert-gpu`; Apache-2.0, with the notices of the components inside it in its packages' `THIRD_PARTY_NOTICE.txt`), a second AI engine the AI check times beside ncnn.
 
-AI models for pages are not bundled: the app downloads the ones you choose, unchanged, from [OpenComic AI's model repository](https://github.com/ollm/opencomic-ai-models) (ncnn models), from [Anime4K's repository](https://github.com/bloc97/Anime4K) at its v4.0.1 release (GLSL shaders) or, for the ncnn conversions made for this app, from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) (which also holds their originals and the conversion scripts, the Corresponding Source for CuNNy), and lists their authors and licenses under Settings → About.
+AI models for pages are not bundled: the app downloads the ones you choose, unchanged, from [OpenComic AI's model repository](https://github.com/ollm/opencomic-ai-models) (ncnn models), from [Anime4K's repository](https://github.com/bloc97/Anime4K) at its v4.0.1 release (GLSL shaders) or, for the ncnn conversions made for this app and Helaman's 2xNomosUni compact multijpg, from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) (which also holds the conversions' originals and scripts, the Corresponding Source for CuNNy), and lists their authors and licenses under Settings → About.
 
 | Models | Author | License |
 |---|---|---|

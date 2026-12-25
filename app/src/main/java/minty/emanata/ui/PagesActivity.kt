@@ -9,6 +9,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.net.Remotes
+import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -59,10 +60,12 @@ class PagesActivity : ThemedActivity() {
 
         val prefs = Prefs(this)
         lifecycleScope.launch {
+            var id: BookId? = null
             val result = withContext(AppDispatchers.io) {
                 // Backing out stops fetching a book from a share.
                 val fetch = PageSources.Fetch(canceled = { !isActive })
-                val hidden = Library(this@PagesActivity).hiddenIn(BookIds.find(Remotes.file(path)), online = Remotes.isCatalog(path))
+                id = BookIds.find(Remotes.file(path))
+                val hidden = Library(this@PagesActivity).hiddenIn(id, online = Remotes.isCatalog(path))
                 val opened = runCatching { HiddenPages.wrap(PageSources.open(Remotes.file(path), prefs.charset, cacheDir, fetch = fetch), hidden, prefs.hideScannerTags) }
                 try {
                     ensureActive()
@@ -80,7 +83,7 @@ class PagesActivity : ThemedActivity() {
                 val dot = f.name.lastIndexOf('.')
                 toolbar.subtitle = if (dot > 0) f.name.substring(0, dot) else f.name
                 val a = ThumbAdapter(opened, current, prefs.linearLight, prefs.thumbScaling) { page ->
-                    setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_PAGE, page))
+                    setResult(RESULT_OK, Intent().putExtra(EXTRA_RESULT_PAGE, page).putExtra(EXTRA_RESULT_BOOK, id?.hex))
                     finish()
                 }
                 adapter = a
@@ -110,6 +113,9 @@ class PagesActivity : ThemedActivity() {
         const val EXTRA_PATH = "extra_path"
         const val EXTRA_PAGE = "extra_page"
         const val EXTRA_RESULT_PAGE = "result_page"
+
+        /** The ID of the book whose page was chosen, as its file is now; none when it could not be read. */
+        const val EXTRA_RESULT_BOOK = "result_book"
         private const val KEY_SHOWN = "shown"
     }
 }

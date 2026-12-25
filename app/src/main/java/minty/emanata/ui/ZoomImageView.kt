@@ -165,11 +165,11 @@ class ZoomImageView @JvmOverloads constructor(
     private var pannedY = 0f
 
     /**
-     * True once this gesture panned the page by more than the touch slop up or down the screen
-     * ([upright]), or sideways: it is then no swipe that way toward another page or chapter.
+     * True once this gesture took a second finger, or panned the page by more than the touch slop up or
+     * down the screen ([upright]), or sideways: it is then no swipe that way toward another page or chapter.
      */
     fun pannedAlong(upright: Boolean): Boolean =
-        abs(if (upright) TurnFrame.deviceY(turn, pannedX, pannedY) else TurnFrame.deviceX(turn, pannedX, pannedY)) > touchSlop
+        pinched || abs(if (upright) TurnFrame.deviceY(turn, pannedX, pannedY) else TurnFrame.deviceX(turn, pannedX, pannedY)) > touchSlop
 
     private val scroller = OverScroller(context)
 
@@ -296,7 +296,7 @@ class ZoomImageView @JvmOverloads constructor(
                 return true
             }
             if (currentScale > minScale * 1.1f) {
-                fit(fitMode)
+                zoomTo(minScale, e.x, e.y)
             } else {
                 detailSource?.prepare()
                 prepareSharpCopy()
@@ -349,6 +349,9 @@ class ZoomImageView @JvmOverloads constructor(
 
     /** True when a page taller than the view starts at its bottom rather than its top, as one turned back to. */
     var startAtBottom = false
+
+    /** True when a page wider than the view starts at its right edge rather than its left, as one read right to left. */
+    var startAtRight = false
 
     /** Where a page narrower than the view sits across it: 0 at its left edge, 1 at its right, 0.5 centered. */
     var alignX = 0.5f
@@ -440,9 +443,13 @@ class ZoomImageView @JvmOverloads constructor(
         val scaledH = drawableH * scale
         // Center what fits; when a page is taller (or wider) than the view start at its
         // top (left) edge so reading begins at the beginning and the rest can be panned to,
-        // or at its bottom when [startAtBottom].
+        // or at its bottom when [startAtBottom], its right edge when [startAtRight].
         // Whole-pixel offsets, so a page at 1:1 lands on the pixel grid.
-        val startX = if (scaledW > viewW) 0f else ((viewW - scaledW) * alignX).roundToInt().toFloat()
+        val startX = when {
+            scaledW <= viewW -> ((viewW - scaledW) * alignX).roundToInt().toFloat()
+            startAtRight -> (viewW - scaledW).roundToInt().toFloat()
+            else -> 0f
+        }
         val startY = when {
             scaledH <= viewH -> ((viewH - scaledH) / 2f).roundToInt().toFloat()
             startAtBottom -> (viewH - scaledH).roundToInt().toFloat()
@@ -840,6 +847,9 @@ class ZoomImageView @JvmOverloads constructor(
 
     /** [zoomed], for the adapter. */
     internal val isZoomed: Boolean get() = zoomed
+
+    /** True while two fingers pinch the page. */
+    internal val isPinched: Boolean get() = scaleDetector.isInProgress
 
     /** The detail drawn over the page, if any; for tests. */
     internal val detailShown: Bitmap? get() = detail

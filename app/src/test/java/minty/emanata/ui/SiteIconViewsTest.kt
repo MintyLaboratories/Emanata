@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import minty.emanata.data.BookCaches
 import minty.emanata.data.SearchSite
 import minty.emanata.net.Metered
 import minty.emanata.net.SiteIcons
@@ -19,6 +20,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -192,6 +194,24 @@ class SiteIconViewsTest {
         assertArrayEquals(icon, file.readBytes())
         assertEquals("a list already open keeps the one it shows", 2, told)
         assertEquals(16, SiteIconViews.drawable(context, site).intrinsicWidth)
+        scope.cancel()
+    }
+
+    @Test
+    fun anIconDeletedByClearCacheIsFetchedAgain() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(AppDispatchers.main + Job())
+        BookCaches.clear(context)
+        val before = BookCaches.bytes(context)
+        val file = keep(TestImages.png(8, 8), 0)
+        val note = File(file.parentFile, SiteIcons.keyOf("https://b.example") + ".none").apply { writeText("") }
+        assertTrue("counted with the cache", BookCaches.bytes(context) > before)
+        BookCaches.clear(context)
+        assertFalse(file.exists() || note.exists())
+        answer.countDown()
+        SiteIconViews.load(context, scope, listOf(site), ddg = false) {}
+        idleUntil("the icon fetched") { !SiteIconViews.busy }
+        assertArrayEquals(icon, file.readBytes())
         scope.cancel()
     }
 

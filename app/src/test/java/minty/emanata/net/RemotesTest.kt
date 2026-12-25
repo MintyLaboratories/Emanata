@@ -328,6 +328,7 @@ class RemotesTest {
         Remotes.serve(listOf(FakeRemoteFs.share())) {
             object : RemoteFs by fake {
                 override fun list(path: String) = names.map { RemoteStat(it, false, 1, 0, 0) }
+                override fun list(path: String, unread: (name: String) -> Unit) = list(path)
             }
         }
         assertEquals(listOf("ok.cbz", ".hidden"), Remotes.list("/net/s1").map { it.name })
@@ -484,6 +485,55 @@ class RemotesTest {
             input.close()
             NetPolicy.rules = NetRules()
             metered(false)
+        }
+    }
+
+    @Test
+    fun onlyReadsThatAskTheShareMeasureItsSpeed() {
+        val dir = tmp.newFolder("dav")
+        File(dir, "a.cbz").writeBytes(ByteArray(300_000))
+        val clock = java.util.concurrent.atomic.AtomicLong()
+        FakeDavServer(dir).use { server ->
+            Remotes.serve(listOf(server.share())) { DavFs(it) }
+            ShareSpeeds.clock = clock::get
+            // Each answer takes 1.5 s: a slow share.
+            server.drop = { clock.addAndGet(1_500); FakeDavServer.Drop.NONE }
+            try {
+                val buffer = ByteArray(8 * 1024)
+                repeat(SpeedMeter.MIN_SAMPLES) {
+                    Remotes.open("/net/d1/a.cbz").use { input ->
+                        // Its first bytes came as it was opened.
+                        for (i in 0 until 4) assertEquals(buffer.size, input.read(i * 8_192L, buffer, 0, buffer.size))
+                        assertEquals(buffer.size, input.read(200_000, buffer, 0, buffer.size))
+                    }
+                }
+                assertEquals(1_500L, ShareSpeeds.estimate("d1")!!.firstByteMs)
+                assertTrue(ShareSpeeds.slow("d1"))
+            } finally {
+                ShareSpeeds.clock = { System.nanoTime() / 1_000_000 }
+            }
+        }
+    }
+
+    @Test
+    fun aFileReadThroughMeasuresTheSpeedItsBytesCameAt() {
+        val dir = tmp.newFolder("dav")
+        File(dir, "a.cbz").writeBytes(ByteArray(24 shl 20))
+        FakeDavServer(dir).use { server ->
+            Remotes.serve(listOf(server.share())) { DavFs(it) }
+            val rate = 6_000_000L
+            ShareSpeeds.clock = { server.bytesSent * 1000 / rate }
+            try {
+                Remotes.open("/net/d1/a.cbz").use { input ->
+                    val piece = ByteArray(1 shl 20)
+                    for (i in 0 until 24) assertEquals(piece.size, input.readFully(i.toLong() shl 20, piece, 0, piece.size))
+                }
+                val measured = ShareSpeeds.estimate("d1")!!.bytesPerSecond!!
+                assertTrue("$measured B/s", measured in rate * 9 / 10..rate * 11 / 10)
+                assertFalse(ShareSpeeds.slow("d1"))
+            } finally {
+                ShareSpeeds.clock = { System.nanoTime() / 1_000_000 }
+            }
         }
     }
 }

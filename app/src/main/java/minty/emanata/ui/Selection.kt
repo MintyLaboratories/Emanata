@@ -102,7 +102,7 @@ object SelectionActions {
     /** What the ⋮ menu's items depend on beyond the items themselves. */
     class MoreFacts(
         val keepSimple: Boolean,
-        /** True when the item is listed in the folder browsed. */
+        /** True when the item is listed in the folder browsed, or its folder is not to be browsed. */
         val browsedHere: (BookEntry) -> Boolean,
         /** True when the book's file names may be read in another charset. */
         val charsetApplies: (BookEntry) -> Boolean,

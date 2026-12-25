@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -84,9 +85,7 @@ internal class BookShare(
         titleCheck.isChecked = last.title
         coverCheck.isChecked = last.cover
         fileCheck.isChecked = last.file && !noFile
-        for ((row, check) in listOf(R.id.share_title_row to titleCheck, R.id.share_cover_row to coverCheck, R.id.share_file_row to fileCheck)) {
-            view.findViewById<View>(row).setOnClickListener { if (check.isEnabled) check.toggle() }
-        }
+        val rows = Rows(view)
 
         // The row's cover stands in until the one sent is made; without one, a note says what the box sends.
         val preview = runCatching { shownCover(entry) }.getOrNull()
@@ -105,6 +104,8 @@ internal class BookShare(
         var making: Deferred<Bitmap?>? = null
         var sending: Job? = null
         var coverFound = true
+        // True once Share is tapped: what it sends is settled.
+        var asked = false
         // True once the share goes ahead: the dialog closes for it, not to cancel.
         var sent = false
 
@@ -118,7 +119,7 @@ internal class BookShare(
         val send = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
         fun picked() = ShareChoice(titleCheck.isChecked, coverCheck.isChecked && coverFound, fileCheck.isChecked)
         fun update() {
-            send.isEnabled = picked().any
+            send.isEnabled = !asked && picked().any
         }
 
         // The cover sent: made once, from the first time it is wanted, and shown when made.
@@ -143,7 +144,7 @@ internal class BookShare(
                     coverImage.setImageDrawable(null)
                     coverNote.setText(R.string.share_no_cover)
                     coverNote.visibility = View.VISIBLE
-                    coverCheck.isEnabled = false
+                    rows.lock(coverCheck)
                     coverCheck.isChecked = false
                 }
                 update()
@@ -170,7 +171,9 @@ internal class BookShare(
             if (!choice.any) return@setOnClickListener
             // A missing cover leaves the choice as it was for books that have one; a folder, the file's.
             prefs.shareChoice = choice.copy(cover = if (coverFound) choice.cover else last.cover, file = if (noFile) last.file else choice.file)
+            asked = true
             send.isEnabled = false
+            rows.lock()
             val coverMade = if (choice.cover) cover() else null
             sending = activity.lifecycleScope.launch {
                 val coverUri = coverMade?.let { made ->
@@ -204,6 +207,7 @@ internal class BookShare(
      * are made only once Share is tapped, one at a time, each written and let go before the
      * next, counted as they are made; one that cannot be made is left out. Cancel stops them.
      */
+    @SuppressLint("SetTextI18n") // Joins two translated lines.
     private fun showMany(entries: List<BookEntry>, onSent: () -> Unit) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_share_book, null)
         val res = activity.resources
@@ -232,9 +236,7 @@ internal class BookShare(
         titleCheck.isChecked = last.title
         coverCheck.isChecked = last.cover
         fileCheck.isChecked = last.file && books.isNotEmpty()
-        for ((row, check) in listOf(R.id.share_title_row to titleCheck, R.id.share_cover_row to coverCheck, R.id.share_file_row to fileCheck)) {
-            view.findViewById<View>(row).setOnClickListener { check.toggle() }
-        }
+        val rows = Rows(view)
         notifications.once()
         val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.file_op_share)
@@ -265,7 +267,7 @@ internal class BookShare(
             // Without books, the file choice stays as it was.
             prefs.shareChoice = choice.copy(file = if (books.isEmpty()) last.file else choice.file)
             send.isEnabled = false
-            for (check in listOf(titleCheck, coverCheck, fileCheck)) check.isEnabled = false
+            rows.lock()
             sending = activity.lifecycleScope.launch {
                 val covers = ArrayList<Uri>()
                 if (choice.cover) {
@@ -312,12 +314,30 @@ internal class BookShare(
         }
     }
 
+    /** The dialog's rows in [view], each a check box and what it sends: a tap anywhere on one turns its box. */
+    private class Rows(view: View) {
+        private val all = listOf(R.id.share_title_row to R.id.share_title_check, R.id.share_cover_row to R.id.share_cover_check, R.id.share_file_row to R.id.share_file_check)
+            .map { (row, check) -> view.findViewById<View>(row) to view.findViewById<CompoundButton>(check) }
+
+        init {
+            for ((row, check) in all) row.setOnClickListener { if (check.isEnabled) check.toggle() }
+        }
+
+        /** Leaves the row of [box] as it is, or with none all of them. */
+        fun lock(box: CompoundButton? = null) {
+            for ((row, check) in all) if (box == null || check === box) {
+                row.isEnabled = false
+                check.isEnabled = false
+            }
+        }
+    }
+
     /** True when [entry] is a book with a file: no folder, nor an online book of pages only. */
     private fun hasFile(entry: BookEntry): Boolean = !entry.isDir && Remotes.hasFile(entry.path)
 
     /** Says that the files of [count] books could not be shared, and why where [error] tells. */
     private fun notSent(count: Int, error: Throwable) {
-        val what = activity.resources.getQuantityString(R.plurals.share_files_failed, count)
+        val what = activity.resources.getQuantityString(R.plurals.share_files_failed, count, count)
         Toast.makeText(activity, FileProblemText.failed(activity, what, error), Toast.LENGTH_LONG).show()
     }
 

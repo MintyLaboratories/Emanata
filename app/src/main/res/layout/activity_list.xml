@@ -111,7 +111,6 @@
 
             <!-- Under the text in a narrow window. -->
             <LinearLayout
-                android:id="@+id/calibration_banner_actions"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="end|center_vertical"

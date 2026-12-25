@@ -2,10 +2,14 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.children
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -187,6 +191,58 @@ class ModelImportWarningTest {
         val again = ShadowDialog.getLatestDialog() as AlertDialog
         assertTrue(again !== preview && again.isShowing)
         assertNotNull("the before and after", again.findViewById(R.id.import_preview_list))
+    }
+
+    /** The model manager naming a model that can run at two steps, its name typed over and its second step picked: the dialog, and what it holds. */
+    private fun named(): Pair<AlertDialog, Pair<String, String>> {
+        // One that keeps the page's size can run at two steps.
+        val now = AtomicLong()
+        ModelImports.clock = now::get
+        ModelImports.runtime = FakeRuntime(gpu = null, make = { onGpu, _ -> FakeModel(scale = 1, onGpu = onGpu, onRun = { now.addAndGet(2_000) }) })
+        val (_, dialog) = warned()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val naming = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals("Slow lines", naming.findViewById<TextView>(R.id.import_name)!!.text.toString())
+        naming.findViewById<TextView>(R.id.import_name)!!.text = "Ink cleaner"
+        val dots = context.getString(R.string.ai_step_descreen)
+        naming.findViewById<RadioGroup>(R.id.import_steps)!!.children.first { (it as RadioButton).text.toString() == dots }.performClick()
+        return naming to ("Ink cleaner" to dots).also { assertEquals(it, naming.holds()) }
+    }
+
+    /** The name and the step in this naming dialog. */
+    private fun AlertDialog.holds(): Pair<String, String> {
+        val steps = findViewById<RadioGroup>(R.id.import_steps)!!
+        return findViewById<TextView>(R.id.import_name)!!.text.toString() to steps.findViewById<RadioButton>(steps.checkedRadioButtonId).text.toString()
+    }
+
+    @Test
+    fun rotatingWhileNamingItKeepsTheNameTypedAndTheStepPicked() {
+        val (naming, typed) = named()
+        manager!!.recreate()
+        idle()
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(again !== naming && again.isShowing)
+        assertEquals(typed, again.holds())
+    }
+
+    @Test
+    fun aScreenGoneBeforeItShowsTheNamingAgainKeepsWhatWasTyped() {
+        val (naming, typed) = named()
+        val state = Bundle()
+        manager!!.saveInstanceState(state).close()
+        val unseen = Robolectric.buildActivity(ModelsActivity::class.java).create(state)
+        idle()
+        assertTrue("not shown yet", ShadowDialog.getLatestDialog() === naming)
+        val kept = Bundle()
+        unseen.saveInstanceState(kept).destroy()
+        manager = Robolectric.buildActivity(ModelsActivity::class.java).setup(kept)
+        idle()
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(again !== naming && again.isShowing)
+        assertEquals(typed, again.holds())
     }
 
     @Test

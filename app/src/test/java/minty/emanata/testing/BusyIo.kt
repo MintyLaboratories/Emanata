@@ -30,11 +30,6 @@ fun <T> withIoBusy(block: () -> T): T {
     }
 }
 
-/** Closes this screen, shown until now, for good. */
-fun ActivityController<*>.close() {
-    pause().stop().destroy()
-}
-
 /** Does [tap] with nothing yet able to start in the background, and closes this screen at once. */
 fun ActivityController<*>.closeRightAfter(tap: () -> Unit) = withIoBusy {
     tap()
@@ -42,13 +37,25 @@ fun ActivityController<*>.closeRightAfter(tap: () -> Unit) = withIoBusy {
     close()
 }
 
-/** Runs [block] with a write of [kind] about [path] waiting, and so those asked for after it, until [block] calls what it is given or ends. */
-fun withHeldWrite(kind: AskedWrites.Kind, path: String, block: (release: () -> Unit) -> Unit) {
+/** Runs [block] with [write] of [kind] about [path] waiting, and so those asked for after it, until [block] calls what it is given or ends. */
+fun withHeldWrite(kind: AskedWrites.Kind, path: String, write: () -> Unit = {}, block: (release: () -> Unit) -> Unit) {
     val hold = CompletableDeferred<Unit>()
-    CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(kind.at(listOf(path)), read = { hold.await() }) {} }
+    CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(kind.at(listOf(path)), read = { hold.await() }) { write() } }
     try {
         block { hold.complete(Unit) }
     } finally {
         hold.complete(Unit)
     }
+}
+
+/** Does [tap] while [write] of [kind] about [path] is still on its way, with time for what wrongly does not wait for it; returns once all is made. */
+fun whileOnItsWay(kind: AskedWrites.Kind, path: String, write: () -> Unit, tap: () -> Unit) {
+    withHeldWrite(kind, path, write) {
+        tap()
+        repeat(25) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+    idleUntil("all asked for made") { !AskedWrites.busy }
 }

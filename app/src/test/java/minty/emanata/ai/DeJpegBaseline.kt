@@ -416,7 +416,6 @@ internal object DeJpegBaseline {
         /** Cleans grid rows [s0] until [s1] (whole blocks) and writes their image rows to the output. */
         fun run(s0: Int, s1: Int) {
             val j = job
-            val w = j.w
             val h = j.h
             // Image rows written: the strip's, in grid rows.
             val o0 = max(s0, j.padT)

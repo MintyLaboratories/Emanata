@@ -1,6 +1,7 @@
 package minty.emanata.files
 
 import androidx.annotation.VisibleForTesting
+import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareKind
 import minty.emanata.util.FileUtils
@@ -31,6 +32,9 @@ interface FileSpace {
 
     /** The entries of folder [path]. */
     fun list(path: String): List<Node>
+
+    /** [list], failing when the folder holds anything this space cannot tell of: a copy would lack it. */
+    fun listWhole(path: String): List<Node> = list(path)
 
     /** True when [node], at [path], is a link, folders asked themselves where listings do not tell. */
     fun isLink(path: String, node: Node): Boolean = node.isLink
@@ -81,7 +85,7 @@ interface FileSpace {
     /** Up to [count] bytes of file [path] at [position], fewer only at its end; for a few bytes. */
     fun peek(path: String, position: Long, count: Int): ByteArray
 
-    /** Sets when file [path] was modified, where this space lets it be told. */
+    /** Sets when the file or folder at [path] was modified, where this space lets it be told. */
     fun setModified(path: String, time: Long) {}
 
     /** Free bytes where [path] is; null when that is not told. */
@@ -171,6 +175,10 @@ object DeviceSpace : FileSpace {
         throw failure(stopped(FileProblem.Kind.NOT_RENAMED, from), from, to)
     }
 
+    override fun setModified(path: String, time: Long) {
+        File(path).setLastModified(time)
+    }
+
     /** Never asks for [to]: an item listed by that name in any case fails it, as this storage may write over it. */
     override fun renameByListing(from: String, to: String): Boolean {
         val target = File(to)
@@ -203,9 +211,13 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     override fun stat(path: String): Node? = Remotes.stat(path, eager = insists)?.let { Node(it.name, it.isDirectory, it.size, it.modified, it.isLink) }
 
-    override fun list(path: String): List<Node> = Remotes.list(path).map { f ->
+    override fun list(path: String): List<Node> = Remotes.list(path).map(::nodeOf)
+
+    override fun listWhole(path: String): List<Node> = wholeOf(path).map(::nodeOf)
+
+    private fun nodeOf(f: RemoteFile): Node {
         val s = f.stat()
-        Node(f.name, s?.isDirectory == true, s?.size ?: -1, s?.modified ?: 0, s?.isLink == true)
+        return Node(f.name, s?.isDirectory == true, s?.size ?: -1, s?.modified ?: 0, s?.isLink == true)
     }
 
     override fun isLink(path: String, node: Node): Boolean = node.isLink || node.isDirectory && Remotes.isLink(path)
@@ -246,6 +258,16 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     /** WebDAV copies a file in one COPY; SMB in pieces. */
     override val copyStops: Boolean get() = Remotes.share(id)?.kind != ShareKind.WEBDAV
+
+    companion object {
+        /** The entries of folder [path] on a share, failing when the share lists anything there without telling what it is. */
+        fun wholeOf(path: String): List<RemoteFile> {
+            var unread: String? = null
+            val listed = Remotes.list(path) { name -> if (unread == null) unread = name }
+            unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
+            return listed
+        }
+    }
 }
 
 /** Up to [count] bytes as [read] gives them, told the bytes to fill and how many it did; it returns 0 or less at the end. */
@@ -261,6 +283,11 @@ private inline fun filled(count: Int, read: (ByteArray, Int) -> Int): ByteArray 
 }
 
 object FileSpaces {
+    /** What stands for the device's storage; tests stand in one with drives and failures of their own. */
+    @Volatile
+    @set:VisibleForTesting
+    internal var device: FileSpace = DeviceSpace
+
     /** The space [path] is in. */
-    fun of(path: String): FileSpace = Remotes.idOf(path)?.let { ShareSpace(it) } ?: DeviceSpace
+    fun of(path: String): FileSpace = Remotes.idOf(path)?.let { ShareSpace(it) } ?: device
 }

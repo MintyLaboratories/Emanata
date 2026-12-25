@@ -150,6 +150,34 @@ class InPlaceEmbedTest {
     }
 
     @Test
+    fun aComicInfoInAFolderStaysAndTheNewOneHasAllItSays() {
+        val deep = "<ComicInfo><Title>Deeper</Title></ComicInfo>".toByteArray()
+        val said = "<ComicInfo><Title>Sample</Title><Number>3</Number><Pages><Page Image=\"1\" Type=\"Story\" Bookmark=\"One\" /></Pages></ComicInfo>".toByteArray()
+        val inner = listOf("Book/Extra/ComicInfo.xml" to deep, "Book/ComicInfo.xml" to said) + pages.map { "Book/${it.first}" to it.second }
+        val book = zip("Book.cbz", inner)
+        repeat(2) {
+            embed(book)
+            assertEquals(inner.map { it.first } + "ComicInfo.xml", listed(book))
+            for ((name, bytes) in inner) assertArrayEquals(name, bytes, read(book, name))
+            val now = ArchiveReader.open(book, "UTF-8")!!.use { ComicInfo.read(it) }!!
+            assertEquals(listOf("Title" to "Sample", "Number" to "3"), now.fields.filter { it.first in setOf("Title", "Number") })
+            assertEquals(ComicInfo.Manga.YES_RTL, now.manga)
+            assertEquals(listOf(null, "Story", null), now.pages.map { it.type })
+            assertEquals("One", now.pages[1].attribute("Bookmark"))
+        }
+    }
+
+    @Test
+    fun anUnreadableComicInfoInAFolderIsNotHiddenByANewOne() {
+        for (bad in listOf("<ComicInfo><Title>".toByteArray(), ByteArray(ComicInfo.MAX_BYTES + 1) { 'a'.code.toByte() })) {
+            val book = zip("Book.cbz", listOf("Book/01.png" to page(1), "Book/ComicInfo.xml" to bad))
+            val before = book.readBytes()
+            assertEquals(InPlaceEmbed.Why.INFO_KEPT, assertThrows(InPlaceEmbed.Refused::class.java) { plan(book) }.why)
+            assertArrayEquals(before, book.readBytes())
+        }
+    }
+
+    @Test
     fun aVerifiedChainMovesToTheNewDirectoryWithEmbedAppended() {
         val book = zip("Book.cbz", pages)
         assertTrue(OutputMarks.write(book, ByteArray(0), listOf(OutputMarks.Operation.REPACK), Xxh3Port))
@@ -258,6 +286,18 @@ class InPlaceEmbedTest {
 
     private class Failure : IOException("Failed")
 
+    /** By another program, while what the write overwrites is kept. */
+    @Test
+    fun aBookWrittenOverJustBeforeItsWriteIsNotWritten() {
+        val book = zip("Late.cbz", pages)
+        val other = zip("Other.cbz", pages.take(1)).readBytes()
+        val embedder = embedder { step -> if (step == InPlaceEmbed.Step.SAVED) book.writeBytes(other) }
+        val e = assertThrows(FileProblem::class.java) { embed(book, embedder) }
+        assertEquals(FileProblem.Kind.ALTERED, e.kind)
+        assertArrayEquals(other, book.readBytes())
+        assertEquals(emptyList<String>(), journals.list().orEmpty().toList())
+    }
+
     private fun layouts(): List<File> = listOf(
         zip("Last.cbz", pages + ("ComicInfo.xml" to info)),
         zip("First.cbz", listOf("ComicInfo.xml" to info) + pages, stored = true),
@@ -355,6 +395,46 @@ class InPlaceEmbedTest {
         InPlaceEmbed.recover(journals)
         assertArrayEquals(original, book.readBytes())
         assertEquals(0, journals.listFiles()!!.size)
+    }
+
+    /** By another app, say, before this one starts again. */
+    @Test
+    fun aBookRenamedWhileHalfWrittenIsPutBackAndItsCopiesStay() {
+        for (book in layouts()) for (at in stepsOf(book) - InPlaceEmbed.Step.SAVED) {
+            val original = book.readBytes()
+            val time = book.lastModified()
+            // Of the same pages: one as the book was, one embedded whole, and one with a tail of its own.
+            val copy = File(tmp.root, "A copy.cbz").apply { writeBytes(original) }
+            // Of the book's time, which embedding writes into it.
+            val done = File(tmp.root, "Another.cbz").apply { writeBytes(original) }
+            assertTrue(done.setLastModified(time))
+            embed(done)
+            val embedded = done.readBytes()
+            val e = embedder { if (it == at) throw Crash() }
+            assertThrows(Crash::class.java) { embed(book, e) }
+            val renamed = File(tmp.root, "Renamed.cbz")
+            assertTrue(book.renameTo(renamed))
+            val half = renamed.readBytes()
+            val where = "${book.name} at $at"
+            val waits = InPlaceEmbed.recover(journals)
+            assertArrayEquals(where, original, copy.readBytes())
+            assertArrayEquals(where, embedded, done.readBytes())
+            if (half.contentEquals(embedded)) {
+                // Whole by then: it is the new book, as any copy embedded is.
+                assertEquals(where, setOf(book.absolutePath), waits)
+                assertArrayEquals(where, half, renamed.readBytes())
+                journals.listFiles()!!.forEach { assertTrue(it.delete()) }
+            } else {
+                assertEquals(where, emptySet<String>(), waits)
+                assertArrayEquals(where, original, renamed.readBytes())
+                assertEquals(where, time, renamed.lastModified())
+                assertEquals(where, 0, journals.listFiles()!!.size)
+            }
+            for (f in listOf(copy, done)) assertTrue(f.delete())
+            assertTrue(renamed.delete())
+            book.writeBytes(original)
+            book.setLastModified(time)
+        }
     }
 
     @Test

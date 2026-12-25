@@ -11,14 +11,20 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
+import minty.emanata.data.Bookmark
 import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -139,6 +145,31 @@ class ViewerActivitySpreadsTest {
         controller.pause().stop()
         val item = Library(context).historyFor(bookId(book))!!
         assertEquals(listOf(8, 9, 0), listOf(item.page, item.total, item.place))
+    }
+
+    @Test
+    fun aBookLeftAtTheFirstHalfOfItsLastPageOpensThereAgain() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        prefs.resumeMode = ResumeMode.YES
+        val book = book(numbered(1, 6), setOf("Tale 001-006"))
+        fun open(turns: Int): String {
+            val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+            val viewer = controller.get()
+            idleUntil("the wide page split") { viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter?.itemCount == 7 }
+            viewer.sizesRead()
+            val opened = viewer.indicator()
+            repeat(turns) { viewer.next() }
+            controller.pause().stop().destroy()
+            return opened
+        }
+        assertEquals("1 / 7", open(5))
+        assertFalse(Library(context).isRead(bookId(book)))
+        assertEquals("6 / 7", open(1))
+        // Left at its second half, it starts over.
+        assertTrue(Library(context).isRead(bookId(book)))
+        assertEquals("1 / 7", open(0))
     }
 
     @Test
@@ -809,5 +840,281 @@ class ViewerActivitySpreadsTest {
     private fun ViewerActivity.previous() {
         findViewById<View>(R.id.btn_prev_page).performClick()
         idle()
+    }
+
+    @Test
+    fun turningTheScreenThereAndBackKeepsThePageRead() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(pages(8)), 4)
+        viewer.sizesRead()
+        assertEquals("5 / 8", viewer.indicator())
+        viewer.turn("land")
+        // [1] [2 3] [4 5] …
+        assertEquals("4 / 8", viewer.indicator())
+        viewer.turn("port")
+        assertEquals("5 / 8", viewer.indicator())
+        // Turned to another pair and back meanwhile, the pair is read from its first page.
+        viewer.turn("land")
+        viewer.next()
+        viewer.previous()
+        viewer.turn("port")
+        assertEquals("4 / 8", viewer.indicator())
+    }
+
+    @Test
+    fun twoPagesOnAndOffAgainKeepsThePageRead() {
+        val viewer = openAt(book(pages(8)), 4)
+        viewer.sizesRead()
+        val sheet = ReaderSheet(viewer)
+        sheet.tap(R.id.btn_two_on)
+        // [1] [2 3] [4 5] …, then [1 2] [3 4] [5 6] … and back.
+        assertEquals("4 / 8", viewer.indicator())
+        repeat(2) { sheet.tap(R.id.sheet_first_alone) }
+        assertEquals("4 / 8", viewer.indicator())
+        sheet.tap(R.id.btn_two_off)
+        assertEquals("5 / 8", viewer.indicator())
+        sheet.dialog.dismiss()
+    }
+
+    @Test
+    fun aPageGoneToBesideAnotherIsTheOneReadOncePagesPartAgain() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = openAt(book(pages(8)), 0)
+        viewer.sizesRead()
+        val sheet = ReaderSheet(viewer)
+        val book = File(dir, "Tale 001.cbz")
+        Library(context).addBookmark(Bookmark(book.absolutePath, book.name, 4, "", 1, bookId(book)))
+        shadowOf(viewer).clickMenuItem(R.id.menu_bookmark_list)
+        idle()
+        shadowOf((latestDialogOf(viewer) as AlertDialog).listView).performItemClick(0)
+        idle()
+        assertEquals("4 / 8", viewer.indicator())
+        sheet.tap(R.id.btn_two_off)
+        assertEquals("5 / 8", viewer.indicator())
+        // Turned to another pair and back, a pair is read from its first page.
+        sheet.tap(R.id.btn_two_on)
+        viewer.next()
+        viewer.previous()
+        sheet.tap(R.id.btn_two_off)
+        assertEquals("4 / 8", viewer.indicator())
+        sheet.dialog.dismiss()
+    }
+
+    @Test
+    fun aPageTurnedToAsItsPairMovesToTheFirstScreenIsOnThatScreen() {
+        prefs.coverAlone = false
+        val viewer = openAt(book(pages(6)), 0)
+        viewer.sizesRead()
+        // No frame is drawn between the turn and the new layout, [1 2] [3 4] [5 6].
+        viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        prefs.twoPage = TwoPage.ON
+        idleUntil("two pages a screen") { viewer.items() == 3 }
+        idleFor(100)
+        assertEquals(0, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        val list = viewer.findViewById<ViewPager2>(R.id.viewer_pager).getChildAt(0) as RecyclerView
+        assertEquals(0, (list.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition())
+    }
+
+    @Test
+    fun mergedAndSplitAgainAWidePageShowsTheHalfRead() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        val viewer = openAt(book(numbered(1, 6), setOf("Tale 001-003")), 2)
+        viewer.sizesRead()
+        viewer.next()
+        assertEquals("4 / 7", viewer.indicator())
+        val sheet = ReaderSheet(viewer)
+        sheet.tap(R.id.btn_spreads_merge)
+        assertEquals("3 / 6", viewer.indicator())
+        sheet.tap(R.id.btn_spreads_split)
+        assertEquals("4 / 7", viewer.indicator())
+        sheet.dialog.dismiss()
+    }
+
+    @Test
+    fun pagesPairOnceTheScreenStaysInLandscapeAfterAWidePage() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-003")), 2)
+        viewer.sizesRead()
+        try {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, viewer.requestedOrientation)
+            viewer.turn("land")
+            viewer.next()
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, viewer.requestedOrientation)
+            // It may turn back to portrait yet.
+            assertEquals(8, viewer.items())
+            idleFor(1_000)
+            // The device held in landscape too, it stays: [1] [2] [3] [4 5] [6 7] [8].
+            assertEquals(6, viewer.items())
+            assertEquals("4 / 8", viewer.indicator())
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
+    }
+
+    /** The reader turned on to page 4 from a wide page the screen turned to landscape for, the device held so too: 8 screens until it is sure to stay. */
+    private fun pastAWidePage(): ViewerActivity {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-003")), 2)
+        viewer.sizesRead()
+        viewer.turn("land")
+        viewer.next()
+        assertEquals(8, viewer.items())
+        return viewer
+    }
+
+    /** The image of the page on screen, once it shows. */
+    private fun ViewerActivity.image(): ZoomImageView {
+        val pager = findViewById<ViewPager2>(R.id.viewer_pager)
+        fun shown() = ((pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem) as? PageAdapter.PageHolder)?.images?.get(0)
+        idleUntil("the page shown") { shown()?.drawable != null }
+        return shown()!!
+    }
+
+    @Test
+    fun aZoomedPageKeepsItsZoomAsTheScreenStaysInLandscape() {
+        try {
+            val viewer = pastAWidePage()
+            viewer.image().zoomTo(Float.MAX_VALUE, 200f, 100f)
+            assertTrue(viewer.pageAdapter!!.zoomed())
+            idleFor(3_000)
+            assertEquals(8, viewer.items())
+            assertTrue(viewer.pageAdapter!!.zoomed())
+            viewer.image().zoomTo(0f, 200f, 100f)
+            assertFalse(viewer.pageAdapter!!.zoomed())
+            idleFor(1_000)
+            assertEquals(6, viewer.items())
+            assertEquals("4 / 8", viewer.indicator())
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
+    }
+
+    @Test
+    fun pagesPairOnlyOncePinchingFingersLift() {
+        try {
+            val viewer = pastAWidePage()
+            val image = viewer.image()
+            val t = SystemClock.uptimeMillis()
+            fun send(at: Long, action: Int, vararg x: Float) {
+                val props = Array(x.size) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+                val coords = Array(x.size) { MotionEvent.PointerCoords().apply { this.x = x[it]; y = image.height / 2f; pressure = 1f; size = 1f } }
+                MotionEvent.obtain(t, t + at, action, x.size, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0).let {
+                    image.dispatchTouchEvent(it)
+                    it.recycle()
+                }
+            }
+            val w = image.width.toFloat()
+            val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+            // Closer together on a page not zoomed, which stays as it is.
+            send(0, MotionEvent.ACTION_DOWN, 0.05f * w)
+            send(16, MotionEvent.ACTION_POINTER_DOWN or second, 0.05f * w, 0.95f * w)
+            for (i in 1..5) send(16L + 16 * i, MotionEvent.ACTION_MOVE, (0.05f + 0.02f * i) * w, (0.95f - 0.02f * i) * w)
+            assertTrue(image.isPinched)
+            assertFalse(image.isZoomed)
+            idleFor(3_000)
+            assertEquals(8, viewer.items())
+            send(3_200, MotionEvent.ACTION_POINTER_UP or second, 0.15f * w, 0.85f * w)
+            send(3_216, MotionEvent.ACTION_UP, 0.15f * w)
+            idleFor(1_000)
+            assertEquals(6, viewer.items())
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
+    }
+
+    @Test
+    fun turningTheScreenThereAndBackKeepsTheHalfRead() {
+        prefs.twoPage = TwoPage.LANDSCAPE
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-004")), 3)
+        viewer.sizesRead()
+        assertEquals("4 / 9", viewer.indicator())
+        for (shown in listOf("4 / 9", "5 / 9")) {
+            assertEquals(shown, viewer.indicator())
+            viewer.turn("land")
+            viewer.turn("port")
+            assertEquals("turned there and back", shown, viewer.indicator())
+            viewer.next()
+        }
+        assertEquals("6 / 9", viewer.indicator())
+    }
+
+    @Test
+    fun comingBackToASplitLastPageShowsItsSecondHalf() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.autoNext = false
+        val book = book(numbered(1, 10), setOf("Tale 001-010"))
+        // As from the next book's start.
+        val viewer = openAt(book, Int.MAX_VALUE)
+        assertEquals(11, viewer.items())
+        assertEquals("11 / 11", viewer.indicator())
+        assertEquals(10, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        // Not read to the end by that alone.
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_end).visibility)
+        assertFalse(Library(context).isRead(bookId(book)))
+        viewer.previous()
+        assertEquals("10 / 11", viewer.indicator())
+    }
+
+    @Test
+    fun comingBackToASolidBookShowsItsLastPagesSecondHalfOnceItsSizeIsKnown() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.autoNext = false
+        prefs.suggestRepack = false
+        val pages = numbered(1, 6).map { Fixtures.entry("$it.png", if (it.endsWith("6")) wide else portrait) }
+        val book = File(dir, "Tale 001.cbr").apply { writeBytes(Fixtures.rar5Bytes(*pages.toTypedArray(), solid = true)) }
+        val viewer = openAt(book, Int.MAX_VALUE)
+        assertEquals("6 / 6", viewer.indicator())
+        idleUntil("the wide page learned", step = { idleFor(100) }) { viewer.items() == 7 }
+        assertEquals("7 / 7", viewer.indicator())
+        assertEquals(6, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        // Not read to the end by that alone.
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_end).visibility)
+        assertFalse(Library(context).isRead(bookId(book)))
+        viewer.previous()
+        assertEquals("6 / 7", viewer.indicator())
+    }
+
+    @Test
+    fun aReaderMadeAnewOrOpenedAgainKeepsTheHalfShown() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        val intent = Intent(context, ViewerActivity::class.java)
+            .putExtra(ViewerActivity.EXTRA_PATH, book(numbered(1, 6), setOf("Tale 001-003")).absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        fun open() = idleUntil("the book open") {
+            controller.get().let { it.findViewById<ViewPager2>(R.id.viewer_pager).adapter != null && it.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        }
+        open()
+        for (shown in listOf("3 / 7", "4 / 7")) {
+            assertEquals(shown, controller.get().indicator())
+            controller.recreate()
+            open()
+            assertEquals("made anew", shown, controller.get().indicator())
+            val before = controller.get().pageAdapter
+            prefs.hideScannerTags = !prefs.hideScannerTags
+            idleUntil("the book open again") { controller.get().pageAdapter.let { it != null && it !== before } }
+            open()
+            assertEquals("opened again", shown, controller.get().indicator())
+            controller.get().next()
+        }
+        assertEquals("5 / 7", controller.get().indicator())
+    }
+
+    @Test
+    fun theBookmarkListNumbersSplitPagesAsTheReaderDoes() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        val book = book(numbered(1, 8), setOf("Tale 001-003"))
+        for (page in listOf(1, 4)) Library(context).addBookmark(Bookmark(book.absolutePath, book.name, page, "", 1, bookId(book)))
+        val viewer = openAt(book, 0)
+        assertEquals("1 / 9", viewer.indicator())
+        shadowOf(viewer).clickMenuItem(R.id.menu_bookmark_list)
+        idle()
+        val list = (latestDialogOf(viewer) as AlertDialog).listView
+        assertEquals(listOf("2 / 9", "6 / 9"), (0 until 2).map { list.adapter.getItem(it).toString() })
+        list.performItemClick(null, 1, 1)
+        idle()
+        assertEquals("6 / 9", viewer.indicator())
     }
 }

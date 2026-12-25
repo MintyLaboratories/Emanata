@@ -1,15 +1,18 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.children
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
@@ -118,7 +121,12 @@ object SortDialog {
             render(sort)
         }
 
+        @SuppressLint("AccessibilityFocus") // Puts the focus back where it was: the rows are made anew.
         private fun render(sort: TabSort) {
+            // The rows are made anew: a key or a screen reader goes on from the same one.
+            val columns = listOf(byColumn, thenColumn)
+            val focused = columns.map { c -> c.children.firstOrNull { it.isFocused }?.tag }
+            val read = columns.map { c -> c.children.firstOrNull { it.isAccessibilityFocused }?.tag }
             byColumn.removeAllViews()
             byColumn.addView(header(R.string.sort_by))
             for (key in SortKey.entries) {
@@ -142,6 +150,11 @@ object SortDialog {
             }
             if (foldersFirst.isChecked != sort.foldersFirst) foldersFirst.isChecked = sort.foldersFirst
             summary.text = summary(context, sort)
+            columns.forEachIndexed { i, column ->
+                fun rowOf(tag: Any?) = if (tag == null) null else column.children.firstOrNull { it.tag == tag }
+                rowOf(focused[i])?.requestFocus()
+                rowOf(read[i])?.let { row -> row.post { row.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null) } }
+            }
         }
 
         private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -157,6 +170,7 @@ object SortDialog {
         }
 
         /** An option row: its name, and its direction; the selected one is highlighted and flips when tapped. */
+        @SuppressLint("SetTextI18n") // A sign after a translated text.
         private fun row(
             key: SortKey?,
             level: SortLevel?,
@@ -183,6 +197,7 @@ object SortDialog {
                 }
             }
             val row = SortRow(context, name, detail).apply {
+                tag = key ?: NO_KEY
                 isEnabled = enabled
                 alpha = if (enabled) 1f else DISABLED_ALPHA
                 isSelected = selected
@@ -208,6 +223,9 @@ object SortDialog {
     }
 
     private const val DISABLED_ALPHA = 0.5f
+
+    /** Tags the row of no second level, as a [SortKey] does the others. */
+    private const val NO_KEY = "none"
 
     /** Marks the selected option as flipping when tapped again. */
     private const val FLIP_MARK = "⇅"

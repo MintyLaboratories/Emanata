@@ -17,8 +17,9 @@ internal class NotificationAsk(private val activity: AppCompatActivity, private 
     /** The answer changes nothing here. */
     private val ask = activity.registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
-    /** Asks unless asked before or allowed already. */
+    /** Asks unless asked before or allowed already; a later operation does once the screen is gone. */
     fun once() {
+        if (activity.isDestroyed) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || prefs.askedNotifications) return
         if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
         prefs.askedNotifications = true

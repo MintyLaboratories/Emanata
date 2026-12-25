@@ -40,14 +40,20 @@ object Backup {
     /** The most pictures a backup carries, in bytes: eight of the largest. */
     private const val MAX_PICTURE_BYTES = 8 * BackgroundImages.MAX_BYTES
 
-    /** Largest backup file that will be read: its pictures in Base64, and the rest, a few hundred KB for real. */
-    const val MAX_BYTES = 8L * 1024 * 1024 + MAX_PICTURE_BYTES / 3 * 4
+    /** The most a backup's likenesses take, in bytes: thousands of long books. */
+    private const val MAX_LIKENESS_BYTES = 8 * 1024 * 1024
+
+    /** Largest backup file that will be read: its pictures in Base64, its likenesses, and the rest, a few MB when thousands were read. */
+    const val MAX_BYTES = 8L * 1024 * 1024 + MAX_LIKENESS_BYTES + MAX_PICTURE_BYTES / 3 * 4
 
     /**
      * The backup of [context]'s app; share passwords sealed with [password] when one is given,
-     * else for [deviceId], unless not [withPasswords]. Blocking: sealing takes a moment.
+     * else for [deviceId], unless not [withPasswords]. One saved here that cannot be opened now is
+     * left out, and [unopened] is told. Blocking: sealing takes a moment.
      */
-    fun export(context: Context, withPasswords: Boolean = true, deviceId: String? = ShareBackup.deviceId(context), password: CharArray? = null): String {
+    fun export(
+        context: Context, withPasswords: Boolean = true, deviceId: String? = ShareBackup.deviceId(context), password: CharArray? = null, unopened: () -> Unit = {}
+    ): String {
         val root = JSONObject()
         root.put("app", APP)
         root.put("version", VERSION)
@@ -61,7 +67,7 @@ object Backup {
         root.put("prefs", p)
         val pictures = exportPictures(BackgroundImages(context), ThemeStore(context).pictures())
         if (pictures.length() > 0) root.put("backgrounds", pictures)
-        val shares = ShareStore(context).all()
+        val shares = ShareStore(context).all { if (withPasswords) unopened() }
         if (shares.isNotEmpty()) root.put("shares", ShareBackup.export(shares, deviceId, withPasswords, password))
         return root.toString(2)
     }
@@ -119,9 +125,9 @@ object Backup {
      * Restores [content], share passwords opened by [unlocked] ([Content.unlock]) or for [deviceId];
      * shares are added to those there, replacing any with the same id but keeping its working
      * password for the same server ([ShareBackup.merged]). What takes long or may fail comes
-     * before anything is stored. Blocking: opening passwords takes a moment.
+     * before anything is stored. False when there was no room for the settings, the library's data or a share. Blocking: opening passwords takes a moment.
      */
-    fun restore(context: Context, content: Content, deviceId: String? = ShareBackup.deviceId(context), unlocked: AesGcmBox? = null) {
+    fun restore(context: Context, content: Content, deviceId: String? = ShareBackup.deviceId(context), unlocked: AesGcmBox? = null): Boolean {
         val root = content.root
         val lib = content.library
         val upstream = root.optString("app") == UpstreamBackup.APP
@@ -140,14 +146,18 @@ object Backup {
             if (upstream) UpstreamBackup.restore(values, prefs)
         }
         // Upstream's folder layouts are judged against the defaults just restored.
-        Library(context).importAll(if (upstream) UpstreamBackup.library(lib, ReaderLayout.of(prefs)) else lib)
+        val library = Library(context)
+        library.importAll(if (upstream) UpstreamBackup.library(lib, ReaderLayout.of(prefs)) else lib)
+        // What is only in memory goes as the app ends.
+        val stored = listOf(prefs.stored(), library.stored()).all { it }
         // A picture that cannot be kept is skipped, as is a share whose password cannot be sealed here; the rest still restore.
         val images = BackgroundImages(context)
         for (picture in pictures) runCatching { images.keepCopy(picture) }
         root.optJSONArray("likeness")?.let { importLikeness(LikenessStore(context), it) }
         val store = ShareStore(context)
         val here = store.all().associateBy { it.id }
-        for (share in shares) runCatching { store.put(ShareBackup.merged(share, here[share.id])) }
+        val failures = shares.mapNotNull { share -> runCatching { store.put(ShareBackup.merged(share, here[share.id])) }.exceptionOrNull() }
+        return stored && failures.none { it is ShareStore.NotStored }
     }
 
     /** The pictures called [names], in Base64, as many as fit [MAX_PICTURE_BYTES]. */
@@ -167,9 +177,16 @@ object Backup {
     private fun readPictures(rows: JSONArray): List<ByteArray> =
         (0 until rows.length()).mapNotNull { i -> (rows.opt(i) as? String)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } }
 
+    /** [rows], those taken last first in line, as many as fit [MAX_LIKENESS_BYTES]. */
     private fun exportLikeness(rows: List<LikenessStore.Row>): JSONArray {
         val out = JSONArray()
-        for (r in rows.sortedBy { it.id.hex }) {
+        var total = 0
+        val fit = rows.sortedByDescending { it.time }.takeWhile { r ->
+            // Each page on a line of its own ([export]), indented and quoted, its quotes and backslashes escaped.
+            total += ROW_BYTES + r.fileName.toByteArray().size * 2 + r.likeness.stems.sumOf { s -> s.toByteArray().size + s.count { it == '"' || it == '\\' || it == '/' } + LINE_BYTES }
+            total <= MAX_LIKENESS_BYTES
+        }
+        for (r in fit.sortedBy { it.id.hex }) {
             out.put(
                 JSONObject()
                     .put("id", r.id.hex)
@@ -182,6 +199,10 @@ object Backup {
         }
         return out
     }
+
+    /** What a likeness takes in a backup beside its texts, and a page stem beside itself, at most. */
+    private const val ROW_BYTES = 300
+    private const val LINE_BYTES = 16
 
     /** Stores each well-formed likeness in [rows]; others are skipped. */
     private fun importLikeness(store: LikenessStore, rows: JSONArray) {

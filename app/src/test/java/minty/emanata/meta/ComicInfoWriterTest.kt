@@ -151,6 +151,22 @@ class ComicInfoWriterTest {
     }
 
     @Test
+    fun aKeyThatNamesSeveralPagesGivesWayToTheIndex() {
+        fun types(paths: List<String>, vararg keys: String): List<String?> {
+            val source = keys.mapIndexed { i, key -> ComicInfo.Page.of(listOf("Image" to "$i", "Key" to key, "Type" to "T$i"))!! }
+            return ComicInfoWriter.pages(paths.mapIndexed { i, path -> OutputPage("$i.jxl", 1, source = path, sourceIndex = i) }, source).map { it.type }
+        }
+        assertEquals(listOf("T0", "T1"), types(listOf("ch1/1.png", "ch2/1.png"), "1.png", "1.png"))
+        assertEquals(listOf("T0", null), types(listOf("ch1/1.png", "ch2/1.png"), "1.png"))
+        // Beside them a name only one page has still goes by its key.
+        assertEquals(listOf("T1", null, "T2"), types(listOf("ch1/2.png", "ch2/1.png", "ch3/1.png"), "3.png", "2.png", "1.png"))
+        // A whole path names its page; another of that name does not take it.
+        assertEquals(listOf("T1", "T0"), types(listOf("1.png", "ch1/1.png"), "ch1/1.png", "1.png"))
+        assertEquals(listOf(null, "T0"), types(listOf("ch1/1.png", "1.png"), "1.png"))
+        assertEquals(listOf("T0"), types(listOf("ch1\\1.png"), "1.png"))
+    }
+
+    @Test
     fun knownSizesAndShapeReplaceTheSources() {
         val pages = listOf(
             OutputPage("a.jxl", 1, 1600, 2400, wide = false, source = "Book/a.jpg"),

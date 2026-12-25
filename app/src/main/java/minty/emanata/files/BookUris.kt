@@ -2,10 +2,12 @@ package minty.emanata.files
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import minty.emanata.data.BookIndex
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.SecureRandom
@@ -129,9 +131,15 @@ internal class SharedKeys(private val file: File, private val clock: () -> Long 
     /** The key for [path], shared alone ([issue]). */
     fun issue(path: String, open: Set<String> = emptySet()): String = issue(listOf(path), open).single()
 
-    /** Forgets every key but those in [open]. */
+    /** Forgets every key but those in [open]; those too where they cannot be written, as with no space left. */
     fun clear(open: Set<String> = emptySet()) = synchronized(LOCK) {
-        write(read().filter { it.key in open })
+        try {
+            write(read().filter { it.key in open })
+        } catch (e: IOException) {
+            Log.w("SharedKeys", "Not written", e)
+            file.delete()
+        }
+        Unit
     }
 
     /** Forgets the keys of what is at [root], a file or folder, and below it, open or not. */

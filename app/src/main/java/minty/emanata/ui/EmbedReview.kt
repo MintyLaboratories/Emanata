@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.compact.Compactor
 import minty.emanata.compact.OutputMarks
+import minty.emanata.compact.PackFolders
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -36,12 +37,15 @@ import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbedAnswers
 import minty.emanata.meta.EmbedChoices
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
+import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveKind
 import minty.emanata.reader.ArchiveReader
+import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.NameCharset
 import minty.emanata.util.AppDispatchers
@@ -71,15 +75,30 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val bytes: Long = 0
     )
 
-    /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]); [facts] are read now unless given. */
-    fun book(path: String, id: BookId?, names: List<String>, facts: BookFactsCache = facts()): BookMetadata =
-        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id, facts))
+    /** What book [id] at [path], whose pages are [names] and whose file [said] something already, embeds unreviewed ([EmbedChoices.best]); [facts] are read now unless given. */
+    fun book(path: String, id: BookId?, names: List<String>, facts: BookFactsCache = facts(), said: EmbeddedSeed? = null): BookMetadata =
+        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id, facts), said)
 
     /** What is known of the books opened or looked at before, as read now. Blocking. */
     fun facts(): BookFactsCache = BookFactsCache(app).apply { load() }
 
-    /** What the folder of loose images at [path] embeds as it is packed ([EmbedChoices.ofFolder]). */
-    fun folder(path: String): BookMetadata = EmbedChoices.ofFolder(library, path, layoutFolder(path))
+    /** What the folder of loose images at [path], [book] once packed, embeds then ([EmbedChoices.ofFolder]). */
+    fun folder(path: String, book: Compactor.Embedding.Source? = null): BookMetadata =
+        EmbedChoices.ofFolder(library, path, layoutFolder(path), book?.pages.orEmpty(), book?.embedded)
+
+    /** The book the folder of loose images at [path] makes: its images' names, and what its ComicInfo.xml says of them. Blocking. */
+    private fun packed(path: String): Compactor.Embedding.Source {
+        val contents = PackFolders.of(Remotes.file(path))
+        val info = contents.extras.firstOrNull { ComicInfo.isComicInfo(it.name) }?.takeIf { it.length() <= ComicInfo.MAX_BYTES }
+        val names = contents.images.map { it.name }
+        val said = info?.let { file ->
+            runCatching {
+                val bytes = (if (file is RemoteFile) Remotes.inputStream(file.path) else file.inputStream()).use { it.readBytes() }
+                EmbeddedSeed.of(ComicInfo.parse(bytes), names, contents.images.mapIndexed { i, f -> ArchiveEntry(f.name, f.length(), i) }, BookIds.xxh3)
+            }.getOrNull()
+        }
+        return Compactor.Embedding.Source(names, said)
+    }
 
     /**
      * What the Embed dialog offers for the book, or with [folder] the folder of loose images, at
@@ -87,20 +106,31 @@ internal class EmbedSources(context: Context, private val library: Library, priv
      * whose bytes done and total [progress] hears. Blocking; stops with [CancellationException] once no longer [alive].
      */
     fun proposal(path: String, folder: Boolean, asked: Boolean = false, alive: () -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> }): Proposal {
-        if (folder) return Proposal(path, folder(path), folder = true)
+        if (folder) return packed(path).let { book ->
+            val said = book.embedded?.direction
+            val best = folder(path, book)
+            val embedded = said?.vetted == true && said.dir == best.direction?.dir && library.folderLayout(path)?.dirChosen != true
+            Proposal(path, best, folder = true, names = book.pages, embedded = embedded, detected = said?.let(EmbedChoices::detectedIn))
+        }
         val book = Remotes.file(path)
         val file = whole(book, asked, alive, progress) ?: book
         if (!alive()) throw CancellationException("Canceled")
         val id = BookIds.find(book)
-        val names = runCatching {
+        // A book never opened: what its file says is not in the library yet.
+        val unread = id == null || !library.embedSeeded(id)
+        val (names, said) = runCatching {
             ArchiveReader.open(file, NameCharset.forBook(id, prefs.charset))?.use { r ->
                 val entries = r.entries
-                Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it].path }
+                val names = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it].path }
+                // Not where each file unpacks those before it: Emanata writes no such archive.
+                val info = if (unread && r.randomAccess) ComicInfo.read(r) else null
+                names to info?.let { EmbeddedSeed.of(it, names, entries, BookIds.xxh3) }
             }
-        }.getOrNull().orEmpty()
-        val detected = detected(id)
-        val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected)
-        val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
+        }.getOrNull() ?: (emptyList<String>() to null)
+        val detected = detected(id) ?: said?.direction?.let(EmbedChoices::detectedIn)
+        val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected, said)
+        val confirmed = if (unread) said?.direction?.takeIf { it.vetted }?.dir else id?.let(library::embeddedDirection)
+        val embedded = confirmed != null && best.direction?.from == BookMetadata.From.BOOK && best.direction.dir == confirmed
         val zip = file is RemoteFile || file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP
         val fields = if (zip) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
         return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields, bytes = if (asked && book is RemoteFile) book.weight() else book.length())
@@ -321,8 +351,8 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
         return when (direction.from) {
             BookMetadata.From.BOOK -> activity.getString(
                 when {
-                    proposal.folder -> R.string.direction_source_folder
                     proposal.embedded -> R.string.direction_source_embedded
+                    proposal.folder -> R.string.direction_source_folder
                     else -> R.string.direction_source_book
                 }
             )

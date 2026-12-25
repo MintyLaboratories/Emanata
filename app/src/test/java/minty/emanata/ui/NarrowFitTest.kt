@@ -95,6 +95,14 @@ class NarrowFitTest {
         assertEquals(46f / 88f, BarFit.of(7, 350, 64, 88f, 4, 2f).scale, 0.001f)
     }
 
+    @Test
+    fun aNameOfTheBarIsAsWideAsItsLongerLineOfTwo() {
+        fun width(name: String, vararg breaks: Int) = BarFit.twoLines(name, breaks.toList()) { it.length.toFloat() }
+        assertEquals(6f, width("Change name", 7), 0f)
+        assertEquals("the best of the breaks", 6f, width("To the top up", 3, 7, 11), 0f)
+        assertEquals("one word stays whole", 6f, width("Rename"), 0f)
+    }
+
     /** [name]'s breaks in a line of [width] letters, each shown as "|". */
     private fun marked(name: String, width: Int) = NameBreaks.mark(name, width.toFloat()) { it.length.toFloat() }.replace(NameBreaks.BREAK, '|')
 

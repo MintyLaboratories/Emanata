@@ -31,6 +31,14 @@ class ComicInfoSpliceTest {
     }
 
     @Test
+    fun aWrongDeclarationOrOneTooLateIsPutRight() {
+        val root = "<ComicInfo><Title>Été</Title><PageCount>1</PageCount><Pages><Page Image=\"0\" ImageSize=\"10\" Key=\"1.jpg\" /></Pages></ComicInfo>"
+        val right = "<?xml version=\"1.0\" encoding=\"utf-8\"?>$root"
+        assertEquals(right, splice("<?xml version=\"1.0\" encoding=\"utf-16\"?>$root"))
+        assertEquals(right, splice("\n$right"))
+    }
+
+    @Test
     fun onlyWhatEmanataOwnsChangesEveryOtherByteStays() {
         val source = """<?xml version="1.0" encoding="utf-8"?>
 <!-- tagged by hand -->

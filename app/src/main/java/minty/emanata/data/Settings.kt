@@ -205,14 +205,16 @@ class SettingsRepository internal constructor(private val app: Context) {
     @Volatile
     private var saving = Thrift.saving(app)
 
+    private val _saver = MutableStateFlow(saving)
+
+    /** Whether battery saver is on, whatever the Battery settings let it hold back. */
+    val saver: StateFlow<Boolean> = _saver.asStateFlow()
+
     private val _list = MutableStateFlow(ListSettings.from(prefs, saving))
     val list: StateFlow<ListSettings> = _list.asStateFlow()
 
     private val _reader = MutableStateFlow(ReaderSettings.from(prefs, saving))
     val reader: StateFlow<ReaderSettings> = _reader.asStateFlow()
-
-    /** What battery saver holds back now. */
-    val thrift: Thrift get() = _reader.value.thrift
 
     /** The library settings as stored now, whatever [list] last published. */
     fun listNow(): ListSettings = ListSettings.from(prefs, saving)
@@ -242,6 +244,7 @@ class SettingsRepository internal constructor(private val app: Context) {
             val now = Thrift.saving(app)
             if (now == saving) return
             saving = now
+            _saver.value = now
             publish()
         }
     }

@@ -1,7 +1,6 @@
 package minty.emanata.ui
 
 import android.content.Context
-import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils

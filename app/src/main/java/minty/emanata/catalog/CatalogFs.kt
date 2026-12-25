@@ -163,7 +163,10 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     private fun openNow(path: String): HttpFile {
         val book = readable(path)
         val file = try {
-            file(book.original ?: throw missing(path), path, book.size)
+            file(book.original ?: throw missing(path), path, book.size, toEnd = true)
+        } catch (e: LengthUnknown) {
+            store.sized(path.substringBefore('/'), book.name, -1)
+            throw e
         } catch (e: RemoteException) {
             if (book.pages != null && !e.lasting && (e.reason == RemoteException.Reason.DENIED || e.reason == RemoteException.Reason.MISSING)) {
                 if (refusals.size >= MAX_LANDED) refusals.clear()
@@ -252,10 +255,13 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         return book
     }
 
-    /** The file at [address], [listed] bytes long when its server does not say (-1: not known, so it fails). */
-    private fun file(address: String, path: String, listed: Long): HttpFile {
-        val file = HttpFile(catalog.web, addressOf(address), path, keepsAddress = true, start = landed[address] ?: addressOf(address)) {
-            listed.takeIf { it >= 0 } ?: throw LengthUnknown(path)
+    /**
+     * The file at [address], [listed] bytes long when its server does not say (-1: not known, so it fails). One sent whole
+     * without its length fails too when it can be read [toEnd] ([stream]): it may have changed since it was listed.
+     */
+    private fun file(address: String, path: String, listed: Long, toEnd: Boolean = false): HttpFile {
+        val file = HttpFile(catalog.web, addressOf(address), path, keepsAddress = true, start = landed[address] ?: addressOf(address)) { whole ->
+            listed.takeIf { it >= 0 && !(whole && toEnd) } ?: throw LengthUnknown(path)
         }
         if (landed.size >= MAX_LANDED) landed.clear()
         landed[address] = file.landed

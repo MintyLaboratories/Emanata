@@ -29,6 +29,9 @@ internal interface DescreenGpu {
      */
     val unusable: String?
 
+    /** True where it is [unusable] as the device's OpenGL ES lacks what it needs: another page or time changes nothing. The default: never. */
+    val lacking: Boolean get() = false
+
     /** The longest texture side the GPU allows. */
     val maxSide: Int
 
@@ -104,7 +107,7 @@ internal class AheadSlot<T : Any>(private val free: (T) -> Unit) {
  * by kind and are let go of after each page. Work goes to the GPU in groups of [GROUP] passes,
  * at most two in flight, so a cancel stops it within a group; a group or a context the GPU has not
  * done in [WAIT_LIMIT_MS], [FAILURES_OFF] pages failed in a row (one whose context could not be
- * made again counts), or a first context that cannot be made turn it off for the process.
+ * made counts), or an OpenGL ES that [lacks][lacking] what it needs turn it off for the process.
  */
 internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
     private val executor = ScheduledThreadPoolExecutor(1) { r ->
@@ -116,6 +119,11 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
 
     @Volatile
     private var off: String? = null
+
+    /** True once the device's OpenGL ES was found to lack what the passes need ([Lack]). */
+    @Volatile
+    final override var lacking = false
+        private set
     private val failures = AtomicInteger()
 
     /** GL thread state; EGL14 is touched only there (JVM tests have none), its context current on that thread while it lasts. */
@@ -131,12 +139,9 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
     private val sizes = IntArray(1)
     private var acc = DescreenPlan.Format.RGBA16F
 
-    /** True while the context is there, false once the first could not be made; null before one is made and after it was let go of. */
+    /** True while the context is there, false once the device was found [lacking]; null while there is none. */
     @Volatile
     private var ready: Boolean? = null
-
-    /** True once a context was made: one that cannot be made later may be again. GL thread. */
-    private var worked = false
 
     /** Debug checks: nanoseconds by program, each pass finished before the next (slower in all). */
     @Volatile
@@ -147,6 +152,9 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
     var probe: ((DescreenPlan.Pass, Int, DescreenPlan.Tex, java.nio.FloatBuffer) -> Unit)? = null
 
     private class Program(val id: Int, val locations: HashMap<String, Int>)
+
+    /** What the device's OpenGL ES lacks; any other failure to make a context may pass. */
+    private class Lack(what: String) : Exception(what)
 
     @Volatile
     private var heldOff = false
@@ -218,7 +226,7 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
         if (errors.isEmpty()) Log.i(TAG, "let go of") else Log.w(TAG, "not let go of: ${errors.joinToString()}")
     }
 
-    /** Makes the context when there is none; why it could not, else null. The first one not made sets [off], a later one counts as a failed page. GL thread. */
+    /** Makes the context when there is none; why it could not, else null. A [Lack] sets [off], any other failure counts as a failed page. GL thread. */
     private fun setup(): String? {
         if (ready != null) return off
         ready = false
@@ -232,7 +240,8 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
             val configs = arrayOfNulls<EGLConfig>(1)
             val found = IntArray(1)
             val attrs = intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
-            check(EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, found, 0) && found[0] > 0) { "no OpenGL ES 3 config" }
+            check(EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, found, 0)) { "configs not told" }
+            if (found[0] <= 0) throw Lack("no OpenGL ES 3 config")
             val extensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty()
             val low = "EGL_IMG_context_priority" in extensions
             val plain = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
@@ -251,10 +260,10 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
             GLES30.glGetIntegerv(GLES30.GL_MAJOR_VERSION, major, 0)
             GLES30.glGetIntegerv(GLES30.GL_MINOR_VERSION, minor, 0)
             // textureGather needs 3.1.
-            check(major[0] > 3 || (major[0] == 3 && minor[0] >= 1)) { "OpenGL ES ${major[0]}.${minor[0]}" }
+            if (major[0] < 3 || major[0] == 3 && minor[0] < 1) throw Lack("OpenGL ES ${major[0]}.${minor[0]}")
             GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, sizes, 0)
             for (f in listOf(DescreenPlan.Format.R16F, DescreenPlan.Format.RG16F, DescreenPlan.Format.RGBA16F, DescreenPlan.Format.R8)) {
-                check(renderable(f)) { "$f not renderable" }
+                if (!renderable(f)) throw Lack("$f not renderable")
             }
             if (renderable(DescreenPlan.Format.RGBA32F)) acc = DescreenPlan.Format.RGBA32F
             val ids = IntArray(1)
@@ -269,7 +278,6 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
             this.surface = surface
             Log.i(TAG, "ready: ${GLES30.glGetString(GLES30.GL_VERSION)}, max side ${sizes[0]}, accumulator $acc${if (low) ", low priority" else ""}")
             ready = true
-            worked = true
             releaseWhenIdle()
             return null
         } catch (e: Exception) {
@@ -281,16 +289,18 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
                 if (context != null && context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 if (surface != null && surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
             }
-            if (worked) {
+            if (e is Lack) {
+                lacking = true
+                off = why
+            } else {
                 ready = null
                 failed(why)
-            } else {
-                off = why
             }
             return why
         }
     }
 
+    /** Whether a texture of [f] can be drawn into; throws where memory ran out, which tells nothing of [f]. */
     private fun renderable(f: DescreenPlan.Format): Boolean {
         val ids = IntArray(1)
         GLES30.glGenTextures(1, ids, 0)
@@ -301,7 +311,9 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
         val fb = ids[0]
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fb)
         GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0)
-        val ok = GLES30.glGetError() == GLES30.GL_NO_ERROR && GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
+        val error = GLES30.glGetError()
+        check(error != GLES30.GL_OUT_OF_MEMORY) { "GL out of memory in setup" }
+        val ok = error == GLES30.GL_NO_ERROR && GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glDeleteFramebuffers(1, intArrayOf(fb), 0)
         GLES30.glDeleteTextures(1, intArrayOf(tex), 0)

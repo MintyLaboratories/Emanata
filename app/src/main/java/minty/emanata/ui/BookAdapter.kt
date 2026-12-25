@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.content.res.Resources
 import android.graphics.Bitmap
@@ -17,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.data.BookEntry
@@ -37,6 +39,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Timing
+import minty.emanata.util.listed
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.imageview.ShapeableImageView
@@ -298,7 +301,8 @@ class BookAdapter(
         items.clear()
         items.addAll(list)
         shownCovers.clear()
-        list.mapTo(shownCovers) { (it as? BookEntry)?.let(::coverId) }
+        val ids = CoverIds()
+        list.mapTo(shownCovers) { (it as? BookEntry)?.let(ids::of) }
         val same = RowChanges.sameRows(old, list)
         if (!same) onRowsMoved()
         if (redrawAll || !same) {
@@ -326,16 +330,28 @@ class BookAdapter(
     /** Pages hidden in each book, as covers skip them ([Thumbs.hiddenTag]). */
     var hiddenPages: () -> Library.Hidden = { Library.Hidden(emptyMap(), emptyMap(), emptyMap()) }
 
-    /**
-     * Everything the cover of [item] is made from: two entries with the same id show the same
-     * cover.
-     */
-    private fun coverId(item: BookEntry): String =
-        "${item.path}|${item.size}|${item.lastModified}|${item.isDir}|${item.type}|" +
-            "${item.bookmarkPage}${Thumbs.hiddenTag(item, hiddenPages())}|${prefs.coverStyleKey()}|${NameCharset.forBook(item.id, prefs.charset)}|${prefs.thumbnails}|${Remotes.thumbnails(item.path)}|$firstLayerOnly"
+    private fun coverId(item: BookEntry): String = CoverIds().of(item)
+
+    /** What the covers of all rows go by, read once for a whole list. */
+    private inner class CoverIds {
+        private val hidden = hiddenPages()
+        private val style = prefs.coverStyleKey()
+        private val charset = prefs.charset
+        private val thumbnails = prefs.thumbnails
+
+        /**
+         * Everything the cover of [item] is made from: two entries with the same id show the same
+         * cover.
+         */
+        fun of(item: BookEntry): String =
+            "${item.path}|${item.size}|${item.lastModified}|${item.isDir}|${item.type}|" +
+                "${item.bookmarkPage}${Thumbs.hiddenTag(item, hidden)}|$style|${NameCharset.forBook(item.id, charset)}|$thumbnails|${Remotes.thumbnails(item.path)}|$firstLayerOnly"
+    }
 
     init {
         setHasStableIds(true)
+        // A place given back to the list waits for its rows: laid out empty, the list would drop it.
+        stateRestorationPolicy = StateRestorationPolicy.PREVENT_WHEN_EMPTY
     }
 
     /** The header, each section and each entry ([RowChanges.keyOf]) keep their id, so rows keep their views through a refresh. */
@@ -417,7 +433,6 @@ class BookAdapter(
 
         /** The card's own color. */
         val cardColor: ColorStateList? = (view as? MaterialCardView)?.cardBackgroundColor
-        val chevron: ImageView = view.findViewById(R.id.chevron)
     }
 
     override fun getItemViewType(position: Int): Int = when {
@@ -474,10 +489,12 @@ class BookAdapter(
         val row = items[position - itemOffset]
         if (holder is SectionHolder && row is SectionRow) {
             holder.title.text = row.title
+            @SuppressLint("SetTextI18n") // A plain count.
             holder.count.text = row.count.toString()
             holder.spinner.visibility = if (row.loading) View.VISIBLE else View.GONE
             holder.chevron.rotation = if (row.collapsed) 0f else 90f
-            holder.itemView.contentDescription = row.title
+            holder.itemView.contentDescription = listOf(row.title, holder.count.text).listed(holder.itemView.context)
+            ViewCompat.setStateDescription(holder.itemView, holder.itemView.context.getString(if (row.collapsed) R.string.section_collapsed else R.string.section_expanded))
             holder.itemView.setOnClickListener { onSectionClick?.invoke(row) }
             return
         }
@@ -562,14 +579,16 @@ class BookAdapter(
 
     /**
      * A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its
-     * type icon in that red; others as they are. The cover reads "Dropped" to screen readers in
-     * every detail mode.
+     * type icon in that red; others as they are. The cover reads the title to screen readers where
+     * none shows, and "Dropped" while the details, which say it too, are hidden.
      */
     private fun tintDropped(holder: BookHolder, item: BookEntry) {
         val context = holder.itemView.context
         val dropped = if (item.dropped) MaterialColors.getColor(holder.itemView, R.attr.colorDropped) else null
         holder.thumb.colorFilter = dropped?.let { PorterDuffColorFilter(ColorUtils.setAlphaComponent(it, DROPPED_ALPHA), PorterDuff.Mode.SRC_ATOP) }
-        holder.thumb.contentDescription = if (item.dropped) context.getString(R.string.dropped_note) else null
+        val unseen = holder.title.text.takeIf { holder.title.visibility == View.GONE }
+        val note = if (item.dropped && options.detail == DetailDisplay.HIDDEN) context.getString(R.string.dropped_note) else null
+        holder.thumb.contentDescription = listOfNotNull(unseen, note).listed(context).ifEmpty { null }
         holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(context, item))
     }
 

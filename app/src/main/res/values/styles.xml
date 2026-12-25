@@ -131,12 +131,27 @@
         <item name="colorPrimary">?attr/colorReaderPrimary</item>
     </style>
 
+    <!-- The reader's seek bar: its thumb. -->
+    <style name="ThemeOverlay.Emanata.ReaderSeek" parent="">
+        <item name="colorControlActivated">?attr/colorReaderAccent</item>
+    </style>
+
     <!-- Empty. A screen taking new colors in place lays another set of them over its theme each time:
          color lists are cached by the styles a theme was made of, which are otherwise the same as before. -->
     <style name="ThemeOverlay.Emanata.Mark1" parent="" />
     <style name="ThemeOverlay.Emanata.Mark2" parent="" />
     <style name="ThemeOverlay.Emanata.Mark3" parent="" />
     <style name="ThemeOverlay.Emanata.Mark4" parent="" />
+
+    <!-- Dialogs whose buttons wrap a long name rather than cut it. -->
+    <style name="ThemeOverlay.Emanata.Dialog.Alert" parent="ThemeOverlay.Material3.Dialog.Alert">
+        <item name="buttonBarButtonStyle">@style/Widget.Emanata.DialogButton</item>
+    </style>
+    <style name="Widget.Emanata.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog.Flush">
+        <item name="android:lines">@null</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:maxLines">3</item>
+    </style>
 
     <!-- The reader overflow menu follows the app's day/night setting. -->
     <style name="ThemeOverlay.Emanata.Popup" parent="ThemeOverlay.Material3.Light" />

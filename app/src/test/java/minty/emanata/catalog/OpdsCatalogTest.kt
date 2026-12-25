@@ -12,6 +12,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.WebClient
+import minty.emanata.reader.Fixtures
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.PageSources
 import okhttp3.mockwebserver.MockResponse
@@ -108,6 +109,38 @@ class OpdsCatalogTest {
         assertFalse(folder.alone)
         assertEquals(listOf("/opds", "/opds/all", "/opds/series/1"), web.paths("books.example"))
         assertTrue(web.asked.all { "opds-catalog" in it.request.getHeader("Accept")!! && it.request.getHeader("User-Agent")?.contains("Emanata") != true })
+    }
+
+    /** A list may go on naming a book as before though its file is another: only the file's own time tells. */
+    @Test
+    fun aSolidBookReplacedWithoutBeingListedAnewReadsAsTheNewOneThroughout() {
+        fun pages(from: Int) = Array(3) { Fixtures.entry("p$it.jpg", image(from + it)) }
+        fun serve(from: Int, day: Int) {
+            web.file("books.example", "/f/1.cbr", Fixtures.rar5Bytes(*pages(from), solid = true)) { "\"v$day\"" }
+            val answer = web.answerOf("books.example", "/f/1.cbr")
+            web.on("books.example", "/f/1.cbr") { answer(it).setHeader("Last-Modified", "Mon, 0$day Jan 2024 10:00:00 GMT") }
+        }
+        serve(from = 0, day = 1)
+        val list = series(server.book("urn:1", "One", server.file("/f/1.cbr", "application/x-cbr")))
+        open(list, "One.cbr").use { assertArrayEquals(image(0), it.pageBytes(0)) }
+        serve(from = 10, day = 8)
+        open(list, "One.cbr").use { book -> for (i in 0..2) assertArrayEquals("page $i", image(10 + i), book.pageBytes(i)) }
+    }
+
+    @Test
+    fun aBookOfArchivesReplacedWithoutBeingListedAnewReadsAsTheNewOneThroughout() {
+        fun inner(from: Int) = Fixtures.tarBytes(*Array(2) { Fixtures.entry("p$it.jpg", image(from + it)) })
+        fun serve(from: Int, day: Int) {
+            web.file("books.example", "/f/1.cbz", Fixtures.zipBytes(Fixtures.entry("1.cbt", inner(from)))) { "\"v$day\"" }
+            val answer = web.answerOf("books.example", "/f/1.cbz")
+            web.on("books.example", "/f/1.cbz") { answer(it).setHeader("Last-Modified", "Mon, 0$day Jan 2024 10:00:00 GMT") }
+        }
+        assertEquals("as long, so nothing but the file's time tells", image(0).size, image(10).size)
+        serve(from = 0, day = 1)
+        val list = series(server.book("urn:1", "One", server.file("/f/1.cbz", "application/zip")))
+        open(list, "One.cbz").use { assertArrayEquals(image(0), it.pageBytes(0)) }
+        serve(from = 10, day = 8)
+        open(list, "One.cbz").use { book -> for (i in 0..1) assertArrayEquals("page $i", image(10 + i), book.pageBytes(i)) }
     }
 
     @Test

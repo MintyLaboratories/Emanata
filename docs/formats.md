@@ -23,7 +23,7 @@ Books that need a password do not open, whatever their format.
 
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.
 - Every image, in an archive or not, decodes through `Decoders`, which picks the decoder from the magic bytes (`ImageKind`).
-- A TIFF is shown turned as its Orientation tag says.
+- A TIFF is shown turned as its Orientation tag says, and in its color profile's colors where that is for its kind of samples (gray or RGB).
 - PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
 - A JPEG shows turned as its EXIF orientation says.
 - An image whose header says it is larger than its decoder can take is refused before any of it decodes, and the page says it is too large: 40 megapixels for AVIF and JPEG XL, 210 for other formats their decoder holds whole (WebP, GIF, HEIF, progressive JPEG, interlaced PNG), 1,000 for those that decode a few rows or levels at a time (`PixelLimits`). A TIFF's tiles, and the JPEGs in it, may hold at most twice its page's pixels, or 4,096 × 4,096 where that is more. Within these limits a small file can still take a lot of memory while it decodes: a lossless WebP of 210 megapixels takes about 840 MB.
@@ -115,7 +115,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 
 ### JPEG XL
 
-- Pages decode straight into the bitmap that shows them, as 8-bit RGBA from libjxl's own output stage (`JxlPages`, `src/main/cpp/jxl_page.c`).
+- Pages decode straight into the bitmap that shows them, as 8-bit RGBA from libjxl's own output stage (`JxlPages`, `app/src/main/cpp/jxl_page.c`).
 - The decode runs on one thread per large core, pinned to those cores (`jxl_runner.c`).
 - It stops between steps once the page is no longer wanted.
 - Two kinds of image go to jxl-coder: those libjxl cannot give in sRGB without a color manager (lossless with an ICC profile), and HDR ones.
@@ -129,9 +129,16 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - Zoom detail of a page past 16 MP, or drawn in bands, reads only the rectangle shown, through OpenJPEG's decode area, which decodes just the code-blocks under it. A zoomed-out read skips resolution levels as its sampling allows. An image off the reference grid's origin (rare) decodes whole.
 - Each read builds a new decoder, which copies the file and reads its headers again (the library keeps no decoder between calls). On a busy host (one tile, one thread) that fixed cost was 2-7 % of a whole decode (two runs); in three runs a quarter of the page took 0.32-0.61 of a whole decode, half 0.53-0.96, nine tenths 0.86-1.66. Whole decodes alone varied up to 1.9-fold between runs.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB.
+- JP2ForAndroid 1.1.0 reads every component it shows as if it had the first one's size, past the end of a smaller one. So the header decides what it gets (`Jp2Fit`):
+  - Components alike, 4:2:0 and 4:2:2 (with full-size alpha too, where the file names sYCC) go to it as they are.
+  - An alpha channel of another resolution than the colors is left out: the library gets a copy of the file whose header maps the color components alone. The page shows opaque.
+  - Any other mix does not open: 4:4:0, 4:1:1, one small color component, a small black, a palette over uneven components, or channel definitions that are broken. The page shows an error before the library is called.
+  - Uneven components with header boxes outside the header box do not open either, nor does any image with a second header box or a palette outside it, as the library reads those too.
+  - Where any component has less detail, zoom detail starts at a sample of every component at the level decoded, and the pixels before the rectangle are cut off. Decoded from in between, 4:2:0 and 4:2:2 colors are shifted, and the library can read a row past the end. An alpha channel left out counts as well: it's still in the file, and a rectangle without a sample of it fails to decode.
+  - An image off the grid's origin with such colors skips no more levels than keep its start on a color sample. One that starts between two does not open.
 - OpenJPEG leaves colors in the file's ICC profile, so pages, previews, thumbnails and zoom detail are made sRGB after it (`IccProfile`): Android's PNG decoder converts them, handed strips of the pixels with the profile. A profile that is sRGB's within rounding costs only that check.
 - Colors are shown as sRGB where the profile can't be used: damaged, over 4 MB, for other samples than the image's (a CMYK one, say), or not one Android can apply.
-- Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
+- Samples deeper than 8 bits are cut to 8. An image with any component or palette channel under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
 - CMYK and Lab samples in an ICC profile are made sRGB by the profile's own table (`IccTable`; `mft1`, `mft2` and `mAB `). As Android does with a CMYK JPEG, the perceptual table counts, else the colorimetric one. JPEG 2000's own CIELab color space is converted by the ranges the file gives, against D50 alone. Neither is applied to components of different resolutions, signed ones or a palette, nor where the first three differ in depth, as the library then gives only the first, as gray. CMYK named without a profile is made RGB by the library. The table works on several threads.
 - Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
 
@@ -143,9 +150,9 @@ Three engines do the scaling:
 
 | Engine | Code | When it runs |
 |---|---|---|
-| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, where calibration picks it, and where the GPU path is unavailable or fails |
+| Native CPU | `NativeResampler`, `app/src/main/cpp/resample*.c` | Before the first calibration, where calibration picks it, and where the GPU path is unavailable or fails |
 | Kotlin | `Resampler` | Where the native code cannot load |
-| GPU | `src/main/cpp/resample_gpu.c` | Once calibrated: plain pages, unless the CPU is more than 1.7x as fast; everything else only where the GPU is over 20% faster, or battery saver is on |
+| GPU | `app/src/main/cpp/resample_gpu.c` | Once calibrated: plain pages, unless the CPU is more than 1.7x as fast; everything else only where the GPU is over 20% faster, or battery saver is on |
 
 - The native code uses NEON on arm64 and reads and writes the bitmaps' own pixels. It runs on one thread per large core, pinned to those cores. `CpuCores` finds the large cores from the cores' capacities at runtime.
 - `Resampler` also models the native code for JVM tests.
@@ -170,7 +177,7 @@ The strength is not part of a processed page's key. It is part of every plain pa
 
 ### How it works
 
-- RCAS runs as native code on the CPU after a resample into a software bitmap, whichever engine resampled the page (`src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers), at the CPU cost below.
+- RCAS runs as native code on the CPU after a resample into a software bitmap, whichever engine resampled the page (`app/src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers), at the CPU cost below.
 - Where the native code is not available, `Rcas` in Kotlin runs. The native code matches it bit for bit.
 - A page kept on the GPU (Android 13 and later; for sharpened pages only with `Calibration.KEEPS_SHARPENED`, off for now, or the bench's `gpukeep on`) is left unsharpened, and the page view sharpens it as it draws it (`PageShader`): at 1:1 from the pixel and its four neighbors, as the CPU sharpens a whole page.
 - Enlarged (zoomed in, or a stand-in drawn larger), it draws from a copy of the page sharpened once that way on the GPU. The copy is made as a zoom starts (a double tap or pinch), or else at the first enlarged frame; until it lands, the page is enlarged unsharpened. Making it holds up one frame: on the test tablet the longest zoom frame was 38 ms, against 29 ms on the CPU path. It is let go of once the page has been drawn without enlarging for 150 ms.
@@ -222,7 +229,7 @@ The overshoot clamp costs nothing measurable: before it, one core took 67 and 45
 
 ## GPU path
 
-The GPU path (`src/main/cpp/resample_gpu.c`) runs on an offscreen context of its own, one job at a time.
+The GPU path (`app/src/main/cpp/resample_gpu.c`) runs on an offscreen context of its own, one job at a time.
 
 ### Chunks
 

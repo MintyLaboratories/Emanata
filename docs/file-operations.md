@@ -17,7 +17,7 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 
 **Move**, **Copy**, **Delete**, **Share**, **Rename**, **Favorite**, **⋮**
 
-- The buttons widen to fit their names. On a narrow screen they narrow and the names shrink, or are left out.
+- The buttons widen to fit their names. On a narrow screen they narrow and the names shrink, then take two lines; one with a word still too long leaves them all out.
 - **Rename** stays in place, grayed, with more than one selected.
 - **Favorite** adds them all, or removes them all when each already is one.
 - Bookmarks offer no Move, Copy or Rename, and their Delete is **Remove** (the bookmarks, never the books).
@@ -65,7 +65,7 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 | **Repack as CBZ** | CBR, CB7 and CBT books, likewise | Where nothing selected on the device can be written |
 | **Embed metadata** | Books on the device and [on shares](#embed-metadata-in-place) | Where nothing selected can be written |
 
-- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
+- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list, or not whole, is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
 - A share's marks are read for at most 2 seconds, and only where reading books on shares to find duplicates is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - None of them waits for a charger.
@@ -98,17 +98,17 @@ File operations work on the device and on shares: SMB through smbj, WebDAV throu
 
 ## View ring
 
-A long press on the grid/list button fans round buttons on a quarter arc, from the button toward the screen's inside (mirrored when left-handed). Each is labeled with its setting and what a tap does, as "current→next", the current part muted.
+A long press on the grid/list button opens a quarter ring of sections around it, toward the screen's inside (mirrored when left-handed). The sections show icons only; one hint above the ring names the option under your finger and what letting go does, as "Comfortable→**Dense**".
 
 ### Options
 
 | Option | A tap | Shown |
 | --- | --- | --- |
-| Smaller, Larger | Grid columns, and rows when set; list density. At the end it is grayed, showing the size alone | By default |
+| Smaller, Larger | Grid columns, and rows when set; list density. At the end it is gray, hints the size alone and does nothing | By default |
 | Details | Hidden, Comfortable, Dense in turn | By default |
-| Sort | Flips the first level's direction; a long press opens the Sort popup | By default |
-| Folders first | | By default, Browse only |
-| Sections | | By default, Favorites only |
+| Sort | Flips the first level's direction; holding it opens the Sort popup. Its arrow points up in the usual order, down when reversed | By default |
+| Folders first | On or off; filled when on, outlined when off | By default, Browse only |
+| Sections | On or off; filled when on, outlined when off | By default, Favorites only |
 | Layout | Grid or list | On request |
 | Title display | Each choice in turn | On request |
 
@@ -116,26 +116,36 @@ Settings → **View ring options** picks them and their order, 3 to 6 in each ta
 
 ### Using it
 
-- A tap applies at once and the ring stays open.
-- The X in the button's place, a tap outside or Back closes it.
-- Or keep the finger down and drag:
-  - The button the finger points toward lights up, at any distance, with a tick.
-  - Lifting there applies it and closes the ring.
-  - Lifting back on the X cancels.
-  - Resting on Sort opens the Sort popup.
-- TalkBack reads each button's setting, value and what a tap makes it, in full words.
+Tap:
 
-### Labels and spacing
+- Pressing a section shows its hint, letting go does it. The new value then shows for 1.5 seconds, and the ring stays open.
+- Sliding off cancels. Sliding on to another section takes that one.
+- Holding Sort for about a second opens the Sort popup.
+- The X in the button's place, a tap outside or Back closes the ring.
 
-- A label wraps onto two lines or takes a shorter form ("Dir. LTR→RTL") where the full one does not fit; "…" only as a last resort.
-- The buttons sit 75 dp apart center to center (closer on a tight screen), at least 91 dp from the X.
-- The ring grows only where even the shortest labels cannot clear each other.
+Or keep the finger down after the long press and drag:
 
-Where growing does not clear them at a large font size, the ring falls back in steps:
+- The section the finger points toward lights up with its hint, at any distance, with a tick for each new one.
+- Lifting there applies it and closes the ring.
+- Lifting back on the X, or on a gray section, only closes it.
+- Resting on Sort opens the Sort popup.
 
-1. The ring keeps its size and the label text shrinks just enough, down to its size at 130% font scale.
-2. Where even that text does not clear them, the labels take whichever sides of their buttons clear them.
-3. On very narrow windows, where none do, the text shrinks further, down to its size at normal font scale.
+With a keyboard, Tab and the arrows move along the sections, and Enter does what a tap does. The hint follows.
+
+TalkBack finds each section as a button that says its setting, value and what a tap makes it, in full words.
+
+### The hint
+
+- It keeps one place, above the ring at the edge your hand is at, and one width, whichever section you touch.
+- It moves up ahead of a finger dragged toward it, as far as the top of the screen.
+- In a window too low for that, as on a phone on its side, it stands beside the ring.
+- Long values take a shorter form ("Dir. LTR→RTL") or a second line.
+- Where large text does not fit, the text shrinks, down to its normal size. In very small windows the ring shrinks too.
+
+### Colors
+
+- The sections run from the theme's primary container to its secondary container. The lit one and its hint take the primary color.
+- Icons and text keep a contrast of at least 4.5:1 in every theme; only the icon of a gray section is fainter.
 
 ## Share
 
@@ -206,7 +216,7 @@ All file operations (copy, move, delete, rename, compact, make compatible, pack,
 
 Names already in the target folder are asked about once for all: **Replace / Keep both / Skip**.
 
-- Keep both names the new item `Book (2).cbz`.
+- Keep both names the new item `Book (2).cbz`, and one with a year `Book (2016) (2).cbz`.
 - Skip pastes the others.
 - Two items of one name keep both.
 - A folder is replaced whole, never merged, and the dialog says so.
@@ -240,7 +250,12 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - An item that fails leaves the others going, and the message says how many were done. One too long for a passing note stays in a dialog, also when the device is turned.
 - A share found unreachable stops the items left on it, with one message.
 - Android 8 to 10 let apps only read SD cards: a change there fails, and the message says the location is read-only. Copying from a card works.
-- A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so.
+- A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it only lost some of its files and folders by then: moved out or deleted by an operation before, say.
+- A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. The message says that the operation before it didn't finish. Asked again after that, it deletes.
+- A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste. Storage that ignores case counts: `book.cbz` open is not replaced by `Book.cbz`.
+- One opened only while it is copied is waited for once all is copied: "Waiting for the book to close".
+- A folder deleted only in part, as when one file in it can't be, forgets the books that went.
+- An item picked up and gone by the time it is pasted fails alone; the rest are pasted.
 
 ### How items are moved and copied
 
@@ -249,9 +264,11 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   1. It copies.
   2. It checks each file's size and reads it back to compare its CRC-32. A file that changed at its source while it was read fails the move; the original stays.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
+- A folder copied to the device keeps its date, as its files do.
 - A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
-- Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
+- Links (junctions, symbolic links) are neither copied nor followed when deleting. Files a Windows server deduplicated, compressed or moved to slower storage or a cloud are no links. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
+- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The same goes for a folder from another app that did not come whole, holds two items of one name, or one without a name. The message names it, and nothing is copied. Pack leaves such a folder alone too.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
@@ -272,7 +289,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed.
+- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed. What was kept for a folder of the new name, gone since, goes. Should the app stop, or a share go, just as the folder moved, they follow when the app starts again, or a folder of the share is next listed (`MoveJournal`).
 - Favorites, history and bookmarks follow a moved book to its copy, also when a new version of it was left at its source. Where a move could not delete some originals, those of the books it did delete follow.
 - A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed, but none on a share removed from the app.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.
@@ -282,7 +299,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 **Compact** (lossless compaction) rebuilds the selected books as flat `.cbz` files of stored entries in natural order, every page as small as it gets without changing a pixel.
 
-- It works on archives on the device.
+- It works on archives on the device and [on shares](#books-on-shares).
 - Several books are one operation, one book at a time.
 - A book holding other archives is left alone.
 
@@ -295,7 +312,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 | Lossless JPEG XL | The same, encoded again at a higher effort | Checked the same way |
 | JPEG XL holding a JPEG | The JPEG, transcoded again | Checked the same way |
 
-- Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile is left alone.
+- Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile, or turned by its EXIF data, is left alone.
 - A page is replaced only when smaller.
 - A page over 40 megapixels stays: the reader refuses JPEG XL that large, but shows the JPEG or PNG.
 - A page cut short or damaged stays, so it can still be told and replaced.
@@ -305,18 +322,18 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 ### Names
 
 - Names stay but for the extension.
-- When two match, or flat names would change the reading order, those in folders take the folder's name in front (`sub_001.jxl`).
+- When two match, or flat names would change the reading order, those in folders take the folder's name in front (`sub_001.jxl`), hidden files after their dot (`.sub_cover.jpg`).
 - Pages take their place in the order in front too, should that not keep the order.
-- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it.
+- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it. So does ComicRack CE's `ComicBook.xml`.
 
 ### Other files
 
 - Other files are copied as they are.
 - The ComicInfo.xml is brought in line with the new pages and written last, named `ComicInfo.xml`. Only these change; every other element, comment and space stays as it was:
   - its `PageCount`,
-  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key`, else by place.
+  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key` where it names one page, else by place.
 - A ComicInfo.xml in another encoding is converted to UTF-8.
-- One that can't be read (not well-formed, with a document type, or over 256 KB) is copied as it is, and the result says so.
+- One that can't be read (not well-formed, with a document type, or over 4 MB) is copied as it is, and the result says so.
 - ComicBookInfo (JSON some taggers keep in a ZIP's comment) moves into the ComicInfo.xml, made when there is none: it fills only fields the file has no value for, and leaves the comment. Other comment text stays.
 - OS litter (`__MACOSX/`, `@eaDir/` with Synology's thumbnails, `._*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder are left out. A book that would be left without a page stays as it is.
 
@@ -343,6 +360,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 For a lossless JPEG XL and a lossless AVIF, the result is checked pixel for pixel, and its color profile is embedded unless sRGB. Lossless WebP needs Android 11+. The page becomes PNG instead:
 
 - before Android 11,
+- for a gray color profile, which Android ignores in a WebP,
 - for 16-bit pages,
 - for a side over WebP's 16,383 px,
 - where the WebP does not decode back the same.
@@ -367,7 +385,7 @@ The wavelet named in the codestream's main header decides:
 - A color profile stays with the pixels of a 5/3 page, embedded in the WebP unless it is sRGB's; with a gray one the page becomes PNG. A 9/7 page is converted to sRGB; where Android can't apply the profile, the page stays, and is counted and listed.
 - CMYK and Lab pages become sRGB, whatever their wavelet, and are counted as re-encoded.
 - A page whose color profile can't be used (damaged, over 4 MB, or for other samples than the image's) stays, and is counted and listed. So does a color page whose first three components differ in depth, which the decoder shows as gray, and a page with a CMYK profile and a fifth component, such as transparency, which is shown without it.
-- A page that does not decode whole (no decoder on the device, under 8 bits per sample, too large for memory) stays, and is counted and listed.
+- A page that does not decode whole (no decoder on the device, under 8 bits per sample, too large for memory) stays, and is counted and listed. So does one the reader shows without its transparency, or not at all, for its components' resolutions ([formats](formats.md#jpeg-2000)).
 
 ### Lossy conversions
 
@@ -438,7 +456,7 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 
 1. Every entry is read back and checked against its CRC-32.
 2. The new file takes its name.
-3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter.
+3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter. Where that data can't be stored, as with no space left, the folder stays, and the message says so.
 
 ### Folders on shares
 
@@ -455,6 +473,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. The message names either and says that what's left is still there; the CBZ is complete.
 - With Replace, the CBZ there is read once before the upload: its bytes tell it where a server gives renamed files a new time. This read doesn't count toward what is asked about on a metered connection.
 - A CBZ that can't be written back goes to the Converted folder. The folder on the share and everything kept for it stay as they were.
+- A folder in which the share or app lists something but tells nothing of it, or that did not come whole, is not packed. The message names it.
 - On SMB, a folder that is a link is not packed and written back, nor one with a linked folder in it. A linked folder inside a dot-folder is left out and keeps the folder. A linked image is packed, and only the link goes. A WebDAV server does not tell links.
 - Should the app stop while the folder goes, the CBZ is there and the rest of the folder stays.
 
@@ -523,7 +542,7 @@ These stay byte for byte, and are counted and listed at the end:
 
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
 - animated pages, pages with transparency, pages that don't decode or are cut short, and TIFFs of several pages or turned by their Orientation tag;
-- pages the models or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
+- pages the models, Emanata Quick Descreen's GPU or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
 
 After such a failure a small plain page goes through the same models and encoder. Made, the page alone is at fault and the book goes on. Not made, nothing else would be either: the book gets no new file, so none comes out half enlarged.
 
@@ -537,7 +556,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 - Finished pages are kept in the app's storage (`UpscaledPages`) until their book is in place, not in its cache, which Android empties by itself when space runs low. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
 - What ended a book's work is told in a dialog that stays, with the name of each book given up, also [when the app was away or ended meanwhile](#cancel-and-background-work). The run may have taken hours.
 - When Android or a crash ends the app during a run, the run is back in the queue at the next opening, and goes on at its first unfinished page (`UpscaleRuns`).
-  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place.
+  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place. A folder whose book had just been put in place then hands over what is kept for it, and goes if it was to go; if it can't, that is said.
   - A book or folder changed, moved or deleted since is left out, and said. So is one whose model was deleted.
   - Models still downloading then are downloaded on, but not on a metered connection where the app must not by itself.
   - A run in which the app stopped three times in a row without finishing a page is only told of, so a page that crashes the app can't do so at every opening. Stops while it waits don't count. It can be started again by hand.
@@ -629,7 +648,9 @@ Unchecked, an Emanata element the book already holds still follows its pages, as
 What goes in, unreviewed:
 - The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.
 - Else the direction detection found when the book was last opened: in Emanata's element only, marked unconfirmed.
-- For Pack: the folder's own direction, else its parent's.
+- For a book never opened on this device, also what its Emanata element says already, as opening it would read it in: a confirmed direction before the folder's, the thumbnail and the spread choices.
+- For Pack: the folder's own direction, else one confirmed in its ComicInfo.xml, else its parent's; and the thumbnail and spread choices that file holds.
+- Seam checks the file holds stay where the app knows none.
 
 **Review…** opens the Embed dialog on top, a book at a time:
 - The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
@@ -655,7 +676,8 @@ A reading direction changed in the reader leaves the file as it was. Back in the
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so apps that read front to back find one ComicInfo.xml.
-- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
+- When the only ComicInfo.xml is in a folder, as in a book zipped with its folder, it stays there as it is; the new one has all it says.
+- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). One renamed in its folder meanwhile is found there. Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
 - Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
 - OS litter stays in the book.
@@ -700,6 +722,7 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 
 Either way the new file takes the book's favorite, read and Dropped marks, history, bookmarks, hidden pages and own settings. Pages are renumbered where hidden ones were left out.
 
+- The same book converted again makes the same new file, which may have data of its own by then. Both are joined: marks, bookmarks and hidden pages of both, the progress further on, and the book's own settings first.
 - Its file name charset is dropped, the new file naming its pages in UTF-8.
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
 - After Compact and Make compatible, seams and pages seen follow the pages made anew too: they show the same pictures.
@@ -707,7 +730,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - The book's facts (reading direction detected, slices, thumbnail) follow only when every page did, in the same order.
 - After [Upscale](#spreads-joined-pages-and-direction), seams, pages seen and facts follow the enlarged pages too.
 - The rest is read again.
-- A book whose file stays, or that has a copy elsewhere, keeps its own.
+- Of all these, a book whose file stays, or that has a copy elsewhere, keeps its own too. Its marks, history, bookmarks, hidden pages and settings go to the new file alone.
 
 ### Checks
 
@@ -736,6 +759,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 - A book open in the reader is left out (in use) before anything is fetched; Upscale [waits for it](#pauses) instead. One opened while its new file takes its place opens once that is done.
 - Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again. With the book's drive taken out by then, it follows once the drive is back: at the next start or Convert, or as the book is opened.
+- A book changed while its new file is made gets none, as that could be part old, part new. One deleted meanwhile still gets one beside where it was.
 - A new file left half-written in the book's folder (`.Book.cbz.<n>.part`) is removed by a later run.
 
 ### JPEG XL library
@@ -887,8 +911,12 @@ Each book opened keeps a likeness:
 
 ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no value for, so the copy it moved into still matches.
 
-- A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over.
+Kept of it are a hash, the page names and the file name.
+
+- A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over. It warns that the two may only share their name when the other book is still there, or when that can't be checked: without access to storage, or with its card or drive not there. Shares aren't asked.
 - What is kept by page follows the page of the same name, else of the same place.
+- What the new book got before you answered stays: its own marks and bookmarks, and its progress where that is further on. Of its settings, only those the other book has none of stay.
+- Pages hidden in either stay hidden. If that would leave none to show, only those hidden in the other book do.
 - It is never automatic.
 - Backups carry the likeness of each book with data kept, so a copy still matches after a restore.
 
@@ -899,15 +927,18 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 ### The scan
 
 - It walks archives and PDFs.
-- Known files cost no reads. An unseen file is read only when its size is a missing book's (several at once).
-- Loose images, books opened from outside every location and books of unknown size are looked for where they were.
+- Known files cost no reads. An unseen file is read only when its size is a missing book's, or when a missing book's size isn't known and its last location can be reached (several at once).
+- A linked folder on a share is looked through where the server lists it as a folder, as Samba does; one that leads back to a folder it is in is not gone round again.
+- Loose images and books opened from outside every location are looked for where they were.
 - A book found elsewhere notes where.
 
 ### The review
 
 Books found nowhere are listed for review before anything is forgotten.
 
-- Books last seen in a location not reachable now (a share offline, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
-- Also unticked: a book whose path holds another file now, and one whose place is not known.
+- Books last seen in a location not reachable now (a share offline, also one that goes offline during the scan, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
+- Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
+- Also unticked: books last seen in a folder the server lists as a link, as Windows does. The scan doesn't go in there.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.
+- The list may be old by the time you tap Forget, so each selected book is looked at again first. One that is back, was seen elsewhere since or has other data now is not forgotten, nor is one whose location can't be reached. The message counts those forgotten.

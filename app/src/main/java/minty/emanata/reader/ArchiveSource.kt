@@ -11,13 +11,14 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.Charset
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Image pages of an archive, in natural order of their paths. With [nested], archives
  * inside the archive contribute their pages too, as if the inner archive were a
  * folder: `Book/Issue 2.cbz/01.jpg`. [rootKey] identifies [root] for the nested-archive
- * cache. Only the first [pageLimit] pages are collected, so a cover never extracts more
+ * cache, by its first line for all else kept of the book ([bookKey]). Only the first [pageLimit] pages are collected, so a cover never extracts more
  * than the inner archives its page comes from.
  *
  * At most [maxOpenInner] inner archives stay open, least recently read closing first,
@@ -31,6 +32,8 @@ class ArchiveSource(
     private val pageLimit: Int = Int.MAX_VALUE,
     private val maxOpenInner: Int = MAX_OPEN_INNER
 ) : PageSource {
+    override val bookKey: String? = rootKey.substringBefore('\n').ifEmpty { null }
+
     /**
      * One archive of the book; [copy] is null for the root, which is never closed early.
      * [randomAccess] is its reader's, kept once known, as the reader may close for room.
@@ -201,6 +204,8 @@ class ArchiveSource(
             if (!loadedSizes.containsKey(index)) sizeOf(bytes)?.let { loadedSizes[index] = it }
             if (loadedSides.containsKey(index)) return Decoders.decode(bytes, target)
             return Decoders.findingSides({ loadedSides[index] = it }) { Decoders.decode(bytes, target) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to load archive entry ${page.path} (index $index)", t)
             throw t

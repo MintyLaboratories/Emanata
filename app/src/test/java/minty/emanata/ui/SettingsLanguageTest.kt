@@ -5,6 +5,8 @@ import android.app.LocaleManager
 import android.content.res.Configuration
 import android.os.LocaleList
 import android.os.Looper
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.preference.ListPreference
@@ -12,19 +14,26 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.ai.AiStep
+import minty.emanata.ai.ChainKind
 import minty.emanata.data.Prefs
 import minty.emanata.net.MeteredUse
+import minty.emanata.util.Languages
 import minty.emanata.util.Locales
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
 
 /** The Language setting, and the choices whose names are numbers with units. */
@@ -53,12 +62,68 @@ class SettingsLanguageTest {
     @Test
     fun itOffersTheSystemsLanguageAndTheOnesShipped() {
         val pref = settings().list("pref_locale")
-        assertEquals("Language", pref.title)
+        assertEquals("Language · Idioma · Langue · Sprache · Język · Мова · 언어 · 言語 · 语言", pref.title)
         assertEquals("Language", pref.dialogTitle)
-        assertEquals(listOf("System default", "English (Simplified)\u00A0\u00A0\u00A0en-US"), pref.choices())
-        assertEquals(listOf("system", "en-US"), pref.entryValues.toList())
+        assertEquals(
+            listOf(
+                "System default", "English (Simplified)\u00A0\u00A0\u00A0en-US", "English (Pirate)\u00A0\u00A0\u00A0\u2620",
+                "Español*", "Français*", "Deutsch*", "Polski", "Українська*", "한국어*", "日本語*", "简体中文*"
+            ),
+            pref.choices()
+        )
+        assertEquals(listOf("system", "en-US", "en-Qaaa", "es", "fr", "de", "pl", "uk", "ko", "ja", "zh-CN"), pref.entryValues.toList())
         assertEquals("system", pref.value)
-        assertEquals("System default", pref.summary.toString())
+        assertEquals("System default\n* Machine-translated", pref.summary.toString())
+    }
+
+    /** The asterisk is explained where the languages are listed, and choosing one still works above that line. */
+    @Test
+    fun theListEndsWithWhatTheAsteriskMeans() {
+        val settings = settings()
+        settings.onDisplayPreferenceDialog(settings.list("pref_locale"))
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        val list = dialog.listView
+        assertEquals(1, list.footerViewsCount)
+        val note = list.adapter.getView(list.adapter.count - 1, null, list) as TextView
+        assertEquals("* Machine-translated", note.text.toString())
+        assertFalse(list.adapter.isEnabled(list.adapter.count - 1))
+        val polish = Languages.shipped.indexOfFirst { it.tag == "pl" } + 1
+        list.performItemClick(list.adapter.getView(polish, null, list), polish, list.adapter.getItemId(polish))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog.isShowing)
+        assertEquals("pl", Prefs(context).localeTag)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "pl-rPL")
+    fun theListIsHeadedInTheLanguageShown() {
+        val pref = settings().list("pref_locale")
+        assertEquals("Język", pref.dialogTitle)
+        assertEquals("Anuluj", pref.negativeButtonText)
+    }
+
+    /** The language changed in the system's settings meanwhile: the choices, the title and the button follow. */
+    @Test
+    fun choicesOpenAsTheLanguageChangesAreInTheNewOne() {
+        for (key in listOf("pref_locale", "pref_reading_dir", Prefs.aiKey(AiStep.UPSCALE, ChainKind.MANGA))) {
+            RuntimeEnvironment.setQualifiers("+en-rUS")
+            val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            fun settings() = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+            shadowOf(Looper.getMainLooper()).idle()
+            settings().onDisplayPreferenceDialog(settings().list(key))
+            shadowOf(Looper.getMainLooper()).idle()
+            RuntimeEnvironment.setQualifiers("+pl-rPL")
+            controller.configurationChange()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertTrue(key, dialog.isShowing)
+            val title = dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString()
+            assertEquals(settings().list(key).dialogTitle.toString(), title)
+            assertTrue(key, dialog.getButton(AlertDialog.BUTTON_NEGATIVE).text.toString() in listOf("Anuluj", "Zamknij"))
+            if (key == "pref_reading_dir") assertEquals(settings().list(key).choices(), List(dialog.listView.count) { dialog.listView.getItemAtPosition(it).toString() })
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test
@@ -94,7 +159,7 @@ class SettingsLanguageTest {
     fun aLanguageChosenInTheSystemShowsOnceTheScreenIsMadeAgain() {
         val pref = remadeAfter { context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("en-US") }.list("pref_locale")
         assertEquals("en-US", pref.value)
-        assertEquals("English (Simplified)\u00A0\u00A0\u00A0en-US", pref.summary.toString())
+        assertEquals("English (Simplified)\u00A0\u00A0\u00A0en-US\n* Machine-translated", pref.summary.toString())
     }
 
     @Test

@@ -9,7 +9,7 @@ import java.nio.ByteOrder
 
 /**
  * Emanata Quick Descreen: print halftone screens taken out of a page classically, without a
- * model (prototype "o"). Its screens are found per tile on the CPU ([ScreenFinder]); the
+ * model. Its screens are found per tile on the CPU ([ScreenFinder]); the
  * rest runs as GPU passes ([DescreenPlan] on [DescreenGpu]). Luma is descreened, chroma kept: a
  * gray page stays gray. A page with no screen, or where the GPU cannot run, is left as it is.
  */
@@ -29,15 +29,17 @@ internal object QuickDescreen {
     /**
      * [page] (ARGB_8888) descreened on [gpu]; null when it has no screen or the GPU failed (the
      * page passes on as it is). The screen search runs on [threads] threads; [split] hears the
-     * time of each part. Throws [java.util.concurrent.CancellationException] once [canceled].
+     * time of each part, [failed] that the page has a screen and a GPU made for it failed, now or
+     * before: another time it may not. Throws [java.util.concurrent.CancellationException] once [canceled].
      */
     fun filter(
         page: Bitmap, threads: Int, canceled: () -> Boolean, gpu: DescreenGpu = GlesDescreen, split: DescreenSplit? = null,
-        screens: List<Screen>? = null
+        screens: List<Screen>? = null, failed: () -> Unit = {}
     ): Bitmap? {
         if (page.config != Bitmap.Config.ARGB_8888 || page.isRecycled) return null
-        gpu.unusable?.let {
-            Log.w(TAG, "skipped: GPU unusable ($it)")
+        val unusable = gpu.unusable
+        if (unusable != null && gpu.lacking) {
+            Log.w(TAG, "skipped: GPU unusable ($unusable)")
             return null
         }
         val w = page.width
@@ -47,7 +49,7 @@ internal object QuickDescreen {
         rgba.rewind()
         // The upload and the luma pass run on the GPU while the CPU looks for screens.
         // Only a page that may run as one tile: a larger one's tiles are uploaded one by one.
-        if (uploadsAhead(w, h, gpu.accumulator)) gpu.prepare(rgba, w, h)
+        if (unusable == null && uploadsAhead(w, h, gpu.accumulator)) gpu.prepare(rgba, w, h)
         val t0 = SystemClock.elapsedRealtime()
         val found = try {
             screens ?: Traces.section("descreen screens") { ScreenFinder.find(rgba, w, h, threads, canceled) }
@@ -60,6 +62,11 @@ internal object QuickDescreen {
             gpu.discard()
             return null
         }
+        if (unusable != null) {
+            Log.w(TAG, "not descreened: GPU unusable ($unusable)")
+            failed()
+            return null
+        }
         val t1 = SystemClock.elapsedRealtime()
         val tiles = DescreenPlan.tiles(w, h, found, MAX_BYTES, gpu.maxSide, gpu.accumulator)
         split?.let {
@@ -68,7 +75,10 @@ internal object QuickDescreen {
             it.peakBytes = tiles.maxOf { t -> t.peakBytes }
         }
         val out = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-        if (!Traces.section("descreen gpu") { gpu.run(tiles, rgba, out, w, h, canceled, split) }) return null
+        if (!Traces.section("descreen gpu") { gpu.run(tiles, rgba, out, w, h, canceled, split) }) {
+            failed()
+            return null
+        }
         val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         out.rewind()
         result.copyPixelsFromBuffer(out)

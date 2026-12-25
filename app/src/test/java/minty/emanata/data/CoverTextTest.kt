@@ -153,7 +153,7 @@ class CoverTextTest {
         assertNull(CoverFocus.decode("a,b;0.1"))
         assertNull(CoverFocus.decode(";0.1"))
         assertNull(CoverFocus.decode(f.encode().substringBeforeLast(';') + ";x"))
-        // A focus kept under the earlier rules, with each line and the detail, is not one.
+        // Nor is one with more fields.
         assertNull(CoverFocus.decode("0.1000,0.2000,0.3000,0.4000;0.1000,0.2000,0.3000,0.4000;00ff;00ff;0.1234"))
     }
 }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One key color: its name, and its light and dark color, each a button that changes it. -->
+<!-- One key color: its name, and its light and dark color, each a button that changes it. The buttons go under the name where it lacks the room (ThemeActivity). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -14,22 +14,29 @@
         android:layout_weight="1"
         android:textAppearance="?attr/textAppearanceBodyLarge" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/key_light"
-        style="@style/Widget.Material3.Button.OutlinedButton"
+    <LinearLayout
+        android:id="@+id/key_colors"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="monospace"
-        android:minWidth="0dp"
-        android:textSize="13sp" />
+        android:orientation="horizontal">
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/key_dark"
-        style="@style/Widget.Material3.Button.OutlinedButton"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/space_2"
-        android:fontFamily="monospace"
-        android:minWidth="0dp"
-        android:textSize="13sp" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/key_light"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:minWidth="0dp"
+            android:textSize="13sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/key_dark"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_2"
+            android:fontFamily="monospace"
+            android:minWidth="0dp"
+            android:textSize="13sp" />
+    </LinearLayout>
 </LinearLayout>

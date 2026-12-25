@@ -6,6 +6,7 @@ import android.view.View
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.RemovalNotices
 import minty.emanata.data.ResumeMode
@@ -22,9 +23,12 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.time.Duration
 
 /** Pulling out the drive a book is read from closes it with a message. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,10 +50,13 @@ class ViewerActivityStorageTest {
         book = Fixtures.zip(File(drive, "book.cbz"), *(0 until 3).map { Fixtures.entry("p$it.png", byteArrayOf(0)) }.toTypedArray())
     }
 
+    private lateinit var controller: ActivityController<ViewerActivity>
+
     private fun open(): ViewerActivity {
         val intent = Intent(ApplicationProvider.getApplicationContext(), ViewerActivity::class.java)
             .putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
-        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
+        controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
         val progress = viewer.findViewById<View>(R.id.viewer_progress)
         idleUntil("the book open") { progress.visibility != View.VISIBLE }
         return viewer
@@ -67,6 +74,19 @@ class ViewerActivityStorageTest {
         assertEquals("Drive A was removed, so the book was closed", ShadowToast.getTextOfLatestToast())
         // The list it returns to does not say it again.
         assertTrue(RemovalNotices.alreadyTold(usb))
+    }
+
+    @Test
+    fun whatWasReadBeforeTheDriveWasRemovedCounts() {
+        val library = Library(ApplicationProvider.getApplicationContext<Application>())
+        library.clearStats()
+        val viewer = open()
+        viewer.bookRoots = listOf(StorageRoot(drive.absolutePath, "Drive A", StorageRoot.Kind.USB))
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(10))
+        viewer.checkStorage(now = emptyList())
+        controller.close()
+        assertEquals(1, library.stats().pages)
+        assertTrue("${library.stats().seconds}", library.stats().seconds in 600..660)
     }
 
     @Test

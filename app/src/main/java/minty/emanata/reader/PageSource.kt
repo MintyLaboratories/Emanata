@@ -115,6 +115,9 @@ interface PageSource : Closeable {
     /** Every file of the book's own archive (inner archives not opened); null for a book that is no archive. */
     fun archiveEntries(): List<ArchiveEntry>? = null
 
+    /** Keeps the book readable past [close], which then takes hold once what this gives is closed. */
+    fun hold(): Closeable = Closeable {}
+
     /** The charset the book's file names were read in ([ArchiveReader.nameCharset]); null where none applies. */
     val nameCharset: Charset? get() = null
 }

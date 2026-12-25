@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.view.View
 import android.widget.TextView
@@ -62,6 +63,7 @@ internal class UpscaleSheet(
 
     private val store = ModelStore.of(activity)
     private val times = PageTimes.of(activity)
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     private val view = activity.layoutInflater.inflate(R.layout.dialog_upscale, null)
     private val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
     private val skipHidden = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)

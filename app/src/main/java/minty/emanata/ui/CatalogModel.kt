@@ -12,12 +12,14 @@ import kotlinx.coroutines.withContext
 import minty.emanata.catalog.ArchiveLink
 import minty.emanata.catalog.ArchiveOrg
 import minty.emanata.catalog.Catalog
+import minty.emanata.catalog.CatalogBook
 import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogStore
 import minty.emanata.catalog.Facet
 import minty.emanata.catalog.FeedPage
+import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
@@ -26,7 +28,7 @@ import org.json.JSONObject
 
 /**
  * What the catalog screen browses, outliving a rotation; after the process ended, the levels
- * come back and are listed again. The levels lead from a top, a search or a folder opened from
+ * come back with what was typed and are listed again. The levels lead from a top, a search or a folder opened from
  * elsewhere down to the one shown ([top]). Lists are asked for off the main thread, a level's
  * newest request alone counting; each change of what is shown counts up [changes]. A shared
  * link ([ArchiveLink]) is followed to its item, whose list then tells the book to open.
@@ -63,6 +65,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var loading = false
             internal set
 
+        /** True once its catalog listed it as last asked, or what is kept of it is all there is: until then it shows as listed or kept before. */
+        internal var listed = false
+
         /** Why the last request for it failed; null when it did not. */
         var failure: Throwable? = null
             internal set
@@ -79,6 +84,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
         /** What is typed in its search field, and where it is scrolled to. */
         var typed = ""
+            internal set
         var scroll: Parcelable? = null
 
         internal var goesOn: String? = ref
@@ -192,10 +198,21 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         changed()
     }
 
-    /** The path of the copy on the device of the book at [path] in the app; null when none is known. Blocking. */
-    private fun copyOf(path: String): String? {
+    /** The path of the copy on the device of book [entry]; null when none is known. Blocking. */
+    private fun copyOf(entry: CatalogEntry.Book): String? = copiesOf(listOf(entry)).values.firstOrNull()
+
+    /**
+     * The paths of the copies on the device of [books], by the books' paths; those without one are left
+     * out. A book is known by its ID as last found, else as a copy of it told its catalog's record. Blocking.
+     */
+    fun copiesOf(books: List<CatalogEntry.Book>): Map<String, String> {
         BookIds.load()
-        return BookIds.last(path)?.let { BookIds.onDevice(setOf(it))[it] }
+        val told = books.mapTo(HashSet()) { it.folder }.associateWith { key ->
+            Remotes.keptIn(share) { it.keptFolder(key) }?.let { f -> (f.books + f.past).associate { it.name to it.fileId } }.orEmpty()
+        }
+        val ids = books.mapNotNull { b -> (BookIds.last(pathOf(b)) ?: told.getValue(b.folder)[b.book.name]?.let(BookId::parse))?.let { pathOf(b) to it } }
+        val copies = if (ids.isEmpty()) emptyMap() else BookIds.onDevice(ids.mapTo(HashSet()) { it.second })
+        return ids.mapNotNull { (path, id) -> copies[id]?.let { path to it } }.toMap()
     }
 
     private fun <T> catalog(block: (Catalog) -> T?): T? = Remotes.keptIn(share) { block(it.catalog) }
@@ -203,7 +220,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** Lists the level shown, unless it is listed, being listed, or failed. */
     fun show() {
         val level = top
-        if (level.entries == null && !level.loading && level.failure == null) load(level)
+        if (!level.listed && !level.loading && level.failure == null) load(level)
     }
 
     /** Asks the network again for what failed, all of the list or its rest; for more of a list [Level.held]. */
@@ -222,6 +239,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     fun more() {
         val level = top
         if (level.hasMore && !level.loading && !level.held && !level.restFailed) load(level, more = true)
+    }
+
+    /** Keeps [text] as typed in the search field of [level]. */
+    fun type(level: Level, text: String) {
+        if (level.typed == text) return
+        level.typed = text
+        save()
     }
 
     /** Goes to [place]. */
@@ -292,6 +316,8 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         level.failure = null
         level.held = false
         level.forRest = more
+        // Left before it is listed again, it is asked for on return.
+        if (!more) level.listed = false
         changed()
         level.job = viewModelScope.launch {
             var opened = false
@@ -311,11 +337,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
             if (level.goesOn == null) {
                 // Its key does not tell where it is listed: what is kept is all there is.
                 level.loading = false
+                level.listed = true
                 changed()
                 return@launch
             }
             val asked = ask(level)
             asked.onSuccess { page ->
+                level.listed = true
                 val folder = page.folder
                 if (!opened && level.key == null && folder != null) openOnly(level, folder)
             }.onFailure { level.failure = it }
@@ -351,7 +379,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
      */
     private suspend fun findLinked(level: Level, folder: CatalogFolder?, sure: Boolean) {
         val link = level.link ?: return
-        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) { book -> copyOf(pathOf(CatalogEntry.Book(f.key, book))) != null } } }.getOrNull() } }
+        val found = folder?.let { f -> withContext(AppDispatchers.io) { find(link, f) } }
         // Given up, or another link followed, meanwhile.
         if (level.link !== link || level !in levels) return
         val book = found?.book
@@ -362,6 +390,13 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         save()
         if (opened != null) opening.value = opened
         changed()
+    }
+
+    /** What [link] leads to among the books of [folder]; while the catalog can't be asked, only a book copied to the device, its page as far as told without asking. Blocking. */
+    private fun find(link: ArchiveLink, folder: CatalogFolder): ArchiveOrg.Found? {
+        fun copied(book: CatalogBook) = copyOf(CatalogEntry.Book(folder.key, book)) != null
+        return runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, folder, copied = ::copied) } }
+            .getOrElse { catalog { (it as? ArchiveOrg)?.find(link, folder, ask = false, copied = ::copied) }?.takeIf { found -> found.book?.let(::copied) == true } }
     }
 
     private fun entriesOf(folder: CatalogFolder) = folder.books.map { CatalogEntry.Book(folder.key, it) }
@@ -378,7 +413,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         return true
     }
 
-    private suspend fun opened(entry: CatalogEntry.Book, page: Int) = Opening(entry, page, withContext(AppDispatchers.io) { copyOf(pathOf(entry)) })
+    private suspend fun opened(entry: CatalogEntry.Book, page: Int) = Opening(entry, page, withContext(AppDispatchers.io) { copyOf(entry) })
 
     /** Puts [page] in place of what [level] lists, or with [more] after it; false when that adds nothing. */
     private fun add(level: Level, page: FeedPage, more: Boolean): Boolean {
@@ -405,13 +440,14 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     private fun save() {
         state[LEVELS] = JSONArray(levels.map { l ->
             JSONObject().putOpt("ref", l.ref).putOpt("key", l.key).putOpt("title", l.title).put("root", l.root).putOpt("query", l.query)
-                .putOpt("link", l.link?.let { JSONArray(it.packed()) })
+                .putOpt("typed", l.typed.ifEmpty { null }).putOpt("link", l.link?.let { JSONArray(it.packed()) })
         }).toString()
     }
 
     private fun read(o: JSONObject): Level {
         fun text(name: String) = if (o.has(name)) o.getString(name) else null
         return Level(text("ref"), text("key"), text("title"), o.getInt("root"), text("query")).also { level ->
+            level.typed = text("typed").orEmpty()
             level.link = o.optJSONArray("link")?.let { link -> ArchiveLink.unpacked(Array(link.length()) { link.getString(it) }) }
         }
     }

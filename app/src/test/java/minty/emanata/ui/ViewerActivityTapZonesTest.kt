@@ -264,6 +264,22 @@ class ViewerActivityTapZonesTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTapInThePageGapAtTheScreensEdgeTurnsThePage() {
+        prefs.pageSpacing = 24
+        val viewer = launch(book(real = true))
+        viewer.decoded()
+        val list = viewer.pager().getChildAt(0)
+        for ((fx, page) in listOf(0.97f to 1, 0.03f to 0)) {
+            val t = SystemClock.uptimeMillis()
+            list.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, fx * list.width, list.height / 2f, 0))
+            list.dispatchTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, fx * list.width, list.height / 2f, 0))
+            idle()
+            assertEquals("a tap at $fx", page, viewer.pager().currentItem)
+        }
+    }
+
+    @Test
     fun offTurnsNothingAtTheEdgesAndShowsOrHidesTheBarsThere() {
         prefs.tapZones = "disabled"
         val viewer = launch()

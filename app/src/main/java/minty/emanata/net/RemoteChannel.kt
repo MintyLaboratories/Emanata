@@ -57,6 +57,9 @@ class RemoteChannel(
     @Volatile
     private var open = true
     private val size = input.length
+
+    /** When the file was modified ([RemoteInput.modified]). */
+    val modified: Long get() = input.modified
     private var minBlock = minBlock
 
     /** How long a run fetched after a seek is: small while walking an archive's headers, larger for its pages. */
@@ -177,6 +180,11 @@ class RemoteChannel(
 
     /** Round trips made so far, those ahead included; for tests. Counted under [keptLock] ([counted]). */
     var fetches = 0
+        private set
+
+    /** True once a read failed as the share did, not at the file's end. */
+    @Volatile
+    var failed = false
         private set
 
     /** Runs fetched ahead so far; for tests. */
@@ -307,7 +315,12 @@ class RemoteChannel(
             length = minOf(maxOf(window, reach).toLong(), size - start).toInt()
         }
         val bytes = ByteArray(length)
-        val n = Timing.span("share read ${length / 1024} KB") { fill(start, bytes, length) }
+        val n = try {
+            Timing.span("share read ${length / 1024} KB") { fill(start, bytes, length) }
+        } catch (e: IOException) {
+            failed = true
+            throw e
+        }
         counted(ahead = false)
         lastEnd = start + n
         return Run(start, if (n == length) bytes else bytes.copyOf(n))
@@ -376,8 +389,13 @@ class RemoteChannel(
                 return
             }
             val start = next
-            beforeAheadArray()
-            val bytes = ByteArray(length)
+            val bytes = try {
+                beforeAheadArray()
+                ByteArray(length)
+            } catch (e: OutOfMemoryError) {
+                BUDGET.addAndGet(-length.toLong())
+                return
+            }
             val a = Ahead(start, length) { self ->
                 val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !self.dropped } }
                 if (n == length) bytes else bytes.copyOf(n)
@@ -386,14 +404,15 @@ class RemoteChannel(
             counted(ahead = true)
             window = maxOf(window, length)
             next += length
-            try {
-                background.execute(a.task)
-            } catch (e: RuntimeException) {
+            if (!begin(a)) {
                 drop(a, unread = true)
                 return
             }
         }
     }
+
+    /** Starts fetching [a] in the background; false when that fails, as with no memory for a thread: nothing may wait for it then. */
+    private fun begin(a: Ahead): Boolean = runCatching { background.execute(a.task) }.isSuccess
 
     /**
      * The [length] bytes from [start] as a stream of their own, read at their place apart
@@ -553,11 +572,7 @@ class RemoteChannel(
             }
             coming = a
             counted(ahead = true)
-            try {
-                background.execute(a.task)
-            } catch (e: RuntimeException) {
-                letGo(a)
-            }
+            if (!begin(a)) letGo(a)
         }
 
         /** Lets go of [a], coming ahead unread: its fetch canceled and asking for nothing more, its budget freed once the fill stops ([Ahead.release]). */
@@ -689,13 +704,12 @@ class RemoteChannel(
 
         /**
          * Opens the file at [path] on its share as a channel, starting from its ends when just
-         * read for its Book ID ([FileEnds]) and its time is known to be the same; [entriesAhead]
+         * read for its Book ID ([FileEnds]) and its server tells the same time; [entriesAhead]
          * as the channel's.
          */
         @Throws(IOException::class)
         fun open(path: String, entriesAhead: Boolean = true): RemoteChannel = RemoteChannel(Remotes.open(path), entriesAhead = entriesAhead).also { channel ->
-            val modified = Remotes.cachedStat(path)?.modified ?: return@also
-            for ((start, bytes) in FileEnds.of(path, channel.size, modified)) channel.seed(start, bytes)
+            for ((start, bytes) in FileEnds.of(path, channel.size, channel.modified)) channel.seed(start, bytes)
         }
     }
 }

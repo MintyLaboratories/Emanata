@@ -136,6 +136,33 @@ class LibraryHiddenPagesTest {
     }
 
     @Test
+    fun pagesHiddenInBothThatWouldLeaveNoneStayHiddenAsInTheOldBook() {
+        library.setHiddenPages(a, setOf(0, 1), 5)
+        library.addHistory(HistoryItem(a.path, "a.cbz", 1, 3, 1, a.id))
+        library.addBookmark(Bookmark(a.path, "a.cbz", 0, "third", 1, a.id))
+        library.addBookmark(Bookmark(a.path, "a.cbz", 2, "fifth", 2, a.id))
+        library.setHiddenPages(b, setOf(2, 3, 4), 5)
+        library.addHistory(HistoryItem(b.path, "b.cbz", 0, 2, 2, b.id))
+        library.addBookmark(Bookmark(b.path, "b.cbz", 1, "second", 3, b.id))
+
+        library.carryOver(a.id, b, IntArray(5) { it }, 5, merge = true)
+
+        assertEquals(setOf(0, 1), library.hiddenPages(b.id))
+        // The bookmark on a page hidden now goes to the next page shown.
+        assertEquals(mapOf(0 to setOf("second", "third"), 2 to setOf("fifth")), library.bookmarksFor(b.id).associate { it.page to it.note.split("\n").toSet() })
+        assertEquals(1 to 3, library.history().single().let { it.page to it.total })
+    }
+
+    @Test
+    fun pagesHiddenAreShownWhereTheNewFileHasNoOthers() {
+        library.setHiddenPages(a, setOf(0, 1, 2), 4)
+        library.setHiddenPages(b, setOf(1), 3)
+        // The one page left to show is not in the new file.
+        library.carryOver(a.id, b, intArrayOf(0, 1, 2, -1), 3, merge = true)
+        assertEquals(setOf(1), library.hiddenPages(b.id))
+    }
+
+    @Test
     fun bookmarksMovedOntoOneAnotherBecomeOne() {
                 library.addBookmark(Bookmark(a.path, "a.cbz", 2, "", 1, a.id))
         library.addBookmark(Bookmark(a.path, "a.cbz", 3, "", 2, a.id))
@@ -218,5 +245,23 @@ class LibraryHiddenPagesTest {
         assertTrue(library.hiddenPages(a.id).isEmpty())
         assertEquals(1, library.pageFor(a.id))
         assertEquals(2, library.historyFor(a.id)!!.total)
+    }
+
+    /** Lists ask once for every row they show, on the main thread. */
+    @Test
+    fun askingAgainForAllHiddenPagesCopiesNothingStored() {
+        library.setHiddenPages(a, (0 until 2000).toSet(), 4000)
+        library.hiddenAll()
+        val before = allocated()
+        repeat(1000) { library.hiddenAll() }
+        val each = (allocated() - before) / 1000
+        assertTrue("$each bytes each", each < 2000)
+    }
+
+    /** The bytes this thread allocated so far. */
+    private fun allocated(): Long {
+        val threads = Class.forName("java.lang.management.ManagementFactory", true, null).getMethod("getThreadMXBean").invoke(null)
+        val counts = Class.forName("com.sun.management.ThreadMXBean", true, null).getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
+        return counts.invoke(threads, Thread.currentThread().id) as Long
     }
 }

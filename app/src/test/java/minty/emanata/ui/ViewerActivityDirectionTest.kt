@@ -188,6 +188,27 @@ class ViewerActivityDirectionTest {
     }
 
     @Test
+    fun turningTheSettingOnAppliesLive() {
+        prefs.detectDirection = false
+        val viewer = launch(book("Series B v01.cbz", rtlInfo)).get()
+        awaitOpen(viewer)
+        assertEquals(View.LAYOUT_DIRECTION_LTR, viewer.pagerDirection())
+        prefs.detectDirection = true
+        awaitDirection(viewer, View.LAYOUT_DIRECTION_RTL)
+        assertEquals("Right to left (from ComicInfo)", viewer.hint().text.toString())
+    }
+
+    @Test
+    fun turningPerFolderLayoutOffDetectsWhatTheFolderDecided() {
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("ltr"))
+        val viewer = launch(book("Series B v01.cbz", rtlInfo)).get()
+        awaitOpen(viewer)
+        assertEquals(View.LAYOUT_DIRECTION_LTR, viewer.pagerDirection())
+        prefs.perSeries = false
+        awaitDirection(viewer, View.LAYOUT_DIRECTION_RTL)
+    }
+
+    @Test
     fun plainBooksKeepTheDefaultWithoutANote() {
         prefs.readingDir = "rtl"
         val viewer = launch(book("Series A 001.cbz")).get()

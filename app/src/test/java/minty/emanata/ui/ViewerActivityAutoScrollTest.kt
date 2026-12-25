@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Matrix
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
@@ -14,8 +16,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.slider.Slider
 import minty.emanata.R
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.TwoPage
+import minty.emanata.reader.Adjustments
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
@@ -38,10 +44,13 @@ import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.Remotes
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.bookId
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** Paged auto-scroll turns at the speed's pace, a bar along the bottom filling meanwhile. */
 @RunWith(RobolectricTestRunner::class)
@@ -105,6 +114,17 @@ class ViewerActivityAutoScrollTest {
 
         shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
         assertEquals(View.GONE, bar.visibility)
+    }
+
+    @Test
+    fun askingForThePagesGridEndsTheRun() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
+        // The grid counts the pages of the book it was asked in: the reader stays there until it shows.
+        viewer.findViewById<View>(R.id.btn_pages).performClick()
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(0, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
     }
 
     @Test
@@ -189,6 +209,41 @@ class ViewerActivityAutoScrollTest {
     private fun page(viewer: ViewerActivity) = viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem
 
     @Test
+    fun aMenuOfTheBooksPagesStopsItSoNoneActsOnTheNextBook() {
+        prefs.autoSpeed = 45f
+        prefs.twoPage = TwoPage.ON
+        val shelf = book.parentFile!!
+        book.copyTo(File(shelf, "Book 02.cbz"))
+        val menus = listOf<Pair<String, (ViewerActivity) -> Unit>>(
+            "page menu" to { it.showPageActions(1) },
+            "bookmarks" to { v -> shadowOf(v).clickMenuItem(R.id.menu_bookmark); shadowOf(v).clickMenuItem(R.id.menu_bookmark_list) },
+            "which page to hide" to { shadowOf(it).clickMenuItem(R.id.menu_hide_page) },
+            "go to page" to { shadowOf(it).clickMenuItem(R.id.menu_jump) },
+            "chapters" to { shadowOf(it).clickMenuItem(R.id.menu_chapters) },
+            "book info" to { it.bookInfo() },
+            "reset adjustments" to { ReaderSheet(it).tap(R.id.adjust_reset) },
+            // Page 1, hidden below.
+            "hidden pages" to { shadowOf(it).clickMenuItem(R.id.menu_unhide_pages) }
+        )
+        Library(context).setAdjustments(BookRef(bookId(book), book.path), Adjustments(contrast = 10))
+        val wentOn = ArrayList<String>()
+        for ((name, open) in menus) {
+            if (name == "hidden pages") Library(context).setHiddenPages(BookRef(bookId(book), book.path), setOf(0), 3)
+            val viewer = launch()
+            if (name != "hidden pages") viewer.findViewById<View>(R.id.btn_next_page).performClick()
+            shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
+            pass(100)
+            val before = ShadowDialog.getLatestDialog()
+            open(viewer)
+            assertNotSame(name, before, ShadowDialog.getLatestDialog())
+            pass(4 * AutoScroll.pageMs(45f))
+            if (shadowOf(viewer).nextStartedActivity != null) wentOn += name
+            viewer.finish()
+        }
+        assertEquals(emptyList<String>(), wentOn)
+    }
+
+    @Test
     fun atTheEndItGoesOnInTheNextBook() {
         val controller = scrolling(shared = false)
         val viewer = controller.get()
@@ -255,5 +310,45 @@ class ViewerActivityAutoScrollTest {
     private fun metered(on: Boolean) {
         Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on, cellular = on) }
         Metered.forget()
+    }
+
+    /** The page image on screen. */
+    private fun shownImage(viewer: ViewerActivity): View {
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        return ((pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem) as PageAdapter.PageHolder).images[0]
+    }
+
+    private fun barsShown(viewer: ViewerActivity) = listOf(R.id.viewer_toolbar, R.id.viewer_bottom).map { viewer.findViewById<View>(it).visibility == View.VISIBLE }
+
+    /** Starts auto-scroll, which hides the bars. */
+    private fun ViewerActivity.scrollWithoutBars() {
+        shadowOf(this).clickMenuItem(R.id.menu_auto_scroll)
+        idleUntil("the bars gone") { barsShown(this) == listOf(false, false) }
+    }
+
+    @Test
+    fun aKeyBringsTheBarsBackAndStopsIt() {
+        prefs.autoSpeed = 6f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        assertTrue(viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertEquals(listOf(true, true), barsShown(viewer))
+        val at = page(viewer)
+        pass(3 * AutoScroll.pageMs(6f))
+        assertEquals("still scrolling", at, page(viewer))
+    }
+
+    @Test
+    fun aScreenReaderFindsThePageAndItsClickBringsTheBarsBack() {
+        prefs.autoSpeed = 6f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        val image = shownImage(viewer)
+        val node = image.createAccessibilityNodeInfo()
+        assertTrue(image.isImportantForAccessibility)
+        assertEquals("Page ${page(viewer) + 1}", node.contentDescription)
+        assertTrue(node.isClickable)
+        assertTrue(image.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(listOf(true, true), barsShown(viewer))
     }
 }

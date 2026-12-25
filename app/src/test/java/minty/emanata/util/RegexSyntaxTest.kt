@@ -41,7 +41,7 @@ class RegexSyntaxTest {
 
     @Test
     fun theCheckTellsWhatAndroidRefuses() {
-        // The pattern that crashed on the device is caught; quantifiers and quoting are not.
+        // Bare braces and what only Java knows are caught; quantifiers and quoting are not.
         assertTrue(IcuRegex.problems("\\[[^\\]]*]|\\{[^}]*}").isNotEmpty())
         assertTrue(IcuRegex.problems("a}").isNotEmpty())
         assertTrue(IcuRegex.problems("(?U)\\w+").isNotEmpty())

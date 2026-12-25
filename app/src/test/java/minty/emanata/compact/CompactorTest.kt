@@ -418,8 +418,8 @@ class CompactorTest {
             listOf("a/1.png" to page(PNG), "b/1.png" to page(PNG), "c.jpg" to page(3), "d.jpg" to page(4), "e.jpg" to page(5))
         )
         var given: List<String>? = null
-        val embed = Compactor.Embedding("T", "2026-12-01") { pages ->
-            given = pages
+        val embed = Compactor.Embedding("T", "2026-12-01") { source ->
+            given = source.pages
             BookMetadata(cover = "b/1.png", alone = setOf("c.jpg"), pairedWithNext = setOf("d.jpg", "e.jpg"))
         }
         val out = Compactor(scratch, 2, hash = { Xxh3Port })
@@ -472,6 +472,25 @@ class CompactorTest {
         assertEquals(listOf("01.jpg", "Extra_02.jpg", "Extra_ComicInfo.xml", "ComicInfo.xml"), out.map { it.first })
         assertArrayEquals(extra, out[2].second)
         assertEquals(listOf("01.jpg", "Extra_02.jpg"), ComicInfo.parse(out[3].second).pages.map { it.key })
+    }
+
+    @Test
+    fun aComicBookInAFolderIsStillReadWhenFoldersArePrefixed() {
+        val book = "<ComicBook><Series>Sample</Series></ComicBook>".toByteArray()
+        val source = zip("Clash.cbz", listOf("Book/ch1/1.png" to page(PNG), "Book/ch2/1.png" to page(PNG), "Book/ComicBook.xml" to book))
+        val result = run(source, inPlace = true) as Compactor.Result.Rebuilt
+        assertEquals(listOf("Book_ch1_1.jxl", "Book_ch2_1.jxl", "ComicBook.xml"), entries(result.file).map { it.first }.sorted())
+        assertEquals("Sample", ArchiveReader.open(result.file, "UTF-8")!!.use { ComicInfo.read(it) }!!.series)
+    }
+
+    @Test
+    fun pagesOfOneNameKeepTheirOwnTypeAndBookmark() {
+        val info = """<ComicInfo><Pages><Page Image="0" Type="FrontCover" Key="1.png" Bookmark="One" /><Page Image="1" Type="Story" Key="1.png" Bookmark="Two" /></Pages></ComicInfo>"""
+        val files = listOf("ch1/1.png" to page(PNG), "ch2/1.png" to page(PNG), "ComicInfo.xml" to info.toByteArray())
+        fun pages(skip: Set<Int>) = (run(zip("Keys.cbz", files), inPlace = true, skip = skip) as Compactor.Result.Rebuilt)
+            .let { ComicInfo.parse(entries(it.file).last().second).pages.map { p -> p.type to p.attribute("Bookmark") } }
+        assertEquals(listOf("FrontCover" to "One", "Story" to "Two"), pages(emptySet()))
+        assertEquals(listOf("Story" to "Two"), pages(setOf(0)))
     }
 
     /** The first bytes of a PNG of [width] by [height]: enough for its size to be read. */
@@ -550,6 +569,26 @@ class CompactorTest {
         assertEquals("VP8L", String(out[0].second, 12, 4))
         assertEquals("VP8 ", String(out[1].second, 12, 4))
         assertArrayEquals(page(JPG), out[2].second)
+    }
+
+    @Test
+    fun jpeg2000PagesTheLibraryCannotTakeWholeStayAndAreListed() {
+        val pages = PageWork(FakeJxl(), FakeImages())
+        val each = 1 to 1
+        fun stream(vararg steps: Pair<Int, Int>) = Jp2Streams.codestream(30, 20, steps.map { 8 }, steps = steps.toList())
+        // Transparency of half the resolution, and colors of a resolution the library does not make up for.
+        val alpha = stream(each, each, each, 2 to 2)
+        val colors = stream(each, each, 2 to 2)
+        val source = zip("Scans3.cbz", listOf("1.jp2" to stream(each, 2 to 2, 2 to 2), "2.j2k" to alpha, "3.j2k" to colors))
+        val result = Compactor(scratch, 2).run(
+            Compactor.Request(source, pages::compatible, inPlace = false, suffix = "compatible", smallerOnly = false, cost = pages::memoryFor, mustConvert = { PageWork.needsCompatible(it) }),
+            { ArchiveReader.open(source, "UTF-8")!! }, alive
+        ) as Compactor.Result.Rebuilt
+        assertEquals(listOf("2.j2k", "3.j2k"), result.failed)
+        val out = entries(result.file)
+        assertEquals(listOf("1.webp", "2.j2k", "3.j2k"), out.map { it.first })
+        assertArrayEquals(alpha, out[1].second)
+        assertArrayEquals(colors, out[2].second)
     }
 
     @Test
@@ -639,6 +678,20 @@ class CompactorTest {
     }
 
     @Test
+    fun aDeviceFullMeanwhileEndsTheWorkAtOnce() {
+        val source = zip("Full.cbz", (1..60).map { "%02d.png".format(it) to page(PNG) })
+        val dir = scratch
+        val tried = java.util.concurrent.atomic.AtomicInteger()
+        val request = Compactor.Request(source, { tried.incrementAndGet(); PageWork.Made(page(9), "jxl") }, inPlace = true, suffix = "compacted")
+        val compactor = Compactor(dir, 1, free = { if (tried.get() < 3) Long.MAX_VALUE else 0 }, claim = { _, _ -> true })
+        val refused = assertThrows(ChangeRefused::class.java) { compactor.run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) }
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, refused.why)
+        // Those read ahead at most.
+        assertTrue("${tried.get()} pages made", tried.get() <= 3 + 2)
+        assertTrue(dir.list()!!.isEmpty())
+    }
+
+    @Test
     fun theRoomAskedForGrowsWithThePagesAndCountsThoseReady() {
         val source = zip("Grow.cbz", (1..4).map { "$it.png" to page(PNG) })
         val asked = mutableListOf<Long>()
@@ -720,6 +773,15 @@ class CompactorTest {
         val inner = zip("inner.cbz", listOf("1.png" to page(PNG))).readBytes()
         val source = zip("Outer.cbz", listOf("Issue 1.cbz" to inner, "cover.png" to page(PNG)))
         assertEquals(Compactor.Why.NESTED, (run(source) as Compactor.Result.Unchanged).why)
+    }
+
+    /** The reader takes no pages from them. */
+    @Test
+    fun hiddenAndEmptyArchivesInABookDoNotHoldItBack() {
+        val source = zip("Odd.cbz", listOf("1.png" to page(PNG), ".extra.zip" to page(9), "empty.zip" to ByteArray(0)))
+        val made = run(source, smallerOnly = false) as Compactor.Result.Rebuilt
+        assertEquals(listOf(".extra.zip", "1.jxl", "empty.zip"), entries(made.file).map { it.first }.sorted())
+        assertEquals(1, made.pageCount)
     }
 
     @Test

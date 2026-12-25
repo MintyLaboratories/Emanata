@@ -1,12 +1,12 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Bundle
 import android.text.format.Formatter
 import android.util.Log
-import android.view.LayoutInflater
 import android.view.View
 import android.view.autofill.AutofillManager
 import android.widget.CompoundButton
@@ -60,6 +60,7 @@ class ShareDialog : DialogFragment() {
     /** True when editing a folder another app serves. */
     private var docs = false
 
+    @SuppressLint("InflateParams") // A dialog's content has no parent yet.
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val store = ShareStore(context)
@@ -67,7 +68,7 @@ class ShareDialog : DialogFragment() {
         clearing = savedInstanceState?.getBoolean(STATE_CLEARING) == true
         saved = previous != null && (previous.password.isNotEmpty() || previous.passwordLost)
         docs = previous?.kind == ShareKind.DOCUMENTS
-        form = LayoutInflater.from(context).inflate(R.layout.dialog_share, null)
+        form = layoutInflater.inflate(R.layout.dialog_share, null)
         if (docs) {
             for (id in intArrayOf(R.id.share_kind, R.id.share_path_layout, R.id.share_user_layout, R.id.share_password_layout, R.id.share_password_clear)) {
                 form.findViewById<View>(id).visibility = View.GONE
@@ -242,7 +243,7 @@ class ShareDialog : DialogFragment() {
                         dismissAllowingStateLoss()
                     }.onFailure {
                         Log.w(TAG, "Storing the share failed", it)
-                        passwordLayout.error = getString(R.string.share_save_failed)
+                        passwordLayout.error = getString(notSaved(it))
                     }
                 }
             }
@@ -253,6 +254,9 @@ class ShareDialog : DialogFragment() {
         private const val TAG = "share"
         private const val ARG_ID = "id"
         private const val STATE_CLEARING = "clearing"
+
+        /** Why a share or catalog was not stored, [error] being what [ShareStore.put] threw: no room for it, or a password that cannot be sealed. */
+        fun notSaved(error: Throwable): Int = if (error is ShareStore.NotStored) R.string.share_not_stored else R.string.share_save_failed
 
         /** Opens the form over [activity]: a new share, or the one with [id]. */
         fun show(activity: FragmentActivity, id: String?) {

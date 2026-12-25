@@ -176,6 +176,19 @@ class ListActivityStartupResumeTest {
     }
 
     @Test
+    fun dontAskAgainStaysTickedAsTheOfferIsMadeAgain() {
+        val controller = start()
+        offered()!!.findViewById<CheckBox>(R.id.resume_dont_ask)!!.isChecked = true
+        ShadowDialog.reset()
+        controller.recreate()
+        controller.get().settle()
+        assertTrue(offered()!!.findViewById<CheckBox>(R.id.resume_dont_ask)!!.isChecked)
+        offered()!!.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(ResumeMode.NO, prefs.startupResume)
+    }
+
+    @Test
     fun aFinishedBookMarkedUnreadIsOfferedFromItsFirstPage() {
         library.addHistory(library.historyFor(bookId(book))!!.copy(page = 9))
         val asked = start()

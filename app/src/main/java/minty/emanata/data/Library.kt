@@ -9,12 +9,13 @@ import minty.emanata.net.Remotes
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
-import minty.emanata.util.Formats
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.time.LocalDate
+import java.time.ZonedDateTime
 
 /** The lists of books the library shows in their own tabs ([Library.watchLists]). */
 enum class LibraryList { FAVORITES, HISTORY, BOOKMARKS }
@@ -32,14 +33,21 @@ enum class LibraryList { FAVORITES, HISTORY, BOOKMARKS }
  *
  * Every read tolerates a corrupted document (it yields an empty value instead of
  * throwing) and every read-modify-write runs under one process-wide lock, because
- * the reader, the library and background scans each create their own instance.
+ * the reader, the library and background scans each create their own instance. What one
+ * writes is stored together ([change]): an app stopped in between has all of it or none.
  */
 class Library(context: Context) {
-    private val sp = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val sp = WholeWrites(context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE))
 
     init {
         BookIds.init(context)
     }
+
+    /** Runs [block], which reads and writes, with no other write between, and stores what it wrote together. */
+    private inline fun <T> change(block: () -> T): T = synchronized(LOCK) { sp.atOnce(block) }
+
+    /** Writes all that is kept to storage before it returns; false when that fails, as with no space left. Blocking. */
+    fun stored(): Boolean = sp.edit().commit()
 
     // ---------------- where books were last seen ----------------
     /** Where each book with anything kept was last seen, by ID. */
@@ -52,7 +60,7 @@ class Library(context: Context) {
             val id = BookId.parse(k) ?: return@forEach
             val o = all.optJSONObject(k) ?: return@forEach
             val path = o.optString("path").ifEmpty { return@forEach }
-            out[id] = Seen(path, o.optString("loc").ifEmpty { BookLocation.of(path) })
+            out[id] = Seen(path, o.optString("loc").ifEmpty { BookLocation.of(path) }, sized = o.has(SIZE))
         }
         seenParsed = raw to out
         return out
@@ -70,7 +78,7 @@ class Library(context: Context) {
         val known = seenAt()
         val moved = books.filter { b -> known[b.id]?.let { it.path != b.path } == true }
         if (moved.isEmpty()) return
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_BOOKS)
             for (b in moved) if (all.has(b.id.hex)) putSeen(all, b.id, b.path)
             sp.edit().putString(KEY_BOOKS, all.toString()).apply()
@@ -79,6 +87,8 @@ class Library(context: Context) {
 
     /** Remembers where [book] is seen as something is kept for it. Called under [LOCK]. */
     private fun keep(book: BookRef) {
+        val there = seenAt()[book.id]
+        if (there?.path == book.path && (there.sized || BookIds.sizeAt(book.path, book.id) == null)) return
         val all = readObject(KEY_BOOKS)
         if (putSeen(all, book.id, book.path)) sp.edit().putString(KEY_BOOKS, all.toString()).apply()
     }
@@ -137,15 +147,10 @@ class Library(context: Context) {
     fun isFavorite(id: BookId): Boolean = tokenOf(id) in readStringList(KEY_FAVORITES)
 
     /** Returns true when folder [path] was added, false when it was removed. */
-    fun toggleFavoriteFolder(path: String): Boolean = synchronized(LOCK) { toggle(path) }
-
-    /** Returns true when [book] was added, false when it was removed. */
-    fun toggleFavorite(book: BookRef): Boolean = synchronized(LOCK) {
-        toggle(tokenOf(book.id)).also { if (it) keep(book) }
-    }
+    fun toggleFavoriteFolder(path: String): Boolean = change { toggle(path) }
 
     /** Makes [book] a favorite, or not, whatever it was. */
-    fun setFavorite(book: BookRef, favorite: Boolean) = synchronized(LOCK) {
+    fun setFavorite(book: BookRef, favorite: Boolean) = change {
         val token = tokenOf(book.id)
         val list = readStringList(KEY_FAVORITES)
         val changed = if (favorite) (token !in list).also { if (it) list.add(0, token) } else list.remove(token)
@@ -156,7 +161,7 @@ class Library(context: Context) {
     /** Takes folders [folders] and books [books] out of the favorites; the files stay. */
     fun removeFavorites(folders: Collection<String> = emptyList(), books: Collection<BookId> = emptyList()) {
         if (folders.isEmpty() && books.isEmpty()) return
-        synchronized(LOCK) {
+        change {
             val drop = folders.toHashSet() + books.map { tokenOf(it) }
             val list = readStringList(KEY_FAVORITES)
             if (list.removeAll { it in drop }) writeStringList(KEY_FAVORITES, list)
@@ -164,7 +169,7 @@ class Library(context: Context) {
     }
 
     /** Empties the favorites, books and folders alike. */
-    fun clearFavorites() = synchronized(LOCK) { sp.edit().putString(KEY_FAVORITES, "[]").apply() }
+    fun clearFavorites() = change { sp.edit().putString(KEY_FAVORITES, "[]").apply() }
 
     private fun toggle(token: String): Boolean {
         val list = readStringList(KEY_FAVORITES)
@@ -189,16 +194,20 @@ class Library(context: Context) {
     /**
      * Marks [books] read or unread. Books read in statistics change by the books among them
      * whose mark changed, loose images aside: their folder counts as one ([setFolderRead]).
+     * Those are not being read again ([HistoryItem.again]): they were left before.
      */
     fun setReadMany(books: Collection<BookRef>, read: Boolean) {
-        synchronized(LOCK) {
+        change {
             val set = readSet()
             val changing = books.filter { (it.id in set) != read }.distinctBy { it.id }
-            if (changing.isEmpty()) return@synchronized
+            if (changing.isEmpty()) return@change
             if (read) set.addAll(changing.map { it.id }) else set.removeAll(changing.map { it.id }.toSet())
             writeIds(KEY_READ, set)
             val counted = changing.count { !FolderReads.isLooseImage(it.path) }
             if (counted > 0) addBooksRead(if (read) counted else -counted)
+            val ids = changing.mapTo(HashSet()) { it.id }
+            val history = historyRows()
+            if (history.any { it.again && it.id in ids }) writeHistory(history.map { if (it.again && it.id in ids) it.copy(again = false) else it })
             if (read) keepAll(books)
         }
     }
@@ -208,9 +217,9 @@ class Library(context: Context) {
 
     /** Counts folder [folder] of loose images as one book read, or no longer; books read change with it. */
     fun setFolderRead(folder: String, read: Boolean) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_READ_FOLDERS)
-            if (all.has(folder) == read) return@synchronized
+            if (all.has(folder) == read) return@change
             if (read) all.put(folder, true) else all.remove(folder)
             sp.edit().putString(KEY_READ_FOLDERS, all.toString()).apply()
             addBooksRead(if (read) 1 else -1)
@@ -237,10 +246,10 @@ class Library(context: Context) {
 
     /** Keeps [alone] as [book]'s own "First page alone" ([firstPageAlone]); null drops it, so the book follows the setting. */
     fun setFirstPageAlone(book: BookRef, alone: Boolean?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_FIRST_ALONE)
             if (alone == null) {
-                if (all.remove(book.id.hex) == null) return@synchronized
+                if (all.remove(book.id.hex) == null) return@change
             } else {
                 all.put(book.id.hex, alone)
                 keep(book)
@@ -253,7 +262,7 @@ class Library(context: Context) {
     fun ignoresSeams(id: BookId): Boolean = id in readIds(KEY_IGNORE_SEAMS)
 
     fun setIgnoreSeams(book: BookRef, ignoreSeams: Boolean) {
-        synchronized(LOCK) {
+        change {
             val set = readIds(KEY_IGNORE_SEAMS)
             val changed = if (ignoreSeams) set.add(book.id) else set.remove(book.id)
             if (changed) writeIds(KEY_IGNORE_SEAMS, set)
@@ -266,16 +275,17 @@ class Library(context: Context) {
         id?.let { SpreadOverrides.of(readObject(KEY_SPREAD_PAGES).optJSONObject(it.hex)) } ?: SpreadOverrides()
 
     fun setSpreadOverrides(book: BookRef, overrides: SpreadOverrides) {
-        synchronized(LOCK) {
-            val all = readObject(KEY_SPREAD_PAGES)
-            if (overrides.isEmpty) {
-                if (all.remove(book.id.hex) == null) return@synchronized
-            } else {
-                all.put(book.id.hex, overrides.toJson())
-                keep(book)
-            }
-            sp.edit().putString(KEY_SPREAD_PAGES, all.toString()).apply()
+        change {
+            putSpreads(book.id, overrides)
+            if (!overrides.isEmpty) keep(book)
         }
+    }
+
+    /** [setSpreadOverrides] for book [id]. Called under [LOCK]. */
+    private fun putSpreads(id: BookId, overrides: SpreadOverrides) {
+        val all = readObject(KEY_SPREAD_PAGES)
+        if (!overrides.isEmpty) all.put(id.hex, overrides.toJson()) else if (all.remove(id.hex) == null) return
+        sp.edit().putString(KEY_SPREAD_PAGES, all.toString()).apply()
     }
 
     // ---------------- solid archives ----------------
@@ -283,7 +293,7 @@ class Library(context: Context) {
     fun repackDeclined(id: BookId): Boolean = id in readIds(KEY_NO_REPACK)
 
     fun setRepackDeclined(book: BookRef) {
-        synchronized(LOCK) {
+        change {
             val set = readIds(KEY_NO_REPACK)
             if (set.add(book.id)) writeIds(KEY_NO_REPACK, set)
             keep(book)
@@ -304,7 +314,7 @@ class Library(context: Context) {
      */
     fun setDropped(books: Collection<BookRef>, dropped: Boolean) {
         if (books.isEmpty()) return
-        synchronized(LOCK) { if (dropped) drop(books) else undrop(books) }
+        change { if (dropped) drop(books) else undrop(books) }
     }
 
     /** [setDropped] marking. Called under [LOCK]. */
@@ -342,10 +352,10 @@ class Library(context: Context) {
 
     /** Keeps [choice] as what Drop does in [folder], or lets it follow Settings when null. */
     fun setFolderDrop(folder: String, choice: DropChoice?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_DROP_FOLDERS)
             if (choice == null) {
-                if (all.remove(folder) == null) return@synchronized
+                if (all.remove(folder) == null) return@change
             } else {
                 all.put(folder, choice.toJson())
             }
@@ -353,55 +363,83 @@ class Library(context: Context) {
         }
     }
 
-    // ---------------- history ----------------
-    /** The history, latest first, each book at the path it was last seen at. */
-    fun history(): MutableList<HistoryItem> {
-        val arr = readArray(KEY_HISTORY)
-        val seen = seenAt()
-        val out = ArrayList<HistoryItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val id = BookId.parse(o.optString("id")) ?: continue
-            val path = seen[id]?.path ?: continue
-            out.add(
-                HistoryItem(
-                    path = path,
-                    name = File(path).name.ifEmpty { o.optString("name") },
-                    page = o.optInt("page"),
-                    total = o.optInt("total"),
-                    time = o.optLong("time"),
-                    id = id,
-                    again = o.optBoolean("again")
-                )
-            )
+    /** Folders whose own Drop searches the site named [old] go on with it as [new] ([folderDrop]). */
+    fun renameDropSite(old: String, new: String) {
+        change {
+            val all = readObject(KEY_DROP_FOLDERS)
+            val renamed = all.keys().asSequence().toList().mapNotNull { f -> all.optJSONObject(f)?.let(DropChoice::of)?.renamed(old, new)?.let { f to it } }
+            if (renamed.isEmpty()) return@change
+            for ((folder, choice) in renamed) all.put(folder, choice.toJson())
+            sp.edit().putString(KEY_DROP_FOLDERS, all.toString()).apply()
         }
-        return out
     }
 
-    fun historyMap(): Map<BookId, HistoryItem> = history().associateBy { it.id }
+    // ---------------- history ----------------
+    /** The history, latest first, each book at the path it was last seen at. */
+    fun history(): MutableList<HistoryItem> = ArrayList(historyRows())
 
-    fun historyFor(id: BookId): HistoryItem? = history().firstOrNull { it.id == id }
+    /** [history], parsed once per change of what is stored. */
+    private fun historyRows(): List<HistoryItem> {
+        val raw = sp.getString(KEY_HISTORY, "[]") ?: "[]"
+        val seen = seenAt()
+        historyParsed?.let { if (it.text == raw && it.seen === seen) return it.stored.rows }
+        val arr = parseArray(raw)
+        val out = ArrayList<HistoryItem>(arr.length())
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { historyRow(it, seen) }?.let(out::add)
+        return out.also { historyParsed = ParsedHistory(raw, seen, StoredRows(it, ::historyText)) }
+    }
+
+    /** The history row [o] stores, its book where [seen]; null for one of a book seen nowhere, or malformed. */
+    private fun historyRow(o: JSONObject, seen: Map<BookId, Seen>): HistoryItem? {
+        val id = BookId.parse(o.optString("id")) ?: return null
+        val path = seen[id]?.path ?: return null
+        return HistoryItem(
+            path = path,
+            name = File(path).name.ifEmpty { o.optString("name") },
+            page = o.optInt("page"),
+            total = o.optInt("total"),
+            time = o.optLong("time"),
+            id = id,
+            again = o.optBoolean("again"),
+            half = o.optBoolean("half")
+        )
+    }
+
+    /** The first of [history], the book read last, found without reading the rows after it; null when there is none. */
+    fun lastRead(): HistoryItem? {
+        val seen = seenAt()
+        return try {
+            val rows = JSONTokener(sp.getString(KEY_HISTORY, "[]") ?: "[]")
+            if (rows.nextClean() != '[') return null
+            generateSequence { rows.nextValue() as? JSONObject }.firstNotNullOfOrNull { o -> historyRow(o, seen) ?: null.also { if (rows.nextClean() != ',') return null } }
+        } catch (e: JSONException) {
+            null
+        }
+    }
+
+    fun historyMap(): Map<BookId, HistoryItem> = historyRows().associateBy { it.id }
+
+    fun historyFor(id: BookId): HistoryItem? = historyRows().firstOrNull { it.id == id }
 
     fun pageFor(id: BookId): Int = historyFor(id)?.page ?: 0
 
     /** Puts [item] at the top of the history, its book seen at its path. */
     fun addHistory(item: HistoryItem) {
-        synchronized(LOCK) {
+        change {
             keep(BookRef(item.id, item.path))
-            val list = ArrayList(history().filterNot { it.id == item.id })
-            list.add(0, item)
-            while (list.size > MAX_HISTORY) list.removeAt(list.size - 1)
-            writeHistory(list)
+            // Named as [historyRows] names it.
+            val top = item.copy(name = File(item.path).name.ifEmpty { item.name })
+            writeHistory(listOf(top) + historyRows().filterNot { it.id == item.id })
         }
     }
 
     /** Takes books [ids] out of the history; what else is kept for them stays. */
     fun removeHistory(ids: Collection<BookId>) {
         if (ids.isEmpty()) return
-        synchronized(LOCK) { dropRows(KEY_HISTORY) { id, _ -> id in ids } }
+        change { dropRows(KEY_HISTORY) { id, _ -> id in ids } }
     }
 
-    fun clearHistory() = synchronized(LOCK) { sp.edit().putString(KEY_HISTORY, "[]").apply() }
+    fun clearHistory() = change { sp.edit().putString(KEY_HISTORY, "[]").apply() }
 
     /**
      * Calls [onChange] on the main thread after each write to the favorites, the history
@@ -452,7 +490,7 @@ class Library(context: Context) {
         bookmarks().any { it.id == id && it.page == page }
 
     fun addBookmark(bookmark: Bookmark) {
-        synchronized(LOCK) {
+        change {
             keep(BookRef(bookmark.id, bookmark.path))
             val list = ArrayList(bookmarks().filterNot { it.id == bookmark.id && it.page == bookmark.page })
             list.add(0, bookmark)
@@ -461,7 +499,7 @@ class Library(context: Context) {
     }
 
     fun removeBookmark(id: BookId, page: Int) {
-        synchronized(LOCK) {
+        change {
             writeBookmarks(bookmarks().filterNot { it.id == id && it.page == page })
         }
     }
@@ -470,10 +508,10 @@ class Library(context: Context) {
     fun removeBookmarks(marks: Collection<Pair<BookId, Int>>) {
         if (marks.isEmpty()) return
         val drop = marks.toHashSet()
-        synchronized(LOCK) { dropRows(KEY_BOOKMARKS) { id, o -> id to o.optInt("page") in drop } }
+        change { dropRows(KEY_BOOKMARKS) { id, o -> id to o.optInt("page") in drop } }
     }
 
-    fun clearBookmarks() = synchronized(LOCK) { sp.edit().putString(KEY_BOOKMARKS, "[]").apply() }
+    fun clearBookmarks() = change { sp.edit().putString(KEY_BOOKMARKS, "[]").apply() }
 
     /** Drops the rows of list [key] that [drops], books whose ID cannot be read kept as they are. Called under [LOCK]. */
     private fun dropRows(key: String, drops: (BookId, JSONObject) -> Boolean) {
@@ -500,8 +538,9 @@ class Library(context: Context) {
         val rawCovers = sp.getString(KEY_COVERS, "{}") ?: "{}"
         val rawCounts = sp.getString(KEY_PAGE_COUNTS, "{}") ?: "{}"
         val seen = seenAt()
-        val text = raw + "\u0000" + rawCovers + "\u0000" + rawCounts
-        hiddenParsed?.let { (from, hidden) -> if (from == text && hidden.seen === seen) return hidden }
+        // Not joined: asked for each row of a list, and the same texts compare at once.
+        val texts = listOf(raw, rawCovers, rawCounts)
+        hiddenParsed?.let { (from, hidden) -> if (from == texts && hidden.seen === seen) return hidden }
         val all = parse(raw)
         val byId = HashMap<BookId, Set<Int>>()
         all.keys().forEach { k ->
@@ -529,7 +568,7 @@ class Library(context: Context) {
             hidden.hiddenIn(id, online).takeIf { it.isNotEmpty() }?.let { byPath[path] = it }
             hidden.coverIn(id, online)?.let { coversByPath[path] = it }
         }
-        return hidden.also { hiddenParsed = text to it }
+        return hidden.also { hiddenParsed = texts to it }
     }
 
     // ---------------- covers ----------------
@@ -538,7 +577,7 @@ class Library(context: Context) {
 
     /** Makes book page [page] [book]'s cover; null or 0 gives it back its first page shown. */
     fun setCoverPage(book: BookRef, page: Int?) {
-        synchronized(LOCK) {
+        change {
             // Chosen anew: the one given online ([countPages]) is not given back.
             countsOf(book.id)?.row?.let { if (it.remove(COVER_ONLINE) != null) putCounts(book.id, it) }
             putCover(book.id, page?.takeIf { it > 0 })
@@ -562,11 +601,11 @@ class Library(context: Context) {
      * hidden moves to the next page shown, or joins its note to the bookmark already there.
      */
     fun setHiddenPages(book: BookRef, hidden: Set<Int>, pageCount: Int) {
-        synchronized(LOCK) {
+        change {
             val id = book.id
             val old = hiddenPages(id)
             val new = hidden.filter { it in 0 until pageCount }.toSortedSet()
-            if (old == new) return@synchronized
+            if (old == new) return@change
             keep(book)
             leaveOut(id, old, new, pageCount)
         }
@@ -590,7 +629,7 @@ class Library(context: Context) {
      * the same number, or with [onward] go to the next page still there.
      */
     fun movePages(id: BookId, moves: IntArray, pageCount: Int, onward: Boolean = false) {
-        synchronized(LOCK) {
+        change {
             val covers = readObject(KEY_COVERS)
             if (covers.has(id.hex)) {
                 val to = moves.getOrNull(covers.optInt(id.hex, -1)) ?: -1
@@ -646,13 +685,17 @@ class Library(context: Context) {
      * last in ([countPages]).
      */
     fun setPageCounts(id: BookId, counts: PageCounts) {
-        synchronized(LOCK) {
-            val row = countsOf(id)?.row ?: JSONObject().put(IN_FILE, historyFor(id)?.let { it.total + hiddenPages(id).size == counts.file } ?: false)
+        change {
+            val row = countsOf(id)?.row ?: newCounts(id, counts, historyFor(id))
             if (counts.out != null) forgetOrigin(row)
             counts.writeTo(row)
             putCounts(id, row)
         }
     }
+
+    /** [counts] of book [id] as first noted: what is kept for it goes by its file when it was read last, as [read] tells, with that many pages. */
+    private fun newCounts(id: BookId, counts: PageCounts, read: HistoryItem?): JSONObject =
+        counts.writeTo(JSONObject().put(IN_FILE, read != null && read.total + hiddenPages(id).size == counts.file))
 
     private fun putCounts(id: BookId, row: JSONObject) = sp.edit().putString(KEY_PAGE_COUNTS, readObject(KEY_PAGE_COUNTS).put(id.hex, row).toString()).apply()
 
@@ -668,7 +711,7 @@ class Library(context: Context) {
      */
     fun countPages(id: BookId, count: Int) {
         if (countsOf(id) == null) return
-        synchronized(LOCK) {
+        change {
             val counted = countsOf(id) ?: return
             val counts = counted.counts
             val toFile = when (count) {
@@ -684,18 +727,23 @@ class Library(context: Context) {
             val cover = coverPage(id)
             val hiddenThere = hiddenIn(id, online = !toFile)
             val coverThere = coverIn(id, online = !toFile)
+            val spreads = spreadOverrides(id)
+            val spreadsThere = spreadsIn(id, online = !toFile)
             forgetOrigin(row)
             if (counts.out != null) {
                 // What is chosen for pages the file lacks comes back once the book is read online.
                 row.remove(HIDDEN_ONLINE)
                 row.remove(COVER_ONLINE)
+                row.remove(SPREADS_ONLINE)
                 if (toFile) {
                     row.put(HIDDEN_ONLINE, JSONArray(hidden.filter { it in counts.out }.sorted()))
                     if (cover != null && coverThere == null) row.put(COVER_ONLINE, cover)
+                    row.put(SPREADS_ONLINE, SpreadOverrides(spreads.alone.intersect(counts.out), spreads.paired.intersect(counts.out)).toJson())
                 }
                 movePages(id, counts.moves(toFile), count, onward = true)
                 leaveOut(id, hiddenPages(id), hiddenThere, count)
                 putCover(id, coverThere)
+                putSpreads(id, spreadsThere)
             } else if (was != null && placed != null && !was.atEnd) {
                 row.put(CAME_FROM, HiddenPages.toBook(was.page, hidden)).put(CAME_TO, HiddenPages.toBook(placed.page, hidden))
             }
@@ -747,7 +795,8 @@ class Library(context: Context) {
         val counted = countsOf(id) ?: return stored
         val counts = counted.counts
         if (counted.inFile != online || counts.out == null) return stored
-        return stored.moved(counts.moves(toFile = !online), if (online) counts.online else counts.file)
+        val moved = stored.moved(counts.moves(toFile = !online), if (online) counts.online else counts.file)
+        return if (online) moved.joined(SpreadOverrides.of(counted.row.optJSONObject(SPREADS_ONLINE))) else moved
     }
 
     /** The version of a book whose page counts [row] notes that its pages [hidden] and its [cover] do not go by, as it has them; null when [row] notes none. */
@@ -805,15 +854,22 @@ class Library(context: Context) {
     /**
      * Re-points what is kept by path after a file or folder was renamed or moved by the app:
      * favorite folders, folder layouts, where books inside were last seen, and their known IDs.
+     * What was kept for a folder at [new] before goes: nothing was there any more, or it was replaced.
+     * [again] where all or some of it may have been re-pointed already: that stays.
      */
-    fun replacePath(old: String, new: String) {
-        synchronized(LOCK) {
+    fun replacePath(old: String, new: String, again: Boolean = false) {
+        change {
             fun remap(p: String) = if (under(p, old)) new + p.removePrefix(old) else p
-            writeStringList(KEY_FAVORITES, readStringList(KEY_FAVORITES).map { if (isFolderToken(it)) remap(it) else it })
+            fun stale(p: String) = under(p, new) && !under(p, old)
+            val favorites = readStringList(KEY_FAVORITES)
+            if (!again || favorites.any { isFolderToken(it) && under(it, old) }) {
+                writeStringList(KEY_FAVORITES, favorites.filterNot { isFolderToken(it) && stale(it) }.map { if (isFolderToken(it)) remap(it) else it })
+            }
             for (key in FOLDER_KEYS) {
-                val old = readObject(key)
+                val all = readObject(key)
+                if (again && all.keys().asSequence().none { under(it, old) }) continue
                 val moved = JSONObject()
-                old.keys().forEach { k -> moved.put(remap(k), old.get(k)) }
+                all.keys().forEach { k -> if (!stale(k)) moved.put(remap(k), all.get(k)) }
                 sp.edit().putString(key, moved.toString()).apply()
             }
             val books = readObject(KEY_BOOKS)
@@ -839,7 +895,7 @@ class Library(context: Context) {
     private fun removeListsUnder(root: String, again: (Set<BookId>) -> Map<BookId, String>) {
         val there = seenUnder(root)
         val copies = BookIds.elsewhere(there, root) + again(there)
-        synchronized(LOCK) {
+        change {
             if (copies.isNotEmpty()) {
                 val books = readObject(KEY_BOOKS)
                 for ((id, path) in copies) if (books.has(id.hex)) putSeen(books, id, path)
@@ -877,7 +933,7 @@ class Library(context: Context) {
 
     /** Forgets what is kept for the folders at [root] and below it. */
     private fun removeFoldersUnder(root: String) {
-        synchronized(LOCK) {
+        change {
             for (key in FOLDER_KEYS) {
                 val old = readObject(key)
                 val kept = JSONObject()
@@ -905,7 +961,7 @@ class Library(context: Context) {
 
     /** Keeps [layout] for [folder], or forgets the folder's when null. */
     fun setFolderLayout(folder: String, layout: FolderLayout?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_SERIES)
             if (layout == null) all.remove(folder) else all.put(folder, layout.encode())
             sp.edit().putString(KEY_SERIES, all.toString()).apply()
@@ -930,7 +986,7 @@ class Library(context: Context) {
 
     /** Keeps [layout] as [book]'s own, or forgets it when null. */
     fun setBookLayout(book: BookRef, layout: FolderLayout?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_BOOK_LAYOUTS)
             if (layout == null) all.remove(book.id.hex) else all.put(book.id.hex, layout.encode())
             sp.edit().putString(KEY_BOOK_LAYOUTS, all.toString()).apply()
@@ -957,14 +1013,14 @@ class Library(context: Context) {
 
     /** Notes [direction] as the confirmed one just written into book [id]'s file; nothing for a book whose data is still to be read in. */
     fun setEmbeddedDirection(id: BookId, direction: ReadingDirection?) {
-        synchronized(LOCK) { if (embedSeeded(id)) putEmbedded(id, direction) }
+        change { if (embedSeeded(id)) putEmbedded(id, direction) }
     }
 
     /** Marks [book]'s embedded data read in, with the confirmed [direction] in it, if any. */
     fun setEmbedSeeded(book: BookRef, direction: ReadingDirection?) = putEmbedded(book.id, direction)
 
     private fun putEmbedded(id: BookId, direction: ReadingDirection?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_EMBEDDED)
             all.put(id.hex, JSONObject().apply { if (direction != null) put(DIR, direction.key) })
             sp.edit().putString(KEY_EMBEDDED, all.toString()).apply()
@@ -980,7 +1036,7 @@ class Library(context: Context) {
 
     /** Saves [adjustments] for [book], or returns it to the defaults when null. */
     fun setAdjustments(book: BookRef, adjustments: Adjustments?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_ADJUST)
             if (adjustments == null) {
                 all.remove(book.id.hex)
@@ -1014,7 +1070,7 @@ class Library(context: Context) {
 
     /** Makes [picks] [book]'s own AI chain, or lets it follow its folder's or the global one when null. */
     fun setAiPicks(book: BookRef, picks: AiPicks?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_AI)
             if (picks == null) {
                 all.remove(book.id.hex)
@@ -1035,7 +1091,7 @@ class Library(context: Context) {
 
     /** Makes [picks] [folder]'s own AI models, or lets its books follow the default chain alone when null. */
     fun setFolderAiPicks(folder: String, picks: AiPicks?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_AI_FOLDERS)
             if (picks == null) all.remove(folder) else all.put(folder, rowOf(picks))
             sp.edit().putString(KEY_AI_FOLDERS, all.toString()).apply()
@@ -1053,7 +1109,7 @@ class Library(context: Context) {
 
     /** Keeps whether the user turned suggested AI models down for [folder]. */
     fun setAiSuggestDeclined(folder: String, declined: Boolean) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_AI_DECLINED)
             if (declined) all.put(folder, true) else all.remove(folder)
             sp.edit().putString(KEY_AI_DECLINED, all.toString()).apply()
@@ -1065,7 +1121,7 @@ class Library(context: Context) {
 
     /** Makes [kind] [book]'s own default chain, or lets it follow its folder's or its direction when null. */
     fun setChainKind(book: BookRef, kind: ChainKind?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_AI_KINDS)
             if (kind == null) all.remove(book.id.hex) else all.put(book.id.hex, kind.key)
             sp.edit().putString(KEY_AI_KINDS, all.toString()).apply()
@@ -1078,7 +1134,7 @@ class Library(context: Context) {
 
     /** Makes [kind] the default chain of [folder]'s books, or lets them follow their direction when null. */
     fun setFolderChainKind(folder: String, kind: ChainKind?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_AI_KIND_FOLDERS)
             if (kind == null) all.remove(folder) else all.put(folder, kind.key)
             sp.edit().putString(KEY_AI_KIND_FOLDERS, all.toString()).apply()
@@ -1090,7 +1146,7 @@ class Library(context: Context) {
     fun tallStrip(id: BookId): Boolean? = readObject(KEY_TALL).let { if (it.has(id.hex)) it.optBoolean(id.hex) else null }
 
     fun setTallStrip(book: BookRef, strip: Boolean) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_TALL)
             all.put(book.id.hex, strip)
             sp.edit().putString(KEY_TALL, all.toString()).apply()
@@ -1102,7 +1158,7 @@ class Library(context: Context) {
     fun folderTallStrip(folder: String): Boolean? = readObject(KEY_TALL_FOLDERS).let { if (it.has(folder)) it.optBoolean(folder) else null }
 
     fun setFolderTallStrip(folder: String, strip: Boolean) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_TALL_FOLDERS)
             all.put(folder, strip)
             sp.edit().putString(KEY_TALL_FOLDERS, all.toString()).apply()
@@ -1126,7 +1182,7 @@ class Library(context: Context) {
 
     /** Makes [charset] the one [book] reads its file names in, or lets it follow the setting when null. */
     fun setNameCharset(book: BookRef, charset: String?) {
-        synchronized(LOCK) {
+        change {
             val all = readObject(KEY_CHARSETS)
             if (charset == null) all.remove(book.id.hex) else all.put(book.id.hex, charset)
             sp.edit().putString(KEY_CHARSETS, all.toString()).apply()
@@ -1141,18 +1197,20 @@ class Library(context: Context) {
     }
 
     // ---------------- reading statistics ----------------
-    /** Adds [seconds] of reading time and [pages] newly seen pages to today's totals. */
-    fun addReading(seconds: Long, pages: Int) {
-        synchronized(LOCK) {
-            if (seconds <= 0 && pages <= 0) return@synchronized
+    /** Adds [seconds] of reading time up to [until] and [pages] newly seen pages to the totals, each day it touched as one read. */
+    fun addReading(seconds: Long, pages: Int, until: ZonedDateTime = ZonedDateTime.now()) {
+        change {
+            if (seconds <= 0 && pages <= 0) return@change
             val o = readObject(KEY_STATS)
             o.put("seconds", o.optLong("seconds") + seconds.coerceAtLeast(0))
             o.put("pages", o.optLong("pages") + pages.coerceAtLeast(0))
             val days = o.optJSONArray("days") ?: JSONArray()
-            val today = LocalDate.now().toString()
-            var has = false
-            for (i in 0 until days.length()) if (days.optString(i) == today) has = true
-            if (!has) days.put(today)
+            val known = (0 until days.length()).mapTo(HashSet()) { days.optString(it) }
+            var day = until.minusSeconds(seconds.coerceAtLeast(0)).toLocalDate()
+            while (day <= until.toLocalDate()) {
+                if (known.add(day.toString())) days.put(day.toString())
+                day = day.plusDays(1)
+            }
             // Keep roughly ten years of days.
             val trimmed = JSONArray()
             for (i in (days.length() - MAX_DAYS).coerceAtLeast(0) until days.length()) trimmed.put(days.get(i))
@@ -1201,7 +1259,7 @@ class Library(context: Context) {
 
     /** Sets every statistic back to zero; read marks stay. */
     fun clearStats() {
-        synchronized(LOCK) {
+        change {
             sp.edit().putString(KEY_STATS, JSONObject().put(STAT_BOOKS, 0).toString()).apply()
         }
     }
@@ -1217,7 +1275,7 @@ class Library(context: Context) {
     fun kept(): Map<BookId, Kept> {
         val favorites = favoriteBooks()
         val read = readSet()
-        val history = readArray(KEY_HISTORY).ids()
+        val history = readArray(KEY_HISTORY).ids().toHashSet()
         val marks = readArray(KEY_BOOKMARKS).ids()
         val hidden = hiddenCounts()
         val settings = readIds(KEY_IGNORE_SEAMS) + readIds(KEY_NO_REPACK) +
@@ -1257,18 +1315,21 @@ class Library(context: Context) {
      * settings, replacing what [to] kept of them; [from] keeps nothing after. Book page `i`
      * of [from] is page [moves]`[i]` of [to] (gone where -1), of [pageCount] pages; hidden
      * pages, history and bookmarks follow their pages ([movePages]). With [merge], [to] was read
-     * before this came over: marks, bookmarks and hidden pages of both stay, its history is at
-     * the page further on, and its own settings stay where [from] has none.
+     * before this came over: marks, bookmarks and hidden pages of both stay (those hidden in [from]
+     * alone where both would leave no page), its history is at the page further on, and its own settings stay where [from] has none. The mark that [to]'s own
+     * embedded data was read in ([embedSeeded]) stays either way. With [inUtf8] [to] names its pages in UTF-8: it keeps no charset of its own.
      */
-    fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false) {
+    fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false, inUtf8: Boolean = false) {
         if (from == to.id) return
-        synchronized(LOCK) {
+        change {
             countPages(from, moves.size)
             val moved = moves.indices.any { moves[it] != it } || moves.size != pageCount
             if (merge) {
                 // Both count pages alike before they are joined.
                 if (moved) movePages(from, moves, pageCount)
-                val hidden = hiddenPages(from) + hiddenPages(to.id)
+                val ours = hiddenPages(from)
+                val theirs = hiddenPages(to.id)
+                val hidden = listOf(ours + theirs, ours, theirs).firstOrNull { all -> (0 until pageCount).any { it !in all } }.orEmpty()
                 for (id in listOf(from, to.id)) leaveOut(id, hiddenPages(id), hidden, pageCount)
             }
             val fromHex = from.hex
@@ -1300,8 +1361,10 @@ class Library(context: Context) {
             }
             for (k in BOOK_OBJECT_KEYS - KEY_BOOKS - KEY_PAGE_COUNTS) {
                 val o = readObject(k)
+                // What was read in from [to]'s own file, only that file tells.
+                val own = if (k == KEY_EMBEDDED) o.opt(toHex) else null
                 if (!merge) o.remove(toHex)
-                o.opt(fromHex)?.let { o.put(toHex, it) }
+                (own ?: o.opt(fromHex))?.let { o.put(toHex, it) }
                 o.remove(fromHex)
                 e.putString(k, o.toString())
             }
@@ -1312,7 +1375,7 @@ class Library(context: Context) {
             e.putString(KEY_BOOKS, books.toString())
             e.apply()
             if (merge) joinRows(to.id, pageCount) else if (moved) movePages(to.id, moves, pageCount)
-            publishNameCharsets()
+            if (inUtf8) setNameCharset(to, null) else publishNameCharsets()
         }
     }
 
@@ -1323,7 +1386,8 @@ class Library(context: Context) {
         val rows = history.filter { it.id == id }
         if (rows.size > 1) {
             val page = rows.maxOf { it.page }
-            val one = rows[0].copy(page = page, time = rows.maxOf { it.time }, again = page < last && rows.any { it.again })
+            val half = rows.all { it.half || it.page < page }
+            val one = rows[0].copy(page = page, time = rows.maxOf { it.time }, again = (page < last || half) && rows.any { it.again }, half = half)
             writeHistory(history.mapNotNull { h -> if (h.id != id) h else one.takeIf { h === rows[0] } })
         }
         renumber(id, last, { it }) { true }
@@ -1349,7 +1413,7 @@ class Library(context: Context) {
      * page's notes are joined. Written to disk before it returns.
      */
     fun carryFolder(folder: String, pages: List<BookRef?>, to: BookRef, pageCount: Int, shared: Set<BookId> = emptySet(), keep: Boolean = false) {
-        synchronized(LOCK) {
+        change {
             val had = hasData(to.id)
             val toHex = to.id.hex
             // Gives the book a setting of the folder's: over its own only where the folder goes.
@@ -1397,6 +1461,7 @@ class Library(context: Context) {
             val history = readArray(KEY_HISTORY)
             var lastPage = -1
             var lastTime = Long.MIN_VALUE
+            var lastHalf = false
             var place = -1
             val rows = ArrayList<JSONObject>()
             for (i in 0 until history.length()) {
@@ -1407,12 +1472,16 @@ class Library(context: Context) {
                     if (o.optLong("time") > lastTime) {
                         lastTime = o.optLong("time")
                         lastPage = p
+                        lastHalf = o.optBoolean("half")
                     }
                 }
                 rows += o
             }
             if (lastPage >= 0) {
-                rows.add(place, JSONObject().put("id", toHex).put("name", name).put("page", shown(lastPage)).put("total", shownCount).put("time", lastTime))
+                val row = JSONObject().put("id", toHex).put("name", name).put("page", shown(lastPage)).put("total", shownCount).put("time", lastTime)
+                // Hidden, another page is in its place.
+                if (lastHalf && (none || lastPage !in hidden)) row.put("half", true)
+                rows.add(place, row)
             }
             e.putString(KEY_HISTORY, JSONArray(rows).toString())
             val marks = readArray(KEY_BOOKMARKS)
@@ -1461,9 +1530,9 @@ class Library(context: Context) {
             e.putString(KEY_BOOKS, books.toString())
             e.apply()
             if (had) joinRows(to.id, pageCount)
-            // The folder goes next: what it kept is on disk first.
-            sp.edit().commit()
         }
+        // The folder goes next: what it kept is on disk first.
+        stored()
     }
 
     /**
@@ -1472,7 +1541,7 @@ class Library(context: Context) {
      */
     fun forgetBooks(ids: Set<BookId>) {
         if (ids.isEmpty()) return
-        synchronized(LOCK) {
+        change {
             val hexes = ids.mapTo(HashSet()) { it.hex }
             val e = sp.edit()
             e.putString(KEY_FAVORITES, JSONArray(readStringList(KEY_FAVORITES).filterNot { bookToken(it) in ids }).toString())
@@ -1496,17 +1565,21 @@ class Library(context: Context) {
     /**
      * Clears what cannot be made again: favorites, read and Dropped marks, history, bookmarks, hidden
      * pages, books' own settings, where books were seen, folder layouts and folders'
-     * tall-page answers. Reading statistics stay.
+     * tall-page answers. Reading statistics stay, as do the two [pageCounts] of books, found out only as one is downloaded.
      */
     fun clearLibraryData() {
-        synchronized(LOCK) {
+        change {
             val e = sp.edit()
             for (k in listOf(KEY_FAVORITES, KEY_HISTORY, KEY_BOOKMARKS) + ID_LIST_KEYS) e.putString(k, "[]")
-            for (k in BOOK_OBJECT_KEYS + FOLDER_KEYS) e.putString(k, "{}")
+            for (k in BOOK_OBJECT_KEYS + FOLDER_KEYS - KEY_PAGE_COUNTS) e.putString(k, "{}")
+            val counts = readObject(KEY_PAGE_COUNTS)
+            val bare = JSONObject()
+            counts.keys().forEach { k -> counts.optJSONObject(k)?.let(PageCounts::of)?.let { bare.put(k, it.writeTo(JSONObject())) } }
+            e.putString(KEY_PAGE_COUNTS, bare.toString())
             e.apply()
             publishNameCharsets()
-            generation++
         }
+        replaced()
     }
 
     /** What is kept for one book; see [kept]. */
@@ -1524,9 +1597,6 @@ class Library(context: Context) {
 
     private fun JSONObject.ids(): Set<BookId> = keys().asSequence().mapNotNullTo(HashSet()) { BookId.parse(it) }
 
-    /** True for a favorite token naming a folder, not a book kept by path (as upstream's backups keep them). */
-    private fun isFolderPath(token: String) = isFolderToken(token) && !Formats.isOpenable(token.substringAfterLast('/'))
-
     // ---------------- backup ----------------
     /** The stored documents, keyed by name, as parsed JSON (for backup). */
     fun exportAll(): JSONObject {
@@ -1539,17 +1609,36 @@ class Library(context: Context) {
     /**
      * Replaces the stored documents with those in [data]. Only known keys of the
      * right JSON type are taken, and of those only rows of a book with a valid ID or of a
-     * folder; everything else (as upstream's backups keep books by path) is ignored.
+     * folder; everything else is ignored. The two
+     * [pageCounts] of a book [data] has none for stay: they are found out only as it is downloaded.
      */
     fun importAll(data: JSONObject) {
-        synchronized(LOCK) {
+        change {
             val e = sp.edit()
             for (k in ARRAY_KEYS) data.optJSONArray(k)?.let { e.putString(k, sanitizeArray(k, it).toString()) }
-            for (k in OBJECT_KEYS) data.optJSONObject(k)?.let { e.putString(k, sanitizeObject(k, it).toString()) }
+            for (k in OBJECT_KEYS - KEY_PAGE_COUNTS) data.optJSONObject(k)?.let { e.putString(k, sanitizeObject(k, it).toString()) }
             e.apply()
+            // By the history and hidden pages just stored.
+            sp.edit().putString(KEY_PAGE_COUNTS, joinedCounts(data.optJSONObject(KEY_PAGE_COUNTS)).toString()).apply()
             publishNameCharsets()
-            generation++
         }
+        replaced()
+    }
+
+    /** Tells the screens that the whole library is another one, as stored by now. */
+    private fun replaced() = synchronized(LOCK) { generation++ }
+
+    /** The page counts of books in [restored], and those noted here of the others. */
+    private fun joinedCounts(restored: JSONObject?): JSONObject {
+        val out = restored?.let { sanitizeObject(KEY_PAGE_COUNTS, it) } ?: JSONObject()
+        val here = readObject(KEY_PAGE_COUNTS)
+        val read = history().associateBy { it.id }
+        for (k in here.keys()) {
+            if (out.optJSONObject(k)?.let(PageCounts::of) != null) continue
+            val id = BookId.parse(k) ?: continue
+            here.optJSONObject(k)?.let(PageCounts::of)?.let { out.put(k, newCounts(id, it, read[id])) }
+        }
+        return out
     }
 
     /** Drops malformed rows so a hand-edited backup cannot break the lists later. */
@@ -1557,7 +1646,7 @@ class Library(context: Context) {
         val out = JSONArray()
         for (i in 0 until arr.length()) {
             when (key) {
-                KEY_FAVORITES -> arr.optString(i, "").takeIf { bookToken(it) != null || isFolderPath(it) }?.let { out.put(it) }
+                KEY_FAVORITES -> arr.optString(i, "").takeIf { bookToken(it) != null || isFolderToken(it) }?.let { out.put(it) }
                 KEY_READ, KEY_IGNORE_SEAMS, KEY_NO_REPACK -> BookId.parse(arr.optString(i, ""))?.let { out.put(it.hex) }
                 else -> arr.optJSONObject(i)?.takeIf { BookId.parse(it.optString("id")) != null }?.let { out.put(it) }
             }
@@ -1585,12 +1674,14 @@ class Library(context: Context) {
             JSONObject()
         }
 
-    private fun readArray(key: String): JSONArray =
+    private fun parseArray(raw: String): JSONArray =
         try {
-            JSONArray(sp.getString(key, "[]") ?: "[]")
+            JSONArray(raw)
         } catch (e: JSONException) {
             JSONArray()
         }
+
+    private fun readArray(key: String): JSONArray = parseArray(sp.getString(key, "[]") ?: "[]")
 
     private fun readObject(key: String): JSONObject = parse(sp.getString(key, "{}") ?: "{}")
 
@@ -1611,18 +1702,22 @@ class Library(context: Context) {
 
     private fun writeIds(key: String, ids: Collection<BookId>) = writeStringList(key, ids.map { it.hex })
 
+    /** Stores [list], rows as [historyRows] gives them, latest first. Called under [LOCK]. */
     private fun writeHistory(list: List<HistoryItem>) {
-        val arr = JSONArray()
-        list.forEach { h ->
-            arr.put(
-                JSONObject()
-                    .put("id", h.id.hex).put("name", h.name)
-                    .put("page", h.page).put("total", h.total).put("time", h.time)
-                    .apply { if (h.again) put("again", true) }
-            )
-        }
-        sp.edit().putString(KEY_HISTORY, arr.toString()).apply()
+        val stored = historyParsed?.stored?.replacedBy(list) ?: StoredRows(list, ::historyText)
+        val text = stored.text
+        // Before it is stored: [watchLists] tells of it at once, and what it calls reads the history.
+        historyParsed = ParsedHistory(text, seenAt(), stored)
+        sp.edit().putString(KEY_HISTORY, text).apply()
     }
+
+    /** History row [h] as stored. */
+    private fun historyText(h: HistoryItem): String = JSONObject()
+        .put("id", h.id.hex).put("name", h.name)
+        .put("page", h.page).put("total", h.total).put("time", h.time)
+        .apply { if (h.again) put("again", true) }
+        .apply { if (h.half) put("half", true) }
+        .toString()
 
     private fun writeBookmarks(list: List<Bookmark>) {
         val arr = JSONArray()
@@ -1635,8 +1730,11 @@ class Library(context: Context) {
         sp.edit().putString(KEY_BOOKMARKS, arr.toString()).apply()
     }
 
-    /** Where a book was last seen: its path and [BookLocation]. */
-    data class Seen(val path: String, val location: String)
+    /** Where a book was last seen: its path and [BookLocation], and whether its size is noted ([sizes]). */
+    data class Seen(val path: String, val location: String, val sized: Boolean = false)
+
+    /** The history's rows as parsed from [text] or [stored] as that, with books where [seen]. */
+    private class ParsedHistory(val text: String, val seen: Map<BookId, Seen>, val stored: StoredRows<HistoryItem>)
 
     /** A favorite: a folder at [path], or book [id] last seen at [path]. */
     data class Favorite(val path: String, val id: BookId?)
@@ -1740,11 +1838,12 @@ class Library(context: Context) {
         /** Between the notes of bookmarks joined on one page. */
         private const val NOTE_JOIN = "\n"
 
-        /** Books whose file leaves out pages read online ([setPageCounts]): a [PageCounts], whether what is kept goes by the file's ([IN_FILE]), the pages hidden online that the file lacks ([HIDDEN_ONLINE]), the cover given online that the file has not or first ([COVER_ONLINE]), and while it is not known which pages are left out, the book page its place [CAME_FROM] and the one it [CAME_TO]. */
+        /** Books whose file leaves out pages read online ([setPageCounts]): a [PageCounts], whether what is kept goes by the file's ([IN_FILE]), the pages hidden online that the file lacks ([HIDDEN_ONLINE]), the cover given online that the file has not or first ([COVER_ONLINE]), the spread choices for pages online that the file lacks ([SPREADS_ONLINE]), and while it is not known which pages are left out, the book page its place [CAME_FROM] and the one it [CAME_TO]. */
         private const val KEY_PAGE_COUNTS = "page_counts"
         private const val IN_FILE = "in_file"
         private const val HIDDEN_ONLINE = "hidden_online"
         private const val COVER_ONLINE = "cover_online"
+        private const val SPREADS_ONLINE = "spreads_online"
         private const val CAME_FROM = "came_from"
         private const val CAME_TO = "came_to"
 
@@ -1765,7 +1864,6 @@ class Library(context: Context) {
         /** What a favorite book is stored as, before its ID's hex digits. */
         private const val BOOK_TOKEN = "id:"
 
-        const val MAX_HISTORY = 200
         private const val MAX_DAYS = 3650
         private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(
@@ -1810,8 +1908,12 @@ class Library(context: Context) {
         @Volatile
         private var seenParsed: Pair<String, Map<BookId, Seen>>? = null
 
-        /** The stored hidden pages and covers [hiddenAll] parsed last, with the text they were parsed from. */
+        /** The history as [historyRows] parsed it or [writeHistory] stored it last. */
         @Volatile
-        private var hiddenParsed: Pair<String, Hidden>? = null
+        private var historyParsed: ParsedHistory? = null
+
+        /** The stored hidden pages and covers [hiddenAll] parsed last, with the texts they were parsed from. */
+        @Volatile
+        private var hiddenParsed: Pair<List<String>, Hidden>? = null
     }
 }

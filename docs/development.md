@@ -6,7 +6,7 @@ Notes on the code, the project layout, how to build and test the app, and its be
 
 - `minSdk 26`, `targetSdk 34`, `compileSdk 37`.
 - AVIF decodes through libavif and dav1d on every Android version, layered (progressive) files included. Colors follow the file's CICP; an ICC profile is not read. The x86_64 build (emulators) has no dav1d assembly.
-- Zoom: `LanczosShader` (AGSL) draws while the gesture moves; `DetailTile`, `DetailStore` and `PageSource.loadDetail` re-render the settled view.
+- Zoom: `PageShader` (AGSL, Android 13+) draws while the gesture moves; `DetailTile`, `DetailStore` and `PageSource.loadDetail` re-render the settled view.
 - Fit changes are timed: `adb logcat -s ResizeTiming` prints the ms to the first frame and to the last exact bitmap; Perfetto shows the same as the async slices "Resize shown" and "Resize exact" (Android 10+, debug and bench builds).
 - Why AI work on the next screen waits: `adb logcat -s AiAhead ReaderAi` (debug and bench builds). A line comes each time the reason changes: the item read, the pages wanted, the next screen's pages (`absent`, `decoding`, `cached`, `processed`), the read-ahead pages still decoding, auto-crop measures, and the queue (`paused`, `waiting` = put off, the page running, pages done). Also `paused`/`resumed` as the reader hides and shows, and `page N decode stopped` for a decode that ended without a bitmap. A last line that still lists a decode or measure while nothing more comes is a wait that never ended.
 - On a fit change the bitmap on screen stands in at the new size until the exact Lanczos3 rendering replaces it: enlarged through the GPU Lanczos3 shader, shrunk bilinear. Shrinking through the shader at source size would alias, and the stand-in shows only for a fraction of a second.
@@ -102,6 +102,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric 4.18.1). A class runs on SDK 34 (the target SDK) unless its `@Config` names another, with legacy graphics unless it asks for `@GraphicsMode(NATIVE)`, native SQLite, and the paused main looper, whose frames come every 15 ms. Test JVMs run with `--enable-native-access=ALL-UNNAMED`: conscrypt and Robolectric's native runtime load native libraries through `System::load`, which JDK 25 warns about and a later JDK blocks without it.
 
+`ViewerActivityRandomReadingTest` reads made-up books by random steps, each checked against a small model of where it must lead. It runs a few fixed seeds; `-Demanata.reading.minutes=13 -Demanata.reading.seed=1000 -PtestHeap=5g` searches from that seed on, shortens what fails and lists it in `app/build/random-reading.txt`.
+
 Native logic that needs no Android has host tests in `app/src/test/cpp`, built with CMake and a C and C++ compiler on Linux or WSL. They cover:
 
 - the JPEG XL thread pool,
@@ -116,6 +118,15 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 ```
 
+### Random file operations
+
+`RandomFileOperationsTest` queues random copies, moves, renames, deletes and conversions of made-up books on the device, a card and three shares, and crosses them with cancels, lost shares, full storage, other programs and the app's end. After each, no content is lost, nothing is half made, and what is kept for books is still with them. The suite plays a few fixed seeds; these search longer, and repeat a failure by the line it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomFileOperationsTest' -Demanata.files.runs=500 -Demanata.files.seed=1000
+./gradlew :app:testDebugUnitTest --tests '*RandomFileOperationsTest' '-Demanata.files.replay=7: MOVE:12:KILL@3 DELETE:4'
+```
+
 ### Live share tests
 
 `LiveSharesTest` writes to real servers through the app's SMB and WebDAV clients: files of any size, taken, odd and overlong names, read-only, no-delete, full and encrypted shares, links, books open elsewhere, and a book replaced or moved while the connection is cut, or the server killed or frozen, at every step. `LiveShareJobsTest` does the same with whole jobs: Embed metadata and Pack. Both skip unless `EMANATA_LIVE_SHARES` names servers. With Docker running, this starts them in containers, reached on 127.0.0.1 only, runs both (about 40 minutes) and removes them:
@@ -128,6 +139,54 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 - Servers: Samba (`oldsamba` over SMB 2.0.2 alone), Apache mod_dav, nginx with its dav-ext module, and rclone.
 - `LiveServer` takes no address but 127.0.0.1. What the servers print about refusals is in the test report's standard output.
 
+### Random library data
+
+`RandomLibraryDataTest` reads, marks, moves, converts, forgets, backs up and restores made-up books at random, by the app and behind its back, while a share and storage come and go, writes fail, the app ends and two threads write at once. After each step the library must hold what a small model of it says, no more and no less. The suite plays a few fixed seeds; these search longer, and repeat a failure by the line it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomLibraryDataTest' -Demanata.library.runs=500 -Demanata.library.seed=1000
+./gradlew :app:testDebugUnitTest --tests '*RandomLibraryDataTest' '-Demanata.library.replay=7: SET:12 RENAME:4'
+```
+
+A search ends after 11 minutes unless `-Demanata.library.minutes` says otherwise; `-Demanata.library.log` names a file that is told what it finds and did.
+
+### Random conversions
+
+`RandomConversionsTest` makes books of odd pages (JPEG, PNG, WebP, GIF, BMP, TIFF and stand-ins for JPEG XL, AVIF and JPEG 2000; turned, in color profiles, see-through, animated), names, nesting, ComicInfo.xml and other files, and converts them one job on top of another: Compact, Make compatible, Repack, Pack, Upscale with stand-in models and Embed metadata, while pages fail, storage runs full, jobs are canceled or the app ends. After each job every page must show what it did, in its order, all else in the book and all kept for its pages must still be there, and what the job tells must be so; a job that did not finish must leave all as it was, and the same job again must change nothing. The suite plays a few fixed seeds; these search longer, and repeat a failure by the line it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomConversionsTest' -Demanata.conversions.runs=5000 -Demanata.conversions.seed=1000
+./gradlew :app:testDebugUnitTest --tests '*RandomConversionsTest' '-Demanata.conversions.replay=7: COMPACT:12 COMPATIBLE:4'
+```
+
+A search ends after 11 minutes unless `-Demanata.conversions.minutes` says otherwise; `-Demanata.conversions.log` names a file that is told what it finds and did. JPEG XL itself is a stand-in here: what libjxl makes is checked on a device (`CompactCheckService`).
+
+### Random walks through the screens
+
+`RandomScreensTest` taps, holds and types on whatever the app shows, from the library to the reader and Settings, turns, resizes and darkens the device, changes its language, leaves and ends the app, and has other apps answer late. After each step nothing may have crashed, logged an exception or changed place, a tap must do something, and all that shows must be named for screen readers and in the app's language; closed screens must be let go of. The suite walks a few fixed seeds; these search longer, listing what they find in the file named, and repeat a failure from a file holding the seed and steps it prints:
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomScreensTest' -Demanata.screens.minutes=13 -Demanata.screens.seed=1000 -Demanata.screens.log=found.txt
+./gradlew :app:testDebugUnitTest --tests '*RandomScreensTest' -Demanata.screens.replay=steps.txt
+```
+
+When a screen is made again, dialogs held by a `DialogFragment`, those the walk lists as opened again (`KEPT`, such as Rename), and what was typed in any must come back. The app closes its other dialogs with their screen: the search counts them as "closes" and fails for none. A replay fails too where a step's view is not there.
+
+### Random reading from shares
+
+`RandomShareReadingTest` lists, opens, reads, samples and closes made-up books at random over SMB, WebDAV, an OPDS catalog and another app's folder, on servers in the same process, with two readers at once, the network cache trimmed and the network rules changed. Meanwhile the server replaces, renames and deletes files, drops and cuts short its answers, fails, or stops answering. Every page must be a whole page of one version of its book, no older than its listing; no part of a book may be kept as the whole; once the server is well, everything must read again; and no connection, lock, counted byte or stray file may be left. The suite plays a few fixed seeds; these search longer, telling of each run in the file named, and repeat a failure by the line it prints (`runs` repeats a replay too, as threads take turns as they like):
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomShareReadingTest' -Demanata.shares.runs=500 -Demanata.shares.seed=1000 -Demanata.shares.log=found.txt
+./gradlew :app:testDebugUnitTest --tests '*RandomShareReadingTest' '-Demanata.shares.replay=7: OPEN:12 READ:4:REPLACE@2'
+```
+
+- `REPLACE@2` is what crosses a step, at its third request.
+- A search ends after 11 minutes unless `-Demanata.shares.minutes` says otherwise.
+- Not checked, as nothing tells the app: a file written over in place over SMB or in another app's folder while it is open, one replaced by another of the same size and time, and one of a catalog that sends no Last-Modified.
+- A WebDAV file sent without Last-Modified is listed anew each time it is opened, to tell whether it was replaced.
+- A book that is a link on an SMB share is listed with the link's own time, so its Book ID is looked up anew only once the link itself changes.
+
 ### Test catalog
 
 `tools/test-catalog/opds_server.py` (Python 3, standard library) serves a folder of comics as an OPDS 1.2 catalog on 127.0.0.1, to check online catalogs on a device: `adb reverse tcp:4453 tcp:4453` lets the device reach it there. It can ask for a password, list a series page by page, answer slowly, send files whole and leave books out of its latest list. See its `--help`; its tests run with `py -m unittest discover tools/test-catalog`.
@@ -138,7 +197,8 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 
 - `NewApi` and the [translation checks](translating.md#what-is-checked) are fatal: `lintVitalRelease` and `lintVitalBench` run them, so `assembleRelease` and `assembleBench` fail on a call above `minSdk 26` outside a version check, or on an unfinished language.
 - Raised to errors, so `lintDebug` fails on them: `StaticFieldLeak`, `InlinedApi`, `UnclosedTrace`, `DataExtractionRules`, `InsecureBaseConfiguration`, `UnusedResources`.
-- Off in `app/lint.xml`, with the reason beside each: `UseKtx`, `Overdraw`, `NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`.
+- Off in `app/lint.xml`, with the reason beside each: `UseKtx`, `Overdraw`, `NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`, `IconMissingDensityFolder`.
+- Left as warnings: suggestions that would change behavior or looks. `NotifyDataSetChanged` (every row changes there, and finer events would animate), `OldTargetApi`, `SmallSp` (the badges on thumbnails), `TooManyViews`, `UseCompoundDrawables`.
 - Findings that are wrong or deliberate are suppressed where they occur (`@SuppressLint`, `tools:ignore`) with the reason beside them; `app/lint.xml` holds the rest. There is no baseline.
 
 ### Continuous integration
@@ -274,15 +334,13 @@ On the reference tablet (bench build in the foreground, plugged in, thermal stat
 | 4000x6000, 0 | 63.0 / 43 | 55.6 / 167 |
 | 4000x6000, 50 | 74.6 / 49 | 74.3 / 231 |
 
-That GPU path is about 3x faster than its previous design.
-
-Calibration on that tablet, before the GPU could keep its output, picked the CPU path for every page: 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
+Calibration on that tablet, with the GPU copying its output back, picked the CPU path for every page: 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
 
 - the GPU 27.8 to 28.3 ms (15 to 16 ms of CPU),
 - those 4 threads 28.8 to 29.3 ms (96 to 99 ms of CPU),
 - 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of CPU).
 
-The GPU tied the chosen setup within the runs' spread and was not over 20% faster than the fastest CPU setup, which it then had to be for any page. That rule now holds for software bitmaps and sharpened pages only ([formats.md](formats.md#how-the-winner-is-picked)).
+The GPU tied the chosen setup within the runs' spread and was not over 20% faster than the fastest CPU setup, as it has to be for software bitmaps and sharpened pages ([formats.md](formats.md#how-the-winner-is-picked)).
 
 - Behind the calibration screen, its page moving or still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations) than in those three, started from the debug calibration activity; resizing on the CPU and JPEG took the same, JPEG XL 2 to 3% longer.
 - The cause (the page, the screen's other UI or composition) is not known.
@@ -423,8 +481,8 @@ ArtCNN and CuNNy DS 2x (GPU fp16): each size's page time as the tile choice expl
 | ArtCNN C4F32 | 2414 (44) / 2283 (42) | 2807 (80) / 2881 (83) | 2430 (166) / 2400 (157) | 1777 (140) / 1800 (133)* | 512: 1744 | 512: 1648 | 1770 |
 
 - Pages chose the same size in both sessions for 7 of 9 models; 4x16 and 4x24 chose 384 and 512 px, whose pages ran within 5 % of each other. 8x32 chose 384 px both times (1.97 and 1.83 s), its tiles at a 121 to 130 ms median in pages: 512 px tiles ran 207 to 214 ms, past the 200 ms bound. Earlier sessions on USB power ran its 384 px tiles at 140 to 172 ms in pages.
-- A session pair before the third exploring page (same day, same power) chose the same sizes but for CuNNy faster (192 px once: one 192 px page at 10 ms tiles among pages at 15 to 16 ms), CuNNy 4x16 (192 px both times, 1.22 and 1.24 s) and ArtCNN C4F16 (384 and 192 px, within 7 %). At the sizes chosen above it ran CuNNy fast at 0.81 and 0.85 s, 8x32 at 1.88 and 2.09 s and C4F32 at 1.77 and 1.68 s: these set those three catalog times.
-- Earlier rules ranked sizes by a synthetic timing (`TileTuning.VERSION` 2 and 3), and their picks differed between sessions for 3 to 4 of 9 models: the GPU's clock governor gives a timing burst a different clock than pages, in both directions. Pages also get different clocks per tile size: 192 and 256 px tiles ran at 220 to 285 MHz, 512 px ones at 420 to 820 MHz.
+- A session pair without the third exploring page (same day, same power) chose the same sizes but for CuNNy faster (192 px once: one 192 px page at 10 ms tiles among pages at 15 to 16 ms), CuNNy 4x16 (192 px both times, 1.22 and 1.24 s) and ArtCNN C4F16 (384 and 192 px, within 7 %). At the sizes chosen above it ran CuNNy fast at 0.81 and 0.85 s, 8x32 at 1.88 and 2.09 s and C4F32 at 1.77 and 1.68 s: these set those three catalog times.
+- Pages rank the sizes, as a synthetic timing's picks differed between sessions for 3 to 4 of 9 models: the GPU's clock governor gives a timing burst a different clock than pages, in both directions. Pages also get different clocks per tile size: 192 and 256 px tiles ran at 220 to 285 MHz, 512 px ones at 420 to 820 MHz.
 - The light sizes take 30 to 50 % longer than their work per pixel suggests: a tile's fixed cost stays, and the GPU's clock stays at 220 to 285 MHz for them.
 
 Anime4K chains (`ShaderCatalog`, GLES), ms per page in the tiles each picks (388 to 410 px at 1000x1500, 348 to 466 px at 2000x3000), same conditions. 1000x1500 is the catalog time: the slower of two runs, chains of one network shape sharing the slower time. 2000x3000 is one run:
@@ -444,6 +502,10 @@ Findings:
 - Balanced v3 in one go took 3.0 s at 1000x1500 and 3.1 s at 1203x1799, and 2.8 to 2.9 s a page in the reader (synthetic JPEG pages of both sizes); its graphics memory peaked at 297 and 414 MB, against 109 MB in tiles. Past one GPU buffer, pages run in pieces (medians of 5, bench build): 2000x3000 took 16.0 s in 4 pieces, against 53.5 s in 512 px tiles, and 2480x3508 16.5 s in 5; graphics memory peaked at 334 and 436 MB. In the reader, 2000x3000 pages took 16.4 to 17.9 s each (synthetic JPEG pages, debug build).
 - Warm, models took up to 1.5 times as long as cool (single pages of the download check reached 21.4 s), still within the page time; the AI gate stops runs once the forecast headroom reaches 0.9.
 - Real-ESRGAN AnimeVideo v3 and LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16 (more than rounding), so they run in fp32.
+- 2xNomosUni compact multijpg is not timed on the tablet yet. Its 7.1 s is an estimate within the 6.1 to 7.5 s its tiles would take at the pace of OpenComic AI Upscale Fast v2 2x, a network of the same size (5.5 s, 70 tiles).
+  - With the app's tile plan on a PC's GPU, its fp16 seams in noise reach 3 codes at 22 px (77 tiles) and stay within 2 at 30 px (96 tiles). The OpenComic model needs 20 px (70 tiles) there, as on the tablet.
+  - Their ratio on that GPU, 1.27 to 1.30, is from their fp32 margins (14 and 12 px, 70 and 54 tiles), so it doesn't carry over to the tablet's 5.5 s.
+  - fp16 differs from the CPU's fp32 by a mean of 0.2 codes, 4 at most, on a 1000x1500 page: rounding, so fp16 fits it.
 - 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and a model whose output would pass 32 MP runs as its 2x version or as the fallback upscaler says, never on a reduced input ([AI engine](ai-engine.md#output-over-32-mp)).
 - Chosen models add up: Settings show the chain and warn when the catalog times of its models together pass the same two thirds of the page time (Artifact Removal Fast v2, Descreen Hard Fast v3 and LSDIR Compact C3 4x: 34.5 s).
 - All 15 downloaded from the repository, stopped after 0.5 MB and resumed, matched their SHA-256 and finished a page within the page time.
@@ -474,6 +536,7 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | waifu2x CUnet | MIT | [waifu2x](https://github.com/nagadomi/waifu2x) | refused: global pooling (tiles would show) |
 | waifu2x vgg_7 art, noise 0 to 3 (JSON, converted to ncnn for this app) | MIT | [waifu2x](https://github.com/nagadomi/waifu2x) | catalog |
 | LSDIR Compact C3 4x | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog |
+| 2xNomosUni compact multijpg (the author's own ncnn files) | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog, page time estimated |
 | CuNNy DS 2x: faster, fast, 4x12, 4x16, 4x24, 4x32, 8x32 (mpv shaders, converted to ncnn for this app) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | catalog |
 | CuNNy DS 2x: 2x12, 3x12 (between fast and 4x12 in size) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | not converted: the seven sizes above step about twice in work each |
 | ArtCNN C4F16 DS and C4F32 DS 2x (ONNX, converted to ncnn for this app) | MIT | [ArtCNN](https://github.com/Artoriuz/ArtCNN) | catalog |

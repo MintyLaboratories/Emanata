@@ -9,6 +9,7 @@ import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmbedBuilder
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import java.io.ByteArrayOutputStream
@@ -34,7 +35,9 @@ import java.util.zip.Inflater
  * before the archive (a self-extractor) keeps every offset as it was. A root ComicInfo.xml
  * earlier in the file keeps its bytes but leaves the directory, its local header renamed
  * (`ComicInfo.old`), so streaming readers find one ComicInfo.xml. Refused for encrypted
- * entries and archives over several disks.
+ * entries and archives over several disks. Without a root one the new ComicInfo.xml starts from
+ * the one nearest the top in a folder, as the reader reads ([ComicInfo.entriesOf]), which stays
+ * as it is.
  *
  * Before the book is written, the bytes about to be overwritten and its length are kept in
  * [journals] and synced; the book is opened `"rw"`, which never truncates. A write that fails
@@ -94,7 +97,7 @@ class InPlaceEmbed(
 
     /**
      * Works out [book]'s rewrite, read through [reader] (its pages' names, sizes, CRCs and
-     * headers): its root ComicInfo.xml (first in directory order; made when there is none)
+     * headers): its root ComicInfo.xml (first in directory order), else the nearest in a folder, else a new one,
      * spliced in line with the pages ([ComicInfoSplice]) with ComicBookInfo from the comment
      * and what [embedding] gives. Throws [Refused] for a book left as it is. Blocking.
      */
@@ -104,7 +107,7 @@ class InPlaceEmbed(
         RandomAccessFile(book, "r").use { raf ->
             val layout = layout(raf, book.name)
             val infos = layout.records.filter { it.rootInfo }
-            val source = infos.firstOrNull()?.let { info(raf, layout, it, book.name) }
+            val source = infos.firstOrNull()?.let { info(raf, layout, it, book.name) } ?: inner(reader, book.name)
             val entries = reader.entries
             val others = entries.filter { !isRootInfo(it.path) }
             val pages = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
@@ -117,7 +120,9 @@ class InPlaceEmbed(
             }
             val found = ComicBookInfo.find(layout.comment)
             val names = pages.map { it.path }
-            val embed = EmbedBuilder.of(embedding.metadata(names), outPages, others, hash(), embedding.tool, embedding.written, embedding.seams(names))
+            val said = source?.let { EmbeddedSeed.of(ComicInfo.parse(it), names, entries, hash()) }
+            val seams = embedding.seams(names) + said?.seamsOf(names).orEmpty()
+            val embed = EmbedBuilder.of(embedding.metadata(Compactor.Embedding.Source(names, said)), outPages, others, hash(), embedding.tool, embedding.written, seams)
             val xml = ComicInfoSplice.splice(source ?: ComicInfoSplice.EMPTY, outPages, found?.fields.orEmpty(), embed)
                 ?: throw Refused(Why.INFO_KEPT, book.name)
             // From the old ComicInfo.xml when nothing follows it but the directory; else from the directory.
@@ -168,11 +173,11 @@ class InPlaceEmbed(
      */
     fun write(plan: Plan) {
         val book = plan.book
-        if (book.length() != plan.length || book.lastModified() != plan.modified) throw FileProblem(FileProblem.Kind.ALTERED, book.name)
+        checkSame(plan)
         // A write stopped earlier is undone first ([recover]): another on top would be undone with it.
         if (waiting(journals, book)) throw FileProblem(FileProblem.Kind.UNRESTORED, book.name)
         val saved = RandomAccessFile(book, "r").use { raf ->
-            Saved(book.absolutePath, plan.modified, plan.length, plan.from, guard(raf, plan.from, emptyList()), regions(raf, plan))
+            Saved(book.absolutePath, plan.modified, plan.length, plan.from, guard(raf, plan.from, emptyList()), regions(raf, plan), plan.renames.map { it.new } + plan.tail)
         }
         journals.mkdirs()
         val journal = File(journals, "${System.nanoTime()}$SUFFIX")
@@ -188,6 +193,8 @@ class InPlaceEmbed(
             var touched = false
             try {
                 step(Step.SAVED)
+                // Keeping it took a sync: the book may have been written over meanwhile.
+                checkSame(plan)
                 RandomAccessFile(book, "rw").use { raf ->
                     touched = true
                     for (r in plan.renames) {
@@ -230,6 +237,11 @@ class InPlaceEmbed(
         }
     }
 
+    /** Throws unless [plan]'s book is still as it was planned for. */
+    private fun checkSame(plan: Plan) {
+        if (plan.book.length() != plan.length || plan.book.lastModified() != plan.modified) throw FileProblem(FileProblem.Kind.ALTERED, plan.book.name)
+    }
+
     /** Throws unless [plan]'s book now holds its tail and renames, ending where it says, and reads as a ZIP. */
     private fun check(plan: Plan) {
         RandomAccessFile(plan.book, "r").use { raf ->
@@ -255,7 +267,7 @@ class InPlaceEmbed(
     // ------------------------------------------------------------------ the archive as found
 
     /** A central directory record as stored ([bytes]); [offset] of its local header as recorded; [rootInfo] for a root ComicInfo.xml. */
-    private class Record(val bytes: ByteArray, val flags: Int, val method: Int, val compressedSize: Long, val size: Long, val offset: Long, val rootInfo: Boolean)
+    private class Record(val bytes: ByteArray, val method: Int, val compressedSize: Long, val size: Long, val offset: Long, val rootInfo: Boolean)
 
     /**
      * A ZIP as found: its [records], its directory at [directoryAt] (where it is, not where its
@@ -326,7 +338,7 @@ class InPlaceEmbed(
             if (flags and (ENCRYPTED_FLAG or STRONG_FLAG) != 0 || method == AES_METHOD) throw Refused(Why.ENCRYPTED, name)
             val entryName = String(ByteArray(nameLength).also { dir.position(p + CENTRAL_BYTES); dir.get(it) }, Charsets.ISO_8859_1)
             val bytes = ByteArray(total).also { dir.position(p); dir.get(it) }
-            records += Record(bytes, flags, method, compressed, plain, offset, isRootInfo(entryName))
+            records += Record(bytes, method, compressed, plain, offset, isRootInfo(entryName))
             p += total
         }
         if (records.size.toLong() != count) throw Refused(Why.NOT_ZIP, name)
@@ -391,6 +403,20 @@ class InPlaceEmbed(
         }
         val crc = ByteBuffer.wrap(r.bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(16).toLong() and 0xFFFFFFFFL
         if (CRC32().apply { update(bytes) }.value != crc) throw Refused(Why.INFO_KEPT, name)
+        return bytes
+    }
+
+    /** The ComicInfo.xml [reader] finds nearest the top, for a book without a root one; null when it has none, [Refused] when it cannot be read or is too long. */
+    private fun inner(reader: ArchiveReader, name: String): ByteArray? {
+        val entry = ComicInfo.entriesOf(reader, ownOnly = true).firstOrNull() ?: return null
+        if (entry.size > ComicInfo.MAX_BYTES) throw Refused(Why.INFO_KEPT, name)
+        val bytes = try {
+            reader.read(entry) { it.readBytes() }
+        } catch (e: IOException) {
+            throw Refused(Why.INFO_KEPT, name)
+        }
+        val whole = (entry.size < 0 || bytes.size.toLong() == entry.size) && (entry.crc < 0 || CRC32().apply { update(bytes) }.value == entry.crc)
+        if (!whole) throw Refused(Why.INFO_KEPT, name)
         return bytes
     }
 
@@ -461,9 +487,11 @@ class InPlaceEmbed(
     /**
      * What undoes a write to the book at [path]: its [regions] (position, bytes) as they were,
      * its [length] and time ([modified]); [guard] the CRC-32 of the [GUARD_BYTES] before [from]
-     * as they were, telling the same book from one put there since.
+     * as they were, telling the same book from one put there since. [written] is what goes there instead of each region.
      */
-    private class Saved(val path: String, val modified: Long, val length: Long, val from: Long, val guard: Long, val regions: List<Pair<Long, ByteArray>>)
+    private class Saved(
+        val path: String, val modified: Long, val length: Long, val from: Long, val guard: Long, val regions: List<Pair<Long, ByteArray>>, val written: List<ByteArray>
+    )
 
     /** Writes [saved] to [file] with its CRC-32 at the end, synced. */
     private fun keep(file: File, saved: Saved) {
@@ -476,10 +504,12 @@ class InPlaceEmbed(
             out.writeLong(saved.from)
             out.writeLong(saved.guard)
             out.writeInt(saved.regions.size)
-            for ((at, b) in saved.regions) {
-                out.writeLong(at)
-                out.writeInt(b.size)
-                out.write(b)
+            for ((region, new) in saved.regions zip saved.written) {
+                out.writeLong(region.first)
+                for (b in listOf(region.second, new)) {
+                    out.writeInt(b.size)
+                    out.write(b)
+                }
             }
         }
         val body = bytes.toByteArray()
@@ -504,7 +534,7 @@ class InPlaceEmbed(
          * Undoes the writes the app stopped midway, kept in [journals]: each book put back as it
          * was, unless another file is there now (then left alone). A journal not fully written
          * goes: its book was never written. One whose book is not there now (its storage not
-         * mounted, say) or cannot be put back yet stays for the next call. Returns the paths of
+         * mounted, say) or cannot be put back yet stays for the next call; one renamed in its folder since is found there ([renamed]). Returns the paths of
          * the books still waiting. Blocking.
          */
         fun recover(journals: File): Set<String> {
@@ -520,7 +550,7 @@ class InPlaceEmbed(
                 val done = saved == null || runCatching {
                     val book = File(saved.path)
                     when {
-                        !book.exists() -> false
+                        !book.exists() -> renamed(book, saved)?.let { restore(it, saved) } != null
                         !book.isFile || book.length() < saved.from || !same(book, saved) -> true
                         else -> {
                             restore(book, saved)
@@ -552,12 +582,28 @@ class InPlaceEmbed(
                 val length = input.readLong()
                 val from = input.readLong()
                 val guard = input.readLong()
-                val regions = List(input.readInt()) {
-                    val at = input.readLong()
-                    at to ByteArray(input.readInt()).also { input.readFully(it) }
-                }
-                return Saved(path, modified, length, from, guard, regions)
+                fun bytes() = ByteArray(input.readInt()).also { input.readFully(it) }
+                val written = ArrayList<ByteArray>()
+                val regions = List(input.readInt()) { (input.readLong() to bytes()).also { written += bytes() } }
+                return Saved(path, modified, length, from, guard, regions, written)
             }
+        }
+
+        /** The file beside where [book] was that is it, its write broken off: as the write left it part way, which no other copy of it is. */
+        private fun renamed(book: File, saved: Saved): File? = book.parentFile?.listFiles()?.firstOrNull { f ->
+            f.isFile && f.length() in saved.from..maxOf(saved.length, saved.from + saved.written.last().size) && runCatching { same(f, saved) && isPartWritten(f, saved) }.getOrDefault(false)
+        }
+
+        /** True when [file] holds part of what was to be written to the book of [saved], and what was there before for the rest: not the book as it was, nor as it was to be. */
+        private fun isPartWritten(file: File, saved: Saved): Boolean = RandomAccessFile(file, "r").use { raf ->
+            val old = saved.regions.last().second
+            val new = saved.written.last()
+            val tail = read(raf, saved.from, (raf.length() - saved.from).toInt())
+            // The names before the tail are written first, the tail from its start on.
+            if (tail.contentEquals(old)) return@use saved.regions.dropLast(1).withIndex().any { (i, r) -> read(raf, r.first, r.second.size).contentEquals(saved.written[i]) }
+            var n = 0
+            while (n < tail.size && n < new.size && tail[n] == new[n]) n++
+            tail.copyOfRange(n, tail.size).contentEquals(old.copyOfRange(minOf(n, old.size), old.size)) && !tail.contentEquals(new)
         }
 
         /** True when [book] is the one [saved] was taken from: the bytes before its tail as they were, once its saved names are put back. */
@@ -634,7 +680,7 @@ class InPlaceEmbed(
         /** The extension a root ComicInfo.xml left earlier in the file takes: its name keeps its length. */
         private const val OLD_EXTENSION = "old"
 
-        private const val JOURNAL_MAGIC = 0x454d4a31
+        private const val JOURNAL_MAGIC = 0x454d4a32
         private const val EOCD_SIG = 0x06054b50
         private const val EOCD_BYTES = 22
         private const val ZIP64_LOCATOR_SIG = 0x07064b50

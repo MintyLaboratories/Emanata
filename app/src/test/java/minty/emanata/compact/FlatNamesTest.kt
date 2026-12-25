@@ -35,6 +35,34 @@ class FlatNamesTest {
     }
 
     @Test
+    fun aHiddenFileStaysHiddenUnderItsFoldersName() {
+        assertEquals(
+            listOf(".a_cover.jpg", "a_1.jpg", "b_1.jpg", "b_...more.jpg", ".More_cover.jpg"),
+            FlatNames.of(listOf("a/.cover.jpg", "a/1.jpg", "b/1.jpg", "b/...more.jpg", "...More/.cover.jpg"), listOf(".cover.jpg", "1.jpg", "1.jpg", "...more.jpg", ".cover.jpg"))
+        )
+    }
+
+    @Test
+    fun aHiddenFileOfAFolderNamedWithAnUnderscoreIsNoLitter() {
+        val flat = FlatNames.of(
+            listOf("_extras/.cover.jpg", "_/.cover.jpg", "_._x/.cover.jpg", "a/1.jpg", "b/1.jpg"), listOf(".cover.jpg", ".cover.jpg", ".cover.jpg", "1.jpg", "1.jpg")
+        )
+        assertEquals(listOf(".extras_cover.jpg", ".cover.jpg", ".x_cover.jpg", "a_1.jpg", "b_1.jpg"), flat)
+        assertTrue(flat.none(FlatNames::isJunk))
+    }
+
+    @Test
+    fun theShallowestComicBookKeepsItsBareNameToo() {
+        assertEquals(
+            listOf("Book_ch1_1.jpg", "Book_ch2_1.jpg", "Book_ch2_ComicBook.xml", "ComicBook.xml", "ComicInfo.xml"),
+            FlatNames.of(
+                listOf("Book/ch1/1.jpg", "Book/ch2/1.jpg", "Book/ch2/ComicBook.xml", "Book/ComicBook.xml", "Book/ch2/ComicInfo.xml"),
+                listOf("1.jpg", "1.jpg", "ComicBook.xml", "ComicBook.xml", "ComicInfo.xml")
+            )
+        )
+    }
+
+    @Test
     fun foldersArePrefixedWhenBareNamesWouldChangeTheReadingOrder() {
         // Unique names, but "Part B/01" would come before "Part A/02".
         assertEquals(

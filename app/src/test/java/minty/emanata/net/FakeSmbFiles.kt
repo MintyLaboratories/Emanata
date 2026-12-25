@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
  * request down with the status it gives, by its label ([label]).
  */
 internal class FakeSmbFiles(private val dir: File) {
-    private class Open(var file: File, var deleteOnClose: Boolean, val asLink: Boolean) {
+    private class Open(var file: File, var deleteOnClose: Boolean, val asLink: Boolean, val session: Long) {
         var listed = false
     }
 
@@ -30,8 +30,55 @@ internal class FakeSmbFiles(private val dir: File) {
      */
     val links = ConcurrentHashMap.newKeySet<String>()
 
+    /** Reparse tags by path: of links listed as such, as Windows does, and of files stored another way. */
+    val tags = ConcurrentHashMap<String, Long>()
+
+    /** When links listed as such were modified themselves; null for as what they point to. */
+    @Volatile
+    var linkTime: Long? = null
+
     /** Files marked read-only, by their paths: renamed, but not deleted. */
     val marked = ConcurrentHashMap.newKeySet<String>()
+
+    private val aside = AtomicLong()
+
+    /** Puts [bytes] at [path] as another file, modified at [time]: handles open on the one before go on reading that, as on a server renaming one over the other. */
+    fun replace(path: String, bytes: ByteArray, time: Long) {
+        val file = File(dir, path)
+        setAside(file)
+        file.writeBytes(bytes)
+        file.setLastModified(time)
+    }
+
+    /** Has the handles open on [file] go on reading what it holds now, whatever becomes of it. */
+    private fun setAside(file: File) {
+        val old = File(dir.parentFile, "gone-${aside.incrementAndGet()}")
+        file.copyTo(old).setLastModified(file.lastModified())
+        for (o in open.values) if (o.file == file) o.file = old
+    }
+
+    /** Deletes the file at [path]: handles open on it go on reading it. */
+    fun delete(path: String) {
+        val file = File(dir, path)
+        setAside(file)
+        check(file.delete()) { "Still read: $path" }
+    }
+
+    /** Renames the file or folder [from] to [to], where nothing is: handles open on it, or below it, follow. */
+    fun move(from: String, to: String) {
+        val old = File(dir, from)
+        val new = File(dir, to)
+        check(old.renameTo(new)) { "Still read: $from" }
+        for (o in open.values) if (o.file.startsWith(old)) o.file = if (o.file == old) new else File(new, o.file.relativeTo(old).path)
+    }
+
+    /** Files and folders open now. */
+    val handles: Int get() = open.size
+
+    /** Lets go of what was open over [sessions], their connection gone. */
+    fun ended(sessions: Set<Long>) {
+        open.values.removeAll { it.session in sessions }
+    }
 
     /** Free and total bytes the share tells. */
     @Volatile
@@ -102,7 +149,7 @@ internal class FakeSmbFiles(private val dir: File) {
             options and NON_DIRECTORY_FILE != 0 && file.isDirectory -> return Reply(IS_A_DIRECTORY)
         }
         val id = nextId.getAndIncrement()
-        open[id] = Open(file, options and DELETE_ON_CLOSE != 0, asLink = options and OPEN_REPARSE_POINT != 0 && name in links)
+        open[id] = Open(file, options and DELETE_ON_CLOSE != 0, asLink = options and OPEN_REPARSE_POINT != 0 && name in links, r.getLong(40))
         return Reply(0, body(88) {
             putShort(89).put(0).put(0).putInt(if (existed) 1 else 2)
             repeat(4) { putLong(time(file)) }
@@ -162,7 +209,8 @@ internal class FakeSmbFiles(private val dir: File) {
         val f = o.file
         val basic: ByteBuffer.() -> Unit = {
             repeat(4) { putLong(time(f)) }
-            putInt(if (o.asLink) LINK else attributes(f) or if (rel(f) in marked) READ_ONLY else 0).putInt(0)
+            val stored = tags[rel(f)].let { it != null && it != LINK_TAG }
+            putInt(if (o.asLink) LINK else attributes(f) or (if (rel(f) in marked) READ_ONLY else 0) or if (stored) LINK else 0).putInt(0)
         }
         val standard: ByteBuffer.() -> Unit = {
             putLong(size(f)).putLong(size(f)).putInt(1).put(0).put(if (f.isDirectory) 1 else 0).putShort(0)
@@ -195,8 +243,11 @@ internal class FakeSmbFiles(private val dir: File) {
             val name = f.name.toByteArray(Charsets.UTF_16LE)
             body((104 + name.size + 7) / 8 * 8) {
                 putInt(0).putInt(0)
-                repeat(4) { putLong(time(f)) }
-                putLong(size(f)).putLong(size(f)).putInt(attributes(f)).putInt(name.size).putInt(0)
+                val tag = tags[rel(f)]
+                val own = linkTime?.takeIf { tag == LINK_TAG }?.let { (it + EPOCH_MS) * 10_000 }
+                repeat(4) { putLong(own ?: time(f)) }
+                val told = if (tag == LINK_TAG) 0 else size(f)
+                putLong(told).putLong(told).putInt(attributes(f) or if (tag != null) LINK else 0).putInt(name.size).putInt((tag ?: 0).toInt())
                 put(0).put(0).put(ByteArray(24)).putShort(0).putLong(0).put(name)
             }
         }
@@ -251,6 +302,12 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val OPEN_REPARSE_POINT = 0x200000
         private const val LINK = 0x400
         private const val READ_ONLY = 0x1
+
+        /** The reparse tags of a symbolic link, of a deduplicated file, and of a file and a folder tiered to a cloud. */
+        const val LINK_TAG = 0xA000000CL
+        const val DEDUPLICATED_TAG = 0x80000013L
+        const val TIERED_TAG = 0x8000001EL
+        const val TIERED_FOLDER_TAG = 0x90000027L
 
         private const val FILE_SYSTEM = 2
         private const val BASIC = 4

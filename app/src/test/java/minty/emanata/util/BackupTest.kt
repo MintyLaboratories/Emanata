@@ -15,10 +15,13 @@ import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.OpdsAddress
 import minty.emanata.net.Share
 import minty.emanata.net.ShareBackup
+import minty.emanata.net.SecretBox
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
+import minty.emanata.testing.whileNotStored
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,6 +72,22 @@ class BackupTest {
         assertTrue(Backup.import(context, json))
         assertEquals(LikenessStore.Row(kept.id, like, "kept.cbz", 5), store.get(kept.id))
         assertNull(store.get(BookId(0x2b)))
+    }
+
+    @Test
+    fun aBackupOfManyLongBooksIsNeverTooLargeToRestore() {
+        val store = LikenessStore(context)
+        store.clear()
+        val books = (1L..2300).map { BookRef(BookId(it), "/books/$it.cbz") }
+        Library(context).setReadMany(books, true)
+        val stems = List(200) { "a long name of a page as scanners give them, volume 01 - p%03d".format(it) }
+        for (b in books) store.put(b.id, Likeness(false, "print", stems), "a.cbz", time = b.id.value)
+        val json = Backup.export(context)
+        store.clear()
+        assertTrue("${json.length} bytes", json.toByteArray().size <= Backup.MAX_BYTES)
+        assertTrue(Backup.import(context, json))
+        assertEquals("the latest opened are kept", stems, store.get(BookId(2300))!!.likeness.stems)
+        store.clear()
     }
 
     @Test
@@ -199,6 +218,16 @@ class BackupTest {
     }
 
     @Test
+    fun aFavoriteFolderNamedLikeABookIsRestored() {
+        val folders = listOf("/books/Volume 1.cbz", "/books/attic")
+        folders.reversed().forEach { Library(context).toggleFavoriteFolder(it) }
+        val json = Backup.export(context)
+        setUp()
+        assertTrue(Backup.import(context, json))
+        assertEquals(folders, Library(context).favorites())
+    }
+
+    @Test
     fun aTypedPasswordBringsSharesToAnotherDeviceAndReadingStoresNothing() {
         val before = ShareStore.defaultBox
         ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
@@ -272,6 +301,85 @@ class BackupTest {
             assertEquals(listOf(share.copy(password = "pw-new")), ShareStore(context).all())
             assertTrue(Backup.import(context, sealed, deviceId = "device-1"))
             assertEquals(listOf(share.copy(password = "pw-new")), ShareStore(context).all())
+        } finally {
+            ShareStore.defaultBox = before
+        }
+    }
+
+    @Test
+    fun aRestoreTellsThatThereWasNoRoomForSettingsOrTheLibrary() {
+        Prefs(context).volumeKeys = true
+        val content = Backup.read(Backup.export(context))!!
+        for (name in listOf("library", "${context.packageName}_preferences")) {
+            // Something to store in each.
+            Prefs(context).volumeKeys = false
+            assertFalse(name, whileNotStored(context, name) { Backup.restore(context, content) })
+            assertTrue(name, Prefs(context).volumeKeys)
+            assertTrue(name, Backup.restore(context, content))
+        }
+    }
+
+    @Test
+    fun aRestoreTellsThatThereWasNoRoomForAShareAndKeepsTheRest() {
+        val before = ShareStore.defaultBox
+        val box = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        ShareStore.defaultBox = box
+        try {
+            val shares = context.getSharedPreferences("shares", Context.MODE_PRIVATE)
+            shares.edit().clear().commit()
+            val a = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+            val b = Share("b2c3d4", "Share B", SharePath("nas.local", 445, "comics", ""), "", "")
+            for (s in listOf(a, b)) ShareStore(context).put(s)
+            Prefs(context).volumeKeys = true
+            val content = Backup.read(Backup.export(context, deviceId = "device-1"))!!
+            fun restored(): Boolean {
+                shares.edit().clear().commit()
+                Prefs(context).volumeKeys = false
+                return Backup.restore(context, content, deviceId = "device-1").also { assertTrue(Prefs(context).volumeKeys) }
+            }
+            assertTrue(restored())
+            assertEquals(listOf(a, b), ShareStore(context).all())
+            shares.edit().clear().commit()
+            assertFalse(whileNotStored(context, "shares", ::restored))
+            assertEquals(emptyList<Share>(), ShareStore(context).all())
+            // Free space has nothing to do with a password that cannot be sealed here.
+            ShareStore.defaultBox = object : SecretBox by box {
+                override fun seal(plain: ByteArray): ByteArray = error("busy")
+            }
+            assertTrue(restored())
+            assertEquals(listOf(b), ShareStore(context).all())
+        } finally {
+            ShareStore.defaultBox = before
+        }
+    }
+
+    /** The keystore may fail for a moment, as while the system updates. */
+    @Test
+    fun aRestoreWhileSecretsCannotBeOpenedKeepsThoseHere() {
+        val before = ShareStore.defaultBox
+        val box = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        var down = false
+        ShareStore.defaultBox = object : SecretBox {
+            override fun seal(plain: ByteArray) = box.seal(plain)
+
+            override fun open(sealed: ByteArray) = if (down) error("busy") else box.open(sealed)
+        }
+        try {
+            context.getSharedPreferences("shares", Context.MODE_PRIVATE).edit().clear().commit()
+            val share = Share("a1b2c3", "Share A", SharePath("nas.local", 445, "books", ""), "user", "pw")
+            val opds = Share("c1", "Books", OpdsAddress(true, "books.example", 443, "/opds/key"), "ann", "pw-o")
+            val store = ShareStore(context)
+            // Before a password was set for it, too.
+            store.put(share.copy(password = ""))
+            val older = Backup.export(context, deviceId = "device-1")
+            for (s in listOf(share, opds)) store.put(s)
+            val backups = listOf(older, Backup.export(context, withPasswords = false), Backup.export(context, deviceId = "elsewhere"))
+            for (json in backups) {
+                down = true
+                assertTrue(Backup.import(context, json, deviceId = "device-1"))
+                down = false
+                assertEquals(listOf(share, opds), store.all())
+            }
         } finally {
             ShareStore.defaultBox = before
         }

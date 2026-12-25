@@ -20,11 +20,11 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
 import minty.emanata.R
+import minty.emanata.data.OpenBooks
 import minty.emanata.data.Thumbs
 import minty.emanata.files.DeviceSpace
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
-import minty.emanata.testing.close
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
@@ -136,8 +136,26 @@ class CleanupActivityTest {
     }
 
     @Test
+    fun aHiddenFolderOpenedItselfIsSearched() {
+        val hidden = File(root, ".vault")
+        for (name in listOf("a", "b")) File(hidden, "$name/Tale.cbz").apply { parentFile!!.mkdirs(); writeBytes(copies[0].readBytes()) }
+        root = hidden
+        val (_, list) = launch()
+        assertEquals(2, list.adapter!!.itemCount)
+        assertEquals(2, list.row(1).findViewById<LinearLayout>(R.id.locations).childCount)
+    }
+
+    @Test
+    fun withNoCopiesKeepOneOfEachIsOff() {
+        copies.drop(1).forEach { assertTrue(it.delete()) }
+        val (activity, _) = launch()
+        assertFalse(activity.findViewById<View>(R.id.cleanup_select).isEnabled)
+    }
+
+    @Test
     fun keepOneOfEachDeletesTheOtherCopies() {
         val (activity, list) = launch()
+        assertTrue(activity.findViewById<View>(R.id.cleanup_select).isEnabled)
         activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
         val delete = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
         assertTrue(delete.isEnabled)
@@ -148,6 +166,68 @@ class CleanupActivityTest {
         assertFalse(copies[2].exists())
         // Nothing left to compare: the group and its header are gone.
         assertEquals(0, list.adapter!!.itemCount)
+        assertFalse(activity.findViewById<View>(R.id.cleanup_select).isEnabled)
+    }
+
+    /** Taps Delete, confirms it and gives what is said of files left. */
+    private fun deleteTold(activity: CleanupActivity): String {
+        ShadowToast.reset()
+        activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+        return ShadowToast.getTextOfLatestToast()
+    }
+
+    /** The list may be old by the time Delete is tapped. */
+    @Test
+    fun theLastCopiesStayWhenTheOneToKeepIsGoneOrAnother() {
+        for (gone in listOf(true, false)) {
+            setUp()
+            val (activity, _) = launch()
+            activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+            if (gone) assertTrue(copies[0].delete()) else copies[0].writeBytes(ByteArray(10))
+            val name = "Tale.cbz"
+            val why = context.getString(if (gone) R.string.file_gone else R.string.file_altered, name)
+            assertEquals(context.getString(R.string.failed_because, "Couldn't delete 2 files", why), deleteTold(activity))
+            assertEquals(listOf(true, true), copies.drop(1).map { it.exists() })
+            controller.close()
+            awaitLeftoverWork()
+        }
+    }
+
+    @Test
+    fun aCopyWrittenAnewSinceItWasFoundStays() {
+        val (activity, _) = launch()
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        copies[1].writeBytes(Random(9).nextBytes(5000))
+        val why = context.getString(R.string.file_altered, "Tale.cbz")
+        assertEquals(context.getString(R.string.failed_because, "Couldn't delete 1 file", why), deleteTold(activity))
+        assertEquals(listOf(true, true, false), copies.map { it.exists() })
+        assertEquals(5000, copies[1].length())
+    }
+
+    @Test
+    fun everyCopyTickedGoes() {
+        val (activity, list) = launch()
+        val places = list.row(1).findViewById<LinearLayout>(R.id.locations)
+        for (i in 0 until places.childCount) places.getChildAt(i).performClick()
+        activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+        confirmDelete(activity)
+        assertEquals(listOf(false, false, false), copies.map { it.exists() })
+    }
+
+    /** As in another window. */
+    @Test
+    fun aBookOpenInTheReaderStays() {
+        val (activity, _) = launch()
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        OpenBooks.opened(copies[1].absolutePath)
+        try {
+            assertEquals(context.getString(R.string.failed_because, "Couldn't delete 1 file", context.getString(R.string.file_in_reader)), deleteTold(activity))
+        } finally {
+            OpenBooks.closed(copies[1].absolutePath)
+        }
+        assertEquals(listOf(true, true, false), copies.map { it.exists() })
     }
 
     @Test

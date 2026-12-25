@@ -24,6 +24,7 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import minty.emanata.R
 import minty.emanata.data.Prefs
@@ -64,6 +65,7 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 
 /** The Theme screen: choosing a preset, previewing it, copying and editing one, all applied at once. */
 @RunWith(RobolectricTestRunner::class)
@@ -659,5 +661,71 @@ class ThemeActivityTest {
         activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
         idleUntil("the outcome told") { ShadowToast.getTextOfLatestToast() != null }
         assertEquals("Couldn't export the theme: Not enough free space", ShadowToast.getTextOfLatestToast())
+    }
+
+    /** As a backup's restore and export do. */
+    @Test
+    fun anExportOrImportThatFailsOnceTheScreenIsMadeAnewSaysSo() {
+        for ((button, told) in listOf(R.id.theme_export to "Couldn't export the theme: Not enough free space", R.id.theme_import to context.getString(R.string.theme_import_failed))) {
+            val controller = open()
+            val activity = controller.get()
+            activity.findViewById<View>(button).performClick()
+            val asked = shadowOf(activity).nextStartedActivityForResult
+            val uri = Uri.parse("content://test.files/Held $button.json")
+            val reached = CountDownLatch(1)
+            val go = CountDownLatch(1)
+            fun hold() {
+                reached.countDown()
+                go.await()
+            }
+            shadowOf(activity.contentResolver).registerOutputStream(uri, object : OutputStream() {
+                override fun write(b: Int) {
+                    hold()
+                    throw IOException("write failed: ENOSPC (No space left on device)")
+                }
+            })
+            shadowOf(activity.contentResolver).registerInputStream(uri, object : InputStream() {
+                override fun read(): Int {
+                    hold()
+                    throw IOException("read failed")
+                }
+            })
+            ShadowToast.reset()
+            activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+            idleUntil("the file reached") { reached.count == 0L }
+            controller.recreate()
+            go.countDown()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals(told, ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test
+    fun turningTheDeviceKeepsTheNameTyped() {
+        val controller = open()
+        fun input() = latestDialog().findViewById<TextInputEditText>(R.id.theme_name_input)!!
+        fun typeAndTurn(button: Int, name: String) {
+            controller.get().findViewById<View>(button).performClick()
+            val before = latestDialog()
+            input().setText(name)
+            controller.recreate()
+            idle()
+            assertFalse(before.isShowing)
+            assertNotSame(before, latestDialog())
+            assertEquals(name, input().text.toString())
+            latestDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle()
+            assertFalse(latestDialog().isShowing)
+        }
+        typeAndTurn(R.id.theme_save_as, "Mine")
+        val mine = ThemeStore(context).current()
+        assertEquals("Mine", mine.name)
+        typeAndTurn(R.id.theme_rename, "Yours")
+        assertEquals(listOf(mine.id to "Yours"), ThemeStore(context).customs().map { it.id to it.name })
+        // Answered, it is not asked again.
+        val last = latestDialog()
+        controller.recreate()
+        idle()
+        assertSame(last, latestDialog())
     }
 }

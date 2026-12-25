@@ -21,10 +21,12 @@ import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileNotStored
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -216,6 +218,44 @@ class FileJobsPackTest {
         assertEquals(old.absolutePath, outcome.path)
         assertEquals(listOf("1.jpg"), names(old))
         assertFalse(library.isFavorite(oldRef.id))
+    }
+
+    /** Neither its mark is left to the new book, nor is it taken from the reader. */
+    @Test
+    fun aFileReplacedIsForgottenThoughSpelledInOtherCase() {
+        val dir = folder("Loose", 1)
+        val old = File(tmp.root, "loose.cbz").apply { writeText("there") }
+        // Told apart here, both would stay.
+        assumeTrue(File(tmp.root, "LOOSE.cbz").exists())
+        val oldRef = ref(old)
+        library.setFavorite(oldRef, true)
+        val plan = plan(dir).copy(replace = true, over = DeviceSpace.stat(File(tmp.root, "Loose.cbz").path))
+        OpenBooks.opened(old.path)
+        try {
+            assertEquals(ChangeRefused.Why.IN_READER, ((pack(plan) as FileWork.Outcome.Failed).error as ChangeRefused).why)
+        } finally {
+            OpenBooks.closed(old.path)
+        }
+        assertEquals("there", old.readText())
+        assertTrue(library.isFavorite(oldRef.id))
+        assertEquals(plan.name, File((pack(plan) as FileWork.Outcome.Done).path!!).name)
+        assertEquals(listOf("1.jpg"), names(old))
+        assertFalse(dir.exists())
+        assertFalse(library.isFavorite(oldRef.id))
+    }
+
+    /** The app may stop right after: the folder then still has all that is kept for it. */
+    @Test
+    fun aFolderStaysWhileItsDataCannotBeStored() {
+        val dir = folder("Loose", 2)
+        library.toggleFavoriteFolder(dir.absolutePath)
+        val outcome = whileNotStored(context, "library") { pack(plan(dir)) } as FileWork.Outcome.Failed
+        assertEquals(FileProblem.Kind.NOT_DELETED to "Loose", (outcome.error as FileProblem).let { it.kind to it.name })
+        assertEquals(emptyList<String>(), outcome.gone)
+        assertEquals(listOf("1.jpg", "2.jpg"), dir.list()!!.sorted())
+        val cbz = File(tmp.root, "Loose.cbz")
+        assertEquals(listOf("1.jpg", "2.jpg"), names(cbz))
+        assertTrue(library.isFavorite(bookId(cbz)))
     }
 
     /** The folder is there again, as from a backup, and makes the same book. */

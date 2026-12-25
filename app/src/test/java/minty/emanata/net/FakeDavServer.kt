@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.net.URLDecoder
 import java.time.Instant
@@ -38,6 +39,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
      */
     @Volatile
     var freshFiles = false
+
+    /** The time told of a file as it is sent, null for none; listings tell its own. */
+    @Volatile
+    var sentTime: (File) -> Long? = { it.lastModified() }
 
     /** Whether listings tell file sizes. */
     @Volatile
@@ -86,6 +91,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
 
     enum class Drop { NONE, BEFORE, AFTER }
 
+    /** Stands around the answering of each request not dropped: may wait, change files before it, or answer otherwise. */
+    @Volatile
+    var around: (RecordedRequest, () -> MockResponse) -> MockResponse = { _, answer -> answer() }
+
     @Volatile
     var password = ""
 
@@ -97,6 +106,17 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
 
     /** Released by [close]: ends a [spinUp] hold. */
     private val closing = CountDownLatch(1)
+
+    /** The status listings tell of files and folders instead of anything about them, by name, as of ones the server may not read. */
+    val unread = ConcurrentHashMap<String, Int>()
+
+    /** Whether the server answers for one of [unread] alone as in its folder's listing. */
+    @Volatile
+    var unreadAlone = false
+
+    /** Ends each folder's listing with a 507 for the folder itself, as servers do that list only part of it. */
+    @Volatile
+    var cutsShort = false
 
     /** Status codes to answer with instead, by path below [prefix]. */
     val errors = ConcurrentHashMap<String, Int>()
@@ -122,7 +142,12 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
                 }
                 val lost = drop(request)
                 if (lost == Drop.BEFORE) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
-                val answer = answer(request)
+                // Thrown, it would leave the client waiting for an answer.
+                val answer = try {
+                    around(request) { answer(request) }
+                } catch (e: IOException) {
+                    MockResponse().setResponseCode(500)
+                }
                 return if (lost == Drop.AFTER) MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) else answer
             }
         }
@@ -169,16 +194,19 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
         val body = request.body.readUtf8()
         val xml = StringBuilder("""<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">""")
         val self = if (file.isDirectory) raw.trimEnd('/') + "/" else raw
-        xml.append(entry(self, file, body))
+        xml.append(unread[file.name]?.takeIf { unreadAlone }?.let { failed(self, it) } ?: entry(self, file, body))
         if (request.getHeader("Depth") == "1" && file.isDirectory) {
             for (child in file.listFiles()!!.sortedBy { it.name }) {
                 val href = self + encode(child.name) + if (child.isDirectory) "/" else ""
-                xml.append(entry(href, child, body))
+                xml.append(unread[child.name]?.let { failed(href, it) } ?: entry(href, child, body))
             }
+            if (cutsShort) xml.append("<D:response><D:href>$self</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status></D:response>")
         }
         xml.append("</D:multistatus>")
         return MockResponse().setResponseCode(207).setHeader("Content-Type", "application/xml; charset=utf-8").setBody(xml.toString())
     }
+
+    private fun failed(href: String, status: Int) = "<D:response><D:href>$href</D:href><D:status>HTTP/1.1 $status Failed</D:status></D:response>"
 
     private fun entry(href: String, file: File, asked: String): String {
         val props = StringBuilder()
@@ -197,22 +225,24 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
         if (!file.isFile) return MockResponse().setResponseCode(404)
         val length = file.length()
         val etag = (if (freshFiles) "W/" else "") + "\"$length-${file.lastModified()}\""
-        val modified = HTTP_DATE.format(Instant.ofEpochMilli(file.lastModified()))
+        val modified = sentTime(file)?.let { HTTP_DATE.format(Instant.ofEpochMilli(it)) }
         // A range of another version than If-Range names: the whole file instead.
         val range = request.getHeader("Range")?.takeIf { ranges && request.getHeader("If-Range").let { it == null || it == etag && !freshFiles } }
             ?.removePrefix("bytes=")?.split('-')
-        if (range == null) return paced(MockResponse().setResponseCode(200).setHeader("ETag", etag).setHeader("Last-Modified", modified).setBody(slice(file, 0, length)))
+        if (range == null) return paced(MockResponse().setResponseCode(200).setHeader("ETag", etag).modified(modified).setBody(slice(file, 0, length)))
         val from = range[0].toLong()
         if (from >= length) return MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */$length")
         val to = minOf(range[1].toLongOrNull() ?: (length - 1), length - 1)
         return paced(
             MockResponse().setResponseCode(206)
                 .setHeader("ETag", etag)
-                .setHeader("Last-Modified", modified)
+                .modified(modified)
                 .setHeader("Content-Range", "bytes $from-$to/$length")
                 .setBody(slice(file, from, to - from + 1))
         )
     }
+
+    private fun MockResponse.modified(date: String?): MockResponse = if (date == null) this else setHeader("Last-Modified", date)
 
     private fun change(request: RecordedRequest, file: File): MockResponse {
         val code = when (request.method) {
@@ -224,6 +254,7 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
             "PUT" -> when {
                 !overwrites && request.getHeader("If-None-Match") == "*" && file.exists() -> 412
                 file.isDirectory -> 405
+                !file.parentFile!!.isDirectory -> 409
                 else -> {
                     file.writeBytes(request.body.readByteArray())
                     201

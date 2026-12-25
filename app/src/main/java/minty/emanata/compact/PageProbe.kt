@@ -25,14 +25,15 @@ enum class PageForm {
 object PageProbe {
     /**
      * The form of [bytes]: [PageForm.LOSSLESS] for a still PNG of at most 8 bits per
-     * sample, a BMP, a TIFF that decodes exactly ([Tiff.exact]) and a still lossless WebP.
+     * sample, a BMP, a TIFF that decodes exactly ([Tiff.exact]) and a still lossless WebP its
+     * EXIF data does not turn, which its pixels alone would not tell.
      */
     fun formOf(bytes: ByteArray): PageForm = when (ImageKind.sniff(bytes)) {
         ImageKind.JPEG -> PageForm.JPEG
         ImageKind.PNG -> if (pngPlain(bytes)) PageForm.LOSSLESS else PageForm.OTHER
         ImageKind.BMP -> PageForm.LOSSLESS
         ImageKind.TIFF -> if (Tiff.exact(Tiff.ByteInput(bytes))) PageForm.LOSSLESS else PageForm.OTHER
-        ImageKind.WEBP -> if (webpLossless(bytes)) PageForm.LOSSLESS else PageForm.OTHER
+        ImageKind.WEBP -> if (webpLossless(bytes) && ImageHeaders.webpOrientation(bytes) <= 1) PageForm.LOSSLESS else PageForm.OTHER
         ImageKind.JXL -> PageForm.JXL
         else -> PageForm.OTHER
     }
@@ -127,16 +128,24 @@ object PageProbe {
     private fun bmpWhole(b: ByteArray): Boolean {
         if (b.size < 26) return false
         val start = le32(b, 10).toLong() and 0xFFFFFFFFL
-        // OS/2's header: sizes of 16 bits, never compressed.
-        val old = le32(b, 14) == 12
+        val old = bmpOld(b)
         if (!old && b.size < 38) return false
-        fun le16(at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
-        val width = (if (old) le16(18) else le32(b, 18)).toLong()
-        val height = Math.abs((if (old) le16(20) else le32(b, 22)).toLong())
-        val bits = le16(if (old) 24 else 28)
+        val (width, height) = bmpSize(b) ?: return false
+        val bits = le16(b, if (old) 24 else 28)
+        // OS/2's is never compressed.
         val packed = !old && le32(b, 30) !in BMP_PLAIN
-        val data = if (packed) le32(b, 34).toLong() and 0xFFFFFFFFL else (width * bits + 31) / 32 * 4 * height
+        val data = if (packed) le32(b, 34).toLong() and 0xFFFFFFFFL else (width.toLong() * bits + 31) / 32 * 4 * height
         return start + data <= b.size
+    }
+
+    /** True for a BMP with OS/2's header, its sizes of 16 bits. */
+    private fun bmpOld(b: ByteArray): Boolean = le32(b, 14) == BMP_OLD_HEADER
+
+    /** Width and height of BMP [b], stored bottom up or top down; null when it is cut short. */
+    private fun bmpSize(b: ByteArray): IntArray? = when {
+        b.size < 26 -> null
+        bmpOld(b) -> intArrayOf(le16(b, 18), le16(b, 20))
+        else -> intArrayOf(le32(b, 18), Math.abs(le32(b, 22)))
     }
 
     /** True when JPEG [b] has an end marker after its first scan starts; also when its segments are not as a JPEG's. */
@@ -178,7 +187,7 @@ object PageProbe {
         ImageKind.PNG -> ImageHeaders.pngSize(bytes)
         ImageKind.JPEG -> ImageHeaders.jpegSize(bytes)
         ImageKind.JXL -> ImageHeaders.jxlSize(bytes)
-        ImageKind.BMP -> if (bytes.size >= 26) intArrayOf(le32(bytes, 18), Math.abs(le32(bytes, 22))) else null
+        ImageKind.BMP -> bmpSize(bytes)
         ImageKind.WEBP -> webpSize(bytes)
         ImageKind.TIFF -> runCatching { Tiff.page(Tiff.ByteInput(bytes)).let { intArrayOf(it.width, it.height) } }.getOrNull()
         ImageKind.JP2 -> Jp2.size(bytes)
@@ -329,8 +338,13 @@ object PageProbe {
 
     private fun be16(b: ByteArray, at: Int): Int = ((b[at].toInt() and 0xFF) shl 8) or (b[at + 1].toInt() and 0xFF)
 
+    private fun le16(b: ByteArray, at: Int): Int = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
+
     private fun le32(b: ByteArray, at: Int): Int =
         (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8) or ((b[at + 2].toInt() and 0xFF) shl 16) or ((b[at + 3].toInt() and 0xFF) shl 24)
+
+    /** The length of a BMP's header as OS/2 1.x writes it. */
+    private const val BMP_OLD_HEADER = 12
 
     /** BMP compressions of rows stored at full length: none, and with bit masks. */
     private val BMP_PLAIN = setOf(0, 3, 6)

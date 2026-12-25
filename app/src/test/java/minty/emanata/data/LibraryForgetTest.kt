@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.reader.Adjustments
 import minty.emanata.testing.bookId
+import minty.emanata.testing.toggleFavorite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -133,5 +134,17 @@ class LibraryForgetTest {
         library.seen(BookRef(ref.id, "/elsewhere/one.cbz"))
         assertEquals(mapOf(ref.id to 300L), library.sizes())
         assertEquals("/elsewhere/one.cbz", library.pathOf(ref.id))
+    }
+
+    @Test
+    fun aBookSavedAgainInPlaceNotesItsSizeOnceKnown() {
+        val file = File(tmp.newFolder("Series"), "one.cbz").apply { writeBytes(ByteArray(300) { it.toByte() }) }
+        val id = BookIds.peek(file)
+        fun read(page: Int) = library.addHistory(HistoryItem(file.absolutePath, file.name, page, 9, page.toLong(), id))
+        read(1)
+        assertEquals(emptyMap<BookId, Long>(), library.sizes())
+        assertEquals(id, bookId(file))
+        read(2)
+        assertEquals(mapOf(id to 300L), library.sizes())
     }
 }

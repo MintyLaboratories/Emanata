@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.snackbar.Snackbar
 import minty.emanata.R
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
@@ -33,8 +34,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
+import java.lang.ref.WeakReference
 
 /** The library's offer to update the files of books whose direction was changed in the reader. */
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +132,30 @@ class DirectionOffersTest {
         DirectionOffers.changed(book)
         back()
         assertTrue(list.note() != null)
+    }
+
+    @Test
+    fun anOfferWaitingBehindAnotherNoteOutlivesACollection() {
+        val book = book("Book.cbz")
+        val list = launch()
+        Snackbar.make(list.findViewById(R.id.recycler), "Before", Snackbar.LENGTH_INDEFINITE).show()
+        idleUntil("the note before") { list.note() == "Before" }
+        // Frames come only as the clock is moved on, so the note before stays while it slides out.
+        ShadowChoreographer.setPaused(true)
+        DirectionOffers.changed(book)
+        back()
+        assertTrue(DirectionOffers.pending().isEmpty())
+        // One frame: messages waiting for it, which hold the new note's views, run.
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+        collect()
+        assertEquals("Before", list.note())
+        idleUntil("the offer", step = { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)) }) { list.note() == "The file “Book.cbz” still says “Left to right”" }
+    }
+
+    /** Collects what nothing holds: done once an object only weakly held is gone. */
+    private fun collect() {
+        val gone = WeakReference(Any())
+        idleUntil("a collection") { System.gc(); gone.get() == null }
     }
 
     @Test

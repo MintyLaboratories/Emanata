@@ -33,9 +33,9 @@ object DavXml {
         val quotaUsed: Long = -1
     )
 
-    /** The resources a multi-status document lists, leaving out ones answered with an error status. One with a document type fails. */
-    fun parse(input: InputStream): List<Entry> {
-        val handler = Handler()
+    /** The resources a multi-status document lists, leaving out ones answered with an error status, whose href and status [unread] hears. One with a document type fails. */
+    fun parse(input: InputStream, unread: (href: String, status: Int) -> Unit = { _, _ -> }): List<Entry> {
+        val handler = Handler(unread)
         Sax.parse(InputSource(input), handler, namespaces = true)
         return handler.entries
     }
@@ -50,14 +50,10 @@ object DavXml {
             .coerceAtLeast(0L)
     }
 
-    /** True for an HTTP status line saying 2xx, or none at all. */
-    private fun ok(status: String?): Boolean {
-        if (status == null) return true
-        val code = status.trim().split(' ').getOrNull(1)?.toIntOrNull() ?: return true
-        return code in 200..299
-    }
+    /** The code of an HTTP status line saying other than 2xx; null for one saying that, or none at all. */
+    private fun error(status: String?): Int? = status?.trim()?.split(' ')?.getOrNull(1)?.toIntOrNull()?.takeIf { it !in 200..299 }
 
-    private class Handler : DefaultHandler() {
+    private class Handler(private val unread: (href: String, status: Int) -> Unit) : DefaultHandler() {
         val entries = ArrayList<Entry>()
 
         private val text = StringBuilder()
@@ -129,7 +125,7 @@ object DavXml {
                 "quota-used-bytes" -> if (inPropstat) groupQuotaUsed = value.toLongOrNull() ?: -1
                 "propstat" -> {
                     inPropstat = false
-                    if (ok(groupStatus)) {
+                    if (error(groupStatus) == null) {
                         collection = collection || groupCollection
                         if (groupSize >= 0) size = groupSize
                         if (groupModified > 0) modified = groupModified
@@ -140,9 +136,9 @@ object DavXml {
                 }
                 "response" -> {
                     val h = href
-                    if (h != null && ok(responseStatus)) {
-                        entries += Entry(h, collection, size, modified, created, quotaAvailable, quotaUsed)
-                    }
+                    val error = error(responseStatus)
+                    if (error != null) unread(h.orEmpty(), error)
+                    else if (h != null) entries += Entry(h, collection, size, modified, created, quotaAvailable, quotaUsed)
                 }
             }
             text.setLength(0)

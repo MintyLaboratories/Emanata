@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.data.BookIds
 import minty.emanata.data.EntryType
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.RemoteChannel
@@ -90,14 +91,26 @@ object PageSources {
         local ?: return null
         val kind = ArchiveKind.detect(local)
         if (kind == null || kind == ArchiveKind.PDF) return null
-        val reader = ArchiveReader.open(local, charsetName, kind) ?: return null
+        var opened: Opened? = null
+        val reader = ArchiveReader.open(local, charsetName, kind) { opened = Opened(file as RemoteFile, it) } ?: return null
         val nested = NestedArchives(NestedArchives.dirIn(cacheDir), charsetName)
-        return ArchiveSource(reader, NestedArchives.keyOf(file), nested).use { it.pageKeys }
+        return ArchiveSource(reader, opened?.key() ?: NestedArchives.keyOf(file), nested).use { it.pageKeys }
+    }
+
+    /** Share file [file] just opened, by its server [modified] then: what is kept of it goes by how it is listed now, as finding its ID may tell of another put in its place since. */
+    private class Opened(val file: RemoteFile, modified: Long) {
+        val stat = file.stat()
+
+        /** When a catalog's book was modified, as its list may not tell that its file was replaced; null on other shares. */
+        val version = modified.takeIf { it > 0 && Remotes.isCatalog(file.path) }
+
+        /** What its inner archives are keyed by. Blocking: an unseen file is read. */
+        fun key(): String = (if (stat == null) NestedArchives.keyOf(file) else BookIds.keyOf(file, stat)) + version?.let { "\n$it" }.orEmpty()
     }
 
     /** [source] leaving page previews under [cacheDir] ([PreviewingSource]). */
     private fun previewing(file: File, cacheDir: File, source: PageSource): PageSource =
-        PreviewingSource(source, PreviewStore(PreviewStore.dirIn(cacheDir)), PreviewStore.bookId(file))
+        PreviewingSource(source, PreviewStore(PreviewStore.dirIn(cacheDir)), source.bookKey ?: PreviewStore.bookId(file))
 
     private fun openRaw(
         file: File,
@@ -112,7 +125,7 @@ object PageSources {
     ): PageSource {
         val type = Formats.typeOf(file.name)
         if (file is RemoteFile && (type == EntryType.IMAGE || type == EntryType.PDF || type == EntryType.ARCHIVE)) {
-            RemoteCache.cached(file, cacheDir)?.let { return local(it, file, charsetName, nested, pageLimit) }
+            RemoteCache.cached(file, cacheDir)?.let { copy -> ofCopy(copy, file, charsetName, nested, pageLimit)?.let { return it } }
             if (Remotes.isCatalog(file.path)) catalogBook(file, charsetName, cacheDir, nested, pageLimit, sampled)?.let { return FarSource(it) }
             if (type == EntryType.PDF && !fetchWhole) throw IOException("Not fetched: ${file.name}")
             // From a server sending files only whole, even sniffing a book's first bytes starts a whole download.
@@ -124,7 +137,7 @@ object PageSources {
             if (kind == ArchiveKind.PDF && !fetchWhole) throw IOException("Not fetched: ${file.name}")
             if (type == EntryType.IMAGE || kind == ArchiveKind.PDF) {
                 val copy = RemoteCache.fetch(file, cacheDir, fetch.canceled, fetch.progress)
-                return local(copy, file, charsetName, nested, pageLimit)
+                return ofCopy(copy, file, charsetName, nested, pageLimit) ?: throw IOException("Not kept: ${file.name}")
             }
             return inPlace(file, charsetName, cacheDir, nested, pageLimit, kind ?: throw IOException("Unsupported archive: ${file.name}"), streamSolid, sampled)
                 .let { if (Remotes.isCatalog(file.path)) FarSource(it) else it }
@@ -177,20 +190,26 @@ object PageSources {
         streamSolid: Boolean,
         sampled: Boolean
     ): PageSource {
-        val opened = ArchiveReader.open(file, charsetName, kind, sampled) ?: throw IOException("Unsupported archive: ${file.name}")
-        val reader = if (opened.randomAccess) {
-            opened
+        lateinit var opened: Opened
+        val archive = ArchiveReader.open(file, charsetName, kind, sampled) { opened = Opened(file, it) } ?: throw IOException("Unsupported archive: ${file.name}")
+        val reader = if (archive.randomAccess) {
+            archive
         } else {
             if (!streamSolid) {
-                runCatching { opened.close() }
+                runCatching { archive.close() }
                 throw IOException("Not streamed: ${file.name}")
             }
-            val pages = RemoteCache.pagesOf(file, cacheDir)
-            ExtractingReader(opened, pages) { RemoteCache.release(pages, cacheDir) }
+            val pages = RemoteCache.pagesOf(file, cacheDir, opened.version, opened.stat)
+            ExtractingReader(archive, pages) { RemoteCache.release(pages, cacheDir) }
         }
         // Failing, the source closes the reader.
-        return ArchiveSource(reader, NestedArchives.keyOf(file), nested, pageLimit)
+        return ArchiveSource(reader, opened.key(), nested, pageLimit)
     }
+
+    /** Opens [copy], the local copy of [book]; an image's is held until closed ([RemoteCache.held]), null when it is gone already. */
+    private fun ofCopy(copy: File, book: File, charsetName: String, nested: NestedArchives, pageLimit: Int): PageSource? =
+        if (Formats.typeOf(copy.name) != EntryType.IMAGE) local(copy, book, charsetName, nested, pageLimit)
+        else RemoteCache.held(copy)?.let { held -> ImageSource(copy, held::close) }
 
     /** Opens [file], which is [book] or its local copy; nested copies are keyed by [book]. */
     private fun local(file: File, book: File, charsetName: String, nested: NestedArchives, pageLimit: Int): PageSource =

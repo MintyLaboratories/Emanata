@@ -10,13 +10,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
 /** Books open in the reader keep their files, and a file taking a book's place never holds up who only tells one open. */
 class OpenBooksTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
     private val dir = File("shelf").absolutePath
     private val book = File(dir, "Book.cbz").path
     private val other = File(dir, "Other.cbz").path
@@ -58,6 +63,40 @@ class OpenBooksTest {
             work.join()
             OpenBooks.closed(book)
         }
+    }
+
+    @Test
+    fun aFolderWithAnOpenBookAnywhereBelowIsNotTakenAway() {
+        val above = File("shelf").absoluteFile.parent!!
+        OpenBooks.opened(book)
+        for (path in listOf(book, dir, above)) {
+            assertEquals(ChangeRefused.Why.IN_READER, assertThrows(ChangeRefused::class.java) { OpenBooks.unlessOpenUnder(listOf(other, path)) { } }.why)
+        }
+        assertEquals(1, OpenBooks.unlessOpenUnder(listOf(other, dir + "2")) { 1 })
+        OpenBooks.closed(book)
+        assertEquals(2, OpenBooks.unlessOpenUnder(listOf(above)) { 2 })
+    }
+
+    @Test
+    fun aFileFollowedIsUnsureAfterEachAttemptUntilFoundTheSame() {
+        val file = tmp.newFile("Book.cbz").apply { writeText("one") }
+        val watch = OpenBooks.watch(file)
+        watch.look()
+        OpenBooks.unlessOpen(other) { }
+        assertFalse(watch.isUnsure)
+        OpenBooks.unlessOpenIn(file.parent!!) { assertTrue(OpenBooks.isPlacing(file.path)) }
+        assertTrue(watch.isUnsure)
+        assertTrue(watch.isSame())
+        assertFalse(watch.isUnsure)
+        assertThrows(IllegalStateException::class.java) { OpenBooks.unlessOpen(file.path) { file.writeText("other"); error("lost") } }
+        assertTrue(watch.isUnsure)
+        assertFalse(watch.isSame())
+        assertTrue(watch.isUnsure)
+        watch.look()
+        assertFalse(watch.isUnsure)
+        OpenBooks.unlessOpenUnder(listOf(file.path)) { assertTrue(file.delete()) }
+        assertFalse(watch.isSame())
+        assertTrue(watch.isUnsure)
     }
 
     @Test

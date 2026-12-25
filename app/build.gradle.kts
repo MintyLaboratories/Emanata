@@ -167,6 +167,8 @@ android {
         // Test JVMs in parallel: -PtestForks (default 2). A run past -PtestTimeoutMin minutes (default 30)
         // fails instead of hanging.
         unitTests.all {
+            // Longer searches of RandomLibraryDataTest, as -Demanata.library.runs=500.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.library.").get())
             it.maxHeapSize = providers.gradleProperty("testHeap").getOrElse("2g")
             it.forkEvery = 100
             it.maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
@@ -177,6 +179,16 @@ android {
             it.jvmArgs("-XX:-UseThreadPriorities")
             // conscrypt and Robolectric's native runtime call System::load: allowed, not warned of (a later JDK blocks it).
             it.jvmArgs("--enable-native-access=ALL-UNNAMED")
+            // Longer searches of RandomScreensTest, as -Demanata.screens.minutes=13.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.screens.").get())
+            // Longer searches of RandomFileOperationsTest, as -Demanata.files.runs=500.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.files.").get())
+            // Longer searches of ViewerActivityRandomReadingTest, as -Demanata.reading.minutes=13.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.reading.").get())
+            // Longer searches of RandomShareReadingTest, as -Demanata.shares.runs=500.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.shares.").get())
+            // Longer searches of RandomConversionsTest, as -Demanata.conversions.minutes=13.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.conversions.").get())
         }
     }
 

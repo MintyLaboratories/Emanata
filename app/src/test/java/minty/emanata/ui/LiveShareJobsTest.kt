@@ -17,7 +17,6 @@ import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
-import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.ShareUpload
 import minty.emanata.meta.BookMetadata
@@ -123,6 +122,7 @@ internal class LiveShareJobsTest(private val server: LiveServer) {
     /** [fs], each call told to [step] before it is made. */
     private inner class Told(private val fs: RemoteFs) : RemoteFs by fs {
         override fun list(path: String) = step("list").let { fs.list(path) }
+        override fun list(path: String, unread: (name: String) -> Unit) = step("list").let { fs.list(path, unread) }
         override fun stat(path: String) = step("stat").let { fs.stat(path) }
         override fun isLink(path: String) = step("link").let { fs.isLink(path) }
         override fun open(path: String): RemoteInput = step("open").let { fs.open(path) }

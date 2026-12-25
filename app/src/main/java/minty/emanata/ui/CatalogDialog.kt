@@ -1,10 +1,10 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
 import android.util.Log
-import android.view.LayoutInflater
 import android.view.View
 import android.view.autofill.AutofillManager
 import android.widget.CompoundButton
@@ -49,12 +49,13 @@ class CatalogDialog : DialogFragment() {
     /** Set once "Clear password" was tapped. */
     private var clearing = false
 
+    @SuppressLint("InflateParams") // A dialog's content has no parent yet.
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val store = ShareStore(context)
         val previous = previous(store)
         clearing = savedInstanceState?.getBoolean(STATE_CLEARING) == true
-        form = LayoutInflater.from(context).inflate(R.layout.dialog_catalog, null)
+        form = layoutInflater.inflate(R.layout.dialog_catalog, null)
         if (savedInstanceState == null && previous != null) {
             field(R.id.catalog_name).setText(previous.name)
             field(R.id.catalog_user).setText(previous.user)
@@ -176,7 +177,7 @@ class CatalogDialog : DialogFragment() {
                         dismissAllowingStateLoss()
                     }.onFailure {
                         Log.w(TAG, "Storing the catalog failed", it)
-                        passwordLayout.error = getString(R.string.share_save_failed)
+                        passwordLayout.error = getString(ShareDialog.notSaved(it))
                     }
                 }
             }

@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.text.TextRunShaper
 import android.os.Environment
 import android.os.Looper
 import android.util.TypedValue
@@ -37,6 +38,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ToolbarButton
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.Texts
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.UiFont
 import org.junit.After
@@ -166,6 +168,29 @@ class UiFontTest {
         }
     }
 
+    /** The languages shipped, letter by letter, in each weight: the narrow font's own, but Hangul, kana and Han the system's, and nowhere a box. */
+    @Test
+    fun everyLetterOfTheShippedLanguagesShows() {
+        val symbols = "→⋮".map { it.toString() }
+        val wrong = ArrayList<String>()
+        for (folder in File("src/main/res").listFiles { f -> f.name.startsWith("values-") && File(f, "strings.xml").exists() }!!) {
+            val letters = Texts.of(folder).all.values.flatMap { it.forms.values }.joinToString("").codePoints().toArray().distinct().map { String(Character.toChars(it)) }.filter { it.isNotBlank() }
+            assertTrue("${folder.name}: ${letters.size}", letters.size > 50)
+            for ((weight, face) in listOf("regular" to font(R.font.narrow), "medium" to font(R.font.narrow_medium), "bold" to font(R.font.narrow, Typeface.BOLD))) {
+                val paint = Paint().apply { typeface = face; textSize = 20f }
+                for (letter in letters) {
+                    val shaped = TextRunShaper.shapeTextRun(letter, 0, letter.length, 0, letter.length, 0f, 0f, false, paint)
+                    val glyphs = 0 until shaped.glyphCount()
+                    if (glyphs.isEmpty() || glyphs.any { shaped.getGlyphId(it) == 0 }) wrong += "${folder.name}: $letter has no glyph in $weight"
+                    val eastAsian = Character.UnicodeScript.of(letter.codePointAt(0)) in EAST_ASIAN || letter[0] in '\u3000'..'\u30FF' || letter[0] in '\uFF00'..'\uFFEF'
+                    // The system's fonts are files; the app's own is read from its resources.
+                    if (!eastAsian && letter !in symbols && glyphs.any { shaped.getFont(it).file != null }) wrong += "${folder.name}: $letter is not narrow in $weight"
+                }
+            }
+        }
+        assertEquals(wrong.joinToString("\n"), 0, wrong.size)
+    }
+
     // ------------------------------------------------------------------ which font
 
     @Test
@@ -267,7 +292,9 @@ class UiFontTest {
         for (field in R.layout::class.java.fields) {
             val root = FrameLayout(activity)
             try {
-                activity.layoutInflater.inflate(field.getInt(null), root, true)
+                // A dialog's title takes its style from the dialog's theme.
+                val on = if (field.name == "abc_alert_dialog_title_material") ContextThemeWrapper(activity, R.style.ThemeOverlay_Emanata_Dialog_Alert) else activity
+                activity.layoutInflater.cloneInContext(on).inflate(field.getInt(null), root, true)
             } catch (e: Exception) {
                 strays += "${field.name} not inflated: $e"
                 continue
@@ -482,6 +509,8 @@ class UiFontTest {
     }
 
     private companion object {
+        val EAST_ASIAN = setOf(Character.UnicodeScript.HANGUL, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HAN)
+
         const val SAMPLE = "Hamburgefonstiv 0123"
     }
 }

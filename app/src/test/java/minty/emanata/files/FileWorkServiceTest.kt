@@ -189,6 +189,31 @@ class FileWorkServiceTest {
         assertFalse(heldAfter(FileWork.Kind.COMPACT, FileWorkService.WAKE_MS + 1_000))
     }
 
+    /** What Cancel in the notification of [service] sends. */
+    private fun cancelOf(service: FileWorkService): Intent = shadowOf(shadowOf(service).lastForegroundNotification.actions.single().actionIntent).savedIntent
+
+    @Test
+    fun cancelTappedAsTheNextOperationStartsLeavesThatAlone() {
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "one.cbz") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val next = FileWork.start(FileWork.Kind.COPY, "two.cbz") { p ->
+            go.acquire()
+            if (p.alive) FileWork.Outcome.Done(null) else throw java.util.concurrent.CancellationException()
+        }
+        awaitUntil("the first") { FileWork.current?.name == "one.cbz" }
+        val controller = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1)
+        val cancel = cancelOf(controller.get())
+        go.release()
+        awaitUntil("the second") { FileWork.current?.id == next }
+        controller.withIntent(cancel).startCommand(0, 2)
+        go.release()
+        awaitUntil("both ended") { !FileWork.busy }
+        assertEquals(FileWork.Outcome.Done(null), FileWork.operations.value.last().outcome)
+    }
+
     @Test
     fun cancelFromTheNotificationCancelsTheOperation() {
         FileWork.start(FileWork.Kind.COPY, "big.cbz") { p ->
@@ -196,7 +221,7 @@ class FileWorkServiceTest {
             throw java.util.concurrent.CancellationException()
         }
         val controller = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1)
-        controller.withIntent(Intent(context, FileWorkService::class.java).setAction("cancel")).startCommand(0, 2)
+        controller.withIntent(cancelOf(controller.get())).startCommand(0, 2)
         idleUntil("the operation to end") { FileWork.operations.value.firstOrNull()?.outcome != null }
         assertEquals(FileWork.Outcome.Canceled(), FileWork.operations.value.firstOrNull()?.outcome)
     }
@@ -205,6 +230,21 @@ class FileWorkServiceTest {
     fun aServiceStartedAfterTheOperationEndedStopsAtOnce() {
         val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
         assertTrue(shadowOf(service).isStoppedBySelf)
+    }
+
+    /** Android ends an app that stops a service whose newest start is still to be answered: it is told which start was. */
+    @Test
+    fun itStopsOnlyForTheStartsItHeardOf() {
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "big.cbz") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val controller = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1)
+        controller.withIntent(Intent(context, FileWorkService::class.java)).startCommand(0, 7)
+        go.release()
+        idleUntil("the service to stop itself") { shadowOf(controller.get()).isStoppedBySelf }
+        assertEquals(7, shadowOf(controller.get()).stopSelfId)
     }
 
     @Test
@@ -219,5 +259,45 @@ class FileWorkServiceTest {
         assertReturnsToTheLibrary(shadowOf(service).lastForegroundNotification!!)
         go.release()
         idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+    }
+
+    @Test
+    fun whatChangesRightAfterAnUpdateShowsOnceItsTimeComes() {
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        fun shown() = notifications.allNotifications.last().extras
+        val next = Semaphore(0)
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.MOVE, "one.cbz", count = 2) { p ->
+            p.item("one.cbz", 0, 2)
+            next.acquire()
+            // Tells nothing more until it is done, as a rename or a server's own copy.
+            p.item("two.cbz", 1, 2)
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val waiting = FileWork.start(FileWork.Kind.DELETE, "three.cbz") { FileWork.Outcome.Done(null) }
+        awaitUntil("the first item") { FileWork.current?.count == 2 }
+        val before = FileWork.clock
+        val now = FileWork.clock()
+        FileWork.clock = { now }
+        try {
+            val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(shown().getCharSequence(android.app.Notification.EXTRA_SUB_TEXT))
+            next.release()
+            awaitUntil("the second item") { FileWork.current?.name == "two.cbz" }
+            FileWork.cancel(waiting)
+            FileWork.acknowledge(waiting)
+            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+            assertEquals("two.cbz (2 of 2)", shown().getString(android.app.Notification.EXTRA_TEXT))
+            assertEquals(null, shown().getCharSequence(android.app.Notification.EXTRA_SUB_TEXT))
+            go.release()
+            idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+        } finally {
+            FileWork.clock = before
+            next.release()
+            go.release()
+        }
     }
 }

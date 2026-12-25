@@ -94,11 +94,6 @@ class ListActivityNarrowTest {
 
     private fun library(qualifiers: String, fontScale: Float = 1f): ListActivity = screen(qualifiers, fontScale).get()
 
-    private fun ActivityController<ListActivity>.close() {
-        pause().stop().destroy()
-        awaitLeftoverWork()
-    }
-
     private fun ListActivity.toolbar() = findViewById<MaterialToolbar>(R.id.toolbar)
 
     private fun ListActivity.buttons(): List<Int> =

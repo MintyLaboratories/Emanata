@@ -80,8 +80,8 @@ class WebClient(
     /** An answer longer than its limit. */
     class TooLong(max: Long) : IOException("Longer than $max bytes")
 
-    /** What a server sent: [input], up to the limit, from [url] after redirects, of [type] as it says. */
-    class Body(val url: HttpUrl, val type: String, val input: InputStream)
+    /** What a server sent: [input], up to the limit, from [url] after redirects. */
+    class Body(val url: HttpUrl, val input: InputStream)
 
     /** [url] at [site] when it is on the site's own host by another scheme or port, else as it is. */
     fun atHome(url: HttpUrl): HttpUrl =
@@ -211,7 +211,7 @@ class WebClient(
             if (!response.isSuccessful) throw failure(response)
             val body = response.body ?: throw IOException("Empty answer")
             if (body.contentLength() > max) throw TooLong(max)
-            block(Body(response.request.url, body.contentType()?.toString().orEmpty(), Capped(body.byteStream(), max, response.request.url)))
+            block(Body(response.request.url, Capped(body.byteStream(), max, response.request.url)))
         }
     }
 

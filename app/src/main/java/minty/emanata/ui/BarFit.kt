@@ -18,4 +18,8 @@ internal object BarFit {
         val scale = ((width - gap) / name).coerceAtMost(1f)
         return Fit(width, if (scale < LEAST / textScale) 0f else scale)
     }
+
+    /** How wide [name] runs on two lines, broken at the best of [breaks]; on one where it has none. [measure] is a text's width. */
+    fun twoLines(name: String, breaks: List<Int>, measure: (String) -> Float): Float =
+        breaks.minOfOrNull { maxOf(measure(name.take(it).trimEnd()), measure(name.drop(it))) } ?: measure(name)
 }

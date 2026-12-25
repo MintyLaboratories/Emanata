@@ -1,5 +1,7 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
+import android.content.Context
 import android.text.InputType
 import android.text.StaticLayout
 import android.text.TextPaint
@@ -18,6 +20,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.catalog.CatalogDownloads
@@ -101,8 +104,17 @@ internal class FileActions(
     /** True while a planning of an operation started here still runs. */
     internal val busy: Boolean get() = planning.any { !it.isCompleted }
 
+    /** For what was confirmed: ends with its work, not with the screen. */
+    private val confirmed = CoroutineScope(SupervisorJob() + AppDispatchers.main)
+
     /** Runs [block] on the screen's scope, kept in [launched]. */
     private fun launchPlan(block: suspend CoroutineScope.() -> Unit): Job = activity.lifecycleScope.launch(block = block).also { planning += it }
+
+    /** [launchPlan] for what was confirmed already: gone through with though the screen closes or is made anew before or meanwhile, up to a question ([asks]). */
+    private fun launchConfirmed(block: suspend CoroutineScope.() -> Unit): Job = confirmed.launch(block = block).also { planning += it }
+
+    /** Whether the screen is still there to ask on. */
+    private val asks: Boolean get() = !activity.isDestroyed
 
     /** Looks books up for the Upscale sheet: another tap waits for it. */
     private var looking: Job? = null
@@ -118,9 +130,27 @@ internal class FileActions(
 
     // ------------------------------------------------------------------ rename
 
-    fun rename(file: File) {
+    /** A dialog asking for a name, with its [input]: the new one of the item at [path], or that of a new folder in it when [inside]. */
+    class Naming(val path: String, val inside: Boolean, private val dialog: AlertDialog, private val input: EditText) {
+        /** What is typed by now; null once it was answered. */
+        val typed: String? get() = input.text.toString().takeIf { dialog.isShowing }
+
+        fun close() = dialog.dismiss()
+    }
+
+    /** The naming dialog opened last, for the screen to open again with what was typed as it is made anew. */
+    var naming: Naming? = null
+
+    /** Asks for a new name for [file]; [typed] is what was in the field already. */
+    fun rename(file: File, typed: String? = null) {
         val input = EditText(activity).apply {
             inputType = InputType.TYPE_CLASS_TEXT
+            hint = activity.getString(R.string.page_info_name)
+            if (typed != null) {
+                setText(typed)
+                setSelection(typed.length)
+                return@apply
+            }
             setText(file.name)
             // The name without its extension is picked, ready to type over.
             val dot = file.name.lastIndexOf('.')
@@ -130,7 +160,7 @@ internal class FileActions(
             setPadding(48, 24, 48, 0)
             addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity)
             .setTitle(R.string.menu_rename)
             .setView(container)
             .setPositiveButton(R.string.save) { _, _ ->
@@ -144,6 +174,7 @@ internal class FileActions(
             }
             .setNegativeButton(R.string.cancel, null)
             .showTyping(input)
+        naming = Naming(file.absolutePath, inside = false, dialog, input)
     }
 
     private fun renameTo(path: String, name: String) {
@@ -177,7 +208,19 @@ internal class FileActions(
             onConfirmed()
             val jobs = this.jobs
             val chosen = jobs.look(items.map { it.path })
-            start(FileWork.Kind.DELETE, first.name, items.map { it.path }) { p -> jobs.delete(items, chosen, p) }
+            val held = jobs.lookInside(items)
+            val asked = FileJobs.WaitingDeletes.ask()
+            val unrun = {
+                FileJobs.WaitingDeletes.done(asked)
+                0
+            }
+            start(FileWork.Kind.DELETE, first.name, items.map { it.path }, unrun = unrun) { p ->
+                try {
+                    jobs.delete(items, chosen, p, asked, held)
+                } finally {
+                    FileJobs.WaitingDeletes.done(asked)
+                }
+            }
         }
     }
 
@@ -255,7 +298,7 @@ internal class FileActions(
                 val embedding = embed.confirmed()
                 val skipHidden = how == FileJobs.Rebuild.COMPACT && skip.isChecked
                 weighed(paths, back, canceled = { asked.set(false) }) { largeOk ->
-                    onConfirmed()
+                    if (asks) onConfirmed()
                     startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embedding, back, largeOk)
                     // Asked once, as the first operation starts: operations show their progress there while the app is away.
                     notificationAsk.once()
@@ -277,9 +320,10 @@ internal class FileActions(
     private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, filled: Boolean = false, go: (largeOk: Boolean) -> Unit) {
         val rules = prefs.netRules
         if (paths.none(Remotes::overNetwork) || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go(false)
-        launchPlan {
+        launchConfirmed {
             val bytes = withContext(AppDispatchers.io) { MeteredTurn.converting(paths, back) { filled && sentWhole(it) } }
-            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go(false)
+            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchConfirmed go(false)
+            if (!asks) return@launchConfirmed canceled()
             AlertDialog.Builder(activity)
                 .setTitle(R.string.convert_large_title)
                 .setMessage(activity.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(activity, bytes)))
@@ -325,7 +369,7 @@ internal class FileActions(
                     notificationAsk.once()
                 }
                 if (!choice.inPlace || folders.isEmpty()) go(folders.map { plan(it, emptyList(), false) })
-                else launchPlan { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
+                else launchConfirmed { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
             }.show()
         }
     }
@@ -352,6 +396,8 @@ internal class FileActions(
         }
         if (blocked(open)) return
         weighed(open, open.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) { largeOk ->
+            // Its dialogs need the screen.
+            if (!asks) return@weighed
             val embedding = Embedding(zips, others, fixed, largeOk, EmbedReview.Asked(open))
             reviews.embedding = embedding
             review(embedding, onConfirmed)
@@ -435,8 +481,13 @@ internal class FileActions(
                 val back = writeBack.confirm()
                 val embedding = embed.confirmed()
                 weighed(paths, back, canceled = {}) { largeOk ->
-                    onConfirmed()
-                    launchPlan { planPack(folders, back) { plans -> startPack(plans, compacted, embedding, back, largeOk) } }
+                    if (asks) onConfirmed()
+                    launchConfirmed {
+                        planPack(folders, back) { plans ->
+                            startPack(jobs, plans, compacted, embedding, back, largeOk)
+                            if (plans.isNotEmpty()) notificationAsk.once()
+                        }
+                    }
                 }
             }
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
@@ -466,11 +517,12 @@ internal class FileActions(
                 if (folders.size > 1) activity.getString(R.string.pack_why_named, dir.name, names) else names
             }
         }
+        if (!asks) return
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { then(unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { then(unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchConfirmed { then(unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchConfirmed { then(unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -495,6 +547,7 @@ internal class FileActions(
         val plans = folders.filter { there[it] == null }.map { plan(it, packName(it)) }
         val clashes = folders.filter { there[it] != null }
         if (clashes.isEmpty()) return pack(plans)
+        if (!asks) return
         fun keepBoth(dir: File) = Transfer.keepBothName(packName(dir), false) { at(dir, it) != null }
         AlertDialog.Builder(activity).apply {
             setTitle(
@@ -508,21 +561,13 @@ internal class FileActions(
                 }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ ->
-                launchPlan {
+                launchConfirmed {
                     val kept = withContext(AppDispatchers.io) { clashes.map { plan(it, keepBoth(it)) } }
                     pack(plans + kept)
                 }
             }
             setNegativeButton(R.string.clash_skip) { _, _ -> pack(plans) }
         }.show()
-    }
-
-    /** Queues packing as [plans] say, in the order the folders were selected, those on the shares [back] names written back. */
-    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed?, back: Set<String>, largeOk: Boolean) {
-        val first = plans.firstOrNull() ?: return
-        val jobs = this.jobs
-        val chosen = jobs.look(plans.map { it.folder })
-        start(FileWork.Kind.PACK, File(first.folder).name, plans.map { it.folder }) { p -> jobs.pack(plans, compacted, chosen, p, embed, back, largeOk) }
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */
@@ -614,17 +659,17 @@ internal class FileActions(
                     if (there.size == 1) activity.getString(R.string.paste_large_msg, there.keys.first().name, size)
                     else activity.resources.getQuantityString(R.plurals.paste_large_many_msg, there.size, there.size, size)
                 )
-                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, names, largeOk = true) }
+                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, items - there.keys, names, largeOk = true) }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
             return
         }
-        settle(clip, targetDir, there, names, largeOk = false)
+        settle(clip, targetDir, there, items - there.keys, names, largeOk = false)
     }
 
-    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, asking first about the [names] taken there; [largeOk] when the user agreed to their size. */
-    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, names: Set<String>, largeOk: Boolean) {
-        fun paste(plans: List<FileJobs.Plan>) = transfer(clip, targetDir, plans, largeOk)
+    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, and those [gone], which then fail and are told, asking first about the [names] taken there; [largeOk] when the user agreed to their size. */
+    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, gone: List<FileClipboard.Item>, names: Set<String>, largeOk: Boolean) {
+        fun paste(plans: List<FileJobs.Plan>) = transfer(clip, targetDir, plans + gone.map { FileJobs.Plan(it, it.name) }, largeOk)
         // Canceled while asked about.
         if (FileClipboard[clip.id] == null) return
         val plans = ArrayList<FileJobs.Plan>()
@@ -651,8 +696,10 @@ internal class FileActions(
             )
             // Folders are replaced whole, never merged.
             if (clashes.any { there[it]?.isDirectory == true }) setMessage(R.string.clash_folder)
-            // Never replacing what holds an item: it would go with it.
-            if (clashes.none { Transfer.isWithin(it.path, Transfer.child(targetDir, it.name), ignoreCase = true) }) {
+            // Never replacing what holds an item: it would go with it. Only a folder there, holding an item from below this one, can.
+            val inside = clashes.filter { Transfer.isWithin(it.path, targetDir, ignoreCase = true) }
+            val over = if (inside.isEmpty()) emptyList() else clashes.filter { there[it]?.isDirectory == true }.map { Transfer.child(targetDir, it.name) }
+            if (inside.none { item -> over.any { Transfer.isWithin(item.path, it, ignoreCase = true) } }) {
                 setPositiveButton(R.string.clash_replace) { _, _ -> paste(plans + clashes.map { FileJobs.Plan(it, it.name, replace = true, over = there[it]) }) }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ -> paste(plans + clashes.map { FileJobs.Plan(it, keepBoth(it)) }) }
@@ -673,7 +720,8 @@ internal class FileActions(
         val move = clip.move
         val kind = if (move) FileWork.Kind.MOVE else FileWork.Kind.COPY
         val jobs = this.jobs
-        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }) }) { p ->
+        val asked = FileWork.nextOrder()
+        start(kind, plans.first().item.name, plans.map { it.item.path }, targetDir, { jobs.giveBack(clip, plans.map { it.item }, asked) }) { p ->
             jobs.transfer(clip, targetDir, plans, p, largeOk)
         }
     }
@@ -681,21 +729,23 @@ internal class FileActions(
     // ------------------------------------------------------------------ download
 
     /**
-     * Downloads the book of an online catalog at [path], as its server has it, into folder [dir]
-     * of the device as [name], queued like a copy: asks first on a metered connection, as
+     * Downloads the book of an online catalog at [path], as its server has it, into the folder
+     * of the device [into] gives (asked off the main thread) as [name], queued like a copy: asks first on a metered connection, as
      * "Actions I start on metered connections" says, and about a file of that name there
      * (Replace, Keep both or Skip). One being downloaded already is left to it.
      */
-    fun download(path: String, dir: File, name: String) {
+    fun download(path: String, name: String, into: () -> File) {
         val rules = prefs.netRules
         if (NetPolicy.startNow(0, rules) == NetPolicy.Start.BLOCK) return toast(activity.getString(R.string.download_blocked), long = true)
         val weigh = NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.ASK
-        val target = Transfer.child(dir.absolutePath, name)
-        launchPlan {
+        launchConfirmed {
+            val dir = withContext(AppDispatchers.io) { into() }
+            val target = Transfer.child(dir.absolutePath, name)
             val (bytes, there) = withContext(AppDispatchers.io) {
                 (if (weigh) runCatching { (Remotes.file(path) as RemoteFile).bytesToFetch() }.getOrDefault(0) else 0L) to runCatching { FileSpaces.of(target).stat(target) }.getOrNull()
             }
-            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchPlan askClash(path, dir, name, there, largeOk = false)
+            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchConfirmed askClash(path, dir, name, there, largeOk = false)
+            if (!asks) return@launchConfirmed
             AlertDialog.Builder(activity)
                 .setTitle(R.string.download_large_title)
                 .setMessage(activity.getString(R.string.download_large_msg, name, Formatter.formatShortFileSize(activity, bytes)))
@@ -709,6 +759,7 @@ internal class FileActions(
     private fun askClash(path: String, dir: File, name: String, there: Node?, largeOk: Boolean) {
         val item = FileClipboard.Item(path, false)
         if (there == null) return queueDownload(FileJobs.Plan(item, name), dir, largeOk)
+        if (!asks) return
         AlertDialog.Builder(activity)
             .setTitle(activity.getString(R.string.clash_title, name))
             .setPositiveButton(R.string.clash_replace) { _, _ -> queueDownload(FileJobs.Plan(item, name, replace = true, over = there), dir, largeOk) }
@@ -814,10 +865,7 @@ internal class FileActions(
     /** Tells [text], and which operation it is [about], if told, in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */
     private fun tellWhole(text: String, about: String? = null) {
         val line = named(text, about)
-        val metrics = activity.resources.displayMetrics
-        val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
-        val lines = StaticLayout.Builder.obtain(line, 0, line.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount
-        if (lines <= TOAST_LINES) toast(line, long = true) else tellIn(OutcomeText.Note(about, text))
+        if (fitsToast(activity, line)) toast(line, long = true) else tellIn(OutcomeText.Note(about, text))
     }
 
     private fun tellIn(note: OutcomeText.Note) = OutcomeDialog.show(activity, note.title, note.text)
@@ -830,11 +878,19 @@ internal class FileActions(
         private const val TOAST_WIDTH_DP = 240
         private const val TOAST_TEXT_SP = 14f
 
+        /** True when a toast shows all of [text]. */
+        internal fun fitsToast(context: Context, text: String): Boolean {
+            val metrics = context.resources.displayMetrics
+            val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
+            return StaticLayout.Builder.obtain(text, 0, text.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount <= TOAST_LINES
+        }
+
         /**
          * The options of a Convert sheet under its [message]: when [inPlace] In place, as last chosen; when
          * [skipHidden] Skip hidden pages (off each time); each with its note; and the Embed
          * metadata row, for [EmbedRow] to wire.
          */
+        @SuppressLint("InflateParams") // A dialog's content has no parent yet.
         fun compactOptions(activity: AppCompatActivity, prefs: Prefs, skipHidden: Boolean, inPlace: Boolean = true, message: CharSequence = ""): View {
             val view = activity.layoutInflater.inflate(R.layout.dialog_compact, null)
             view.findViewById<TextView>(R.id.dialog_message).text = message
@@ -869,7 +925,27 @@ internal class FileActions(
         ) {
             val first = paths.firstOrNull() ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(how.kind, File(first).name, paths.size, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+            val asked = FileWork.nextOrder()
+            val unrun = {
+                FileJobs.WaitingDeletes.left(jobs.staying(paths, inPlace, writeBack), asked)
+                0
+            }
+            FileWork.start(how.kind, File(first).name, paths.size, unrun = unrun, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+        }
+
+        /** Queues packing as [plans] say through [jobs], in the order the folders were selected, those on the shares [writeBack] names written back; the rest as [startRebuild]. */
+        fun startPack(
+            jobs: FileJobs, plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed? = null, writeBack: Set<String> = emptySet(), largeOk: Boolean = false
+        ) {
+            val folders = plans.map { it.folder }
+            val first = folders.firstOrNull() ?: return
+            val chosen = jobs.look(folders)
+            val asked = FileWork.nextOrder()
+            val unrun = {
+                FileJobs.WaitingDeletes.left(folders, asked)
+                0
+            }
+            FileWork.start(FileWork.Kind.PACK, File(first).name, folders.size, unrun = unrun, paths = folders) { p -> jobs.pack(plans, compacted, chosen, p, embed, writeBack, largeOk) }
         }
 
         /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import java.io.IOException
 
 /**
  * Folders other apps serve, added through the system's folder picker as shares of kind
@@ -17,7 +18,7 @@ object DocTrees {
      * Adds the folder [tree] the system's folder picker gave, keeping read access to it:
      * a new share named as the serving app names the folder, or the one already reading
      * that folder (its access taken again, a refusal it remembered forgotten).
-     * Blocking: asks the serving app for the name.
+     * Blocking: asks the serving app for the name. Throws, giving the access up again, when it cannot be stored.
      */
     fun add(context: Context, tree: Uri): Share {
         val resolver = context.contentResolver
@@ -27,7 +28,14 @@ object DocTrees {
             Remotes.retry(found.id)
             return found
         }
-        return Share(ShareStore.newId(), nameOf(resolver, tree), DocTree(tree.toString()), "", "").also { store.put(it) }
+        val share = Share(ShareStore.newId(), nameOf(resolver, tree), DocTree(tree.toString()), "", "")
+        try {
+            store.put(share)
+        } catch (e: IOException) {
+            release(context, share)
+            throw e
+        }
+        return share
     }
 
     /** Gives up the access kept for [share]'s folder; nothing for another kind of share. */

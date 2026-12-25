@@ -48,7 +48,6 @@ class PageLayoutTest {
 
     @Test
     fun spreadShowsPagesFromSecondHalf() {
-        // Pages from ceil(N/2) on used to be checked against the item count and drop out.
         assertArrayEquals(intArrayOf(6, 7), ltr.slots(3, 10))
         assertArrayEquals(intArrayOf(8, 9), ltr.slots(4, 10))
     }
@@ -312,5 +311,14 @@ class PageLayoutTest {
         // The rest stays as it was.
         assertEquals("[0][1|2]*", items(ltr.showingFronts(setOf(0), 3), 3))
         assertTrue(ltr.showingFronts(emptySet(), 3) === ltr)
+    }
+
+    @Test
+    fun aPagesLastItemIsItsSecondHalfs() {
+        val split = PageLayout.split(4, rtl = false) { it == 1 || it == 3 }
+        assertEquals(listOf(0, 2, 3, 5), (0 until 4).map(split::lastItemOf))
+        assertEquals(listOf(0, 1, 3, 4), (0 until 4).map { split.itemOf(it) })
+        assertEquals(3, single.lastItemOf(3))
+        assertEquals(1, PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 2), intArrayOf(3)), spread = true, rtl = false).lastItemOf(2))
     }
 }

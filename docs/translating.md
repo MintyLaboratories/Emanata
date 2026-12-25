@@ -2,7 +2,7 @@
 
 Every text is in [`app/src/main/res/values/strings.xml`](../app/src/main/res/values/strings.xml) and [`strings_color_picker.xml`](../app/src/main/res/values/strings_color_picker.xml), in American English. A language is a folder beside it, `values-<language>`, with the same two files.
 
-Only finished languages are listed in the app. Today that is English.
+Only finished languages are listed in the app: English, English (Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. All but the two English ones were translated by machine; an asterisk marks these, Polish aside. Corrections are welcome.
 
 ## Correcting or adding texts
 
@@ -14,7 +14,7 @@ Only finished languages are listed in the app. Today that is English.
 - Use one word for one thing, as the [glossary](#glossary) does.
 - Leave out texts marked `translatable="false"`, and all arrays: these list texts defined elsewhere.
 - Placeholders (`%1$s`, `%2$d`, `^1`) must all be there, in any order. `%%` is a percent sign.
-- Write `\'` for an apostrophe, `&amp;` for &, `\n` for a new line.
+- Write `\'` for an apostrophe, `&amp;` for &, `\n` for a new line. `\u00AD` marks where a long word may break in a narrow place.
 - Use the language's own quotation marks where the English has “…”.
 - A text may name a setting or button ("See Settings › Network"). Use the words that setting has in your language.
 - Names stay as they are: models, file formats, protocols, licenses, sites, Emanata. The top of `strings.xml` lists them.
@@ -136,6 +136,9 @@ A variety of English (`values-en-rGB`) needs only the texts that differ; the res
 - `EnglishTextTest`: the English texts' contractions, percent signs, On and Off, and closing periods.
 - Android lint, in `lintDebug` and in release builds: `MissingTranslation`, `ExtraTranslation`, `MissingQuantity` and the format checks are fatal, for the languages in `locales_config.xml`.
 - `PseudoLocaleTest`: screens in two made-up languages, on a phone and a tablet. No text may be cut or leave its place, and none in Settings may be plain English.
+- `LanguageFitTest`: the same screens, the view ring, dialog titles, buttons and menus in the languages the app has, at normal and at the largest text size. Every run looks at the longest language in each place; run it with `ALL_LANGUAGES=1` in the environment after a change to a language.
+- `SettingsSearchLanguagesTest`: Settings are found by their titles typed without accents and special letters.
+- `UiFontTest`: the narrow font has the letters of every language, and the system's fonts those of Korean, Japanese and Chinese.
 
 ## Pseudo-locales
 

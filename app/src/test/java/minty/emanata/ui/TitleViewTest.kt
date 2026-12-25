@@ -278,4 +278,12 @@ class TitleViewTest {
         /** How far (px) a letter's own margin may keep its ink from the edge. */
         const val EDGE = 4
     }
+
+    @Test
+    fun screenReadersHearTheDetailDrawnWithTheTitle() {
+        val title = view("Short", TitleDisplay.HIDDEN).apply { detail = "Missing · 87 MB" }
+        assertEquals("Short, Missing · 87 MB", title.contentDescription)
+        title.detail = null
+        assertEquals("Short", title.contentDescription)
+    }
 }

@@ -24,7 +24,7 @@ Which picks a book goes by (`AiChain.forBook`):
 
 ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.
 
-Models are downloaded on demand or imported by the user. None is bundled; the built-in filters are code.
+Models are downloaded on demand or imported by the user. None is bundled; the built-in filters are code. The catalog's ncnn models and shader chains are neural networks, the built-in filters are not.
 
 ## In the reader
 
@@ -239,6 +239,8 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 - A chain expected to run past its time at the rates measured on the device falls back before any model opens, and before the page is decoded, where the page's size is known.
 - Those rates drift back toward the catalog's with each page refused so.
 - A run cut short after four tiles, or half of them if fewer, counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
+- Nor does an input under 187,500 pixels (an eighth of the reference page), as a banner or a logo: it takes a whole tile for its few pixels. The page's time is not learned from it either.
+- Nor does a thin strip that takes over 1.5 times the reference page's tiles for its pixels.
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - A page that times out or fails keeps its plain rendering.
 
@@ -337,6 +339,7 @@ Models are downloaded on demand, never bundled, all fetched unchanged at a pinne
 - OpenComic AI's (CC BY 4.0), and others under MIT, BSD, CC BY or LGPL licenses.
 - They come from OpenComic AI's model repository.
 - The ncnn conversions made for this app (CuNNy, ArtCNN, waifu2x vgg_7) come from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) instead, which also holds their originals and the conversion scripts.
+- So does Helaman's 2xNomosUni compact multijpg (CC BY 4.0), the author's own ncnn files, which OpenComic AI's repository does not have.
 
 `ShaderCatalog` lists Anime4K's GLSL shaders (MIT), fetched from [bloc97/Anime4K](https://github.com/bloc97/Anime4K) at the v4.0.1 commit and run as chains on the GPU. Shader files two chains share download once and are copied between them.
 
@@ -422,7 +425,7 @@ Imported models keep the 192 px tile cap (see [Larger GPU tiles for catalog mode
 
 ## How a model runs
 
-Image processing (`ai/`) uses ncnn with Vulkan. ncnn is built from source (`src/main/cpp/Ncnn.cmake`, `ai_ncnn.cpp`) into a library of its own (`libaincnn.so`), loaded on first use.
+Image processing (`ai/`) uses ncnn with Vulkan. ncnn is built from source (`app/src/main/cpp/Ncnn.cmake`, `ai_ncnn.cpp`) into a library of its own (`libaincnn.so`), loaded on first use.
 
 ### Tiles
 
@@ -520,7 +523,7 @@ Screen, at a model's first open:
 Explore, on the pages the reader runs:
 
 - The session holds every size that passed, checked, and runs each page in the size being explored: first the size the 192 px cap would give, then the others smallest first.
-- After a switch of size the first page with a pace is not counted (the GPU's clock ramps); then 2 pages are, or 3 when the two's times per tile differ by more than 15%: the median of three then sets it, so one page off the rest cannot (one CuNNy faster page at 10 ms tiles among pages at 15-16 ms put 192 px under 384 px; its next 10 pages ran 15% slower than 384 px's). In four bench sessions before this rule, 14 of 144 explored sizes had two pages that disagreed so. A page's pace is the median of its tiles past the first; a page with fewer than 3 such tiles, a page that stopped before its last tile, a page run in pieces, a page shrunk as it is made (wider margins, a resample in each tile's time) and a canceled page do not count.
+- After a switch of size the first page with a pace is not counted (the GPU's clock ramps); then 2 pages are, or 3 when the two's times per tile differ by more than 15%: the median of three then sets it, so one page off the rest cannot (one CuNNy faster page at 10 ms tiles among pages at 15-16 ms put 192 px under 384 px; its next 10 pages ran 15% slower than 384 px's). In four bench sessions, 14 of 144 explored sizes had two pages that disagreed so. A page's pace is the median of its tiles past the first; a page with fewer than 3 such tiles, a page that stopped before its last tile, a page run in pieces, a page shrunk as it is made (wider margins, a resample in each tile's time) and a canceled page do not count.
 - A size whose first counted page runs past 300 ms a tile is dropped at once. So is a size whose pages run out of their time before their last tile 5 times in a row with none of its pages counted between: an exploration never waits on a size whose pages never end. Only running out of time counts, each size on its own count: a page paused by heat or battery saver, or whose model failed, counts toward nothing. When every size is dropped so, none is chosen: the exploration does not count toward the three, and a later open explores afresh.
 - What was explored is kept after every counted page, so an exploration goes on across opens and survives the app's end. A size short of memory at an open (not one with seams) waits for a later open: nothing is chosen while it waits, and pages run in the best size explored so far. At the third open short of memory it leaves the exploration, its counted pages dropped with it, and the sizes explored choose: its pages are not enough to choose it when two disagree (the case a third page settles), and a size an open often cannot hold would often not run once chosen.
 - Two pages: in two bench sessions of 10 pages per model at one size, two pages' median was within 6% of all pages' in 15 of 18 series; the other three were runs of several pages at another GPU clock, which three pages did not catch either. Against the 10 pages that followed at the size chosen, a page time from two explored pages came within 0-11% in 17 of 18 series; in one (4x16's 512 px, a ramping clock) the 10 pages ran 29% slower. That is wider than the 5% tie below: of two sizes within about 10%, either may win.
@@ -563,12 +566,12 @@ In the reader, the first GPU setup that passes its checks is then timed against 
 - When: at the model's first open; where pages explore its GPU tile sizes, at the first open after the size they chose has its pace (its explored pages and 4 more).
 - Timing: both engines run tiles of one noise input back to back: one untimed run, untimed runs until 0.5 s from the start, then at least 3 timed tiles over at least 300 ms. A run around which the reader held (a page turn) is not counted, and settling starts over once it lets go, up to 3 times. Each engine's time for a 1000x1500 page is its timed tiles' mean times the tiles that page takes; its CPU time (the process's) likewise. A mean over 300 ms or more keeps the ms clock's rounding under 1 %.
 - The GPU's figure, where pages chose its size, is its pages' time in that size; else its timing's, in the size whose screened tiles take that page through soonest. The GPU is timed in that size either way, for its CPU time (about 0.8-1.4 s on the reference tablet).
-  - The first build timed the GPU in a size pages had not chosen. On the reference tablet CuNNy 8x32's 512 px tiles timed at 3.2 s a page, while its 384 px pages ran 1.7-2.1 s, and the CPU (2.1 s timed, 2.3-2.5 s in pages) won wrongly.
+  - Why in that size: in one its pages did not choose, 512 px, CuNNy 8x32 timed at 3.2 s a page on the reference tablet, while its 384 px pages ran 1.7-2.1 s, and the CPU (2.1 s timed, 2.3-2.5 s in pages) won wrongly.
   - In the size pages chose, GPU timings came within -7 to +12 % of the pages that followed for 3 of 4 models; for the fourth, 27 % short in one session and 5 % over in the other. The pages' figure (from 2-3 explored pages) ran 2 % under to 48 % over them. Which of the two estimates the GPU better is not established (2 sessions); waiting for the size's pace narrows the pages' spread.
 - The CPU runs in its own size (below).
 - Rule: the CPU wins when its page is at least 1.7x as fast as the GPU's (`EngineTiming.CPU_FASTER`); short of that the GPU runs, whatever either's CPU time.
   - Why a fixed bar: energy is not measured on each device, and the GPU uses far less of it. Resampling on the reference tablet on battery used 2.2-2.8x the energy per page on the CPU, and processed pages there took 3-23x less CPU time on the GPU, which also leaves the large cores to the reader's decodes. Calibration holds the CPU to the same bar for plain pages ([formats.md](formats.md#how-the-winner-is-picked)). The bar is a decision, not fitted to measurements.
-  - At the earlier bar (1.2x) the light upscaler CuNNy faster ran on the CPU of the reference tablet, its pages 1.63x as fast as the GPU's (438 against 712 ms). It now stays on the GPU.
+  - So the light upscaler CuNNy faster stays on the GPU of the reference tablet, though its pages ran 1.63x as fast on the CPU (438 against 712 ms).
 - Cut-off: the CPU's timing stops once it falls behind: after its first run when that run alone (not held) takes past the GPU's page over 1.7, else once 3 tiles are timed, after each at their mean so far. No CPU pages run on trial unless the timing already finds the CPU 1.7x as fast. Its settling tiles do not judge it: on the reference tablet its first tiles at a cold clock took about twice as long as settled ones (CuNNy faster: 12 ms against 5-10 ms).
   - A CPU cut off after its first run costs that run.
   - Else a CPU that falls behind costs at most its first run, settling to 0.5 s plus the tile running then (longer after a hold), and 3 timed tiles.
@@ -582,7 +585,7 @@ In the reader, the first GPU setup that passes its checks is then timed against 
   - After the first holds, the model goes back to the GPU from its next open (the CPU session that ran the trial keeps it until it closes). The first open an hour or more later times both engines again, the GPU by a timing at that open in the size its pages chose, not by its pages' figure from before; where the CPU is 1.7x as fast again, its pages go on trial again. Either step failing keeps the GPU for good under the key.
   - Why: a GPU's clock for a model can stay low for a while. On the reference tablet two sessions 30 minutes apart both ran OpenComic AI Upscale 2x compact's GPU pages at 285-350 MHz (13.0-13.8 s a page), one 88 minutes later at 421 MHz (8.1-10.3 s); the CPU's pages took 11.0-11.6 s in each.
   - While the size's pages explore again, the second trial waits, the GPU running.
-- Kept: with the tile choices (`no_backup/tile-choices`, key `GPU|precision|engine v$EngineTiming.VERSION|v$TileTuning.VERSION|$Build.FINGERPRINT|$model`; `EngineTiming.VERSION` 2 since the 1.7x bar, so earlier choices are made afresh). Later opens go straight to the engine kept: while the CPU is on trial or kept, the GPU is not opened or checked.
+- Kept: with the tile choices (`no_backup/tile-choices`, key `GPU|precision|engine v$EngineTiming.VERSION|v$TileTuning.VERSION|$Build.FINGERPRINT|$model`; raising either version has every choice made afresh). Later opens go straight to the engine kept: while the CPU is on trial or kept, the GPU is not opened or checked.
 - Where its pages keep the CPU, the GPU's tile choice for the model is forgotten (its ceiling kept), so a later GPU run explores its sizes afresh. Where they give the model back, the GPU's choice is as it was. CPU tiles never take the GPU's choice: they are the largest up to 192 px in the CPU's 256 MB.
 - A timing that fails other than by a cancel or an interrupt keeps the GPU, untimed: later opens go straight to it, as for a GPU timed faster. An error that is not an exception (other than running out of memory) closes the GPU and passes on.
 - Untiled models are not timed: their GPU pages run whole.
@@ -683,7 +686,8 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 ### When it cannot run
 
 - No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
-- A page the GPU fails passes as it is; three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts.
+- A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. Where no other model runs, Page info says that a model failed. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
+- Three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts. Pages with dot screens then count as failed too; the others need none and are kept.
 - A canceled page stops within a group of 4 passes.
 
 ## xBRZ for pixel art
@@ -728,9 +732,9 @@ So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler f
 - The original looks color distances up in a 64 MB table. Here they are worked out, to the same values. The distance across a corner weighs in five corners' decisions and is worked out once (`Xbrz.Diagonals`).
 - Its output is the original's, bit for bit: `XbrzTest` compares 96 synthetic sprites at 2x to 6x with what `tools/xbrz/golden.cpp`, built with the published source, prints.
 - **Times.** Reference tablet, debug build, a 1000 x 1500 JPEG page with grain at every pixel, shown at 1848 x 2772: median 1218 ms at 2× and 1210 ms at 4× (14 pages each, at most 1259 ms), of which reducing the result to the screen is about 100 and 145 ms. Both cost the same because the rules weigh every pixel of the art, as many at 2× as at 4×; painting the larger blocks adds little.
-- Those times are from before the corners shared their distances. A bench build has not timed xBRZ yet; it makes a page with the Quick filters about 3 times as fast as a debug build.
+- Those times are without the shared corner distances, which save up to 14% (below). A bench build has not timed xBRZ yet; it makes a page with the Quick filters about 3 times as fast as a debug build.
 - Pickers and estimates start from 0.5 s at 2× and 1 s at 4× until the reader has measured its own. Both are estimates for a release build: a third of the debug build's time and some room, twice that at 4× for art in blocks of 2, the slowest.
-- On a PC (JVM, 4 threads, the pages of `PixelArtBench`) a 1000 x 1500 page takes 45 to 110 ms at 2× and 75 to 280 ms at 4×, noise at every pixel included; the slowest is art in blocks of 2 at 4×, made at 12x and reduced to 8x. Sharing the distances saves 11 to 14% on pages with grain or noise and up to 9% on pixel art (medians of 15, old and new code in turns).
+- On a PC (JVM, 4 threads, the pages of `PixelArtBench`) a 1000 x 1500 page takes 45 to 110 ms at 2× and 75 to 280 ms at 4×, noise at every pixel included; the slowest is art in blocks of 2 at 4×, made at 12x and reduced to 8x. Sharing the distances saves 11 to 14% on pages with grain or noise and up to 9% on pixel art (medians of 15, with and without them in turns).
 
 ## waifu2x art by JPEG quality
 

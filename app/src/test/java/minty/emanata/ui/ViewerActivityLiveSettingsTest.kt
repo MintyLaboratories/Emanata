@@ -25,6 +25,7 @@ import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.OfflineDownloads
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
@@ -37,6 +38,10 @@ import minty.emanata.reader.ZipReader
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.muteSettingsFeed
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileOnItsWay
+import minty.emanata.util.AppDispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import minty.emanata.theme.ThemeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -511,6 +516,23 @@ class ViewerActivityLiveSettingsTest {
     }
 
     @Test
+    fun aClearMadeOnlyOnceTheReaderShowsAgainOpensTheBookAgainThen() {
+        val book = book()
+        Library(context).setHiddenPages(ref(book), setOf(1), 3)
+        val c = launch(book, page = 1)
+        whileOnItsWay(AskedWrites.Kind.READ, "/net/s1/a.cbz", {}) {
+            c.pause().stop()
+            CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(AskedWrites.EVERYTHING) { Library(context).clearLibraryData() } }
+            c.start().resume()
+            idle()
+            assertEquals("not cleared yet", 2, c.get().pageAdapter!!.itemCount)
+        }
+        idleUntil("the book open again") { c.get().openSettled() && c.get().pageAdapter?.itemCount == 3 }
+        assertEquals(2, c.get().page())
+        assertTrue(Library(context).hiddenPages(ref(book).id).isEmpty())
+    }
+
+    @Test
     fun aLibraryRestoredInSettingsGivesTheOpenBookItsRestoredSettingsOnReturn() {
         val book = book()
         val library = Library(context)
@@ -636,6 +658,18 @@ class ViewerActivityLiveSettingsTest {
         val state = first.gone()
         Library(context).importAll(backup)
         val c = launch(book, page = page, state = state)
+        assertEquals(after.indexOf(before[page]), c.get().page())
+    }
+
+    @Test
+    fun aBooksOwnNameCharsetChangedInAnotherWindowKeepsThePageShown() {
+        val book = japaneseBook()
+        val before = order(book, NameCharset.AUTO)
+        val after = order(book, "windows-1251")
+        val page = before.indices.first { before[it] != after[it] }
+        val c = launch(book, page = page)
+        c.away { NameCharsetDialog.switch(Library(context), null, book, prefs.charset, "windows-1251", context.cacheDir) }
+        idleUntil("the book open again") { c.get().openSettled() }
         assertEquals(after.indexOf(before[page]), c.get().page())
     }
 

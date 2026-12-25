@@ -7,7 +7,6 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
-import minty.emanata.util.Formats
 import java.util.concurrent.CancellationException
 
 /**
@@ -27,7 +26,7 @@ class UpscalePage(val path: String, val bytes: Long, val width: Int, val height:
          */
         fun readAll(reader: ArchiveReader, jxl: JxlCodec?, whole: Boolean, alive: () -> Boolean = { true }): List<UpscalePage>? {
             val entries = reader.entries
-            if (entries.any { Formats.isArchiveName(it.path) && !FlatNames.isJunk(it.path) }) return null
+            if (Compactor.holdsArchives(entries)) return null
             val order = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
             // In the archive's order: a solid one unpacks each page once.
             val read = order.sortedBy { it.index }.associateWith { entry ->

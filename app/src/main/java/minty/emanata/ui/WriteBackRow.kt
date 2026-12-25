@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.util.Log
 import android.view.View
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -57,13 +58,17 @@ class WriteBackRow(
     /** The ids of the shares new files go back to as the box is now. */
     fun writeBack(): Set<String> = if (box.isEnabled && box.isChecked) writable.mapTo(LinkedHashSet()) { it.id } else emptySet()
 
-    /** [writeBack], the box kept as the choice of each share it could be chosen for. */
+    /** [writeBack], the box kept as the choice of each share it could be chosen for; it counts now also where it cannot be stored. */
     fun confirm(): Set<String> {
-        for (share in writable) if (share.writeBack != box.isChecked) shares.put(share.copy(writeBack = box.isChecked))
+        for (share in writable) if (share.writeBack != box.isChecked) {
+            runCatching { shares.put(share.copy(writeBack = box.isChecked)) }.onFailure { Log.w(TAG, "Keeping the choice failed", it) }
+        }
         return writeBack()
     }
 
     companion object {
+        private const val TAG = "WriteBackRow"
+
         /** Why a share cannot be written, as the user reads it. */
         fun textOf(why: WriteBack.Why): Int = when (why) {
             WriteBack.Why.APP_FOLDER -> R.string.write_back_why_app_folder

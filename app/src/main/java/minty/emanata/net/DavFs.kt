@@ -75,10 +75,16 @@ class DavFs(
     @Volatile
     private var ranges: Boolean? = null
 
-    override fun list(path: String): List<RemoteStat> {
+    override fun list(path: String): List<RemoteStat> = list(path) {}
+
+    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is. */
+    override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val url = urlOf(path, folder = true)
-        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path)
         val base = segmentsOf(url)
+        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
+            val of = hrefSegments(href)
+            if (status !in GONE) unread(if (of.isEmpty() || of == base) RemoteFs.ITSELF else of.last())
+        }
         val self = entries.indexOfFirst { hrefSegments(it.href) == base }.takeIf { it >= 0 } ?: 0
         return entries.withIndex().mapNotNull { (i, e) ->
             if (i == self) return@mapNotNull null
@@ -87,13 +93,21 @@ class DavFs(
         }
     }
 
+    /** Fails when the server tells only an error of it, but not that it is gone ([GONE]). */
     override fun stat(path: String): RemoteStat? = try {
-        propfind(urlOf(path, folder = false), depth = 0, body = DavXml.PROPS, path = path)
-            .firstOrNull()?.let { statOf(path.substringAfterLast('/'), it) }
+        var error: Int? = null
+        val told = propfind(urlOf(path, folder = false), depth = 0, body = DavXml.PROPS, path = path) { _, status -> error = status }.firstOrNull()
+        if (told == null) error?.takeIf { it !in GONE }?.let { throw untold(it) }
+        told?.let { statOf(path.substringAfterLast('/'), it) }
     } catch (e: RemoteException) {
         if (e.reason != RemoteException.Reason.MISSING) throw e
         null
     }
+
+    /** The failure for one file or folder the server answers for with [status] alone. */
+    private fun untold(status: Int) = RemoteException(
+        if (status == 401 || status == 403) RemoteException.Reason.DENIED else RemoteException.Reason.UNREACHABLE, "HTTP $status", oneFile = true
+    )
 
     /** What files on the share are read over ([HttpFile]). */
     private val server = object : HttpFile.Server {
@@ -202,11 +216,15 @@ class DavFs(
         change(request(urlOf(path, isFolder(path))).delete(), path, 200, 204)
     }
 
-    /** DELETE, of a folder only once it is empty: DELETE takes a folder with everything inside. */
+    /** DELETE, of a folder only once it is empty, also of what the server lists but tells nothing of: DELETE takes a folder with everything inside. */
     override fun remove(path: String) {
         require(path.isNotEmpty()) { "Not deleting the share" }
         val folder = isFolder(path)
-        if (folder && list(path).isNotEmpty()) throw IOException("Not empty: $path")
+        if (folder) {
+            var more = false
+            val listed = list(path) { more = true }
+            if (more || listed.isNotEmpty()) throw IOException("Not empty: $path")
+        }
         change(request(urlOf(path, folder)).delete(), path, 200, 204)
     }
 
@@ -277,7 +295,7 @@ class DavFs(
     private fun statOf(name: String, e: DavXml.Entry) =
         RemoteStat(name, e.isCollection, if (e.isCollection) 0 else e.size, e.modified, e.created)
 
-    private fun propfind(url: HttpUrl, depth: Int, body: String, path: String): List<DavXml.Entry> {
+    private fun propfind(url: HttpUrl, depth: Int, body: String, path: String, unread: (href: String, status: Int) -> Unit = { _, _ -> }): List<DavXml.Entry> {
         val request = request(url)
             .method("PROPFIND", body.toRequestBody(XML))
             .header("Depth", depth.toString())
@@ -287,7 +305,7 @@ class DavFs(
             if (response.code != 207 && response.code != 200) throw failure(response, top = path.isEmpty())
             val source = response.body?.byteStream() ?: throw IOException("Empty answer")
             return try {
-                DavXml.parse(source)
+                DavXml.parse(source, unread)
             } catch (e: IOException) {
                 throw e
             } catch (e: Exception) {
@@ -365,6 +383,9 @@ class DavFs(
 
         private val XML = "application/xml; charset=utf-8".toMediaType()
         private val OCTETS = "application/octet-stream".toMediaType()
+
+        /** What a server answers for something no longer there. */
+        private val GONE = setOf(404, 410)
 
         /** How much a write reads from its source at a time. */
         private const val WRITE_BYTES = 256 * 1024

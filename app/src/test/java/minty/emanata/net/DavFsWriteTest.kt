@@ -1,10 +1,15 @@
 package minty.emanata.net
 
+import minty.emanata.data.Presence
+import minty.emanata.data.PresenceCheck
+import minty.emanata.files.FileProblem
+import minty.emanata.files.ShareSpace
 import minty.emanata.files.Transfer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -137,6 +142,83 @@ class DavFsWriteTest {
             fail("no failure")
         } catch (e: RemoteException) {
             assertEquals(RemoteException.Reason.MISSING, e.reason)
+        }
+    }
+
+    /** DELETE takes a folder with everything inside: also what the server lists without telling of it. */
+    @Test
+    fun aFolderHoldingWhatTheServerDoesNotTellOfIsNotRemoved() {
+        File(dir, "Series").mkdirs()
+        File(dir, "Series/002.cbz").writeBytes(ByteArray(5_000))
+        server.unread["002.cbz"] = 403
+        expectFailure { fs.remove("Series") }
+        assertTrue(File(dir, "Series/002.cbz").isFile)
+        // One the server says is gone, as a link to nothing, keeps no folder.
+        server.unread["002.cbz"] = 404
+        fs.remove("Series")
+        assertFalse(File(dir, "Series").exists())
+    }
+
+    /** The copy would lack it, and the original may be deleted for it. */
+    @Test
+    fun aFolderTheServerDoesNotListWholeIsNeitherCopiedNorMoved() {
+        for (name in listOf("001.cbz", "002.cbz")) File(dir, "Series/$name").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(5_000)) }
+        val device = tmp.newFolder("device")
+        fun refused(move: Boolean): String {
+            val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/d1/Series", device.path, "Series", move, replace = false) }
+            assertEquals(FileProblem.Kind.NOT_READ, e.kind)
+            assertEquals(emptyList<String>(), device.list()!!.toList())
+            assertEquals(listOf("001.cbz", "002.cbz"), File(dir, "Series").list()!!.sorted())
+            return e.name
+        }
+        Remotes.serve(listOf(server.share())) { fs }
+        try {
+            server.unread["002.cbz"] = 403
+            assertEquals(listOf("002.cbz", "002.cbz"), listOf(false, true).map(::refused))
+            server.unread.clear()
+            server.cutsShort = true
+            assertEquals("Series", refused(move = false))
+            assertEquals("Share D", assertThrows(FileProblem::class.java) { ShareSpace.wholeOf("/net/d1") }.name)
+            server.cutsShort = false
+            // One the server says is gone holds up nothing.
+            File(dir, "Series/003.cbz").writeBytes(ByteArray(10))
+            server.unread["003.cbz"] = 404
+            val copied = Transfer().run("/net/d1/Series", device.path, "Series", move = false, replace = false)
+            assertEquals(listOf("001.cbz", "002.cbz"), File(copied.path).list()!!.sorted())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** Its listing names all but one: only asking for that one tells. */
+    @Test
+    fun aBookTheServerListsWithAnErrorIsNotMissing() {
+        File(dir, "001.cbz").writeBytes(ByteArray(10))
+        File(dir, "002.cbz").writeBytes(ByteArray(10))
+        Remotes.serve(listOf(server.share())) { fs }
+        try {
+            val presence = PresenceCheck.live { true }
+            server.unread["002.cbz"] = 403
+            assertEquals(listOf("001.cbz"), Remotes.list("/net/d1").map { it.name })
+            assertFalse(presence.quick("/net/d1/002.cbz").missing)
+            // Nor when it is all the server tells of the book alone.
+            server.unreadAlone = true
+            for (status in listOf(403, 500)) {
+                server.unread["002.cbz"] = status
+                assertEquals(Presence.UNREACHABLE, presence.stat("/net/d1/002.cbz").presence)
+                assertFalse(Remotes.unreachable("d1"))
+            }
+            server.unread["002.cbz"] = 404
+            assertTrue(presence.stat("/net/d1/002.cbz").missing)
+            // Listed again without it, it is asked for before it counts as gone.
+            Remotes.list("/net/d1")
+            val listed = presence.quick("/net/d1/002.cbz")
+            assertEquals(Presence.MISSING, listed.presence)
+            assertFalse(listed.missing)
+            assertTrue(presence.asks("/net/d1/002.cbz", listed))
+            assertTrue(presence.stat("/net/d1/002.cbz").missing)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }
     }
 

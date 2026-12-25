@@ -102,6 +102,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric 4.18.1). A class runs on SDK 34 (the target SDK) unless its `@Config` names another, with legacy graphics unless it asks for `@GraphicsMode(NATIVE)`, native SQLite, and the paused main looper, whose frames come every 15 ms. Test JVMs run with `--enable-native-access=ALL-UNNAMED`: conscrypt and Robolectric's native runtime load native libraries through `System::load`, which JDK 25 warns about and a later JDK blocks without it.
 
+`ViewerActivityRandomReadingTest` reads made-up books by random steps, each checked against a small model of where it must lead. It runs a few fixed seeds; `-Demanata.reading.minutes=13 -Demanata.reading.seed=1000 -PtestHeap=5g` searches from that seed on, shortens what fails and lists it in `app/build/random-reading.txt`.
+
 Native logic that needs no Android has host tests in `app/src/test/cpp`, built with CMake and a C and C++ compiler on Linux or WSL. They cover:
 
 - the JPEG XL thread pool,

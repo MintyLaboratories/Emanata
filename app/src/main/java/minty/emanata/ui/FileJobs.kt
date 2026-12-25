@@ -419,6 +419,8 @@ internal class FileJobs(
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
             val taking = listOfNotNull(source.takeIf { move }, target.takeIf { plan.replace })
+            // Storage that ignores case may have what goes by another spelling, which all that is kept for it is under.
+            val spelled = if (plan.replace) spelled(targetDir, plan.name) else target
             val result = try {
                 // Before all of it is copied, and again as it goes.
                 OpenBooks.unlessOpenUnder(taking) {}
@@ -441,7 +443,7 @@ internal class FileJobs(
             val follows = move && !result.undeleted
             val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
-            attempt { if (plan.replace) replaced(target, left, result.copied, p) else if (left != null) index(target, left, result.copied, p) }
+            attempt { if (plan.replace) listOf(target, spelled).distinct().forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
             if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
@@ -450,16 +452,22 @@ internal class FileJobs(
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
     }
 
+    /** The path of the item [name] stands for in folder [dir], as its listing spells it; as given where it is listed so, or the folder is not listed. */
+    private fun spelled(dir: String, name: String): String {
+        val names = runCatching { FileSpaces.of(dir).list(dir).map { it.name } }.getOrDefault(emptyList())
+        return Transfer.child(dir, if (name in names) name else names.firstOrNull { it.equals(name, ignoreCase = true) } ?: name)
+    }
+
     /**
-     * Forgets what was kept for the item that was at [target], where another is now, copied from
+     * Forgets what was kept for the item that was at [old], where another is now by the path [target], copied from
      * [source] ([copied], as [index] takes it) or moved there (null); books that are there again keep theirs.
      */
-    private fun replaced(target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress) {
+    private fun replaced(old: String, target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress) {
         val noted = library.sizes()
-        val sizes = library.seenUnder(target).map { noted[it] }
-        BookIds.removed(target)
+        val sizes = library.seenUnder(old).map { noted[it] }
+        BookIds.removed(old)
         index(target, source, copied, p) { size -> sizes.any { it == null || size < 0 || it == size } }
-        library.replacedUnder(target)
+        library.replacedUnder(old)
     }
 
     /**

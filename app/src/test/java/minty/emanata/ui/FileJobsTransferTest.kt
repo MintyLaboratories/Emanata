@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -101,6 +102,26 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         paste(there, Transfer.parentOf(here), move = true, replace = true)
         assertKeptFor(id, here)
         assertFalse(at(there).exists())
+    }
+
+    /** Its history would open the other book. */
+    @Test
+    fun aBookReplacedByOneSpelledInOtherCaseIsForgotten() = places { from, to ->
+        for (move in listOf(true, false)) {
+            val shelf = folder("Shelf $move", to)
+            val old = keep(write(shelf, "book.cbz", 1))
+            // Told apart here, both would stay.
+            assumeTrue(File(at(shelf), "BOOK.cbz").exists())
+            val new = write(folder("New $move", from), "Book.cbz", 2)
+            val id = keep(new)
+            paste(new, shelf, move, replace = true)
+            assertForgotten(old)
+            assertKeptFor(id, if (move) Transfer.child(shelf, "Book.cbz") else new)
+            // The same book again keeps what it has.
+            val again = write(folder("Again $move", from), "BOOK.cbz", 2)
+            paste(again, shelf, move, replace = true)
+            assertTrue(library.isFavorite(id))
+        }
     }
 
     @Test

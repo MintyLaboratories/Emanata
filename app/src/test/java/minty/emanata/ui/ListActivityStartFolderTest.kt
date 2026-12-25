@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.widget.EditText
 import minty.emanata.testing.bookId
 import android.Manifest
 import android.app.Application
@@ -409,6 +410,33 @@ class ListActivityStartFolderTest {
         assertNull(prefs.deviceName)
         assertEquals(listOf("Device", "Comics"), activity.crumbs())
         assertEquals("Device", subtitle())
+    }
+
+    @Test
+    fun turningTheDeviceKeepsItsNewNameTyped() {
+        val controller = start()
+        controller.get().awaitListed()
+        location(controller.get(), "Device").performLongClick()
+        idle()
+        shadowOf((ShadowDialog.getLatestDialog() as AlertDialog).listView).performItemClick(1)
+        idle()
+        fun asked() = ShadowDialog.getShownDialogs().filter { it.isShowing && it.findViewById<View>(R.id.location_name) is EditText }
+        val before = asked().single()
+        before.findViewById<EditText>(R.id.location_name).setText("Slate")
+        controller.recreate()
+        idle()
+        assertFalse(before.isShowing)
+        val again = asked().single() as AlertDialog
+        assertEquals("Slate", again.findViewById<EditText>(R.id.location_name)!!.text.toString())
+        again.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals("Slate", prefs.deviceName)
+        assertEquals("Slate", sheet().first().findViewById<TextView>(R.id.location_name).text.toString())
+        // Answered, it is not asked again.
+        controller.recreate()
+        idle()
+        assertTrue(asked().isEmpty())
+        assertTrue(LocationSheet.find(controller.get())!!.isShowing)
     }
 
     @Test

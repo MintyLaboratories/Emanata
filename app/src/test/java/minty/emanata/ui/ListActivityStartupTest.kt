@@ -208,6 +208,53 @@ class ListActivityStartupTest {
         assertNull(prefs.lastPath)
     }
 
+    /** The library at a folder on Browse, its data cleared once [before] ran. */
+    private fun clearedAtAFolder(before: (ListActivity) -> Unit = {}): ActivityController<ListActivity> {
+        val dir = File(root, "Comics").apply { mkdirs() }
+        prefs.lastPath = dir.absolutePath
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        controller.get().settle()
+        assertEquals(dir.absolutePath, controller.get().crumbPaths().last())
+        before(controller.get())
+        controller.get().settle()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        LibraryData.clear(app, Library(app))
+        return controller
+    }
+
+    @Test
+    fun theLastFolderStaysForgottenAsTheLibraryIsMadeAnew() {
+        val controller = clearedAtAFolder()
+        repeat(2) {
+            controller.recreate()
+            controller.get().settle()
+            assertEquals(File(root, "Comics").absolutePath, controller.get().crumbPaths().last())
+            assertNull(prefs.lastPath)
+        }
+    }
+
+    @Test
+    fun theLastFolderStaysForgottenAsAnotherTabGoesBackToIt() {
+        val activity = clearedAtAFolder { it.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select() }.get()
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(0)!!.select()
+        activity.settle()
+        assertEquals(File(root, "Comics").absolutePath, activity.crumbPaths().last())
+        assertNull(prefs.lastPath)
+    }
+
+    @Test
+    fun theStartupFolderBehindAnotherTabIsTheLastFolderOnceBrowsed() {
+        val custom = File(root, "Custom").apply { mkdirs() }
+        prefs.setStartupFolder(custom.absolutePath)
+        prefs.startupTab = Prefs.TAB_FAVORITES
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        assertNull(prefs.lastPath)
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(0)!!.select()
+        activity.settle()
+        assertEquals(custom.absolutePath, prefs.lastPath)
+    }
+
     @Test
     fun browseOpensAtTheDevicesLocationByDefault() {
         val last = File(root, "Last").apply { mkdirs() }

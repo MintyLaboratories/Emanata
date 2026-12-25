@@ -664,6 +664,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
 
         restored = savedInstanceState
+        notedDir = savedInstanceState?.getString(STATE_NOTED)
         searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
         siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
         typingToReopen = savedInstanceState?.getBoolean(STATE_SEARCH_TYPING) == true
@@ -692,6 +693,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        notedDir?.let { outState.putString(STATE_NOTED, it) }
         if (started) {
             outState.putInt(STATE_MODE, mode)
             currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
@@ -1289,6 +1291,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ listing
 
+    /** The folder this screen noted last as [Prefs.lastPath], also once made anew: shown again, it stays forgotten after the library data is cleared. */
+    private var notedDir: String? = null
+
     /** [path] when it is a folder, else its nearest existing parent within its root; null when none is left. */
     private fun nearestFolder(path: String): String? =
         MissingFolder.nearest(path, roots) { Remotes.file(it, askNetwork = false).isDirectory }
@@ -1320,8 +1325,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         trail = ForwardCrumbs.next(trail, dir.absolutePath)
         deepJob?.cancel()
         if (!again) deepResults = null
-        // Only listed again, it stays forgotten once the library data is cleared.
-        if (!again) prefs.lastPath = dir.absolutePath
+        if (notedDir != dir.absolutePath) {
+            notedDir = dir.absolutePath
+            prefs.lastPath = dir.absolutePath
+        }
         adapter.highlightPath = highlight
         selectTab(TAB_BROWSE)
 
@@ -4487,6 +4494,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val TAB_BOOKMARKS = 3
         private const val STATE_MODE = "mode"
         private const val STATE_DIR = "dir"
+        private const val STATE_NOTED = "noted_dir"
         private const val STATE_TRAIL = "trail"
         private const val STATE_OFFER = "resume_offer"
         private const val STATE_HANDED_IN = "handed_in"

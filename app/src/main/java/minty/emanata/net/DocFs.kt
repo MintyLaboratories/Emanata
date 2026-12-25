@@ -81,18 +81,31 @@ class DocFs(
 
     /** The file at [path], read at any position; null when it comes as a pipe. */
     private fun openAnywhere(path: String): RemoteInput? {
+        if (idAt(path) == null) rowAt(path)
+        val before = modifiedNow(path)
         val fd = openFd(path)
         var input: RemoteInput? = null
         try {
             val channel = FileInputStream(fd.fileDescriptor).channel
             val anywhere = anyPosition(channel)
             seeks[path] = anywhere
-            if (anywhere) input = FdInput(fd, channel)
+            // Told otherwise after, the file may have been replaced on either side of opening it.
+            if (anywhere) input = FdInput(fd, channel, before.takeIf { it == modifiedNow(path) } ?: 0)
             return input
         } finally {
             if (input == null) fd.close()
         }
     }
+
+    /** When the file at [path] was modified, as the serving app tells of it alone now; 0 when it does not. */
+    private fun modifiedNow(path: String): Long = idAt(path)?.let { id ->
+        known {
+            resolver.query(DocumentsContract.buildDocumentUriUsingTree(tree, id), arrayOf(Document.COLUMN_LAST_MODIFIED), null, null)?.use {
+                val at = it.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
+                if (at >= 0 && it.moveToFirst()) it.getLong(at) else null
+            }
+        }
+    } ?: 0
 
     override fun seekable(path: String): Boolean = seeks[path] ?: guard {
         openFd(path).use { anyPosition(FileInputStream(it.fileDescriptor).channel) }
@@ -263,7 +276,7 @@ class DocFs(
     }
 
     /** A file the serving app handed over as a plain file: read at any position, from any thread. */
-    private class FdInput(private val fd: ParcelFileDescriptor, private val channel: FileChannel) : RemoteInput {
+    private class FdInput(private val fd: ParcelFileDescriptor, private val channel: FileChannel, override val modified: Long) : RemoteInput {
         override val length: Long = channel.size()
 
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {

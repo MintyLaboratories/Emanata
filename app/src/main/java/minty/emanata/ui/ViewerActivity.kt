@@ -6422,13 +6422,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = src.pageCount
         if (page !in 0 until count) return
         fun book(p: Int) = HiddenPages.bookIndex(src, p)
+        // The pages beside it on the screens: those the layout leaves out pair with none.
+        fun shows(p: Int) = layout.shownPage(p) == p
         val at = book(page)
-        val previous = if (page > 0) book(page - 1) else -1
+        val previous = (page - 1 downTo 0).firstOrNull(::shows)?.let(::book) ?: -1
         val stored = library.spreadOverrides(ref.id)
         val alone = layout.shownAlone(page, count)
         val candidates = if (alone) {
-            if (page + 1 >= count) return
-            val next = book(page + 1)
+            val next = (page + 1 until count).firstOrNull(::shows)?.let(::book) ?: return
             listOf(stored.cleared(at, previous).let { it.copy(alone = it.alone - next) }, stored.pairing(at, next, previous))
         } else {
             listOf(stored.cleared(at, previous), stored.showingAlone(at, previous))

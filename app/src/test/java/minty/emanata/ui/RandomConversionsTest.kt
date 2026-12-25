@@ -324,8 +324,8 @@ internal class RandomConversionsTest {
         init {
             val r = Random(seed)
             for (dir in listOf("handovers", "embed-journals")) File(app.filesDir, dir).deleteRecursively()
-            app.noBackupFilesDir.deleteRecursively()
-            app.noBackupFilesDir.mkdirs()
+            // What an earlier play cached of the same books is not this one's.
+            for (dir in listOf(app.noBackupFilesDir, app.cacheDir)) check(dir.deleteRecursively() && dir.mkdirs()) { "Not emptied: $dir" }
             FileWork.reset()
             BookIds.close()
             BookIds.init(disk)

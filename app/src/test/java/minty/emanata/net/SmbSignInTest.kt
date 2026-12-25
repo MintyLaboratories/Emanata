@@ -239,7 +239,8 @@ class SmbSignInTest {
         val drop = java.util.concurrent.atomic.AtomicBoolean()
         val sessions = { user: String -> if (user == "" && drop.getAndSet(false)) Answer(FakeSmbServer.DROP) else samba(unflagged, refused)(user) }
         FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = sessions).use { server ->
-            val fs = SmbFs(share(server.port))
+            var now = 0L
+            val fs = SmbFs(share(server.port)) { now }
             try {
                 assertNull(fs.stat("probe"))
                 assertEquals(2, server.connections.get())
@@ -247,10 +248,10 @@ class SmbSignInTest {
                 Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS + 1
                 assertEquals(RemoteException.Reason.UNREACHABLE, failure { fs.stat("probe") }.reason)
                 assertEquals(3, server.connections.get())
-                fs.retry()
+                now += Remotes.QUIET_MS
                 assertNull(fs.stat("probe"))
-                // Asked to retry, it tries SMB 3 first again.
-                assertEquals(5, server.connections.get())
+                // Asked again after a while without a retry, it goes straight to SMB 2.
+                assertEquals(4, server.connections.get())
                 assertEquals("0202,0210 -> 0210", negotiations(server).last().substringAfter("negotiate "))
             } finally {
                 Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS

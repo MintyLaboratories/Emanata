@@ -57,7 +57,7 @@ import com.hierynomus.smbj.share.File as SmbFile
  * keep several requests in flight ([Pipelined]), over a second connection too while
  * they go on ([Lane]).
  */
-class SmbFs(private val share: Share) : RemoteFs {
+class SmbFs(private val share: Share, private val clock: () -> Long = System::currentTimeMillis) : RemoteFs {
     private val where = share.path as? SharePath ?: throw IllegalArgumentException("Not an SMB share: $share")
 
     /** Guards the fields below; never held across network I/O, so [close] never waits on it. */
@@ -96,7 +96,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     @Volatile
     private var closed = false
 
-    /** Why connecting last failed, and when. */
+    /** Why connecting last failed, and when by [clock]. */
     private var failure: RemoteException? = null
     private var failedAt = 0L
 
@@ -667,7 +667,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** The failure to repeat instead of connecting: a refusal until [retry], else one from the last [Remotes.QUIET_MS]. */
     private fun remembered(): RemoteException? = synchronized(lock) {
         val f = failure ?: return null
-        if (!f.lasting && System.currentTimeMillis() - failedAt >= Remotes.QUIET_MS) {
+        if (!f.lasting && clock() - failedAt >= Remotes.QUIET_MS) {
             failure = null
             return null
         }
@@ -684,7 +684,7 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
         synchronized(lock) {
             failure = kept
-            failedAt = System.currentTimeMillis()
+            failedAt = clock()
         }
         return kept
     }

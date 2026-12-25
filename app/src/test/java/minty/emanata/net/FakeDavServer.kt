@@ -86,6 +86,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
 
     enum class Drop { NONE, BEFORE, AFTER }
 
+    /** Stands around the answering of each request not dropped: may wait, change files before it, or answer otherwise. */
+    @Volatile
+    var around: (RecordedRequest, () -> MockResponse) -> MockResponse = { _, answer -> answer() }
+
     @Volatile
     var password = ""
 
@@ -133,7 +137,7 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
                 }
                 val lost = drop(request)
                 if (lost == Drop.BEFORE) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
-                val answer = answer(request)
+                val answer = around(request) { answer(request) }
                 return if (lost == Drop.AFTER) MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) else answer
             }
         }

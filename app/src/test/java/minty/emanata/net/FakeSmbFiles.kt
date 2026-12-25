@@ -49,7 +49,7 @@ internal class FakeSmbFiles(private val dir: File) {
     /** Has the handles open on [file] go on reading what it holds now, whatever becomes of it. */
     private fun setAside(file: File) {
         val old = File(dir.parentFile, "gone-${aside.incrementAndGet()}")
-        file.copyTo(old)
+        file.copyTo(old).setLastModified(file.lastModified())
         for (o in open.values) if (o.file == file) o.file = old
     }
 

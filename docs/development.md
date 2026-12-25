@@ -149,6 +149,19 @@ A search ends after 11 minutes unless `-Demanata.library.minutes` says otherwise
 
 When a screen is made again, dialogs held by a `DialogFragment`, those the walk lists as opened again (`KEPT`, such as Rename), and what was typed in any must come back. The app closes its other dialogs with their screen: the search counts them as "closes" and fails for none. A replay fails too where a step's view is not there.
 
+### Random reading from shares
+
+`RandomShareReadingTest` lists, opens, reads, samples and closes made-up books at random over SMB, WebDAV, an OPDS catalog and another app's folder, on servers in the same process, with two readers at once, the network cache trimmed and the network rules changed. Meanwhile the server replaces, renames and deletes files, drops and cuts short its answers, fails, or stops answering. Every page must be a whole page of one version of its book, no older than its listing; no part of a book may be kept as the whole; once the server is well, everything must read again; and no connection, lock, counted byte or stray file may be left. The suite plays a few fixed seeds; these search longer, telling of each run in the file named, and repeat a failure by the line it prints (`runs` repeats a replay too, as threads take turns as they like):
+
+```bash
+./gradlew :app:testDebugUnitTest --tests '*RandomShareReadingTest' -Demanata.shares.runs=500 -Demanata.shares.seed=1000 -Demanata.shares.log=found.txt
+./gradlew :app:testDebugUnitTest --tests '*RandomShareReadingTest' '-Demanata.shares.replay=7: OPEN:12 READ:4:REPLACE@2'
+```
+
+- `REPLACE@2` is what crosses a step, at its third request.
+- A search ends after 11 minutes unless `-Demanata.shares.minutes` says otherwise.
+- Not checked, as nothing tells the app: a file written over in place over SMB or in another app's folder while it is open, and one replaced by another of the same size and time.
+
 ### Test catalog
 
 `tools/test-catalog/opds_server.py` (Python 3, standard library) serves a folder of comics as an OPDS 1.2 catalog on 127.0.0.1, to check online catalogs on a device: `adb reverse tcp:4453 tcp:4453` lets the device reach it there. It can ask for a password, list a series page by page, answer slowly, send files whole and leave books out of its latest list. See its `--help`; its tests run with `py -m unittest discover tools/test-catalog`.

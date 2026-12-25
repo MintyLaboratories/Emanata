@@ -181,6 +181,8 @@ android {
             it.jvmArgs("--enable-native-access=ALL-UNNAMED")
             // Longer searches of RandomScreensTest, as -Demanata.screens.minutes=13.
             it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.screens.").get())
+            // Longer searches of RandomShareReadingTest, as -Demanata.shares.runs=500.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.shares.").get())
         }
     }
 

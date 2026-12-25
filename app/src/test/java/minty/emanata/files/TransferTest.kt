@@ -612,6 +612,11 @@ class TransferTest {
         Remotes.retry("s1")
         assertEquals("/net/s1/B/new.cbz", Transfer().rename("/net/s1/B/book.cbz", "new.cbz"))
         assertEquals(listOf("new.cbz"), names(File(shareDir, "B")))
+        // From its side name.
+        losingAnswer("rename B/.new.cbz")
+        Remotes.retry("s1")
+        assertEquals("/net/s1/B/New.cbz", Transfer().rename("/net/s1/B/new.cbz", "New.cbz"))
+        assertEquals(listOf("New.cbz"), names(File(shareDir, "B")))
     }
 
     /** Setting the old one aside, or giving the new one its name. */

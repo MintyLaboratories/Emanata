@@ -176,7 +176,7 @@ class Transfer(
         val side = sideName(space, dir, old, KEPT)
         if (!space.renameSurely(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
-            if (!space.renameByListing(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameSurely(side, target, byListing = true)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
             runCatching { space.insisting().renameByListing(side, path) }
             throw e
@@ -544,9 +544,9 @@ class Transfer(
         /** True when [e] leaves open whether a share did what it was asked. */
         private fun isLost(e: IOException) = e is RemoteException && e.reason == RemoteException.Reason.UNREACHABLE
 
-        /** [FileSpace.rename], also done when only its answer was lost: nothing is at [from] then, and something at [to], where nothing was before. */
-        private fun FileSpace.renameSurely(from: String, to: String): Boolean = try {
-            rename(from, to)
+        /** [FileSpace.rename], or [FileSpace.renameByListing] when [byListing], also done when only its answer was lost: nothing is at [from] then, and something at [to], where nothing was before. */
+        private fun FileSpace.renameSurely(from: String, to: String, byListing: Boolean = false): Boolean = try {
+            if (byListing) renameByListing(from, to) else rename(from, to)
         } catch (e: RemoteException) {
             if (!isLost(e) || !insisting().runCatching { stat(from) == null && stat(to) != null }.getOrDefault(false)) throw e
             true

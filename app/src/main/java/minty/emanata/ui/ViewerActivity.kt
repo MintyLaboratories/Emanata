@@ -1039,7 +1039,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (folderLayout != was) {
             if (was?.dirChosen == true && !folderDirection()) redetect() else showDetection()
         }
-        if (takeSpreadChoices()) {
+        // While the book's ID is unknown its choices are kept here alone.
+        if (bookId != null && takeSpreadChoices()) {
             if (mode == MODE_PAGED) attach()
             syncSheet()
         }
@@ -1047,13 +1048,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (aiOwn() to aiOfFolder() != aiKept) aiChanged() else syncAiKind()
     }
 
-    /** Takes what the open book keeps of its spreads; true when that is not what it was shown by. */
+    /**
+     * Takes what the open book keeps of its spreads; true when that is not what it was shown by. A copy another
+     * app handed over goes by the pages shown alone or paired ([toggleSpread]), but by no switch of the book's.
+     */
     private fun takeSpreadChoices(): Boolean {
         val was = Triple(ignoreSeams, ownFirstAlone, spreadChoices)
         val id = favoriteFile()?.let { bookId }
         ignoreSeams = id != null && library.ignoresSeams(id)
         ownFirstAlone = id?.let(library::firstPageAlone)
-        spreadChoices = shownChoices(library.spreadOverrides(id))
+        spreadChoices = shownChoices(library.spreadOverrides(bookId))
         return Triple(ignoreSeams, ownFirstAlone, spreadChoices) != was
     }
 

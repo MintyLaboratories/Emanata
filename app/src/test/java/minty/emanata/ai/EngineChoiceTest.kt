@@ -99,7 +99,6 @@ class EngineChoiceTest {
         assertEquals(438L, done.cpu!!.pageMs)
         assertEquals(Engine.GPU, done.engine)
         assertEquals(0L, done.heldAt)
-        assertEquals("at the old 1.2x it held", true, 712 > 438 * 1.2)
     }
 
     @Test

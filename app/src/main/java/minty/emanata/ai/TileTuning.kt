@@ -52,11 +52,7 @@ internal class TileTuning(
         /**
          * How sizes are timed and ranked and fp16 is judged, with the ncnn that runs them; a new
          * version (bumped with ncnn or a new timing rule) learns afresh: every model's sizes are
-         * timed again at its next open, and fp16 is checked again. 2: sizes timed under steady
-         * load until two windows agree, ranked by a page's time. 3: a looser timed bound and
-         * sizes tried on pages. 4: the timing only screens; pages choose ([TileTiming]). 5: pages
-         * held to 200 ms, a third exploring page when two disagree, only pages that ran out of
-         * time drop a size. 6: sizes with seams get a wider margin before a smaller size is taken.
+         * timed again at its next open, and fp16 is checked again.
          */
         const val VERSION = 6
 
@@ -178,7 +174,7 @@ internal data class TileChoice(
  * A counted page in one tile size: its tiles' [pace] (ms, the median of those past the first:
  * what a cancel or a page turn waits for), and its time per tile past the first with all it did
  * between tiles ([wallUs], µs: what a page takes), and the [margin] its tiles ran at (null:
- * not kept, as by an earlier rule), which sets the tiles a page takes in that size.
+ * not known), which sets the tiles a page takes in that size.
  */
 internal data class PagePace(val pace: Long, val wallUs: Long, val margin: Int? = null)
 

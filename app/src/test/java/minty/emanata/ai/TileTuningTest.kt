@@ -821,7 +821,7 @@ class TileTuningTest {
         file.writeText("0 511 0 2 order=192 page=192:49\n")
         assertEquals("a page without its time per tile: its tile pace", TileChoice(0, 511, 0, 2, order = listOf(192), pages = mapOf(192 to pp(49))), choices.get("a"))
         file.writeText("256 511 0 2 384:210 trial=384 tried=512 pace=384:94 struck=7000000000123\n")
-        assertEquals("written by an earlier rule: what it names unknown is left out", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
+        assertEquals("names not known are left out", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
     }
 
     @Test

@@ -236,9 +236,7 @@ internal class EngineTiming(
         const val TRIAL_GAP_MS = 60 * 60 * 1000L
 
         /**
-         * Kept with each choice's key ([key]): a new rule makes every model choose afresh.
-         * 2: the CPU at [CPU_FASTER] (was 1.2x, a tie going to the engine using less CPU time),
-         * held in two trials.
+         * Kept with each choice's key ([key]): raised with a new rule, so every model chooses afresh.
          */
         const val VERSION = 2
 

@@ -135,6 +135,21 @@ class ViewerActivityOtherWindowTest {
     }
 
     @Test
+    fun aBookOpenedAgainInPlaceCountsThePageOnScreenOnce() {
+        val first = window(page = 4)
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        first.turnTo()
+        // Hidden here, page 5 gives way to page 6, seen for the first time.
+        shadowOf(first.get()).clickMenuItem(R.id.menu_hide_page)
+        first.settle()
+        assertEquals("page 5", 1, library.stats().pages)
+        library.setNameCharset(ref(book), "Shift_JIS")
+        first.turnTo()
+        first.leave()
+        assertEquals("pages 5 and 6", 2, library.stats().pages)
+    }
+
+    @Test
     fun aBookmarkFromAMenuLeftOpenLandsOnThePagePressed() {
         val first = window(page = 4)
         first.get().showPageActions(4)

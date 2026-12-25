@@ -704,6 +704,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var sessionStart = 0L
     private val seenPages = BitSet()
 
+    /** The open book's pages counted before it was opened again in place ([flushInPlace]). */
+    private val countedPages = BitSet()
+
+    /** The book pages on screen as book [id] was let go of to open again in place, its names read in [charset]. */
+    private class Counted(val id: BookId?, val charset: String?, val pages: Set<Int>)
+
+    /** What [flushInPlace] counted, until the book is open again ([setup]). */
+    private var counted: Counted? = null
+
     private var cropSource: File? = null
 
     private val cropLauncher =
@@ -917,7 +926,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val path = file?.absolutePath
         if (src != null && path != null) carry = placeIn(src, path)
         stopAutoScroll()
-        flushStats()
+        flushInPlace()
         openJob?.cancel()
         closeSource()
         endDismissed = false
@@ -933,7 +942,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val book = favoriteFile() ?: return
         val opened = source != null
         stopAutoScroll()
-        flushStats()
+        flushInPlace()
         saveHistory()
         openJob?.cancel()
         closeSource()
@@ -962,7 +971,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = HiddenPages.bookCount(src)
         val page = HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1))
         stopAutoScroll()
-        flushStats()
+        flushInPlace()
         saveHistory()
         library.setHiddenPages(ref, hidden, count)
         val now = library.hiddenPages(ref.id)
@@ -1179,10 +1188,30 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (sessionStart == 0L) return
         val seconds = ((SystemClock.elapsedRealtime() - sessionStart) / 1000L)
             .coerceIn(0L, MAX_SESSION_SECONDS)
+        seenPages.andNot(countedPages)
         val pages = seenPages.cardinality()
         sessionStart = SystemClock.elapsedRealtime()
         seenPages.clear()
+        countedPages.clear()
         if (source != null) library.addReading(seconds, pages)
+    }
+
+    /** [flushStats] before the open book opens again in place: its pages on screen are not counted again there. */
+    private fun flushInPlace() {
+        source?.let { src ->
+            val item = shownItem()
+            val pages = layout.firstPage(item).coerceAtLeast(0)..layout.lastPage(item, src.pageCount).coerceAtMost(src.pageCount - 1)
+            counted = Counted(bookId, openedCharset, pages.mapTo(HashSet()) { HiddenPages.bookIndex(src, it) })
+        }
+        flushStats()
+    }
+
+    /** Leaves out what [flushInPlace] counted of [src], just opened again; in another order, the page it opens at. */
+    private fun takeCounted(src: PageSource) {
+        countedPages.clear()
+        val c = counted?.takeIf { it.id == bookId } ?: return
+        if (c.charset != openedCharset) countedPages.set(currentIndex)
+        else (0 until src.pageCount).filter { HiddenPages.bookIndex(src, it) in c.pages }.forEach(countedPages::set)
     }
 
     /** The page being cropped; also after a restore, which forgets [cropSource]. */
@@ -2127,7 +2156,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setPositiveButton(R.string.carry_over) { _, _ ->
                 if (book() != to) return@setPositiveButton
                 stopAutoScroll()
-                flushStats()
+                flushInPlace()
                 saveHistory()
                 lifecycleScope.launch {
                     AskedWrites.make { CopyMatch.carryOver(store, library, match, to, likeness, pageCount) }
@@ -2481,6 +2510,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pairedPage = -1
         bookChapters = chaptersOf(src)
         seenPages.clear()
+        takeCounted(src)
+        counted = null
         scansReleased = false
         handler.removeCallbacks(releaseScans)
         handler.postDelayed(releaseScans, SCAN_HOLD_MS)

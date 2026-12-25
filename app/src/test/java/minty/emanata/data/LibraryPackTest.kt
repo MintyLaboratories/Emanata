@@ -287,6 +287,20 @@ class LibraryPackTest {
         assertTrue("read to its end", library.isFinished(book.id))
     }
 
+    @Test
+    fun aBookPackedFromAFolderLeftAtTheFirstHalfOfItsLastImageGoesOnThere() {
+        library.addHistory(HistoryItem(images[3].path, "4.jpg", 0, 1, 900, images[3].id, half = true))
+        for (again in listOf(false, true)) {
+            library.carryFolder(folder, images, book, images.size, keep = true)
+            assertEquals("packed again: $again", 3, library.historyFor(book.id)!!.place)
+        }
+        // The image is hidden: the page in its place was not left at a half.
+        library.forgetBooks(setOf(book.id))
+        library.setHiddenPages(images[3], setOf(0), 1)
+        carry()
+        assertEquals(0, library.historyFor(book.id)!!.place)
+    }
+
     /** All its images hidden, all are shown. */
     @Test
     fun aFolderKeptWithEveryImageHiddenIsPackedAgainAlike() {

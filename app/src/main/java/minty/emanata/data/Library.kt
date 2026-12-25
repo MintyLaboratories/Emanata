@@ -1461,6 +1461,7 @@ class Library(context: Context) {
             val history = readArray(KEY_HISTORY)
             var lastPage = -1
             var lastTime = Long.MIN_VALUE
+            var lastHalf = false
             var place = -1
             val rows = ArrayList<JSONObject>()
             for (i in 0 until history.length()) {
@@ -1471,12 +1472,16 @@ class Library(context: Context) {
                     if (o.optLong("time") > lastTime) {
                         lastTime = o.optLong("time")
                         lastPage = p
+                        lastHalf = o.optBoolean("half")
                     }
                 }
                 rows += o
             }
             if (lastPage >= 0) {
-                rows.add(place, JSONObject().put("id", toHex).put("name", name).put("page", shown(lastPage)).put("total", shownCount).put("time", lastTime))
+                val row = JSONObject().put("id", toHex).put("name", name).put("page", shown(lastPage)).put("total", shownCount).put("time", lastTime)
+                // Hidden, another page is in its place.
+                if (lastHalf && (none || lastPage !in hidden)) row.put("half", true)
+                rows.add(place, row)
             }
             e.putString(KEY_HISTORY, JSONArray(rows).toString())
             val marks = readArray(KEY_BOOKMARKS)

@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -49,6 +50,17 @@ class LibraryHistoryTest {
         assertEquals(BOOKS, library.history().size)
         assertEquals(15, library.history().first { it.id == book(0).id }.page)
         assertEquals(book(0).id, library.history().first().id)
+    }
+
+    @Test
+    fun aBookMarkedReadIsFinishedHoweverItWasLeftBefore() {
+        library.setRead(book(1), true)
+        library.addHistory(HistoryItem(book(1).path, "1.cbz", 3, 20, 1000, book(1).id, again = true))
+        assertFalse(library.isFinished(book(1).id))
+        library.setRead(book(1), false)
+        library.setRead(book(1), true)
+        assertTrue(library.isFinished(book(1).id))
+        assertEquals("the page stays", 3, library.pageFor(book(1).id))
     }
 
     @Test

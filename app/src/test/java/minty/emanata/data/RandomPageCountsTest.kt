@@ -27,7 +27,7 @@ class RandomPageCountsTest {
 
     @Test
     fun eachPageKeepsWhatItWasGivenInBothVersions() {
-        val runs = System.getProperty("emanata.library.runs")?.toInt() ?: 200
+        val runs = System.getProperty("emanata.library.runs")?.toInt() ?: 1000
         for (seed in 1L..runs) {
             var least = Random(seed).let { r -> List(25) { Step(if (r.nextInt(4) == 0) Op.SWITCH else Op.entries.random(r), r.nextInt(1000)) } }
             wrong(seed, least) ?: continue

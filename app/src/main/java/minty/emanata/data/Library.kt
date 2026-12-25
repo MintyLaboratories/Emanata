@@ -189,6 +189,7 @@ class Library(context: Context) {
     /**
      * Marks [books] read or unread. Books read in statistics change by the books among them
      * whose mark changed, loose images aside: their folder counts as one ([setFolderRead]).
+     * Those are not being read again ([HistoryItem.again]): they were left before.
      */
     fun setReadMany(books: Collection<BookRef>, read: Boolean) {
         synchronized(LOCK) {
@@ -199,6 +200,9 @@ class Library(context: Context) {
             writeIds(KEY_READ, set)
             val counted = changing.count { !FolderReads.isLooseImage(it.path) }
             if (counted > 0) addBooksRead(if (read) counted else -counted)
+            val ids = changing.mapTo(HashSet()) { it.id }
+            val history = historyRows()
+            if (history.any { it.again && it.id in ids }) writeHistory(history.map { if (it.again && it.id in ids) it.copy(again = false) else it })
             if (read) keepAll(books)
         }
     }

@@ -36,7 +36,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.EnumSet
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.random.Random
 
 /** Files written to real servers through the app's own clients; skipped unless [LiveServer]s are given. */
@@ -166,6 +169,26 @@ internal class LiveSharesTest(private val server: LiveServer) {
         )
         all(gone.mapValues { (what, change) -> { assertEquals(RemoteException.Reason.MISSING, fails<RemoteException>(what, change).reason) } })
         assertNull(Remotes.stat("$shelf/G"))
+    }
+
+    /** As a folder opened in the library is listed for its rows and for its thumbnail: a server keeps a deleted folder for whoever has it open. */
+    @Test
+    fun aFolderListedByTwoAtOnceIsGoneOnceDeleted() {
+        for (n in 1..20) {
+            val dir = "$shelf/F$n"
+            Remotes.mkdir(dir)
+            for (i in 1..3) put("$dir/$i.jpg", ByteArray(10))
+            val both = CyclicBarrier(2)
+            val listing = List(2) {
+                FutureTask {
+                    both.await()
+                    Remotes.list(dir).size
+                }.also { thread { it.run() } }
+            }
+            assertEquals(listOf(3, 3), listing.map { it.get(60, TimeUnit.SECONDS) })
+            Remotes.delete(dir)
+            assertEquals(emptyList<String>(), names())
+        }
     }
 
     @Test

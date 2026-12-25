@@ -147,13 +147,13 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
     /**
      * What to ask shares ([ask]) for the presence of [paths], in their order: many items of one folder are one
-     * question, unless the folder was just listed. Blocking: listings kept may be read.
+     * question, unless the folder was just listed or held far more when last listed. Blocking: listings kept may be read.
      */
     fun questions(paths: List<String>): List<List<String>> {
         val listed = paths.groupBy(::folderOf).filter { (folder, inside) ->
             // Where a listing tells all, asking for one item costs the share a listing too.
             world.lists(folder) && !justListed(folder) && if (world.listingTells(folder)) inside.size > 1
-            else inside.size >= LIST_FROM
+            else inside.size >= LIST_FROM && (world.namesKept(folder)?.size ?: 0) <= inside.size * ENTRIES_PER_ITEM
         }
         val asked = HashSet<String>()
         return paths.mapNotNull { path ->
@@ -224,6 +224,9 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         /** From how many items on a folder is listed once instead of asking for each: over SMB listing one takes about as many requests as asking for two items, over WebDAV one large answer. */
         const val LIST_FROM = 8
+
+        /** How many entries a folder may list for each item asked for in it: about what a share sends in the time of one more answer. */
+        const val ENTRIES_PER_ITEM = 32
 
         /** The device and the shares as they are; [seesFiles] tells whether the app may see the device's files. */
         fun live(seesFiles: () -> Boolean): PresenceCheck = PresenceCheck(object : World by LiveWorld {

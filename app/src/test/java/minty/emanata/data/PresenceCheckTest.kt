@@ -141,14 +141,23 @@ class PresenceCheckTest {
     }
 
     @Test
-    fun aFolderJustListedIsNotListedAgain() {
+    fun aFolderLargeForTheItemsAskedForOrJustListedIsNotListedForThem() {
         val some = (1..PresenceCheck.LIST_FROM).map { "/net/s1/Many/$it.cbz" }
         world.lists["/net/s1/Many"] = emptySet()
+        fun kept(entries: Int) {
+            world.listings["/net/s1/Many"] = (1..entries).mapTo(HashSet()) { "$it" }
+        }
+        kept(some.size * PresenceCheck.ENTRIES_PER_ITEM)
         assertEquals(listOf(some), check.questions(some))
         world.listedAt["/net/s1/Many"] = world.clock
         assertEquals(some.map(::listOf), check.questions(some))
         world.clock += PresenceCheck.MEMO_MS
         assertEquals(listOf(some), check.questions(some))
+        kept(some.size * PresenceCheck.ENTRIES_PER_ITEM + 1)
+        assertEquals(some.map(::listOf), check.questions(some))
+        // More of them make it worth it.
+        val more = some + (100..120).map { "/net/s1/Many/$it.cbz" }
+        assertEquals(listOf(more), check.questions(more))
     }
 
     /** As Windows with access-based enumeration: what the user may not read is not listed. */

@@ -679,6 +679,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The library's facts of books, which already hold what their contents tell of direction. */
     private val factsCache by lazy { BookFactsCache(this) }
     private var endDismissed = false
+
+    /** True while the end card shows as the last page was turned past, wherever a strip is on it ([handleAdvance]). */
+    private var endAsked = false
     private var markedRead = false
 
     /** Whether the open comic and its folder are favorites, read once per file for the menu. */
@@ -855,6 +858,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 if (mode == MODE_CONTINUOUS) updateEndCard()
             }
         })
+
+        // The strip tells of no scroll while the pages it shows stay the same, however they are laid out anew.
+        vertical.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (mode == MODE_CONTINUOUS && !endAsked) vertical.post { if (!endAsked) updateEndCard() }
+        }
 
         seekHold = SeekHold(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
         watchSeekHolds()
@@ -3928,6 +3936,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             return
         }
         if (!autoAdvance()) {
+            endAsked = true
             showEndCard()
             return
         }
@@ -4105,6 +4114,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun hideEndCard() {
+        endAsked = false
         endCard.visibility = View.GONE
     }
 

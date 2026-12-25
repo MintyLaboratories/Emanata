@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -614,6 +615,45 @@ class ViewerActivityKeepsPlaceTest {
         val viewer = launch(book("a.cbz", List(4) { 90 }), page = 3)
         assertEquals(470 - 288 to 288, viewer.placed()[3])
         assertEquals("4 / 4", viewer.indicator())
+    }
+
+    @Test
+    fun theEndCardLeavesAsTheLastPageShowsFromItsTopAgain() {
+        strips()
+        prefs.autoNext = false
+        book("b.cbz", listOf(140, 140))
+        // The last page is 1280 px tall.
+        val viewer = launch(book("a.cbz", listOf(140, 140, 400)), page = 2)
+        val card = viewer.findViewById<View>(R.id.viewer_end)
+        assertEquals(View.GONE, card.visibility)
+        viewer.strip().scrollBy(0, 2_000)
+        idle()
+        assertFalse(viewer.strip().canScrollVertically(1))
+        assertEquals(View.VISIBLE, card.visibility)
+        val seek = viewer.findViewById<SeekBar>(R.id.viewer_seek)
+        shadowOf(seek).onSeekBarChangeListener.onProgressChanged(seek, 2, true)
+        viewer.settle()
+        assertEquals(mapOf(2 to (0 to 1280)), viewer.placed())
+        assertEquals(View.GONE, card.visibility)
+        // Turned past there, the page asks for it.
+        viewer.next()
+        viewer.settle()
+        assertEquals(View.VISIBLE, card.visibility)
+    }
+
+    @Test
+    fun theEndCardLeavesAsALargerScreenReachesTheEndNoMore() {
+        strips()
+        prefs.autoNext = false
+        val viewer = launch(book("a.cbz", List(2) { 400 }), page = 1)
+        viewer.resize(200, 300, 800)
+        viewer.strip().scrollBy(0, 2_000)
+        viewer.settle()
+        val card = viewer.findViewById<View>(R.id.viewer_end)
+        assertEquals(View.VISIBLE, card.visibility)
+        viewer.resize(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 1280)
+        assertTrue(viewer.strip().canScrollVertically(1))
+        assertEquals(View.GONE, card.visibility)
     }
 
     @Test

@@ -214,6 +214,7 @@
     <string name="docs_edit_title">他のアプリのフォルダを編集</string>
     <string name="docs_remove_title">他のアプリのフォルダの登録を解除しますか？</string>
     <string name="docs_denied">アクセス不可: もう一度追加してください</string>
+    <string name="docs_refused">アクセス不可: 提供元のアプリに拒否されました</string>
     <string name="docs_missing">フォルダが見つかりません</string>
     <string name="docs_denied_named">「%1$s」を読み取れなくなりました。もう一度追加してください</string>
     <string name="docs_missing_named">「%1$s」はもうありません</string>

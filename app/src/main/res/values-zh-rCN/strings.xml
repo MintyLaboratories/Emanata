@@ -215,6 +215,7 @@
     <string name="docs_edit_title">修改来自其他应用的文件夹</string>
     <string name="docs_remove_title">要移除来自其他应用的文件夹吗？</string>
     <string name="docs_denied">无权访问：请重新添加</string>
+    <string name="docs_refused">无权访问：来源应用拒绝了访问</string>
     <string name="docs_missing">找不到文件夹</string>
     <string name="docs_denied_named">无法再读取“%1$s”：请重新添加</string>
     <string name="docs_missing_named">“%1$s”已不存在</string>

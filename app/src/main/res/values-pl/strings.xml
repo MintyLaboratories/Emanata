@@ -217,6 +217,7 @@
     <string name="docs_edit_title">Edytuj folder z innej aplikacji</string>
     <string name="docs_remove_title">Usunąć z lokalizacji folder innej aplikacji?</string>
     <string name="docs_denied">Brak dostępu: dodaj ponownie</string>
+    <string name="docs_refused">Brak dostępu: odmówiła aplikacja, z której pochodzi</string>
     <string name="docs_missing">Nie znaleziono folderu</string>
     <string name="docs_denied_named">Nie można już odczytać folderu %1$s: dodaj go ponownie</string>
     <string name="docs_missing_named">Folderu %1$s już nie ma</string>

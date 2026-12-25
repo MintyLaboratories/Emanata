@@ -458,13 +458,13 @@ class LocationSheet : BottomSheetDialogFragment() {
         /** The share holding [path]; null off shares. */
         fun shareAt(path: String): Share? = Remotes.idOf(path)?.let(Remotes::share)
 
-        /** What [share]'s row says when asking it failed with [error]; without a user name, never that a sign-in was refused. */
+        /** What [share]'s row says when asking it failed with [error]; without a user name, never that a sign-in was refused, and of one item its app refused, never that all access is gone. */
         fun failureText(error: Throwable, share: Share? = null): Int {
             val kind = share?.kind
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
-                    docs -> R.string.docs_denied
+                    docs -> if (error.lasting) R.string.docs_denied else R.string.docs_refused
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed
                     share?.addressLost == true -> R.string.catalog_address_lost
@@ -486,7 +486,8 @@ class LocationSheet : BottomSheetDialogFragment() {
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
-                    docs -> R.string.docs_denied_named
+                    // The name is the location's, which can still be read.
+                    docs -> if (error.lasting) R.string.docs_denied_named else R.string.docs_refused
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed_named
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed_named
                     share?.addressLost == true -> R.string.catalog_address_lost_named

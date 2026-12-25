@@ -314,6 +314,8 @@
     <string name="docs_edit_title">Edit folder from another app</string>
     <string name="docs_remove_title">Remove folder from another app?</string>
     <string name="docs_denied">No access: add it again</string>
+    <!-- One folder or file in it, though the rest can be read. "It" is that one. -->
+    <string name="docs_refused">No access: the app it comes from refused it</string>
     <string name="docs_missing">Folder not found</string>
     <!-- Here and below, %1$s: the folder. -->
     <string name="docs_denied_named">%1$s can no longer be read: add it again</string>

@@ -334,6 +334,32 @@ class ListActivityDocsTest {
     }
 
     @Test
+    fun aFolderItsAppRefusesDoesNotSayToAddTheLocationAgain() {
+        val activity = launch()
+        addFromAnotherApp(activity)
+        idleUntil("the folder added") { activity.locations?.shownRoots?.any { it.name == "Comics" } == true }
+        idle()
+        row("Comics").performClick()
+        idle()
+        provider.refused["Series"] = { SecurityException("Not this one") }
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        assertTrue("Series" in rows(recycler))
+        (0 until recycler.childCount).map(recycler::getChildAt)
+            .first { row -> row.findViewById<View>(R.id.title).let { (it as? TitleView)?.text ?: (it as? TextView)?.text }?.toString() == "Series" }.performClick()
+        val expected = "No access: the app it comes from refused it"
+        // A note while what was listed of it before stays shown.
+        idleUntil("the refusal said") {
+            findSnackbarText(activity) == expected || activity.findViewById<TextView>(R.id.empty_text).text.toString() == expected
+        }
+        idle()
+        val share = ShareStore(context).all().single()
+        for ((lasting, texts) in listOf(true to (R.string.docs_denied to R.string.docs_denied_named), false to (R.string.docs_refused to R.string.docs_refused))) {
+            val error = RemoteException(RemoteException.Reason.DENIED, lasting = lasting)
+            assertEquals(texts, LocationSheet.failureText(error, share) to LocationSheet.failureTextNamed(error, share))
+        }
+    }
+
+    @Test
     fun withNoSystemPickerItSaysSo() {
         val activity = launch()
         openSheet(activity)

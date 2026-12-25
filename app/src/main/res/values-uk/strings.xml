@@ -218,6 +218,7 @@
     <string name="docs_edit_title">Змінити папку з іншого застосунку</string>
     <string name="docs_remove_title">Прибрати папку з іншого застосунку?</string>
     <string name="docs_denied">Немає доступу: додайте ще раз</string>
+    <string name="docs_refused">Немає доступу: відмовив застосунок, з якого це взято</string>
     <string name="docs_missing">Папку не знайдено</string>
     <string name="docs_denied_named">«%1$s» більше не вдається прочитати: додайте цю папку ще раз</string>
     <string name="docs_missing_named">«%1$s» більше немає</string>

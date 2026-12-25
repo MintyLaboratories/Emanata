@@ -216,6 +216,7 @@
     <string name="docs_edit_title">Ordner aus anderer App bearbeiten</string>
     <string name="docs_remove_title">Ordner aus anderer App entfernen?</string>
     <string name="docs_denied">Kein Zugriff: Füge ihn neu hinzu</string>
+    <string name="docs_refused">Kein Zugriff: Die App, aus der es stammt, hat ihn verweigert</string>
     <string name="docs_missing">Ordner nicht gefunden</string>
     <string name="docs_denied_named">%1$s ist nicht mehr lesbar: Füge den Ordner neu hinzu</string>
     <string name="docs_missing_named">%1$s gibt es nicht mehr</string>

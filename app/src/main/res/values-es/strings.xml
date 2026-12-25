@@ -216,6 +216,7 @@
     <string name="docs_edit_title">Editar carpeta de otra app</string>
     <string name="docs_remove_title">¿Quitar la carpeta de otra app?</string>
     <string name="docs_denied">Sin acceso: vuelve a añadirla</string>
+    <string name="docs_refused">Sin acceso: lo rechazó la app de la que procede</string>
     <string name="docs_missing">Carpeta no encontrada</string>
     <string name="docs_denied_named">Ya no se puede leer %1$s: vuelve a añadir la carpeta</string>
     <string name="docs_missing_named">%1$s ya no existe</string>

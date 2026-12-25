@@ -216,6 +216,7 @@
     <string name="docs_edit_title">Modifier le dossier d\'une autre application</string>
     <string name="docs_remove_title">Retirer le dossier d\'une autre application ?</string>
     <string name="docs_denied">Pas d\'accès : ajoutez-le à nouveau</string>
+    <string name="docs_refused">Pas d\'accès : refusé par l\'application d\'origine</string>
     <string name="docs_missing">Dossier introuvable</string>
     <string name="docs_denied_named">%1$s n\'est plus lisible : ajoutez-le à nouveau</string>
     <string name="docs_missing_named">%1$s n\'existe plus</string>

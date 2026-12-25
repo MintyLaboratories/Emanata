@@ -3,7 +3,7 @@ package minty.emanata.ai
 /**
  * GLSL ES 3.10 fragment shaders of Emanata Quick Descreen ([DescreenPlan] lists the passes and
  * their uniforms). Each pass draws one triangle over its output, as [VERTEX] places it; pixels
- * are addressed with texelFetch, clamped to the tile (the prototype's "nearest" edges), except
+ * are addressed with texelFetch, clamped to the tile, except
  * where a pass reads between pixels (bilinear, clamped by the sampler). Flags are bit sets in R8
  * textures; reaches (horizontal distance to the nearest set pixel, for disc morphology) are
  * whole numbers in 8-bit channels, [FAR] where none is within reach.

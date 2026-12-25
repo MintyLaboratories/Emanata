@@ -32,8 +32,8 @@ import kotlin.concurrent.thread
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.DescreenCheckService [--ei reps 5]`
  *
- * `in/screens.txt` may name a page's screens ("name period,angle ..." per line), as the
- * prototype's reference runs had them; other pages find their own. Each page runs `reps` times
+ * `in/screens.txt` may name a page's screens ("name period,angle ..." per line); other
+ * pages find their own. Each page runs `reps` times
  * after a warm-up: median ms of the whole filter and of each part ([DescreenSplit]), the thermal
  * status before and after. Results go to the log under "DescreenCheck", one JSON object per
  * line, ending with "done", and to `files/descreen/out/results.jsonl`.

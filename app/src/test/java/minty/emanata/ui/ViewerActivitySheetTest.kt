@@ -27,6 +27,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookRef
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
@@ -39,6 +40,7 @@ import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Filters
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.bookId
+import minty.emanata.testing.close
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
@@ -212,6 +214,28 @@ class ViewerActivitySheetTest {
             assertEquals(kept, library.adjustmentsFor(id))
             assertEquals(kept, viewer.pageAdapter!!.adjustments)
             controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun anAdjustmentChangedWhileTheBookOpensIsKeptThoughTheReaderCloses() {
+        val library = Library(context)
+        val id = bookId(book)
+        for (own in listOf(null, Adjustments(contrast = 30, saturation = 10))) for (turned in listOf(false, true)) {
+            library.setAdjustments(BookRef(id, book.path), own)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath))
+            val contrast = withIoBusy {
+                controller.setup()
+                val slider = ReaderSheet(controller.get()).view<Slider>(R.id.adjust_contrast)
+                slider.onKeyDown(KeyEvent.KEYCODE_PLUS, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PLUS))
+                shadowOf(Looper.getMainLooper()).idle()
+                // For good, or to be made anew.
+                if (!turned) controller.get().finish()
+                controller.close()
+                slider.value.toInt()
+            }
+            idleUntil("all asked for made") { !AskedWrites.busy }
+            assertEquals("$own", Adjustments(contrast = contrast, saturation = own?.saturation ?: 0), library.adjustmentsFor(id))
         }
     }
 

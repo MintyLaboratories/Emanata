@@ -147,13 +147,12 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 
 | Setting | Options |
 |---|---|
-| **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital), 1:1 (square) or Auto |
+| **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital) or 1:1 (square) |
 | **Thumbnail fit** | Fill, Fit or Auto (default) |
 | **Keep when cropping** (advanced) | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
 - In the grid, a thumbnail is as wide as its column and as high as the shape makes it.
-- The Auto shape is 3:4: next to no cover is wider, so with the Auto fit most show whole, without a gap above or below.
 - In a list, a thumbnail takes at most half the window's width; one too wide for that is smaller, in the same shape.
 - Fill crops the thumbnail to its box.
 - Fit shows it whole over a blurred, filled copy of itself.

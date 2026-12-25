@@ -15,9 +15,7 @@ class CoverGeometryTest {
     }
 
     @Test
-    fun listThumbnailsKeepTodaysNormalSlot() {
-        // Today's 54 x 72 dp slot is Normal with the Auto shape.
-        assertArrayEquals(intArrayOf(54, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.AUTO, 800))
+    fun listThumbnailsAreAsHighAsTheDensitySays() {
         assertArrayEquals(intArrayOf(54, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.DIGITAL, 800))
         assertArrayEquals(intArrayOf(48, 72), CoverGeometry.listBoxDp(ListDensity.NORMAL, CoverShape.STANDARD, 800))
         assertArrayEquals(intArrayOf(32, 48), CoverGeometry.listBoxDp(ListDensity.COMPACT, CoverShape.STANDARD, 800))
@@ -33,7 +31,7 @@ class CoverGeometryTest {
         assertArrayEquals(intArrayOf(180, 180), huge(CoverShape.SQUARE, 360))
         assertArrayEquals(intArrayOf(180, 240), huge(CoverShape.DIGITAL, 360))
         assertArrayEquals(intArrayOf(160, 240), huge(CoverShape.STANDARD, 360))
-        assertArrayEquals(intArrayOf(160, 213), huge(CoverShape.AUTO, 320))
+        assertArrayEquals(intArrayOf(160, 213), huge(CoverShape.DIGITAL, 320))
     }
 
     @Test

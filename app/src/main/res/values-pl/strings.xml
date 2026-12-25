@@ -254,7 +254,6 @@
     <string name="thumb_shape_manga">%1$s (manga)</string>
     <string name="thumb_shape_digital">%1$s (cyfrowy)</string>
     <string name="thumb_shape_square">%1$s (kwadrat)</string>
-    <string name="thumb_shape_auto">Auto</string>
     <string name="pref_thumb_fit">Dopasowanie miniatur</string>
     <string name="thumb_fit_fill">Wypełnij</string>
     <string name="thumb_fit_fit">Zmieść</string>

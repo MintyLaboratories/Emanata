@@ -252,7 +252,6 @@
     <string name="thumb_shape_manga">%1$s（日漫）</string>
     <string name="thumb_shape_digital">%1$s（数字漫画）</string>
     <string name="thumb_shape_square">%1$s（方形）</string>
-    <string name="thumb_shape_auto">自动</string>
     <string name="pref_thumb_fit">缩略图适应方式</string>
     <string name="thumb_fit_fill">填充</string>
     <string name="thumb_fit_fit">完整显示</string>

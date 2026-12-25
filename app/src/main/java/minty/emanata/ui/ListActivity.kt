@@ -375,8 +375,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** A folder handed in by another app, browsed by the first [startUp] instead of the startup location. */
     private var incomingDir: File? = null
 
-    /** True while the file or folder another app handed in, by path or as this app shared it, waits to be seen, until there is access to storage. */
-    private var handedInWaits = false
+    /** The file or folder another app handed in, by path or as this app shared it, that waits to be seen, until there is access to storage; null when none does. */
+    private var handedInWaits: Uri? = null
     /** The options menu shown, so searching can hide the other toolbar buttons without rebuilding it. */
     private var menu: Menu? = null
 
@@ -672,12 +672,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // recreate restores the screen instead of handling it again.
         savedInstanceState?.let(backdrop::restore) ?: backdrop.handle(intent)
         if (savedInstanceState == null) {
-            incomingDir = handleIncoming(intent)
+            incomingDir = handleIncoming(intent.data)
             if (intent.data != null) startTab = TAB_BROWSE
             appStart = intent.data == null && !intent.hasExtra(EXTRA_DROP_DELETE)
             handleDropDelete(intent)
         } else {
-            handedInWaits = savedInstanceState.getBoolean(STATE_HANDED_IN)
+            handedInWaits = savedInstanceState.getString(STATE_HANDED_IN)?.let(Uri::parse)
             openIncoming()
         }
 
@@ -722,7 +722,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         (trail ?: was?.getString(STATE_TRAIL))?.let { out.putString(STATE_TRAIL, it) }
         if (appStart || was?.getBoolean(STATE_OFFER) == true) out.putBoolean(STATE_OFFER, true)
         was?.getStringArrayList(STATE_SELECTED)?.let { out.putStringArrayList(STATE_SELECTED, it) }
-        out.putBoolean(STATE_HANDED_IN, handedInWaits)
+        handedInWaits?.let { out.putString(STATE_HANDED_IN, it.toString()) }
     }
 
     override fun onResume() {
@@ -926,7 +926,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val state = restored
         restored = null
         val waited = handedInWaits
-        if (waited) incomingDir = handleIncoming(intent)
+        if (waited != null) incomingDir = handleIncoming(waited)
         val handedIn = incomingDir
         incomingDir = null
         val savedDir = state?.getString(STATE_DIR)?.let { Remotes.file(it) }?.takeIf { it.isDirectory }
@@ -942,7 +942,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dir = handedIn ?: savedDir
         val offers = appStart || state?.getBoolean(STATE_OFFER) == true
         appStart = false
-        if (offers && !waited) offerResume()
+        if (offers && waited == null) offerResume()
         if (tab == TAB_BROWSE) {
             if (dir != null) loadDirectory(dir) else openStartDirectory()
             keepTryingBehind()
@@ -3549,13 +3549,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Opens a book at [file] where its history says, as from the library; returns a folder
+     * Opens a book at [file], handed in as [uri], where its history says, as from the library; returns a folder
      * there for the caller to browse. Both by canonical path. Without access to storage it
      * waits ([handedInWaits]) for the screen to start up.
      */
-    private fun handleIncomingFile(file: File): File? {
-        handedInWaits = !hasStorageAccess()
-        if (handedInWaits) return null
+    private fun handleIncomingFile(file: File, uri: Uri): File? {
+        if (!hasStorageAccess()) {
+            handedInWaits = uri
+            return null
+        }
         val real = runCatching { file.canonicalFile }.getOrNull() ?: return null
         if (!isUnderStorage(real.path)) return null
         if (real.isFile && Formats.isOpenable(real.name)) openViewer(real, -1)
@@ -3566,18 +3568,18 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun isUnderStorage(canonical: String): Boolean =
         StorageRoot.of(canonical, roots) != null || canonical.startsWith("/storage/")
 
-    /** Opens a book handed in by another app; returns a folder handed in for the caller to browse. */
-    private fun handleIncoming(intent: Intent): File? {
+    /** Opens a book handed in by another app as [uri], if any; returns a folder handed in for the caller to browse. */
+    private fun handleIncoming(uri: Uri?): File? {
+        uri ?: return null
         // What waited before gives way.
-        handedInWaits = false
-        val uri = intent.data ?: return null
+        handedInWaits = null
         when (uri.scheme) {
-            "file" -> return uri.path?.let { handleIncomingFile(File(it)) }
+            "file" -> return uri.path?.let { handleIncomingFile(File(it), uri) }
             "content" -> {
                 // A book this app shared, handed back: opened where it is, as a path would be;
                 // a URI of ours it never issued opens nothing.
                 if (uri.authority == BookUris.authority(packageName)) {
-                    BookUris.pathOf(this, uri)?.let { return handleOwnBook(it) }
+                    BookUris.pathOf(this, uri)?.let { return handleOwnBook(it, uri) }
                     toast(R.string.error_open)
                     return null
                 }
@@ -3588,12 +3590,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Opens the book at [path], from a book URI this app issued: never read through its
+     * Opens the book at [path], from [uri], a book URI this app issued: never read through its
      * own provider, whose descriptors this process serves. Paths on the device follow the
      * rules of a file:// path; a share's book opens if it can be read.
      */
-    private fun handleOwnBook(path: String): File? {
-        if (!Remotes.isRemote(path)) return handleIncomingFile(File(path))
+    private fun handleOwnBook(path: String, uri: Uri): File? {
+        if (!Remotes.isRemote(path)) return handleIncomingFile(File(path), uri)
         if (!Remotes.isOrphan(path) && Formats.isOpenable(path)) openViewer(Remotes.file(path), -1) else toast(R.string.error_open)
         return null
     }
@@ -3748,7 +3750,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         super.onNewIntent(intent)
         setIntent(intent)
         backdrop.handle(intent)
-        handleIncoming(intent)?.let {
+        handleIncoming(intent.data)?.let {
             closeSearch()
             loadDirectory(it, highlight = intent.getStringExtra(EXTRA_HIGHLIGHT))
         }

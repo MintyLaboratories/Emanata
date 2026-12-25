@@ -54,11 +54,8 @@ internal class Lanes<L : Any>(
             making = true
             generation
         }
-        try {
-            run.execute { add(gen) }
-        } catch (e: RuntimeException) {
-            synchronized(this) { making = false }
-        }
+        // It also fails with no memory for a thread.
+        if (runCatching { run.execute { add(gen) } }.isFailure) synchronized(this) { making = false }
     }
 
     private fun add(gen: Int) {

@@ -18,6 +18,9 @@ class LanesTest {
         val made = ArrayList<Lane>()
         val shut = ArrayList<Lane>()
         val work = ArrayDeque<Runnable>()
+
+        /** What starting work throws. */
+        var refusal: Throwable? = null
         val checks = ArrayList<Pair<Long, () -> Unit>>()
         var answerMs = 30_000L
 
@@ -28,7 +31,10 @@ class LanesTest {
             },
             shut = { shut += it },
             answerMsOf = { it.answerMs },
-            run = { work.addLast(it) },
+            run = {
+                refusal?.let { e -> throw e }
+                work.addLast(it)
+            },
             schedule = { delayMs, check -> checks += (now + delayMs) to check },
             clock = { now },
             idleMs = 60_000,
@@ -62,6 +68,20 @@ class LanesTest {
         assertSame(rig.made.single(), rig.lanes.now(rig.answerMs))
         rig.lanes.want()
         assertTrue(rig.work.isEmpty())
+    }
+
+    @Test
+    fun aLaneNoThreadCouldBeStartedForIsMadeWhenNextWanted() {
+        for (refusal in listOf(OutOfMemoryError("No thread"), java.util.concurrent.RejectedExecutionException())) {
+            val rig = Rig()
+            rig.refusal = refusal
+            rig.lanes.want()
+            assertNull(rig.lanes.now(rig.answerMs))
+            rig.refusal = null
+            rig.lanes.want()
+            rig.runWork()
+            assertSame(rig.made.single(), rig.lanes.now(rig.answerMs))
+        }
     }
 
     @Test

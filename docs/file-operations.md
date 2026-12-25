@@ -730,7 +730,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - The book's facts (reading direction detected, slices, thumbnail) follow only when every page did, in the same order.
 - After [Upscale](#spreads-joined-pages-and-direction), seams, pages seen and facts follow the enlarged pages too.
 - The rest is read again.
-- A book whose file stays, or that has a copy elsewhere, keeps its own.
+- Of all these, a book whose file stays, or that has a copy elsewhere, keeps its own too. Its marks, history, bookmarks, hidden pages and settings go to the new file alone.
 
 ### Checks
 

@@ -187,6 +187,8 @@ android {
             it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.reading.").get())
             // Longer searches of RandomShareReadingTest, as -Demanata.shares.runs=500.
             it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.shares.").get())
+            // Longer searches of RandomConversionsTest, as -Demanata.conversions.minutes=13.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.conversions.").get())
         }
     }
 

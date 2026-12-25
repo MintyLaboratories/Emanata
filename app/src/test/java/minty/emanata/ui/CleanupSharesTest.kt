@@ -327,6 +327,8 @@ class CleanupSharesTest {
         assertFalse(activity.nothingFound)
         fake.offline = false
         activity.findViewById<View>(R.id.similar_compare).performClick()
+        assertNull("said while it is searched again, with a Compare to tap", activity.said)
+        assertFalse(activity.nothingFound)
         settle(activity)
         assertNull(activity.said)
         relayout(list)

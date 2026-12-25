@@ -281,10 +281,12 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /**
      * Lists what the mode looks for below [root]. Duplicates: the exact copies, then the similar
-     * books; [asked] (a Compare tap) reads share files whatever [NetPolicy] says.
+     * books; [asked] (a Compare tap) reads share files whatever [NetPolicy] says. What the bar said of the
+     * search before goes at once, with its Compare.
      */
     private fun scan(asked: Boolean = false) {
         progress.visibility = View.VISIBLE
+        similarBar.visibility = View.GONE
         dupesAsked = asked
         skippedFiles.clear()
         skippedWhy = null

@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.FutureTask
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -95,5 +96,38 @@ class WholeWritesTest {
             assertEquals("not before the whole of it ends", null, sp.getString("a", null))
         }
         assertEquals("1", sp.getString("a", null))
+    }
+
+    @Test
+    fun anotherThreadSeesNothingOfAChangeUnderWayAndStoresItsOwn() {
+        val sp = disk.getSharedPreferences("texts", 0)
+        val writes = WholeWrites(sp)
+        fun <T> elsewhere(run: () -> T): T = FutureTask(run).also { Thread(it).start() }.get()
+        writes.atOnce {
+            writes.edit().putString("a", "1").apply()
+            assertEquals(null, elsewhere { writes.getString("a", null) })
+            elsewhere { writes.edit().putString("b", "2").apply() }
+            assertEquals("stored at once, apart from this change", mapOf("b" to "2"), sp.all)
+        }
+        assertEquals(mapOf("a" to "1", "b" to "2"), sp.all)
+    }
+
+    @Test
+    fun aFailureInsideAChangeInsideAnotherStoresNothingOfEither() {
+        val sp = disk.getSharedPreferences("texts", 0)
+        val writes = WholeWrites(sp)
+        assertThrows(IllegalStateException::class.java) {
+            writes.atOnce {
+                writes.edit().putString("a", "1").apply()
+                writes.atOnce {
+                    writes.edit().putString("b", "2").apply()
+                    error("no")
+                }
+            }
+        }
+        assertEquals(emptyMap<String, Any>(), sp.all)
+        assertEquals("nothing of it is left", null, writes.getString("a", null))
+        writes.edit().putString("c", "3").apply()
+        assertEquals(mapOf("c" to "3"), sp.all)
     }
 }

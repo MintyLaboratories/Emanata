@@ -7,11 +7,15 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.View
+import androidx.core.content.FileProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Job
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
@@ -21,6 +25,7 @@ import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -30,14 +35,17 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.fakes.RoboMenuItem
 import org.robolectric.shadows.ShadowMediaScannerConnection
 import org.robolectric.shadows.ShadowToast
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.lang.reflect.Proxy
 
 /** Save page and Crop page put pictures where galleries show them, on every Android version. */
 @RunWith(RobolectricTestRunner::class)
@@ -71,16 +79,29 @@ class SavePictureTest {
         return ShadowToast.getTextOfLatestToast()
     }
 
-    private fun savePage(): ViewerActivity {
+    private lateinit var reader: ActivityController<ViewerActivity>
+
+    /** The reader at a book of one page. */
+    private fun openBook(): ViewerActivity {
         val book = Fixtures.zip(File(tmp.newFolder(), "Book 01.cbz"), Fixtures.entry("1.png", TestImages.png(26, 40)))
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
-        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
-        val progress = viewer.findViewById<View>(R.id.viewer_progress)
-        idleUntil("the book open") { progress.visibility != View.VISIBLE }
+        reader = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = reader.get()
+        idleUntil("the book open") { !viewer.loads() }
         ShadowToast.reset()
-        viewer.onOptionsItemSelected(RoboMenuItem(R.id.menu_save_page))
         return viewer
     }
+
+    /** Serves what is shared as the app's FileProvider does, which finds no file by the paths of this computer where they hold a `\\`. */
+    private fun serveShared() {
+        val strategy = Class.forName("androidx.core.content.FileProvider\$PathStrategy")
+        val served = Proxy.newProxyInstance(strategy.classLoader, arrayOf(strategy)) { _, _, args -> Uri.parse("content://shared/" + (args[0] as File).name) }
+        ReflectionHelpers.getStaticField<HashMap<String, Any>>(FileProvider::class.java, "sCache")["${context.packageName}.files"] = served
+    }
+
+    private fun ViewerActivity.loads() = findViewById<View>(R.id.viewer_progress).visibility == View.VISIBLE
+
+    private fun savePage(): ViewerActivity = openBook().apply { onOptionsItemSelected(RoboMenuItem(R.id.menu_save_page)) }
 
     private fun saveCrop(): CropActivity {
         val page = File(tmp.newFolder(), "page.png").apply { writeBytes(TestImages.png(26, 40)) }
@@ -130,6 +151,62 @@ class SavePictureTest {
         val saved = resolver.insertStatements.size
         controller.closeRightAfter { crop.findViewById<View>(R.id.crop_save).performClick() }
         idleUntil("the crop saved") { resolver.insertStatements.size > saved }
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun aPageIsSavedThoughTheReaderClosesAtOnce() {
+        val viewer = openBook()
+        val resolver = shadowOf(context.contentResolver)
+        val saved = resolver.insertStatements.size
+        reader.closeRightAfter { viewer.onOptionsItemSelected(RoboMenuItem(R.id.menu_save_page)) }
+        assertEquals("Saved to Pictures/Emanata", toastShown())
+        assertEquals(1, resolver.insertStatements.size - saved)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun aPageIsSharedOnTheScreenLeftOnceTheReaderCloses() {
+        serveShared()
+        val viewer = openBook()
+        viewer.onOptionsItemSelected(RoboMenuItem(R.id.menu_share_page))
+        viewer.finish()
+        // Made before the reader is out of sight, it waits for the screen that shows then.
+        idleUntil("the page made") { !viewer.loads() }
+        assertNull(shadowOf(context).peekNextStartedActivity())
+        reader.pause()
+        Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        reader.stop().destroy()
+        idleUntil("the chooser") { shadowOf(context).peekNextStartedActivity() != null }
+        val chooser = shadowOf(context).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertEquals("image/png", chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!.type)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun aPageIsSharedOnTheScreenLeftThoughTheReaderIsGoneBeforeItIsRead() {
+        serveShared()
+        val viewer = openBook()
+        withIoBusy {
+            viewer.onOptionsItemSelected(RoboMenuItem(R.id.menu_share_page))
+            reader.pause()
+            Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            reader.stop().destroy()
+        }
+        idleUntil("the chooser") { shadowOf(context).peekNextStartedActivity() != null }
+        assertEquals(Intent.ACTION_CHOOSER, shadowOf(context).nextStartedActivity.action)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun aPageSharedAsTheAppClosesOpensNothing() {
+        serveShared()
+        val viewer = openBook()
+        reader.closeRightAfter { viewer.onOptionsItemSelected(RoboMenuItem(R.id.menu_share_page)) }
+        idleUntil("the reader's work over") { viewer.lifecycleScope.coroutineContext[Job]!!.children.all { it.isCompleted } }
+        assertNull(shadowOf(context).peekNextStartedActivity())
+        assertNull(ShadowToast.getLatestToast())
     }
 
     @Test

@@ -42,6 +42,7 @@ import minty.emanata.testing.withHeldWrite
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -211,6 +212,41 @@ class ListActivityAskedWritesTest {
         val activity = launch()
         closeWhileAsked(fake) { activity.markAll(R.id.menu_mark_all_read) }
         assertEquals(1, library.readSet().size)
+    }
+
+    @Test
+    fun aShareGoneAfterTheTapIsToldThoughTheLibraryClosesMeanwhile() {
+        val taps = listOf<Pair<(ListActivity) -> () -> Unit, String>>(
+            { a: ListActivity -> { a.markAll(R.id.menu_mark_all_read) } } to "Share A isn't reachable",
+            { a: ListActivity -> a.more(MoreAction.MARK_READ, Remotes.file("/net/s1/far.cbz")) } to context.getString(R.string.error_open)
+        )
+        for ((tap, said) in taps) {
+            val fake = share()
+            val go = tap(launch())
+            ShadowToast.reset()
+            val slow = CountDownLatch(1)
+            fake.slow = slow
+            go()
+            idleUntil("the share asked") { fake.held.get() > 0 }
+            controller.close()
+            fake.offline = true
+            fake.slow = null
+            slow.countDown()
+            awaitLeftoverWork()
+            assertEquals(said, ShadowToast.getTextOfLatestToast())
+            assertEquals(emptySet<BookId>(), library.readSet())
+            tmp.root.resolve("share").deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aMarkMadeAfterTheLibraryClosedSaysNothing() {
+        val fake = share()
+        val tap = launch().more(MoreAction.MARK_READ, Remotes.file("/net/s1/far.cbz"))
+        ShadowToast.reset()
+        closeWhileAsked(fake, tap)
+        assertEquals(1, library.readSet().size)
+        assertNull(ShadowToast.getTextOfLatestToast())
     }
 
     /** Time for a write that wrongly does not wait for an earlier one to be made. */

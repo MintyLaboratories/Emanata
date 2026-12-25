@@ -1,18 +1,21 @@
 package minty.emanata.reader
 
 import android.graphics.Bitmap
+import java.io.Closeable
 import java.io.IOException
 import java.nio.charset.Charset
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Makes [close] safe while reads are in flight: the archive is closed once the last
  * running [loadPage] or [pageSize] returns, never under it. Reads started after
- * [close] fail as on a closed source. Never blocks the caller of [close], which is
+ * [close] fail as on a closed source, unless it is [hold]ed. Never blocks the caller of [close], which is
  * usually the main thread.
  */
 class GuardedSource(private val inner: PageSource) : PageSource {
     private val lock = Any()
     private var reads = 0
+    private var holds = 0
     private var closing = false
     private var closed = false
 
@@ -183,22 +186,31 @@ class GuardedSource(private val inner: PageSource) : PageSource {
     override fun close() {
         synchronized(lock) {
             closing = true
-            if (reads > 0 || closed) return
+            if (reads > 0 || holds > 0 || closed) return
             closed = true
         }
         runCatching { inner.close() }
     }
 
     private fun enter(): Boolean = synchronized(lock) {
-        if (closing) return false
+        if (closed || closing && holds == 0) return false
         reads++
         true
     }
 
-    private fun exit() {
+    override fun hold(): Closeable {
+        synchronized(lock) { if (!closed) holds++ else return Closeable {} }
+        val held = AtomicBoolean(true)
+        return Closeable { if (held.getAndSet(false)) leave { holds-- } }
+    }
+
+    private fun exit() = leave { reads-- }
+
+    /** Counts out a read or a hold as [end] does, and closes the archive when it was the last one waited for. */
+    private inline fun leave(end: () -> Unit) {
         synchronized(lock) {
-            reads--
-            if (reads > 0 || !closing || closed) return
+            end()
+            if (reads > 0 || holds > 0 || !closing || closed) return
             closed = true
         }
         runCatching { inner.close() }

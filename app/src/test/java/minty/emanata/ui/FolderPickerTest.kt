@@ -899,6 +899,29 @@ class FolderPickerTest {
     }
 
     @Test
+    fun goingBackUpShowsTheListWhereItWasLeft() {
+        val (_, dialog) = scrolledPicker { z -> File(z, "Deep/Deeper").mkdirs() }
+        val list = dialog.list()
+        fun place() = list.firstVisiblePosition to list.getChildAt(0).top
+        val at = place()
+        val ways = listOf<() -> Unit>({ dialog.tapRow("..") }, { dialog.pressBack() }, { dialog.tapCrumb("top") })
+        for ((i, up) in ways.withIndex()) {
+            dialog.tapRow("Z")
+            waitFor(dialog, "Storage", "top", "Z")
+            if (i == 2) {
+                dialog.tapRow("Deep")
+                waitFor(dialog, "Storage", "top", "Z", "Deep")
+            }
+            idleUntil("the list laid out") { !list.isLayoutRequested }
+            assertAtTop(list)
+            up()
+            waitFor(dialog, "Storage", "top")
+            idleUntil("the list laid out") { !list.isLayoutRequested }
+            assertEquals("way $i", at, place())
+        }
+    }
+
+    @Test
     fun aFolderMarkedBeforeItsListIsLaidOutOpensAtItsTop() {
         val (picker, dialog) = scrolledPicker { z ->
             repeat(40) {

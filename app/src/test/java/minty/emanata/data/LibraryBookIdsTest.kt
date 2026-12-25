@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.testing.bookId
+import minty.emanata.testing.toggleFavorite
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

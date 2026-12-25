@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.reader.Adjustments
 import minty.emanata.testing.bookId
+import minty.emanata.testing.toggleFavorite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

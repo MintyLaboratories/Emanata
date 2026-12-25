@@ -20,6 +20,7 @@ import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.Library
+import minty.emanata.data.LibraryData
 import minty.emanata.data.Prefs
 import minty.emanata.data.StartupLocation
 import minty.emanata.files.BookUris
@@ -188,6 +189,70 @@ class ListActivityStartupTest {
         controller.get().settle()
         val adapter = controller.get().findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter
         assertTrue(adapter.positionOf(File(dir, "new.cbz").absolutePath) >= 0)
+    }
+
+    @Test
+    fun theLastFolderStaysForgottenAsTheLibraryShowsAgain() {
+        val dir = File(root, "Comics").apply { mkdirs() }
+        prefs.lastPath = dir.absolutePath
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        controller.get().settle()
+        controller.pause().stop()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        LibraryData.clear(app, Library(app))
+        File(dir, "new.cbz").createNewFile()
+        controller.restart().start().resume()
+        controller.get().settle()
+        val adapter = controller.get().findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter
+        assertTrue("listed again", adapter.positionOf(File(dir, "new.cbz").absolutePath) >= 0)
+        assertNull(prefs.lastPath)
+    }
+
+    /** The library at a folder on Browse, its data cleared once [before] ran. */
+    private fun clearedAtAFolder(before: (ListActivity) -> Unit = {}): ActivityController<ListActivity> {
+        val dir = File(root, "Comics").apply { mkdirs() }
+        prefs.lastPath = dir.absolutePath
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        controller.get().settle()
+        assertEquals(dir.absolutePath, controller.get().crumbPaths().last())
+        before(controller.get())
+        controller.get().settle()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        LibraryData.clear(app, Library(app))
+        return controller
+    }
+
+    @Test
+    fun theLastFolderStaysForgottenAsTheLibraryIsMadeAnew() {
+        val controller = clearedAtAFolder()
+        repeat(2) {
+            controller.recreate()
+            controller.get().settle()
+            assertEquals(File(root, "Comics").absolutePath, controller.get().crumbPaths().last())
+            assertNull(prefs.lastPath)
+        }
+    }
+
+    @Test
+    fun theLastFolderStaysForgottenAsAnotherTabGoesBackToIt() {
+        val activity = clearedAtAFolder { it.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select() }.get()
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(0)!!.select()
+        activity.settle()
+        assertEquals(File(root, "Comics").absolutePath, activity.crumbPaths().last())
+        assertNull(prefs.lastPath)
+    }
+
+    @Test
+    fun theStartupFolderBehindAnotherTabIsTheLastFolderOnceBrowsed() {
+        val custom = File(root, "Custom").apply { mkdirs() }
+        prefs.setStartupFolder(custom.absolutePath)
+        prefs.startupTab = Prefs.TAB_FAVORITES
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        assertNull(prefs.lastPath)
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(0)!!.select()
+        activity.settle()
+        assertEquals(custom.absolutePath, prefs.lastPath)
     }
 
     @Test

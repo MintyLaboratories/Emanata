@@ -44,6 +44,7 @@ import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.OutcomeNotices
+import minty.emanata.ui.FrontScreen
 import minty.emanata.ui.PureBlack
 import minty.emanata.ui.UpscaleRuns
 import minty.emanata.util.FileUtils
@@ -63,6 +64,7 @@ open class App : Application() {
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
         PureBlack.register(this)
         LiveTheme.register(this)
+        FrontScreen.register(this)
         Locales.start(this, prefs)
         ShareSpeeds.init(this)
         Remotes.init(this)

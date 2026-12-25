@@ -13,7 +13,7 @@
 - **Models:** GitHub and Hugging Face, and the file servers they redirect to, are asked for the models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default nothing downloads without your OK (Settings → Image processing → Model downloads).
 - **Search sites' icons:** when a list of search sites opens, the sites turned on are asked for their icons. Six are on at first: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads. Turn them off in Settings → Library → [Search sites](docs/settings.md#search-sites).
   - Asked for: the home page, `/favicon.ico` and the icon files the page names, which may be on another server. Never what you search for.
-  - They are kept, and asked for again after 90 days (after 7 where a site had none).
+  - They are kept, and asked for again after 90 days (after 7 where a site had none), or once **Clear cache** deleted them.
   - `.onion` sites are never asked.
   - Site icons from DuckDuckGo (off by default) asks DuckDuckGo for the icons of public sites without one, and so tells it those sites.
 - **Searching a site:** what you search for goes to that site, in your browser or over the app (Custom Tabs, run by your browser). The browser may tell the site that the search came from this app.
@@ -36,20 +36,20 @@ Metered connections have their own limits: Settings → Network. They do not cov
 
 | Kept | To delete it |
 |---|---|
-| Favorites, history, bookmarks, read and Dropped marks, your choices for books and folders, links to shared books, file and page names of books opened | Settings → Data → Clear library data |
+| Favorites, history, bookmarks, read and Dropped marks, your choices for books and folders, links to shared books, file and page names of books opened, the last folder browsed | Settings → Data → Clear library data |
 | Reading statistics | Settings → Data → Reading statistics → Clear |
-| Thumbnails, previews, processed pages, facts about books, folder lists of shares, copies of books from shares and catalogs | Settings → Data → Clear cache |
+| Thumbnails, previews, processed pages, facts about books, folder lists of shares, copies of books from shares and catalogs, search sites' icons | Settings → Data → Clear cache |
 | Settings | Settings → Data → Reset all settings |
 | Your own themes, background pictures (copies without location or other metadata) | Settings → Theme |
 | Shares and catalogs, with the titles and addresses of books listed in a catalog | Locations: long-press one and remove it |
 | Models, downloaded or imported | Settings → Image processing → Models |
 | Pages and covers shared | The app deletes them when it starts, once 10 minutes old |
 | Unfinished file operations and results not shown yet, with names of books | The app deletes them once finished or shown; for one cut off on a share, once its folder is opened again |
-| The last folder browsed, free space of locations, search sites' icons, speeds measured on the device, what you last picked or folded in the app's screens, the last book opened from another app | Android's Clear storage for the app |
+| Free space of locations, speeds measured on the device, what you last picked or folded in the app's screens, the last book opened from another app | Android's Clear storage for the app |
 
 Android's Clear storage, or uninstalling the app, deletes all of it. Some of the clearing is hidden while **Keep it simple** is on.
 
-Clear library data leaves the page counts of books read both online and from a file, without their names, and the paths of favorite folders until Favorites next loads.
+Clear library data leaves the page counts of books read both online and from a file, without their names.
 
 - Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - Image processing: pages and covers are never uploaded.

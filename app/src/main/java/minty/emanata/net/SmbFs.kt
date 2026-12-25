@@ -60,6 +60,7 @@ import com.hierynomus.smbj.share.File as SmbFile
  */
 class SmbFs(
     private val share: Share,
+    private val clock: () -> Long = System::currentTimeMillis,
     private val checks: Executor = CHECKS,
     private val schedule: (delayMs: Long, task: () -> Unit) -> Unit = { delayMs, task -> TIMER.schedule(Runnable(task), delayMs, TimeUnit.MILLISECONDS) }
 ) : RemoteFs {
@@ -101,7 +102,7 @@ class SmbFs(
     @Volatile
     private var closed = false
 
-    /** Why connecting last failed, and when. */
+    /** Why connecting last failed, and when by [clock]. */
     private var failure: RemoteException? = null
     private var failedAt = 0L
 
@@ -155,8 +156,12 @@ class SmbFs(
         if (info.totalSpace <= 0) null else info.freeSpace to info.totalSpace
     }
 
+    /** After a failure SMB 3 is tried first again: the host may no longer speak SMB 2. */
     override fun retry() {
-        synchronized(lock) { failure = null }
+        synchronized(lock) {
+            if (failure != null) overSmb2 = false
+            failure = null
+        }
     }
 
     /**
@@ -558,8 +563,8 @@ class SmbFs(
      * SMB 3, takes no guest (or, requiring signing, one SMBJ refuses to use unsigned), and
      * grants an anonymous session SMBJ cannot use (Samba leaves such sessions unflagged, so
      * SMBJ derives SMB 3 keys from a session key there is none of), the share is reached
-     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
-     * next connection back to SMB 3. A user whose password was not what was turned down is
+     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2, or a [retry] after a
+     * failure, sends the next connection back to SMB 3. A user whose password was not what was turned down is
      * tried once more encrypting everything, as a host or share requiring it answers the
      * same way as one denying access; not offered at first, as reading is slower so. With
      * [Share.encrypt] there is one way only, encrypted, which a guest has no key for: a user the
@@ -681,7 +686,7 @@ class SmbFs(
     /** The failure to repeat instead of connecting: a refusal until [retry], else one from the last [Remotes.QUIET_MS]. */
     private fun remembered(): RemoteException? = synchronized(lock) {
         val f = failure ?: return null
-        if (!f.lasting && System.currentTimeMillis() - failedAt >= Remotes.QUIET_MS) {
+        if (!f.lasting && clock() - failedAt >= Remotes.QUIET_MS) {
             failure = null
             return null
         }
@@ -698,7 +703,7 @@ class SmbFs(
         }
         synchronized(lock) {
             failure = kept
-            failedAt = System.currentTimeMillis()
+            failedAt = clock()
         }
         return kept
     }

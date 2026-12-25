@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.Manifest
+import android.app.Activity
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -156,12 +157,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -662,6 +665,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
 
         restored = savedInstanceState
+        notedDir = savedInstanceState?.getString(STATE_NOTED)
         searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
         siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
         typingToReopen = savedInstanceState?.getBoolean(STATE_SEARCH_TYPING) == true
@@ -690,6 +694,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        notedDir?.let { outState.putString(STATE_NOTED, it) }
         if (started) {
             outState.putInt(STATE_MODE, mode)
             currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
@@ -738,6 +743,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         showPluggedDrive()
         if (left) return
         if (!hasStorageAccess()) return
+        takeWaitingDrops().forEach(::askAboutDropped)
         calibration.update()
         // Also on the first resume: a rotation in the reader makes this screen anew.
         offerDirectionUpdate()
@@ -1296,6 +1302,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ listing
 
+    /** The folder this screen noted last as [Prefs.lastPath], also once made anew: shown again, it stays forgotten after the library data is cleared. */
+    private var notedDir: String? = null
+
     /** [path] when it is a folder, else its nearest existing parent within its root; null when none is left. */
     private fun nearestFolder(path: String): String? =
         MissingFolder.nearest(path, roots) { Remotes.file(it, askNetwork = false).isDirectory }
@@ -1327,7 +1336,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         trail = ForwardCrumbs.next(trail, dir.absolutePath)
         deepJob?.cancel()
         if (!again) deepResults = null
-        prefs.lastPath = dir.absolutePath
+        if (notedDir != dir.absolutePath) {
+            notedDir = dir.absolutePath
+            prefs.lastPath = dir.absolutePath
+        }
         adapter.highlightPath = highlight
         selectTab(TAB_BROWSE)
 
@@ -2731,14 +2743,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun setFavorites(entries: List<BookEntry>, add: Boolean) {
         val folders = entries.filter { it.isDir }.map { it.path }
         markJob = lifecycleScope.launch {
-            val books = showingStars(folders, add) {
-                write(AskedWrites.Kind.FAVORITES, entries) { books ->
-                    for (path in folders) setFavoriteFolder(path, add)
-                    for (book in books) library.setFavorite(book, add)
+            marking(if (add) R.string.favorite_added else R.string.favorite_removed, entries.size) {
+                folders.size + showingStars(folders, add) {
+                    write(AskedWrites.Kind.FAVORITES, entries) { books ->
+                        for (path in folders) setFavoriteFolder(path, add)
+                        for (book in books) library.setFavorite(book, add)
+                    }
                 }
             }
-            tellDone(if (add) R.string.favorite_added else R.string.favorite_removed, folders.size + books, entries.size)
-            refreshCurrent()
         }
     }
 
@@ -2764,13 +2776,23 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Marks the books among [entries] read or unread. */
     private fun markBooks(entries: List<BookEntry>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            val books = write(AskedWrites.Kind.READ, entries) { books ->
-                library.setReadMany(books, read)
-                FolderReads.updateFor(library, books)
+            marking(if (read) R.string.marked_read else R.string.marked_unread, entries.count { !it.isDir }) {
+                write(AskedWrites.Kind.READ, entries) { books ->
+                    library.setReadMany(books, read)
+                    FolderReads.updateFor(library, books)
+                }
             }
-            tellDone(if (read) R.string.marked_read else R.string.marked_unread, books, entries.count { !it.isDir })
-            refreshCurrent()
         }
+    }
+
+    /**
+     * Runs [write], then says [what] was done to how many of [count] items and lists again. When the screen closes
+     * meanwhile, [write] still ends and only what could not be done is said.
+     */
+    private suspend fun marking(what: Int, count: Int, write: suspend () -> Int) {
+        withContext(NonCancellable) { tellDone(what, write(), count) }
+        currentCoroutineContext().ensureActive()
+        refreshCurrent()
     }
 
     /**
@@ -2783,10 +2805,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             books.size
         }
 
-    /** Says [what] was done to [done] of [count] items: plainly for all, with the count for some, that it failed for none. */
+    /** Says [what] was done to [done] of [count] items: plainly for all while the screen is there, with the count for some, that it failed for none. */
     private fun tellDone(what: Int, done: Int, count: Int) = when {
         done == 0 -> toast(R.string.error_open)
         done < count -> toast(getString(R.string.done_part, getString(what), done, count))
+        isDestroyed -> Unit
         else -> toast(what)
     }
 
@@ -3058,18 +3081,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /** Drops [books] as [choice] says; Search runs for [one] book only, once they are marked. */
+    /** Drops [books] as [choice] says; Search runs for [one] book only, once they are marked or, with Delete, once that is confirmed. */
     private fun drop(books: List<BookEntry>, choice: DropChoice, one: BookEntry?) {
         val site = one?.let { choice.siteIn(prefs.searchSites) }
         markJob = lifecycleScope.launch {
-            val deleting = choice.does == DropDoes.DELETE
-            if (!deleting) {
-                tellDone(R.string.marked_dropped, markDropped(books, true), books.size)
-                refreshCurrent()
-            }
-            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting) }
-            val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
-            if (deleting) fileActions.delete(itemsOf(books)) { search() } else search()
+            if (choice.does == DropDoes.DELETE) return@launch askAboutDeleting(books, one, site)
+            marking(R.string.marked_dropped, books.size) { markDropped(books, true) }
+            if (one == null || site == null) return@launch
+            val query = withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir) }
+            WebSearch.open(this@ListActivity, site, query, prefs.searchOpen)
+        }
+    }
+
+    /**
+     * Asks about [books], dropped with Delete the file, as Delete does, then searches [one] on [site]. When this screen
+     * closes before it could ask, the app's screen in front has the library ask ([askToDelete]); with none there, nothing is asked or deleted.
+     */
+    private suspend fun askAboutDeleting(books: List<BookEntry>, one: BookEntry?, site: SearchSite?) = withContext(NonCancellable) {
+        val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting = true) }
+        if (FrontScreen.stays(this@ListActivity)) {
+            fileActions.delete(itemsOf(books)) { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
+        } else if (one != null) {
+            FrontScreen.insteadOf(this@ListActivity)?.let { askToDelete(it, one.path, site?.name, query) }
         }
     }
 
@@ -3081,8 +3114,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun undropBooks(entries: List<BookEntry>) {
         val dropped = entries.filter { !it.isDir && it.dropped }
         markJob = lifecycleScope.launch {
-            tellDone(R.string.marked_undropped, markDropped(dropped, false), dropped.size)
-            refreshCurrent()
+            marking(R.string.marked_undropped, dropped.size) { markDropped(dropped, false) }
         }
     }
 
@@ -3703,33 +3735,39 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun markFolderNow(dirs: List<File>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            val failed = LinkedHashMap<File, IOException>()
-            var count = 0
-            val done = AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
-                val files = dirs.flatMap { dir ->
-                    try {
-                        itemsIn(dir)
-                    } catch (e: IOException) {
-                        failed[dir] = e
-                        emptyList()
-                    }
-                }.filter { it.isFile && Formats.isOpenable(it.name) }
-                count = files.size
-                // Books never seen are read for their IDs, several at once.
-                idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
-            }) { books ->
-                library.setReadMany(books, read)
-                for (dir in dirs - failed.keys) FolderReads.update(library, dir)
-                books.size
-            }
-            val what = if (read) R.string.marked_read else R.string.marked_unread
-            val failure = failed.entries.firstOrNull()
-            when {
-                failure != null -> toast(failureText(failure.key, failure.value))
-                count == 0 -> toast(what)
-                else -> tellDone(what, done, count)
-            }
+            withContext(NonCancellable) { markBooksIn(dirs, read) }
+            ensureActive()
             refreshCurrent()
+        }
+    }
+
+    /** Marks every book in [dirs] and says so; with the screen closed meanwhile, only what could not be done. */
+    private suspend fun markBooksIn(dirs: List<File>, read: Boolean) {
+        val failed = LinkedHashMap<File, IOException>()
+        var count = 0
+        val done = AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
+            val files = dirs.flatMap { dir ->
+                try {
+                    itemsIn(dir)
+                } catch (e: IOException) {
+                    failed[dir] = e
+                    emptyList()
+                }
+            }.filter { it.isFile && Formats.isOpenable(it.name) }
+            count = files.size
+            // Books never seen are read for their IDs, several at once.
+            idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
+        }) { books ->
+            library.setReadMany(books, read)
+            for (dir in dirs - failed.keys) FolderReads.update(library, dir)
+            books.size
+        }
+        val what = if (read) R.string.marked_read else R.string.marked_unread
+        val failure = failed.entries.firstOrNull()
+        when {
+            failure != null -> toast(failureText(failure.key, failure.value))
+            count > 0 -> tellDone(what, done, count)
+            !isDestroyed -> toast(what)
         }
     }
 
@@ -3765,8 +3803,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val token = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
         intent.removeExtra(EXTRA_DROP_DELETE)
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val drop = takeDropHandOff(token)?.takeIf { DropDialog.mayDelete(this, it.path, roots) }
-            ?: return toast(R.string.drop_delete_not_done)
+        askAboutDropped(takeDropHandOff(token))
+    }
+
+    /** Asks about deleting the book handed off as [drop], then searches it; says so when there is none it may delete. */
+    private fun askAboutDropped(drop: DropHandOff?) {
+        if (drop == null || !DropDialog.mayDelete(this, drop.path, roots)) return toast(R.string.drop_delete_not_done)
         val site = drop.site?.let { prefs.searchSites.enabled(it) }
         fileActions.delete(listOf(FileClipboard.Item(drop.path, false))) {
             if (site != null && drop.query != null) WebSearch.open(this, site, drop.query, prefs.searchOpen)
@@ -4448,6 +4490,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         private var dropHandOff: DropHandOff? = null
 
+        /** Books to ask about deleting once the library shows next. */
+        private val waitingDrops = ArrayList<DropHandOff>()
+
         /**
          * Holds book [path] for the library to ask about deleting, with the [site] name and
          * [query] to search it by; returns the token to put in [EXTRA_DROP_DELETE]. Only the
@@ -4456,6 +4501,25 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         @Synchronized
         fun handOffDropDelete(path: String, site: String?, query: String?): String =
             UUID.randomUUID().toString().also { dropHandOff = DropHandOff(it, path, site, query) }
+
+        /**
+         * Has the library ask about deleting book [path] ([handOffDropDelete]): at once when [from], the screen in front, is the
+         * library or shows that book ([shown]), closing what is over the library; else, closing nothing, once the library shows next.
+         */
+        fun askToDelete(from: Activity, path: String, site: String?, query: String?, shown: Boolean = false) {
+            if (shown || from is ListActivity) {
+                val intent = Intent(from, ListActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(EXTRA_DROP_DELETE, handOffDropDelete(path, site, query))
+                from.startActivity(intent)
+            } else {
+                synchronized(this) { waitingDrops += DropHandOff("", path, site, query) }
+            }
+        }
+
+        /** The books waiting for the library to show, taken so each is asked about once. */
+        @Synchronized
+        private fun takeWaitingDrops(): List<DropHandOff> = waitingDrops.toList().also { waitingDrops.clear() }
 
         /** The hand-off [token] names, taken so it acts once; null for any other token. */
         @Synchronized
@@ -4467,6 +4531,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val TAB_BOOKMARKS = 3
         private const val STATE_MODE = "mode"
         private const val STATE_DIR = "dir"
+        private const val STATE_NOTED = "noted_dir"
         private const val STATE_TRAIL = "trail"
         private const val STATE_OFFER = "resume_offer"
         private const val STATE_HANDED_IN = "handed_in"

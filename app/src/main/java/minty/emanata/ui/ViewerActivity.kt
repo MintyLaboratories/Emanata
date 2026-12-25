@@ -113,6 +113,7 @@ import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ReaderSettings
 import minty.emanata.data.RemovalNotices
 import minty.emanata.data.ScreenBrightness
+import minty.emanata.data.SearchSite
 import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
@@ -179,6 +180,7 @@ import minty.emanata.util.listed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -195,6 +197,7 @@ import java.util.BitSet
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.stream.Collectors
+import kotlin.reflect.KMutableProperty0
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -4691,24 +4694,47 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Adds the open book to the favorites, or removes it, and says which. */
     private fun toggleFavoriteBook() {
         val ref = keptBook() ?: return
-        toast(if (library.toggleFavorite(ref)) R.string.favorite_added else R.string.favorite_removed)
-        refreshFavorites()
-        invalidateOptionsMenu()
+        star(ref.path, library.isFavorite(ref.id), ::favoriteBook, R.string.favorite_added, R.string.favorite_removed) { library.setFavorite(ref, it) }
     }
 
     /** Adds the open book's folder to the favorites, or removes it, and says which. */
     private fun toggleFavoriteFolder() {
         val folder = file?.parent ?: return
-        toast(if (library.toggleFavoriteFolder(folder)) R.string.folder_favorite_added else R.string.folder_favorite_removed)
-        refreshFavorites()
+        star(folder, library.isFavoriteFolder(folder), ::favoriteFolder, R.string.folder_favorite_added, R.string.folder_favorite_removed) {
+            if (library.isFavoriteFolder(folder) != it) library.toggleFavoriteFolder(folder)
+        }
+    }
+
+    /**
+     * Makes the book or folder at [path] a favorite with [write], or no longer, and says which: the other way than it is
+     * [kept], at once; while earlier changes about it are still on their way ([AskedWrites]), the other way than it is [shown], after them.
+     */
+    private fun star(path: String, kept: Boolean, shown: KMutableProperty0<Boolean>, added: Int, removed: Int, write: (Boolean) -> Unit) {
+        val about = AskedWrites.Kind.FAVORITES.at(listOf(path))
+        val waits = AskedWrites.pending(about)
+        val add = !(if (waits) shown.get() else kept)
+        fun tell() {
+            toast(if (add) added else removed)
+            refreshFavorites()
+            invalidateOptionsMenu()
+        }
+        if (!waits) {
+            write(add)
+            return tell()
+        }
+        shown.set(add)
         invalidateOptionsMenu()
+        lifecycleScope.launch {
+            AskedWrites.make(about) { write(add) }
+            tell()
+        }
     }
 
     /**
      * Reader ⋮ "Drop…" or "Undrop" for the open book. Undrop takes the Dropped mark off at once.
      * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, then
      * searches it when asked; or, with Delete the file, closes the book and hands it to the library,
-     * which asks as Delete does. Either mark is made even when the reader closes meanwhile.
+     * which asks as Delete does. Either mark is made, and the book handed over ([handToDelete]), even when the reader closes meanwhile.
      */
     private fun dropOrUndrop() {
         val ref = keptBook() ?: return
@@ -4733,24 +4759,29 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val choice = done.choice()
             val site = choice.siteIn(prefs.searchSites)
             lifecycleScope.launch {
-                val deleting = choice.does == DropDoes.DELETE
-                if (!deleting) {
-                    markDropped(ref, true)
-                    toast(R.string.marked_dropped)
-                    invalidateOptionsMenu()
-                }
-                val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, name, f, prefs, cacheDir, deleting) }
-                if (deleting) {
-                    val intent = Intent(this@ViewerActivity, ListActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra(ListActivity.EXTRA_DROP_DELETE, ListActivity.handOffDropDelete(f.absolutePath, site?.name, query))
-                    startActivity(intent)
-                    finish()
-                    return@launch
-                }
-                if (site != null && query != null) WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
+                if (choice.does == DropDoes.DELETE) return@launch handToDelete(f, name, site)
+                markDropped(ref, true)
+                toast(R.string.marked_dropped)
+                invalidateOptionsMenu()
+                if (site == null) return@launch
+                val query = withContext(AppDispatchers.io) { DropDialog.query(site, name, f, prefs, cacheDir) }
+                WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
             }
         }
+    }
+
+    /**
+     * Has the library ask about deleting [book], called [name], then search it on [site], and closes it here.
+     * With another screen in front by then, or another book here, the library asks once it shows ([ListActivity.askToDelete]);
+     * with none of the app's there, nothing is asked or deleted.
+     */
+    private suspend fun handToDelete(book: File, name: String, site: SearchSite?) = withContext(NonCancellable) {
+        val query = site?.let { withContext(AppDispatchers.io) { DropDialog.query(it, name, book, prefs, cacheDir, deleting = true) } }
+        val from = FrontScreen.insteadOf(this@ViewerActivity) ?: return@withContext
+        // Made anew meanwhile, the reader shows the book on another screen.
+        val shown = from is ViewerActivity && from.file?.absolutePath == book.absolutePath
+        ListActivity.askToDelete(from, book.absolutePath, site?.name, query, shown)
+        if (shown) from.finish()
     }
 
     /** Marks [book] Dropped, or not, even when the reader closes meanwhile. */
@@ -6510,39 +6541,46 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun savePage(page: Int = currentIndex) = pictures.whenAllowed { exportPage(share = false, page) }
 
-    /** Renders [page] at full resolution and either shares or saves it. */
+    /**
+     * Renders [page] at full resolution and either shares or saves it, though the reader closes
+     * meanwhile: the book stays open until then, and Share asks on the app's screen in front, if any.
+     */
     private fun exportPage(share: Boolean, page: Int = currentIndex) {
         val src = source ?: return
         val name = fileSafeName(page)
         holdProgress()
         lifecycleScope.launch {
-            var step = R.string.error_load
-            val outcome = withContext(AppDispatchers.io) {
-                runCatching {
-                    val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
-                    step = if (share) R.string.page_share_failed else R.string.page_save_failed
-                    if (share) shareUri(bitmap, name) else {
-                        pictures.save(bitmap, name)
-                        null
-                    }
+            withContext(NonCancellable) { src.hold().use { export(src, page, name, share) } }
+        }
+    }
+
+    private suspend fun export(src: PageSource, page: Int, name: String, share: Boolean) {
+        var step = R.string.error_load
+        val outcome = withContext(AppDispatchers.io) {
+            runCatching {
+                val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
+                step = if (share) R.string.page_share_failed else R.string.page_save_failed
+                if (share) shareUri(bitmap, name) else {
+                    pictures.save(bitmap, name)
+                    null
                 }
             }
-            releaseProgress()
-            val uri = outcome.getOrNull()
-            val failure = outcome.exceptionOrNull()
-            when {
-                failure != null -> toast(PictureSaver.failure(this@ViewerActivity, step, failure))
-                share && uri != null -> startActivity(
-                    Intent.createChooser(
-                        Intent(Intent.ACTION_SEND)
-                            .setType("image/png")
-                            .putExtra(Intent.EXTRA_STREAM, uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                        getString(R.string.menu_share_page)
-                    )
+        }
+        releaseProgress()
+        val uri = outcome.getOrNull()
+        val failure = outcome.exceptionOrNull()
+        when {
+            failure != null -> toast(PictureSaver.failure(this, step, failure))
+            share && uri != null -> FrontScreen.insteadOf(this)?.startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND)
+                        .setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    getString(R.string.menu_share_page)
                 )
-                else -> toast(R.string.page_saved)
-            }
+            )
+            else -> toast(R.string.page_saved)
         }
     }
 

@@ -79,6 +79,24 @@ class GuardedSourceTest {
         assertFalse(guarded.comicInfoAtHand())
     }
 
+    @Test
+    fun aHeldSourceIsReadPastItsCloseAndClosesOnceEveryHoldIsLetGo() {
+        val inner = FakeSource()
+        val guarded = GuardedSource(inner)
+        val book = HidingSource(guarded, intArrayOf(1, 2))
+        val (first, second) = book.hold() to book.hold()
+        book.close()
+        assertArrayEquals(byteArrayOf(2), book.pageHead(1))
+        repeat(2) { first.close() }
+        assertArrayEquals("one hold is left", byteArrayOf(2), book.pageHead(1))
+        assertEquals(0, inner.closes.get())
+        second.close()
+        assertEquals(1, inner.closes.get())
+        assertNull(book.pageHead(1))
+        guarded.hold().close()
+        assertEquals(1, inner.closes.get())
+    }
+
     /** A source whose detail renders wait for [proceed]; renders throw instead of making bitmaps. */
     private class DetailSource : PageSource {
         val started = CountDownLatch(1)

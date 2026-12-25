@@ -201,7 +201,8 @@ internal class RandomFileOperationsTest {
             ran++
             if (broken == null || broken.rule in found) continue
             val least = shrunk(seed, steps, broken.rule)
-            found[broken.rule] = "${broken(seed, least)?.message}\n  -Demanata.files.replay=\"$seed: ${least.joinToString(" ")}\""
+            // One that does not come back is told as it was first.
+            found[broken.rule] = "${(broken(seed, least) ?: broken).message}\n  -Demanata.files.replay=\"$seed: ${least.joinToString(" ")}\""
             tell("FOUND ${found[broken.rule]}")
         }
         tell("$ran runs of $count steps from seed ${seeds.first()}: ${found.size} kinds of failures")

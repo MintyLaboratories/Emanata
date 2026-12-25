@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Looper
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
@@ -113,6 +114,36 @@ class FileActionsManyTest {
     private fun settle() = idleUntil("every operation done") { FileWork.operations.value.isEmpty() }
 
     private fun AlertDialog.text(id: Int): String = findViewById<android.widget.TextView>(id)!!.text.toString()
+
+    /** A folder there that holds another item of the paste would take it along. */
+    @Test
+    fun replacingIsOfferedOnlyWhereItTakesNoItemAlong() {
+        val shelf = tmp.newFolder("Shelf")
+        val other = tmp.newFolder("Other")
+        fun file(dir: File, name: String) = File(dir.apply { mkdirs() }, name).apply { writeBytes(ByteArray(10)) }
+        val inside = file(File(shelf, "Loose"), "Book.cbz")
+        file(shelf, "Book.cbz")
+        file(shelf, "Page.cbz")
+        file(File(shelf, "Deep/er"), "Page.cbz")
+        file(File(other, "Loose"), "1.cbz")
+        file(other, "Page.cbz")
+        for ((replaces, items) in listOf(
+            false to listOf(File(other, "Loose"), inside),
+            false to listOf(inside, File(other, "Loose")),
+            true to listOf(inside, File(other, "Page.cbz")),
+            true to listOf(File(other, "Loose"), File(shelf, "Deep/er/Page.cbz"))
+        )) {
+            FileClipboard.add(FileClipboard.Clip(items.map(::item), move = false))
+            val before = ShadowDialog.getLatestDialog()
+            actions.paste(shelf)
+            idleUntil("the question") { ShadowDialog.getLatestDialog() !== before }
+            val ask = ShadowDialog.getLatestDialog() as AlertDialog
+            assertEquals(context.resources.getQuantityString(R.plurals.clash_many_title, 2, 2), ask.text(androidx.appcompat.R.id.alertTitle))
+            assertEquals("$items", replaces, ask.getButton(DialogInterface.BUTTON_POSITIVE).visibility == View.VISIBLE)
+            ask.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+            FileClipboard.clear()
+        }
+    }
 
     @Test
     fun severalAreDeletedAfterOneQuestion() {

@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * only when its size is that of a book still missing (a Book ID holds its file's size), or
  * when such a book's size is not known.
  * Books not found so are looked for where last seen ([lanes] at a time, as are the unknown
- * files hashed): loose images, and books in hidden folders or outside every location. A book found anywhere reachable notes where ([Library.seenAll]);
+ * files hashed): loose images, and books in hidden folders or outside every location.
+ * A book found anywhere reachable notes where ([Library.seenAll]);
  * one last seen in a location that cannot be reached now (a share offline, storage not
  * mounted, a listing that failed, one that went away meanwhile, the device and its drives while the app may not see their
  * files, [seesFiles]) is left be, the location named in [Result.skipped].

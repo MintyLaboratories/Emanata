@@ -53,6 +53,18 @@ class BooksReadTest {
     }
 
     @Test
+    fun aBookMarkedReadIsFinishedHoweverItWasLeftBefore() {
+        val book = BookRef(BookId(1), "/x/One.cbz")
+        library.setRead(book, true)
+        library.addHistory(HistoryItem(book.path, "One.cbz", 3, 20, 1000, book.id, again = true))
+        assertFalse(library.isFinished(book.id))
+        library.setRead(book, false)
+        library.setRead(book, true)
+        assertTrue(library.isFinished(book.id))
+        assertEquals("the page stays", 3, library.pageFor(book.id))
+    }
+
+    @Test
     fun aFolderCountsOnceWhenAllItsImagesAreRead() {
         val (dir, images) = folder("Loose", 3)
         val refs = images.map { ref(it) }

@@ -1189,14 +1189,15 @@ internal class FileJobs(
                     // Kept on the device until the data has followed, should the app stop in between.
                     val handover = id?.takeIf { it != newId }
                         ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same, embedded = embedded(result), noAi = upscaling != null)) }
-                    // What is embedded may tell another direction than the book's facts.
-                    if (id != null) carryPictures(id, newId, result, facts = upscaling != null && embed == null)
-                    upscaling?.placing(target, newId)
-                    swap()
-                    follow(path, id, newId, target, removed, result.moves, result.pageCount, same, embedded = embedded(result))
-                    if (upscaling != null) library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
-                    if (remade) keepPages(newId, result)
-                    handover?.let(handovers::remove)
+                    placing(handover) {
+                        // What is embedded may tell another direction than the book's facts.
+                        if (id != null) carryPictures(id, newId, result, facts = upscaling != null && embed == null)
+                        upscaling?.placing(target, newId)
+                        swap()
+                        follow(path, id, newId, target, removed, result.moves, result.pageCount, same, embedded = embedded(result))
+                        if (upscaling != null) library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
+                        if (remade) keepPages(newId, result)
+                    }
                 }
                 if (upscaling != null) upscaling.place(book, result, ::put)
                 else OpenBooks.unlessOpen(path) {
@@ -1829,10 +1830,26 @@ internal class FileJobs(
             val newId = embedder.newId(plan)
             // Kept on the device until the data has followed, should the app stop in between.
             val handover = id?.takeIf { it != newId }?.let { handovers.add(Handovers.Entry(it, newId, path, path, false, moves, moves.size, same, namesKept = true, embedded = embedded)) }
-            embedder.write(plan)
-            follow(path, id, newId, path, false, moves, moves.size, same, namesKept = true, embedded = embedded)
-            handover?.let(handovers::remove)
+            placing(handover) {
+                embedder.write(plan)
+                follow(path, id, newId, path, false, moves, moves.size, same, namesKept = true, embedded = embedded)
+            }
         }
+    }
+
+    /**
+     * Runs [work], which puts a new file on the device in place and hands it the data [handover] tells
+     * of, then lets that go. Where [work] fails, the new file may be in place all the same:
+     * its data then follows at the next recovery ([recoverAt]).
+     */
+    private fun placing(handover: Handovers.Entry?, work: () -> Unit) {
+        try {
+            work()
+        } catch (e: Throwable) {
+            handover?.let(handovers::release)
+            throw e
+        }
+        handover?.let(handovers::remove)
     }
 
     /** What embedding what [reviewed] says for book [id] at [path] makes of [file], that book or a copy of it, and what it then holds. */
@@ -2015,9 +2032,9 @@ internal class FileJobs(
     private fun handOver(e: Handovers.Entry) {
         val placed = (if (Remotes.isRemote(e.target)) placedOnShare(e) else placedOnDevice(e)) ?: return
         if (placed) {
-            // On a share the book goes last: the app may have stopped before it did.
-            val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
-            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, merge = library.mayHaveData(e.new), embedded = e.embedded)
+            // The book goes last: the app may have stopped before it did, or it could not be deleted.
+            val removed = e.removed && !(isThere(e.book) ?: return)
+            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, embedded = e.embedded)
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
         }
@@ -2104,11 +2121,11 @@ internal class FileJobs(
      * [target] (Book ID [new]): book page `i` is now page [moves]`[i]` of [pageCount], its own
      * charset dropped (the new file names its pages in UTF-8) unless [namesKept] (written in
      * place, its names as they were), and what is cached for its pages [same] finds identical
-     * ([followCaches]). It replaces what is kept for the new file, or with [merge] joins it
-     * ([Library.carryOver]). What was [embedded] in the new file is noted. When the book's own file went
+     * ([followCaches]). It joins what is kept for the new file already, as for one made from the
+     * same book before and read since ([Library.carryOver]). What was [embedded] in the new file is noted. When the book's own file went
      * ([removed]), picks waiting follow the new file.
      */
-    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, merge: Boolean = false, embedded: Handovers.Embedded? = null) {
+    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, embedded: Handovers.Embedded? = null) {
         val replaced = followCaches(path, old, new, target, removed, moves, same)
         if (replaced) BookIds.removed(path)
         val ref = BookRef(new, target)
@@ -2116,7 +2133,7 @@ internal class FileJobs(
             // The same new file was made from this book before, and has its data.
             library.seen(ref)
         } else if (old != null && old != ref.id) {
-            library.carryOver(old, ref, moves, pageCount, merge)
+            library.carryOver(old, ref, moves, pageCount, merge = library.mayHaveData(new))
             if (!namesKept) library.setNameCharset(ref, null)
             if (replaced) LikenessStore(app).remove(listOf(old))
         } else {

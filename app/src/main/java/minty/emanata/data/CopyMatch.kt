@@ -33,10 +33,12 @@ object CopyMatch {
     /**
      * Hands what [library] keeps for [from] to [to], whose likeness is [likeness], of
      * [pageCount] pages: what is kept by page follows the page of the same name, else of
-     * the same place ([Likeness.moves]). [from]'s likeness goes with its data.
+     * the same place ([Likeness.moves]). The marks, bookmarks and progress
+     * [to] got since it was opened stay, joined to it; its own settings only where [from] has none of the kind
+     * ([Library.carryOver]). [from]'s likeness goes with its data.
      */
     fun carryOver(store: LikenessStore, library: Library, from: LikenessStore.Row, to: BookRef, likeness: Likeness, pageCount: Int) {
-        library.carryOver(from.id, to, Likeness.moves(from.likeness.stems, likeness.stems), pageCount)
+        library.carryOver(from.id, to, Likeness.moves(from.likeness.stems, likeness.stems), pageCount, merge = true)
         store.remove(listOf(from.id))
     }
 }

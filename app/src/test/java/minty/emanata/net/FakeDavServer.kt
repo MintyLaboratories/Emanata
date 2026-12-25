@@ -98,6 +98,13 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     /** Released by [close]: ends a [spinUp] hold. */
     private val closing = CountDownLatch(1)
 
+    /** The status listings tell of files and folders instead of anything about them, by name, as of ones the server may not read. */
+    val unread = ConcurrentHashMap<String, Int>()
+
+    /** Ends each folder's listing with a 507 for the folder itself, as servers do that list only part of it. */
+    @Volatile
+    var cutsShort = false
+
     /** Status codes to answer with instead, by path below [prefix]. */
     val errors = ConcurrentHashMap<String, Int>()
 
@@ -173,8 +180,9 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
         if (request.getHeader("Depth") == "1" && file.isDirectory) {
             for (child in file.listFiles()!!.sortedBy { it.name }) {
                 val href = self + encode(child.name) + if (child.isDirectory) "/" else ""
-                xml.append(entry(href, child, body))
+                xml.append(unread[child.name]?.let { "<D:response><D:href>$href</D:href><D:status>HTTP/1.1 $it Failed</D:status></D:response>" } ?: entry(href, child, body))
             }
+            if (cutsShort) xml.append("<D:response><D:href>$self</D:href><D:status>HTTP/1.1 507 Insufficient Storage</D:status></D:response>")
         }
         xml.append("</D:multistatus>")
         return MockResponse().setResponseCode(207).setHeader("Content-Type", "application/xml; charset=utf-8").setBody(xml.toString())

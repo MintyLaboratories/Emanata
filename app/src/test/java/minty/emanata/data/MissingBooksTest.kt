@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 
 /** Books kept for that no reachable location holds are found; the rest note where they are. */
 @RunWith(RobolectricTestRunner::class)
@@ -225,6 +226,172 @@ class MissingBooksTest {
         assertEquals(listOf("Device"), result.skipped)
         assertTrue(result.missing.isEmpty())
         assertTrue(library.hasData(gone.id))
+    }
+
+    /** Serves a folder as the share [FakeRemoteFs.share] for [test], given that folder, the share and the locations to scan. */
+    private fun onShare(test: (dir: File, fs: FakeRemoteFs, locations: List<MissingBooks.Location>) -> Unit) {
+        val dir = tmp.newFolder("nas")
+        val fs = FakeRemoteFs(dir)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fs }
+        try {
+            test(dir, fs, listOf(device, MissingBooks.Location(BookLocation.of("/net/s1"), "Share", "/net/s1")))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** The walk leaves hidden folders out, so a book there is asked for by its path alone, last. */
+    @Test
+    fun aShareGoingAwayAfterItsWalkMakesNoneOfItsBooksMissing() = onShare { dir, fs, locations ->
+        File(dir, "Series").mkdirs()
+        File(dir, "Series/a.cbz").writeBytes(ByteArray(900) { 3 })
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+        File(gone.path).delete()
+        fs.step = { what, done -> if (!done && what.startsWith("stat .kept")) fs.offline = true }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue("the share went away", fs.offline)
+        assertEquals(listOf("Share"), result.skipped)
+        assertEquals(listOf(gone.id), result.missing.map { it.id })
+        assertFalse(result.ticked(result.missing.single()))
+    }
+
+    @Test
+    fun aBookThatMayBeTheFileItsShareDidNotSendIsLeftUnticked() = onShare { dir, fs, locations ->
+        val was = File(dir, "A/tale.cbz").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(900) { (it * 3).toByte() }) }
+        val moved = BookRef(BookIds.of(Remotes.file("/net/s1/A/tale.cbz")), "/net/s1/A/tale.cbz")
+        library.setRead(moved, true)
+        // Renamed there by something else.
+        assertTrue(was.renameTo(File(dir, "A/tale 1.cbz")))
+        val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+        File(gone.path).delete()
+        fs.step = { what, done -> if (!done && what.startsWith("open ")) fs.offline = true }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue("the share went away", fs.offline)
+        assertEquals(mapOf(gone.id to true, moved.id to false), result.missing.associate { it.id to result.ticked(it) })
+        assertEquals(MissingBooks.Why.UNREAD, result.missing.single { it.id == moved.id }.why)
+        fs.offline = false
+        fs.step = { _, _ -> }
+        Remotes.retry("s1")
+        assertEquals(listOf(gone.id), MissingBooks(library, locations).run()!!.missing.map { it.id })
+        assertEquals("/net/s1/A/tale 1.cbz", library.pathOf(moved.id))
+    }
+
+    /** Renamed or deleted by something else, a folder's listing from before still names its books. */
+    @Test
+    fun aBookOfAShareFolderRenamedOrDeletedSinceItWasListedIsNotTakenToBeThere() = onShare { dir, fs, locations ->
+        File(dir, "Other").mkdirs()
+        File(dir, "Other/c.cbz").writeBytes(ByteArray(700) { 1 })
+        File(dir, "Series").mkdirs()
+        File(dir, "Series/a.cbz").writeBytes(ByteArray(900) { (it * 3).toByte() })
+        val book = BookRef(BookIds.of(Remotes.list("/net/s1/Series").single()), "/net/s1/Series/a.cbz")
+        library.setRead(book, true)
+
+        assertTrue(File(dir, "Series").renameTo(File(dir, "Series 2")))
+        assertTrue(MissingBooks(library, locations).run()!!.missing.isEmpty())
+        assertEquals("/net/s1/Series 2/a.cbz", library.pathOf(book.id))
+
+        Remotes.list("/net/s1/Series 2")
+        assertEquals(0, fs.openFiles.get())
+        assertTrue(File(dir, "Series 2").deleteRecursively())
+        val result = MissingBooks(library, locations).run()!!
+        assertEquals(listOf(book.id), result.missing.map { it.id })
+        assertTrue(result.ticked(result.missing.single()))
+    }
+
+    @Test
+    fun aShareGoingAwayWhileABookIsReadWhereItWasIsNamedNotReached() = onShare { dir, fs, locations ->
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+        File(gone.path).delete()
+        fs.step = { what, done -> if (!done && what.startsWith("open .kept")) fs.offline = true }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue("the share went away", fs.offline)
+        assertEquals(listOf("Share"), result.skipped)
+        assertEquals(listOf(gone.id), result.missing.map { it.id })
+        assertFalse(result.ticked(result.missing.single()))
+    }
+
+    @Test
+    fun aFileThatCannotBeReadWhereABookWasIsNotTakenForAnother() = onShare { dir, fs, locations ->
+        File(dir, ".kept").mkdirs()
+        File(dir, ".kept/b.cbz").writeBytes(ByteArray(800) { 4 })
+        library.setRead(BookRef(BookId(0xbeef), "/net/s1/.kept/b.cbz"), true)
+        fs.step = { what, done -> if (!done && what.startsWith("open .kept")) throw IOException("Refused") }
+
+        val result = MissingBooks(library, locations).run()!!
+
+        assertTrue(result.complete)
+        assertEquals(MissingBooks.Why.UNREAD, result.missing.single().why)
+        assertFalse(result.ticked(result.missing.single()))
+    }
+
+    /** What a second look says of [books]: those still missing, and those of them just as they were listed. */
+    private fun lookAgain(books: List<MissingBooks.Missing>, locations: List<MissingBooks.Location> = listOf(device)): Pair<MissingBooks.Again, List<BookId>> =
+        MissingBooks(library, locations).again(books).let { again -> again to again.missing.filter { it in books }.map { it.id } }
+
+    @Test
+    fun aSecondLookTellsWhichBooksAreStillMissingAsTheyWere() {
+        val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+        val back = keep(File(shelf, "back.cbz"), 600, 11)
+        val moved = keep(File(shelf, "moved.cbz"), 700, 13)
+        val other = keep(File(shelf, "other.cbz"), 800, 17)
+        val marked = keep(File(shelf, "marked.cbz"), 900, 19)
+        val dropped = keep(File(shelf, "dropped.cbz"), 1000, 23)
+        val all = listOf(gone, back, moved, other, marked, dropped)
+        val bytes = all.associate { it.id to File(it.path).readBytes() }
+        for (b in all) assertTrue(File(b.path).delete())
+        val unknown = BookId(0xf00d)
+        library.setRead(BookRef(unknown, File(shelf, "x.cbz").path), true)
+        val listed = MissingBooks(library, listOf(device)).run()!!.missing.map { if (it.id == unknown) it.copy(why = MissingBooks.Why.UNKNOWN) else it }
+        assertEquals(all.map { it.id }.toSet() + unknown, listed.map { it.id }.toSet())
+
+        File(back.path).writeBytes(bytes.getValue(back.id))
+        val to = File(shelf, "New/moved.cbz").apply { parentFile!!.mkdirs(); writeBytes(bytes.getValue(moved.id)) }
+        library.seen(BookRef(moved.id, to.path))
+        File(other.path).writeBytes(ByteArray(50) { 1 })
+        library.setFavorite(marked, true)
+        library.forgetBooks(setOf(dropped.id))
+
+        val (again, same) = lookAgain(listed)
+
+        assertTrue(again.skipped.isEmpty())
+        assertEquals(setOf(gone.id, unknown), same.toSet())
+        assertEquals(setOf(gone.id, unknown, other.id, marked.id), again.missing.map { it.id }.toSet())
+        assertEquals(MissingBooks.Why.CHANGED, again.missing.single { it.id == other.id }.why)
+        assertTrue(again.missing.single { it.id == marked.id }.kept.favorite)
+    }
+
+    @Test
+    fun aSecondLookAsksTheShareAnewAndNamesOneNotReached() = onShare { dir, fs, locations ->
+        val bytes = ByteArray(900) { (it * 3).toByte() }
+        File(dir, "Other").mkdirs()
+        File(dir, "Other/c.cbz").writeBytes(ByteArray(700) { 1 })
+        val file = File(dir, "Series/a.cbz").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val book = BookRef(BookIds.of(Remotes.file("/net/s1/Series/a.cbz")), "/net/s1/Series/a.cbz")
+        library.setRead(book, true)
+        assertTrue(file.delete())
+        val listed = MissingBooks(library, locations).run()!!.missing
+        assertEquals(listOf(book.id), listed.map { it.id })
+        assertEquals(listOf(book.id), lookAgain(listed, locations).second)
+
+        file.writeBytes(bytes)
+        assertTrue(lookAgain(listed, locations).first.missing.isEmpty())
+
+        fs.offline = true
+        val away = lookAgain(listed, locations).first
+        assertTrue(away.missing.isEmpty())
+        assertEquals(listOf("Share"), away.skipped)
     }
 
     /** A server lists the folder of a drive it has not mounted as an empty one. */

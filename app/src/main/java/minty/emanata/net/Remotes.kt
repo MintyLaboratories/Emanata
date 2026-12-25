@@ -314,11 +314,13 @@ object Remotes {
     /**
      * The entries of the folder at [path], their stats remembered; names no file can
      * have (empty, `.`, `..`, or holding `/`, `\` or NUL) are left out. Throws when
-     * the share fails.
+     * the share fails. [unread] hears the names left out, and those of entries the server tells nothing of.
      */
-    fun list(path: String): List<RemoteFile> {
+    fun list(path: String, unread: ((name: String) -> Unit)? = null): List<RemoteFile> {
         val base = path.trimEnd('/')
-        val found = Timing.span("share list") { call(path) { fs -> asked { fs.list(relOf(path)) } } }.filter { isName(it.name) }
+        val all = Timing.span("share list") { call(path) { fs -> asked { if (unread == null) fs.list(relOf(path)) else fs.list(relOf(path), unread) } } }
+        val (found, unnamed) = all.partition { isName(it.name) }
+        if (unread != null) for (e in unnamed) if (e.name.isNotEmpty() && e.name != "." && e.name != "..") unread(e.name)
         listings.put(base, found)
         synchronized(this) { listedAt[base] = clock() }
         return filesOf(base, found, fresh = true)

@@ -1,6 +1,7 @@
 package minty.emanata.files
 
 import androidx.annotation.VisibleForTesting
+import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareKind
 import minty.emanata.util.FileUtils
@@ -31,6 +32,9 @@ interface FileSpace {
 
     /** The entries of folder [path]. */
     fun list(path: String): List<Node>
+
+    /** [list], failing when the folder holds anything this space cannot tell of: a copy would lack it. */
+    fun listWhole(path: String): List<Node> = list(path)
 
     /** True when [node], at [path], is a link, folders asked themselves where listings do not tell. */
     fun isLink(path: String, node: Node): Boolean = node.isLink
@@ -203,9 +207,18 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     override fun stat(path: String): Node? = Remotes.stat(path, eager = insists)?.let { Node(it.name, it.isDirectory, it.size, it.modified, it.isLink) }
 
-    override fun list(path: String): List<Node> = Remotes.list(path).map { f ->
+    override fun list(path: String): List<Node> = Remotes.list(path).map(::nodeOf)
+
+    override fun listWhole(path: String): List<Node> {
+        var unread: String? = null
+        val listed = Remotes.list(path) { name -> if (unread == null) unread = name }
+        unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
+        return listed.map(::nodeOf)
+    }
+
+    private fun nodeOf(f: RemoteFile): Node {
         val s = f.stat()
-        Node(f.name, s?.isDirectory == true, s?.size ?: -1, s?.modified ?: 0, s?.isLink == true)
+        return Node(f.name, s?.isDirectory == true, s?.size ?: -1, s?.modified ?: 0, s?.isLink == true)
     }
 
     override fun isLink(path: String, node: Node): Boolean = node.isLink || node.isDirectory && Remotes.isLink(path)

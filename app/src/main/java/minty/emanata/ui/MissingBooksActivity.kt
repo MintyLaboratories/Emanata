@@ -28,7 +28,7 @@ import java.io.File
  * library keeps data for ([MissingBooks]), showing how far it got, with Cancel; then lists
  * those found nowhere for review. They are ticked only when every location was reached
  * ([MissingBooks.Result.ticked]); otherwise the locations not reached are named. Each book
- * left unticked says why. Forgetting asks first.
+ * left unticked says why. Forgetting asks first, then leaves out books changed since the scan ([MissingScan.forget]).
  */
 class MissingBooksActivity : ThemedActivity() {
 
@@ -82,11 +82,18 @@ class MissingBooksActivity : ThemedActivity() {
         lifecycleScope.launch {
             scan.result.collect { found -> if (found != null) show(found) }
         }
+        lifecycleScope.launch {
+            scan.forgetting.collect { busy ->
+                if (result == null) return@collect
+                progress.visibility = if (busy) View.VISIBLE else View.GONE
+                updateButtons()
+            }
+        }
     }
 
     /** Lists [found], the books in [selected] ticked. */
     private fun show(found: MissingBooks.Result) {
-        progress.visibility = View.GONE
+        progress.visibility = if (scan.forgetting.value) View.VISIBLE else View.GONE
         val lines = ArrayList<String>()
         if (found.missing.isNotEmpty()) lines += resources.getQuantityString(R.plurals.missing_found, found.missing.size, found.missing.size)
         if (!found.complete) lines += getString(R.string.missing_skipped, found.skipped.listed(this))
@@ -111,7 +118,7 @@ class MissingBooksActivity : ThemedActivity() {
         val missing = result?.missing.orEmpty()
         leftButton.isEnabled = missing.isNotEmpty()
         leftButton.setText(if (missing.isNotEmpty() && selected.size == missing.size) R.string.missing_select_none else R.string.missing_select_all)
-        forgetButton.isEnabled = selected.isNotEmpty()
+        forgetButton.isEnabled = selected.isNotEmpty() && !scan.forgetting.value
         forgetButton.text = if (selected.isEmpty()) getString(R.string.missing_forget) else getString(R.string.missing_forget_n, selected.size)
     }
 
@@ -167,7 +174,7 @@ class MissingBooksActivity : ThemedActivity() {
                 book.why == MissingBooks.Why.UNKNOWN -> R.string.missing_unknown_place
                 book.why == MissingBooks.Why.CHANGED -> R.string.missing_changed
                 found.inBare(book) -> R.string.missing_bare
-                !found.complete -> R.string.missing_maybe_moved
+                !found.complete || book.why == MissingBooks.Why.UNREAD -> R.string.missing_maybe_moved
                 else -> null
             }
             val lines = listOfNotNull(folder, keptText(book), note?.let { getString(it) })

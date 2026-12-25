@@ -75,9 +75,14 @@ class DavFs(
     @Volatile
     private var ranges: Boolean? = null
 
-    override fun list(path: String): List<RemoteStat> {
+    override fun list(path: String): List<RemoteStat> = list(path) {}
+
+    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is, by the folder's own name. */
+    override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val url = urlOf(path, folder = true)
-        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path)
+        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
+            if (status !in GONE) unread(hrefSegments(href).lastOrNull() ?: share.name)
+        }
         val base = segmentsOf(url)
         val self = entries.indexOfFirst { hrefSegments(it.href) == base }.takeIf { it >= 0 } ?: 0
         return entries.withIndex().mapNotNull { (i, e) ->
@@ -202,11 +207,15 @@ class DavFs(
         change(request(urlOf(path, isFolder(path))).delete(), path, 200, 204)
     }
 
-    /** DELETE, of a folder only once it is empty: DELETE takes a folder with everything inside. */
+    /** DELETE, of a folder only once it is empty, also of what the server lists but tells nothing of: DELETE takes a folder with everything inside. */
     override fun remove(path: String) {
         require(path.isNotEmpty()) { "Not deleting the share" }
         val folder = isFolder(path)
-        if (folder && list(path).isNotEmpty()) throw IOException("Not empty: $path")
+        if (folder) {
+            var more = false
+            val listed = list(path) { more = true }
+            if (more || listed.isNotEmpty()) throw IOException("Not empty: $path")
+        }
         change(request(urlOf(path, folder)).delete(), path, 200, 204)
     }
 
@@ -277,7 +286,7 @@ class DavFs(
     private fun statOf(name: String, e: DavXml.Entry) =
         RemoteStat(name, e.isCollection, if (e.isCollection) 0 else e.size, e.modified, e.created)
 
-    private fun propfind(url: HttpUrl, depth: Int, body: String, path: String): List<DavXml.Entry> {
+    private fun propfind(url: HttpUrl, depth: Int, body: String, path: String, unread: (href: String, status: Int) -> Unit = { _, _ -> }): List<DavXml.Entry> {
         val request = request(url)
             .method("PROPFIND", body.toRequestBody(XML))
             .header("Depth", depth.toString())
@@ -287,7 +296,7 @@ class DavFs(
             if (response.code != 207 && response.code != 200) throw failure(response, top = path.isEmpty())
             val source = response.body?.byteStream() ?: throw IOException("Empty answer")
             return try {
-                DavXml.parse(source)
+                DavXml.parse(source, unread)
             } catch (e: IOException) {
                 throw e
             } catch (e: Exception) {
@@ -365,6 +374,9 @@ class DavFs(
 
         private val XML = "application/xml; charset=utf-8".toMediaType()
         private val OCTETS = "application/octet-stream".toMediaType()
+
+        /** What a server answers for something no longer there. */
+        private val GONE = setOf(404, 410)
 
         /** How much a write reads from its source at a time. */
         private const val WRITE_BYTES = 256 * 1024

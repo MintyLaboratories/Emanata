@@ -265,6 +265,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
+- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The message names it, and nothing is copied.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
@@ -717,6 +718,7 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 
 Either way the new file takes the book's favorite, read and Dropped marks, history, bookmarks, hidden pages and own settings. Pages are renumbered where hidden ones were left out.
 
+- The same book converted again makes the same new file, which may have data of its own by then. Both are joined: marks, bookmarks and hidden pages of both, the progress further on, and the book's own settings first.
 - Its file name charset is dropped, the new file naming its pages in UTF-8.
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
 - After Compact and Make compatible, seams and pages seen follow the pages made anew too: they show the same pictures.
@@ -906,6 +908,7 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 
 - A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over. It warns that the two may only share their name when the other book is still there, or when that can't be checked: without access to storage, or with its card or drive not there. Shares aren't asked.
 - What is kept by page follows the page of the same name, else of the same place.
+- What the new book got before you answered stays: its own marks and bookmarks, and its progress where that is further on. Of its settings, only those the other book has none of stay.
 - It is never automatic.
 - Backups carry the likeness of each book with data kept, so a copy still matches after a restore.
 
@@ -924,7 +927,8 @@ ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no valu
 
 Books found nowhere are listed for review before anything is forgotten.
 
-- Books last seen in a location not reachable now (a share offline, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
-- Also unticked: a book whose path holds another file now, and one whose place is not known.
+- Books last seen in a location not reachable now (a share offline, also one that goes offline during the scan, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
+- Also unticked: a book whose path holds another file now, one that may be a file there or elsewhere that couldn't be read, and one whose place is not known.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
 - Each unticked book says why.
+- The list may be old by the time you tap Forget, so each selected book is looked at again first. One that is back, was seen elsewhere since or has other data now is not forgotten, nor is one whose location can't be reached. The message counts those forgotten.

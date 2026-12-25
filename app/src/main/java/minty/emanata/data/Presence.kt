@@ -267,7 +267,8 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         override fun exists(path: String): Boolean = File(path).exists()
 
-        override fun readable(path: String): Boolean = File(path).canRead()
+        // Any folder in shared storage opens without the access, only without the books in it.
+        override fun readable(path: String): Boolean = File(path).let { it.canRead() && !(it.isDirectory && StorageAccess.guards(path)) }
 
         override fun mounted(root: String): Boolean = File(root).list() != null
 

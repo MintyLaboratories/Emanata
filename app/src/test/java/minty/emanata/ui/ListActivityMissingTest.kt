@@ -536,6 +536,21 @@ class ListActivityMissingTest {
         assertNull(activity.missingSheet)
     }
 
+    /** Android opens the folder all the same, leaving out the books in it; the app's own folders it shows whole. */
+    @Test
+    fun withoutAccessToStorageAFavoriteFolderShowsSoToo() {
+        val own = context.getExternalFilesDir(null)!!.let { File(it, "own").apply { mkdirs() } }
+        for (folder in listOf(dir, own)) library.toggleFavoriteFolder(folder.absolutePath)
+        shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        shown = activity
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        idle()
+        fun offline(name: String) = activity.laidOut().row(name).findViewById<View>(R.id.offline).visibility == View.VISIBLE
+        assertTrue(offline("shelf"))
+        assertFalse(offline("own"))
+    }
+
     /** Android tells of the book by its name all the same. */
     @Test
     fun withoutAccessToStorageABookThatCannotBeReadShowsSoAndATapAsksForTheAccess() {

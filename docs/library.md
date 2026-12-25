@@ -316,5 +316,5 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 - Passwords: [Passwords and backups](locations.md#passwords-and-backups).
 - A restore replaces your library data and settings: settings the backup does not hold go back to their defaults. Your own themes stay if it has none. Its shares and catalogs are added to yours.
 - Settings that make no sense, as in a file edited by hand, read as the default or the nearest allowed value.
-- When the device has no room for its shares, the rest is restored, and the message says so.
+- When the device has no room for all of it, the message says that it was only partly restored.
 - Backups made by ComicReader restore too.

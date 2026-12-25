@@ -125,7 +125,7 @@ object Backup {
      * Restores [content], share passwords opened by [unlocked] ([Content.unlock]) or for [deviceId];
      * shares are added to those there, replacing any with the same id but keeping its working
      * password for the same server ([ShareBackup.merged]). What takes long or may fail comes
-     * before anything is stored. False when there was no room for a share. Blocking: opening passwords takes a moment.
+     * before anything is stored. False when there was no room for the settings, the library's data or a share. Blocking: opening passwords takes a moment.
      */
     fun restore(context: Context, content: Content, deviceId: String? = ShareBackup.deviceId(context), unlocked: AesGcmBox? = null): Boolean {
         val root = content.root
@@ -146,7 +146,10 @@ object Backup {
             if (upstream) UpstreamBackup.restore(values, prefs)
         }
         // Upstream's folder layouts are judged against the defaults just restored.
-        Library(context).importAll(if (upstream) UpstreamBackup.library(lib, ReaderLayout.of(prefs)) else lib)
+        val library = Library(context)
+        library.importAll(if (upstream) UpstreamBackup.library(lib, ReaderLayout.of(prefs)) else lib)
+        // What is only in memory goes as the app ends.
+        val stored = listOf(prefs.stored(), library.stored()).all { it }
         // A picture that cannot be kept is skipped, as is a share whose password cannot be sealed here; the rest still restore.
         val images = BackgroundImages(context)
         for (picture in pictures) runCatching { images.keepCopy(picture) }
@@ -154,7 +157,7 @@ object Backup {
         val store = ShareStore(context)
         val here = store.all().associateBy { it.id }
         val failures = shares.mapNotNull { share -> runCatching { store.put(ShareBackup.merged(share, here[share.id])) }.exceptionOrNull() }
-        return failures.none { it is ShareStore.NotStored }
+        return stored && failures.none { it is ShareStore.NotStored }
     }
 
     /** The pictures called [names], in Base64, as many as fit [MAX_PICTURE_BYTES]. */

@@ -19,6 +19,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -948,9 +949,9 @@ class RemoteChannelTest {
         val pool = Executors.newFixedThreadPool(threads)
         val background = Executors.newFixedThreadPool(4)
         val budget = RemoteChannel.aheadBytes
+        // Few runs kept, so most reads fetch; streams closed half read let go of the runs they have coming.
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 16_384, background = background)
         try {
-            // Few runs kept, so most reads fetch; streams closed half read let go of the runs they have coming.
-            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 16_384, background = background)
             val jobs = (0 until threads).map { t ->
                 pool.submit(Callable {
                     val r = Random(t)
@@ -969,8 +970,7 @@ class RemoteChannelTest {
             assertTrue("${input.checks.get()} checks", input.checks.get() > 100)
             assertNull(input.short.get(), input.short.get())
         } finally {
-            pool.shutdownNow()
-            background.shutdownNow()
+            end(channel, pool, background)
         }
     }
 
@@ -1053,6 +1053,18 @@ class RemoteChannelTest {
         return out.toByteArray()
     }
 
+    /**
+     * Ends the reads of [channel] on [readers], and the fills on [background], those queued too: a reader may wait
+     * on one, and its bytes stay counted, in the tests after this, until it has run.
+     */
+    private fun end(channel: RemoteChannel?, readers: ExecutorService, background: ExecutorService) {
+        // Never here: a channel whose reader hangs holds up its closing.
+        channel?.let { background.execute(it::close) }
+        background.shutdown()
+        readers.shutdownNow()
+        for (pool in listOf(readers, background)) pool.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+    }
+
     @Test
     fun streamsAtPlacesAndChannelReadsAtOnceComeWholeThroughTrims() {
         // Small against the reads, so streams often take runs the channel fetched.
@@ -1061,10 +1073,12 @@ class RemoteChannelTest {
         val pool = Executors.newFixedThreadPool(threads)
         val background = Executors.newFixedThreadPool(4)
         val budget = RemoteChannel.aheadBytes
+        var last: RemoteChannel? = null
         try {
             repeat(40) { round ->
                 // Few runs kept, so readers keep letting go of runs others still read.
                 val channel = RemoteChannel(SharedBytes(big), minBlock = 1024, maxBlock = 8192, maxCached = 32_768, background = background)
+                last = channel
                 val start = CountDownLatch(1)
                 val jobs = (0 until threads).map { t ->
                     pool.submit(Callable {
@@ -1100,8 +1114,7 @@ class RemoteChannelTest {
                 awaitUntil("round $round's runs coming ahead to stop") { RemoteChannel.aheadBytes == budget }
             }
         } finally {
-            pool.shutdownNow()
-            background.shutdownNow()
+            end(last, pool, background)
         }
     }
 
@@ -1112,8 +1125,8 @@ class RemoteChannelTest {
         val input = SharedBytes(big)
         val pool = Executors.newFixedThreadPool(6)
         val background = Executors.newFixedThreadPool(4)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 8192, maxCached = 1L shl 20, background = background)
         try {
-            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 8192, maxCached = 1L shl 20, background = background)
             /** Reads [spans] at once, each through a stream of its own. */
             fun readAtOnce(spans: List<IntRange>) {
                 val start = CountDownLatch(1)
@@ -1145,8 +1158,7 @@ class RemoteChannelTest {
             assertTrue(input.asked.size > asked)
             channel.close()
         } finally {
-            pool.shutdownNow()
-            background.shutdownNow()
+            end(channel, pool, background)
         }
     }
 }

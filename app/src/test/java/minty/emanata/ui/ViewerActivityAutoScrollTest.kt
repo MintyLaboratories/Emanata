@@ -282,13 +282,17 @@ class ViewerActivityAutoScrollTest {
         val viewer = controller.get()
         viewer.scrollWithoutBars()
         viewer.tapPage()
+        val play = viewer.findViewById<View>(R.id.auto_play)
+        assertTrue(play.requestFocus())
         viewer.tap(R.id.auto_play)
         assertTrue(viewer.running())
-        pass(3 * AutoScroll.pageMs(45f) + 200)
+        // The chip stays while the next book opens, with the focus of a keyboard on it.
+        pass(3 * AutoScroll.pageMs(45f) + 400)
+        assertTrue(viewer.chipShown() && play.isFocused)
         controller.newIntent(shadowOf(viewer).nextStartedActivity)
         awaitOpen(viewer)
         assertEquals(listOf(true, true), barsShown(viewer))
-        assertTrue(viewer.chipShown() && viewer.running())
+        assertTrue(viewer.chipShown() && viewer.running() && play.isFocused)
         pass(AutoScroll.pageMs(45f) + 100)
         assertEquals(1, page(viewer))
 
@@ -315,6 +319,26 @@ class ViewerActivityAutoScrollTest {
         viewer.tapPage()
         pass(3 * AutoScroll.pageMs(45f))
         assertEquals(0, page(viewer))
+    }
+
+    @Test
+    fun stopWhileTheNextBookOpensEndsItToo() {
+        prefs.autoSpeed = 45f
+        book.copyTo(File(book.parentFile!!, "Book 02.cbz"))
+        val controller = launched()
+        val viewer = controller.get()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        viewer.tap(R.id.auto_play)
+        pass(3 * AutoScroll.pageMs(45f) + 200)
+        val next = shadowOf(viewer).nextStartedActivity
+        viewer.tap(R.id.auto_stop)
+        idleUntil("the chip gone") { !viewer.chipShown() }
+        controller.newIntent(next)
+        awaitOpen(viewer)
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(0, page(viewer))
+        assertFalse(viewer.chipShown())
     }
 
     @Test

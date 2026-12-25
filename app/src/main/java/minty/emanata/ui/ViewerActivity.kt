@@ -747,8 +747,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The item whose time [autoClock] counts in paged reading; another one shown starts it over. */
     private var autoPage = -1
 
-    /** Set when a chapter change should carry the running auto-scroll over. */
+    /** Set when a chapter change should carry the running auto-scroll over; the chip stays meanwhile. */
     private var keepAutoScroll = false
+        set(keep) {
+            field = keep
+            syncAutoChip()
+        }
 
     /** The chapter a run of auto-scroll that reached the end is opening, to go on there once it is confirmed; null for none. */
     private var autoScrollInto: String? = null
@@ -6130,6 +6134,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         invalidateOptionsMenu()
     }
 
+    /** Stop on the chip: ends auto-scroll, also one on its way into the next book. */
+    private fun endAutoScroll() {
+        autoScrollInto = null
+        keepAutoScroll = false
+        stopAutoScroll()
+    }
+
     /** The reader moves by hand (a swipe, a volume key, a jump): with its chip in view auto-scroll pauses, else it ends. */
     private fun takeOver() {
         if (!barsVisible) return stopAutoScroll()
@@ -6196,7 +6207,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         button(R.id.auto_slower) { stepAutoSpeed(-1) }
         button(R.id.auto_faster) { stepAutoSpeed(1) }
-        button(R.id.auto_stop) { stopAutoScroll() }
+        button(R.id.auto_stop) { endAutoScroll() }
     }
 
     /** Takes the speed [notches] of the sheet's slider on; the new one is read out. */
@@ -6206,9 +6217,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         syncAutoChip()
     }
 
-    /** Shows the chip, with the state and speed now, while auto-scroll is on and the bars show; the open preview strip takes its place. */
+    /** Shows the chip, with the state and speed now, while auto-scroll is on, or going on into another book, and the bars show; the open preview strip takes its place. */
     private fun syncAutoChip() {
-        val show = autoScrolling && barsVisible && !seekPanelShown
+        val show = (autoScrolling || keepAutoScroll) && barsVisible && !seekPanelShown
         if (show) {
             val speed = prefs.autoSpeed
             showAutoSpeed()

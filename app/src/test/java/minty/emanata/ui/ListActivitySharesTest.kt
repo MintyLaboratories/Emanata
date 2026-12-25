@@ -972,6 +972,38 @@ class ListActivitySharesTest {
         }
     }
 
+    /** Every return lists the tab again. */
+    @Test
+    fun returningToATabAsksItsSharesNothingWhileTheirAnswersStand() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        for (i in 1..5) File(tmp.root, "share/Set $i").mkdirs()
+        val library = Library(context)
+        for (i in 1..5) library.toggleFavoriteFolder("/net/s1/Set $i")
+        for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))
+        Prefs(context).groupFavorites = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
+        idle()
+        for (tab in listOf(1, 2)) {
+            val (lists, stats) = fake.lists to fake.stats
+            activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(tab)!!.select()
+            idle()
+            if (tab == 2) assertEquals("one listing for the folder's books", 1 to 0, fake.lists - lists to fake.stats - stats)
+            val tries = fake.tries
+            controller.pause().stop().start().resume()
+            idle()
+            assertEquals("tab $tab", tries, fake.tries)
+        }
+        // Asked for by the user, they are looked into again.
+        activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        idle()
+        val tries = fake.tries
+        shadowOf(activity).clickMenuItem(R.id.menu_refresh)
+        idle()
+        assertTrue(fake.tries > tries)
+    }
+
     @Test
     fun aFolderCountedAsCleanUpOpensIsCountedAgain() {
         val book = File(tmp.root, "share/A large/Set/1.cbz").apply { parentFile!!.mkdirs() }.apply { writeBytes(ByteArray(1_000)) }

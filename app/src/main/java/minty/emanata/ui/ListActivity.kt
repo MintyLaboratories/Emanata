@@ -174,6 +174,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
 
@@ -486,6 +487,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The last of [AskedWrites.made] the list shown has, or is about to. */
     private var madeListed = AskedWrites.made.value
     private lateinit var kindCache: FavoriteKindCache
+
+    /** A look into a folder on a share [at] a time, by [Remotes.clock], with the app's changes to shares at [changes]. */
+    private class Look(val changes: Long, val at: Long)
+
+    /** The last such look into each favorite folder ([classify]), until the user refreshes. */
+    private val lookedInto = ConcurrentHashMap<String, Look>()
 
     /** Follows drives as they are plugged in and pulled out, while started. */
     private lateinit var storageWatcher: StorageWatcher
@@ -1694,7 +1701,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun classifyPending(list: List<BookEntry>) {
         if (!prefs.groupFavorites) return
         // Folders on shares are checked too: their kind is shown as cached until their time is known.
-        val pending = list.filter { it.path !in favoriteKinds || (it.isDir && it.file is RemoteFile) }
+        val pending = list.filter { it.path !in favoriteKinds || (it.isDir && it.file is RemoteFile && !lookedIntoLately(it.path)) }
         if (pending.isEmpty()) return
         classifyJob?.cancel()
         classifyJob = lifecycleScope.launch {
@@ -1721,6 +1728,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * while the share cannot be reached.
      */
     private fun classify(e: BookEntry): FavoriteKind? {
+        val look = Look(Remotes.changes, Remotes.clock())
+        return kindNow(e)?.also { if (e.file is RemoteFile) lookedInto[e.path] = look }
+    }
+
+    /** True when the folder at [path], on a share, was looked into within the time a share's answer stands ([PresenceCheck.MEMO_MS]), the app having changed nothing on shares since. */
+    private fun lookedIntoLately(path: String): Boolean =
+        lookedInto[path]?.let { it.changes == Remotes.changes && Remotes.clock() - it.at in 0 until PresenceCheck.MEMO_MS } == true
+
+    /** [classify], looking into a folder on a share now. */
+    private fun kindNow(e: BookEntry): FavoriteKind? {
         val isRoot = roots.any { it.path == e.path }
         val file = e.file
         if (file !is RemoteFile) {
@@ -4231,6 +4248,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_refresh -> {
                 // Other apps change what is in folders without the folder's own time telling.
                 folderSizes.clear()
+                lookedInto.clear()
                 refreshCurrent()
             }
             R.id.menu_settings -> startActivity(Intent(this, SettingsActivity::class.java))

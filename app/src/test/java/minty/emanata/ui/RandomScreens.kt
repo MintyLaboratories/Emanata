@@ -288,13 +288,16 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
             if (system()) calm = 0
             focus()
         }) {
-            if (busy() || AskedWrites.busy || scrolling()) calm = 0 else calm++
+            if (busy() || AskedWrites.busy || scrolling() || opening()) calm = 0 else calm++
             calm >= 3
         }
     }
 
     /** True while a list goes to a place by itself: a tap would only stop it. */
     private fun scrolling() = away == null && roots().flatMap(::all).any { it is RecyclerView && it.scrollState != RecyclerView.SCROLL_STATE_IDLE }
+
+    /** True while the reader in front opens its book or draws its pages, also between two steps of it. */
+    private fun opening() = away == null && (front.activity as? ViewerActivity)?.openSettled() == false
 
     /** The window in front has the focus, and no other: rows of a list take no tap without. */
     private fun focus() {
@@ -598,7 +601,7 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
     /** What can be tapped, or held for [long], with the name each goes by in a step; not what lies under something else, which the app hides from screen readers. */
     private fun spots(long: Boolean): List<Pair<View, String>> {
         // Of a menu and the one it opened, the latter.
-        val views = touched().let { t -> if (t.count { it.javaClass.simpleName == "PopupDecorView" } > 1) t.take(1) else t }.flatMap(::all).filter { v ->
+        val views = touched().let { t -> if (t.count { it.javaClass.simpleName == POPUP } > 1) t.take(1) else t }.flatMap(::all).filter { v ->
             val row = v.parent as? AbsListView
             v.isEnabled && (if (long) v.isLongClickable else v.isClickable || row != null && row.getPositionForView(v).let { it >= 0 && row.adapter.isEnabled(it) }) &&
                 v !is AbsListView && v !is RecyclerView && visible(v) != null && !hidden(v)
@@ -809,7 +812,7 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
         /** True in the folder picker, which closes with its screen and all opened from it. */
         private val picking = roots().any { it.findViewById<View>(R.id.picker_list) != null }
         private val words = if (picking) emptyMap() else roots().flatMap(::all).filterIsInstance<EditText>().filter { idName(it) in typed }.associate { idName(it) to it.text.toString() }
-        private val checks = roots().lastOrNull().takeIf { dialog != null }?.let(::all).orEmpty().filter { it is Checkable && it.id != View.NO_ID }.map { idName(it) + " " + spoken(it) to (it as Checkable).isChecked }.toMap()
+        private val checks = roots().lastOrNull().takeIf { dialog != null && it?.javaClass?.simpleName != POPUP }?.let(::all).orEmpty().filter { it is Checkable && it.id != View.NO_ID }.map { idName(it) + " " + spoken(it) to (it as Checkable).isChecked }.toMap()
 
         /** The sets of chips with all of them on, by their names: a filter that lets all through is none. */
         private val full = roots().lastOrNull()?.let(::all).orEmpty().filterIsInstance<ChipGroup>().map { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<Chip>() }
@@ -817,7 +820,7 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
 
         /** The dialogs that come back by themselves, and the text naming one the app opens again. */
         private val held = dialogs((front.activity as? FragmentActivity)?.supportFragmentManager)
-        private val kept = KEPT.firstOrNull { !picking && front.activity!!.getString(it) == dialog }
+        private val kept = KEPT.firstOrNull { !picking && front.activity!!.getString(it) == roots().lastOrNull()?.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.text?.toString() }
         private val library = (front.activity as? ListActivity)?.let { a ->
             fun of(name: String) = ListActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(a)
             listOf(of("mode"), of("currentDir")?.toString(), a.selection.keys.toSet())
@@ -1003,6 +1006,9 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
             KeyEvent.KEYCODE_DPAD_UP to View.FOCUS_UP, KeyEvent.KEYCODE_DPAD_LEFT to View.FOCUS_LEFT
         )
         const val NOTHING = "-"
+
+        /** The top view of a menu's window. */
+        const val POPUP = "PopupDecorView"
 
         /** The letters that tell a row by its name: how much follows it depends on the room there is. */
         const val NAMED = 14

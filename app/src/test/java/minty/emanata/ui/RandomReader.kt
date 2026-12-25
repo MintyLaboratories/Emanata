@@ -614,8 +614,9 @@ internal class RandomReader(private val context: Application, private val dir: F
         val now = observe()
         need(now.cells.any { it in before.cells }) { "$before turned to $now" }
         if (now.paged) return false
-        // The page read stays the one read while it shows.
-        need(now.read == before.read || Cell(now.book, before.read) !in now.cells) { "$before turned to $now, though page ${before.read} still shows" }
+        // The page read stays the one read while it shows, but for a strip that ends on the screen now.
+        val ended = now.atEnd && now.last
+        need(now.read == before.read || ended || Cell(now.book, before.read) !in now.cells) { "$before turned to $now, though page ${before.read} still shows" }
         need(now.read == before.read || Cell(now.book, now.read) in listOf(now.ruled(true), now.ruled(false))) { "$before turned to $now" }
         model.page = now.read
         return true
@@ -776,7 +777,8 @@ internal class RandomReader(private val context: Application, private val dir: F
         val sure = model.backsSure || model.backs == 0
         model.backs++
         model.backAt = now
-        model.backsSure = true
+        // Zoomed, or longer than the screen, the page may have moved instead.
+        model.backsSure = !(maybe && seen.paged)
         val expected = model.book > 0 && need > 0 && model.backs >= need
         if (opened) {
             need(expected || !sure) { "back number ${model.backs} of $need opened another book" }

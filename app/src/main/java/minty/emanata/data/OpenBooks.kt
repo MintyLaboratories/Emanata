@@ -1,10 +1,17 @@
 package minty.emanata.data
 
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import minty.emanata.files.Transfer
 import minty.emanata.net.ChangeRefused
+import minty.emanata.net.RemoteFile
+import java.io.File
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * The books open in the reader, by path. Rebuilding one would leave the reader saving
@@ -20,6 +27,14 @@ object OpenBooks {
     private class Claim(val covers: (String) -> Boolean)
 
     private val claims = MutableStateFlow<List<Claim>>(emptyList())
+
+    /** Those following a file, for as long as they are held. */
+    private val watches: MutableSet<Watch> = Collections.newSetFromMap(WeakHashMap())
+
+    private val ended = MutableSharedFlow<(String) -> Boolean>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Hears, each time files of books were replaced or taken away, or an attempt at it ended, what tells whether the book at a path was among them. */
+    val placed: SharedFlow<(String) -> Boolean> = ended
 
     /** The reader opened the book at [path]; never waits ([whenPlaced]). */
     @Synchronized
@@ -39,6 +54,50 @@ object OpenBooks {
     /** True while any book right in the folder at [dir] is open. */
     @Synchronized
     fun isOpenIn(dir: String): Boolean = open.keys.any { Transfer.parentOf(it) == dir }
+
+    /**
+     * Follows [file], a book opened ahead but not told open, so that it may still be replaced or taken
+     * away: [isUnsure] once that was done or tried, until [isSame] finds it as [look] did.
+     */
+    class Watch internal constructor(val file: File) {
+        /** The claims on it that ended, each counted before [isPlacing] stops telling it. */
+        @Volatile
+        internal var ends = 0
+
+        @Volatile
+        private var checked = 0
+
+        @Volatile
+        private var stamp: Pair<Long, Long>? = null
+
+        /** True when the file may be another than the one looked at. */
+        val isUnsure: Boolean get() = ends != checked
+
+        /** Takes the file as it is now for the one followed. Blocking. */
+        fun look() {
+            val seen = ends
+            (file as? RemoteFile)?.refresh()
+            stamp = stampNow()
+            checked = seen
+        }
+
+        /** Whether the file is still the one looked at, by its size and time; false when its share does not tell. Blocking. */
+        fun isSame(): Boolean {
+            val seen = ends
+            if (runCatching { (file as? RemoteFile)?.fresh() }.isFailure) return false
+            if (stamp == null || stampNow() != stamp) return false
+            checked = seen
+            return true
+        }
+
+        private fun stampNow() = file.takeIf { it.isFile }?.let { it.length() to it.lastModified() }
+    }
+
+    @Synchronized
+    fun watch(file: File): Watch = Watch(file).also { watches += it }
+
+    /** True while the file of the book at [path] is being replaced or taken away. */
+    fun isPlacing(path: String): Boolean = claims.value.any { it.covers(path) }
 
     /** Returns once no file is taking the place of the book at [path] ([unlessOpen], [unlessOpenIn]). */
     suspend fun whenPlaced(path: String) {
@@ -65,7 +124,9 @@ object OpenBooks {
         try {
             return block()
         } finally {
+            synchronized(this) { for (w in watches) if (claim.covers(w.file.absolutePath)) w.ends++ }
             claims.update { list -> list.filter { it !== claim } }
+            ended.tryEmit(claim.covers)
         }
     }
 }

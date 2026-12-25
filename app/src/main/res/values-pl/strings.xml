@@ -757,6 +757,7 @@
     <string name="file_gone">Elementu %1$s już nie ma</string>
     <string name="file_altered">Element %1$s zmienił się po wybraniu, więc pozostawiono go bez zmian</string>
     <string name="file_kept">Element %1$s zachowano: nie dokończono wcześniejszej operacji</string>
+    <string name="file_kept_needless">Element %1$s zachowano: wcześniejsza operacja nie miała nic do zrobienia</string>
     <string name="file_unrestored">Komiks %1$s nie został jeszcze przywrócony po przerwanym osadzaniu; spróbuj ponownie później</string>
     <string name="file_damaged">Komiks %1$s jest uszkodzony i może mieć więcej stron, niż da się znaleźć, więc pozostawiono go bez zmian</string>
     <string name="file_in_read_only">%1$s jest w lokalizacji tylko do odczytu</string>

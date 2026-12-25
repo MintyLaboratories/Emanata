@@ -477,7 +477,7 @@ class UpscaleRunsTest {
         awaitUntil("a second operation") { FileWork.operations.value.size == 2 }
         val summary = (outcome() as FileWork.Outcome.Done).summary!!
         assertEquals(3 to 1, summary.unchanged to summary.already)
-        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.KEPT, FileProblem.Kind.KEPT), listOf(before, large, dir).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, FileProblem.Kind.KEPT, FileProblem.Kind.KEPT), listOf(before, large, dir).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
         FileJobs.WaitingDeletes.done(asked)
     }
 

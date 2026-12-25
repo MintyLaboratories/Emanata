@@ -477,7 +477,7 @@ class FileActionsManyTest {
         deleteBehind(book, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) {}
         assertEquals(1, finished.filterIsInstance<FileWork.Outcome.Done>().single { it.summary != null }.summary!!.unchanged)
         assertTrue(book.exists())
-        assertEquals(context.getString(R.string.file_altered, "x.cbz"), whyKept())
+        assertEquals("x.cbz was kept: the operation before it had nothing to do", whyKept())
     }
 
     @Test
@@ -498,10 +498,10 @@ class FileActionsManyTest {
         val (a, b) = listOf("a", "b").map { File(tmp.root, it) }
         val (x, y) = listOf("x.cbz", "y.cbz").map { File(a, it).path }
         deletes.left(listOf(x, y), finished = true)
-        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.ALTERED, null), listOf(a.path, x, b.path).map { deletes.keeps(asked, it) })
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, FileProblem.Kind.NEEDLESS, null), listOf(a.path, x, b.path).map { deletes.keeps(asked, it) })
         deletes.left(listOf(x))
         deletes.left(listOf(x), finished = true)
-        assertEquals(listOf(FileProblem.Kind.KEPT, FileProblem.Kind.KEPT, FileProblem.Kind.ALTERED), listOf(a.path, x, y).map { deletes.keeps(asked, it) })
+        assertEquals(listOf(FileProblem.Kind.KEPT, FileProblem.Kind.KEPT, FileProblem.Kind.NEEDLESS), listOf(a.path, x, y).map { deletes.keeps(asked, it) })
         deletes.done(asked)
         assertNull(deletes.keeps(asked, x))
     }

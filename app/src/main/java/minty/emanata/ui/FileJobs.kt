@@ -274,12 +274,12 @@ internal class FileJobs(
          */
         @Synchronized
         fun left(paths: Collection<String>, since: Long = 0, finished: Boolean = false) {
-            for ((asked, kept) in waiting) if (asked > since) for (path in paths) if (finished) kept.putIfAbsent(path, FileProblem.Kind.ALTERED) else kept[path] = FileProblem.Kind.KEPT
+            for ((asked, kept) in waiting) if (asked > since) for (path in paths) if (finished) kept.putIfAbsent(path, FileProblem.Kind.NEEDLESS) else kept[path] = FileProblem.Kind.KEPT
         }
 
         /**
          * Why the delete [asked] for then is to leave [path] alone, as an operation before it left that, or something
-         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.ALTERED] when all did. Null when it may go.
+         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.NEEDLESS] when all had nothing to do. Null when it may go.
          */
         @Synchronized
         fun keeps(asked: Long, path: String): FileProblem.Kind? {

@@ -718,6 +718,7 @@
     <string name="file_gone">%1$s ya no está ahí</string>
     <string name="file_altered">%1$s cambió después de elegirse, así que se dejó como estaba</string>
     <string name="file_kept">Se conservó %1$s: la operación anterior no terminó</string>
+    <string name="file_kept_needless">Se conservó %1$s: la operación anterior no tenía nada que hacer</string>
     <string name="file_unrestored">%1$s aún no se ha restaurado tras interrumpirse la incrustación; inténtalo más tarde</string>
     <string name="file_damaged">%1$s tiene daños y puede contener más páginas de las que se encuentran, así que se dejó como estaba</string>
     <string name="file_in_read_only">%1$s está en una ubicación de solo lectura</string>

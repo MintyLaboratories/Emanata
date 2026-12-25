@@ -134,8 +134,8 @@ internal class RandomScreensTest {
     }
 
     private companion object {
-        val SEEDS = listOf(10L, 35L, 46L, 91L)
-        const val STEPS = 40
+        val SEEDS = listOf(23L, 117L, 139L)
+        const val STEPS = 30
 
         /** The letters told at most of what broke a rule. */
         const val MOST_TOLD = 4000

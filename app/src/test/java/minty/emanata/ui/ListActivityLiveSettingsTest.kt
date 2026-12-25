@@ -191,10 +191,10 @@ class ListActivityLiveSettingsTest {
         val list = launch()
         val adapter = list.recycler().adapter as BookAdapter
         list.pause().stop()
-        prefs.coverShape = CoverShape.AUTO
+        prefs.coverShape = CoverShape.DIGITAL
         list.start().resume()
         idle()
-        assertEquals(CoverShape.AUTO, adapter.options.shape)
+        assertEquals(CoverShape.DIGITAL, adapter.options.shape)
     }
 
     @Test

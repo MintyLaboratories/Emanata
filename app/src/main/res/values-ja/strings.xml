@@ -251,7 +251,6 @@
     <string name="thumb_shape_manga">%1$s（マンガ）</string>
     <string name="thumb_shape_digital">%1$s（デジタル）</string>
     <string name="thumb_shape_square">%1$s（正方形）</string>
-    <string name="thumb_shape_auto">自動</string>
     <string name="pref_thumb_fit">サムネイルの合わせ方</string>
     <string name="thumb_fit_fill">切り抜いて埋める</string>
     <string name="thumb_fit_fit">全体を表示</string>

@@ -252,7 +252,6 @@
     <string name="thumb_shape_manga">%1$s(일본 만화)</string>
     <string name="thumb_shape_digital">%1$s(디지털)</string>
     <string name="thumb_shape_square">%1$s(정사각형)</string>
-    <string name="thumb_shape_auto">자동</string>
     <string name="pref_thumb_fit">썸네일 맞춤 방식</string>
     <string name="thumb_fit_fill">채우기</string>
     <string name="thumb_fit_fit">맞추기</string>

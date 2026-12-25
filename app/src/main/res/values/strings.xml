@@ -364,7 +364,6 @@
     <string name="thumb_shape_digital">%1$s (digital)</string>
     <string name="thumb_shape_square">%1$s (square)</string>
     <!-- A shape that shows most thumbnails whole. -->
-    <string name="thumb_shape_auto">Auto</string>
     <string name="pref_thumb_fit">Thumbnail fit</string>
     <!-- Actions: Fill crops a thumbnail to its shape, Fit shows it whole. -->
     <string name="thumb_fit_fill">Fill</string>

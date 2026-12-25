@@ -120,7 +120,7 @@ Tap:
 
 - Pressing a section shows its hint, letting go does it. The new value then shows for 1.5 seconds, and the ring stays open.
 - Sliding off cancels. Sliding on to another section takes that one.
-- Holding Sort for about a second opens the Sort popup.
+- Holding Sort for 0.6 seconds, or as long as the system's own touch and hold where that is set longer, opens the Sort popup.
 - The X in the button's place, a tap outside or Back closes the ring.
 
 Or keep the finger down after the long press and drag:

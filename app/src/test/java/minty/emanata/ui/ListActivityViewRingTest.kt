@@ -692,8 +692,10 @@ class ListActivityViewRingTest {
     private val hold get() = ViewRingOverlay.holdMs()
 
     @Test
-    fun holdingSortOpensTheSortPopupAfterASecondLongEnoughToReadItsHint() {
-        assertTrue("$hold ms", hold in 1000..1100)
+    fun holdingSortOpensTheSortPopupOnceItsHintCouldBeRead() {
+        assertEquals(600L, hold)
+        // No shorter than the system's own long press, where that is set longer.
+        assertEquals(listOf(600L, 600L, 1500L), listOf(400, 600, 1500).map(ViewRingOverlay::holdMs))
         val list = launch()
         list.openRing()
         val finger = list.press(RingOption.SORT)

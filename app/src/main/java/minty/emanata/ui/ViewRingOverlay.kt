@@ -511,7 +511,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         /** How long a tapped section's new value shows. */
         const val DONE_MS = 1500L
 
-        /** How long a section is held for its long press: long enough to read its hint first; longer where the system's own long press is. */
-        fun holdMs(): Long = max(1000L, ViewConfiguration.getLongPressTimeout() + 500L)
+        /** How long a section is held for its long press: long enough to read its hint first, and no shorter than the system's own [longPress]. */
+        fun holdMs(longPress: Int = ViewConfiguration.getLongPressTimeout()): Long = max(600L, longPress.toLong())
     }
 }

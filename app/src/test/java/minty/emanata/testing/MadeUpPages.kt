@@ -50,7 +50,7 @@ internal class MadeUpPages(private val codec: StandInJxl) {
     private class Kind(val name: String, val weight: Int, val make: (Int, Random) -> Made)
 
     private val kinds = listOf(
-        Kind("jpeg", 22, ::jpeg), Kind("png", 22, ::png), Kind("webp", 8, ::webp), Kind("bmp", 6, ::bmp), Kind("gif", 4, ::gif), Kind("tiff", 9, ::tiff),
+        Kind("jpeg", 22, ::jpeg), Kind("png", 22, ::png), Kind("webp", 12, ::webp), Kind("bmp", 6, ::bmp), Kind("gif", 4, ::gif), Kind("tiff", 9, ::tiff),
         Kind("jxl", 9, ::jxl), Kind("iso", 4, ::iso), Kind("jp2", 3, ::jp2)
     )
     private val bag = kinds.flatMap { k -> List(k.weight) { k } }
@@ -159,16 +159,16 @@ internal class MadeUpPages(private val codec: StandInJxl) {
         TestImages.chunk(out, "IHDR", TestImages.be32(pic.width.toLong()) + TestImages.be32(pic.height.toLong()) + byteArrayOf(bits.toByte(), type.toByte(), 0, 0, if (interlaced) 1 else 0))
         var kind = "png type $type of $bits${if (interlaced) " interlaced" else ""}"
         when (r.nextInt(8)) {
-            0 -> {
+            0, 1 -> {
                 val icc = if (gray) IccProfiles.gray(563) else listOf(IccProfiles.adobeRgb(), IccProfiles.srgb()).random(r)
                 TestImages.chunk(out, "iCCP", "a profile".toByteArray() + byteArrayOf(0, 0) + FakeJxl.deflate(icc))
                 kind += " profile"
             }
-            1 -> {
+            2 -> {
                 TestImages.chunk(out, "gAMA", TestImages.be32(listOf(45_455L, 55_556L, 100_000L).random(r)))
                 kind += " gamma"
             }
-            2 -> TestImages.chunk(out, "sRGB", byteArrayOf(0))
+            3 -> TestImages.chunk(out, "sRGB", byteArrayOf(0))
         }
         if (type == 3) TestImages.chunk(out, "PLTE", ByteArray(colors.size * 3) { (colors[it / 3] shr (16 - 8 * (it % 3))).toByte() })
         if (!alpha && r.nextInt(4) == 0) {
@@ -195,7 +195,7 @@ internal class MadeUpPages(private val codec: StandInJxl) {
 
     private fun webp(n: Int, r: Random): Made {
         val pic = picture(n, r)
-        val lossless = r.nextBoolean()
+        val lossless = r.nextInt(3) > 0
         val alpha = r.nextInt(4) == 0
         val image = Bitmap.createBitmap(pic.width, pic.height, Bitmap.Config.ARGB_8888)
         val pixels = IntArray(pic.width * pic.height) { i -> (if (alpha && i % 7 == 0) 0x80 else 0xFF) shl 24 or pic.rgb(i % pic.width, i / pic.width) }
@@ -203,12 +203,12 @@ internal class MadeUpPages(private val codec: StandInJxl) {
         var bytes = ByteArrayOutputStream().also { image.compress(if (lossless) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }.toByteArray()
         image.recycle()
         var kind = "webp ${if (lossless) "lossless" else "lossy"}${if (alpha) " see-through" else ""}"
-        when (r.nextInt(6)) {
+        when (r.nextInt(5)) {
             0 -> {
                 bytes = WebpIcc.embed(bytes, IccProfiles.adobeRgb())!!
                 kind += " profile"
             }
-            1 -> {
+            1, 2 -> {
                 val turned = r.nextInt(1, 9)
                 val at = generateSequence(12) { it + 8 + le32(bytes, it + 4).let { size -> size + (size and 1) } }.takeWhile { it + 8 <= bytes.size }.first { String(bytes, it, 3) == "VP8" && bytes[it + 3] != 'X'.code.toByte() }
                 val head = byteArrayOf(if (alpha) 0x18 else 0x08, 0, 0, 0) + le(pic.width - 1, 3) + le(pic.height - 1, 3)
@@ -216,6 +216,11 @@ internal class MadeUpPages(private val codec: StandInJxl) {
                 bytes = "RIFF".toByteArray() + le(body.size, 4) + body
                 kind += " turned $turned"
             }
+        }
+        // What a program notes at length, which only a page made anew is without.
+        if (r.nextBoolean()) {
+            val more = riff("XMP ", ByteArray(3000) { (it % 60 + 32).toByte() })
+            bytes = "RIFF".toByteArray() + le(bytes.size - 8 + more.size, 4) + bytes.copyOfRange(8, bytes.size) + more
         }
         return Made(kind, "webp", bytes)
     }
@@ -417,14 +422,14 @@ internal class StandInJxl(val jxl: FakeJxl = FakeJxl()) : JxlCodec by jxl {
     /** [pixels] in [icc] (sRGB when null) as a lossless JPEG XL, [spare] bytes larger than it need be. */
     fun encoded(pixels: Pixels, icc: ByteArray?, spare: Int = 0): ByteArray {
         val file = jxl.encode(pixels.data, pixels.width, pixels.height, pixels.channels, pixels.bits, icc, 7, 0) + ByteArray(spare)
-        return if (icc == null) file else file + icc + ByteBuffer.allocate(4).putInt(icc.size).array() + MARK
+        return if (icc == null) file else FakeJxl.deflate(icc).let { file + it + ByteBuffer.allocate(4).putInt(it.size).array() + MARK }
     }
 
     /** The color profile kept at the end of [file]; null without one. */
     fun iccIn(file: ByteArray): ByteArray? {
         if (file.size < 8 || !file.copyOfRange(file.size - 4, file.size).contentEquals(MARK)) return null
         val size = ByteBuffer.wrap(file, file.size - 8, 4).int
-        return file.copyOfRange(file.size - 8 - size, file.size - 8)
+        return FakeJxl.inflate(file.copyOfRange(file.size - 8 - size, file.size - 8))
     }
 
     /** What [file] shows, to be read by the platform: the JPEG it holds, else its pixels as a PNG. */

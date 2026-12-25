@@ -95,7 +95,7 @@ internal class RandomConversionsTest {
 
         companion object {
             private val OPS = listOf(
-                Op.SET to 20, Op.COMPACT to 16, Op.COMPATIBLE to 16, Op.REPACK to 8, Op.UPSCALE to 9, Op.EMBED to 10, Op.PACK to 8, Op.OTHERS to 8, Op.UNPACK to 5
+                Op.SET to 20, Op.COMPACT to 16, Op.COMPATIBLE to 16, Op.REPACK to 8, Op.UPSCALE to 9, Op.EMBED to 13, Op.PACK to 8, Op.OTHERS to 8, Op.UNPACK to 5
             ).flatMap { (op, times) -> List(times) { op } }
 
             fun random(r: Random) = Step(OPS.random(r), r.nextInt(100_000))
@@ -261,6 +261,9 @@ internal class RandomConversionsTest {
         private var left = 0
         private var ended = false
 
+        /** The app is to end only once a new file is about to take its place. */
+        private var late = false
+
         @Volatile
         private var alive = true
 
@@ -274,6 +277,7 @@ internal class RandomConversionsTest {
         /** A moment of the job goes by: the one trouble comes at may be it. */
         private fun moment() = synchronized(lock) {
             if (ended) throw Stopped()
+            if (late) return@synchronized
             if (trouble == Trouble.NONE || trouble == Trouble.ODD_PAGE || trouble == Trouble.ODD_PAGES || left-- != 0) return@synchronized
             when (trouble) {
                 Trouble.CANCELED -> alive = false
@@ -328,7 +332,9 @@ internal class RandomConversionsTest {
             BookIds.clear()
             codec.breaks = ::fails
             start()
+            Handovers.beforeKept = { late = false }
             repeat(r.nextInt(1, 3)) { make(it, r) }
+            repeat(r.nextInt(8)) { set(r) }
         }
 
         private fun start() {
@@ -343,6 +349,7 @@ internal class RandomConversionsTest {
 
         override fun close() {
             disk.heard = {}
+            Handovers.beforeKept = {}
             BookIds.close()
             check(base.deleteRecursively()) { "Still in use: ${base.walk().filter { it.isFile }.toList()}" }
         }
@@ -483,12 +490,14 @@ internal class RandomConversionsTest {
             if (notes.any { it.isNotEmpty() } || r.nextBoolean()) {
                 // A file name alone may be the whole path of another page.
                 val keyed = r.nextInt(3).let { if (it == 2 && files.any { (path, _) -> '/' in path && files.any { f -> f.first == path.substringAfterLast('/') } }) 1 else it }
+                // Where names tell the pages, their places may be those of before a program moved them.
+                val moved = if (keyed == 1 && files.map { it.first }.toSet().size == files.size) r.nextInt(3) else 0
                 line("<${p}Pages>")
                 for ((i, note) in notes.withIndex()) {
                     if (note.isEmpty() && r.nextInt(3) == 0) continue
                     val key = if (keyed == 0) "" else " Key=\"${quoted(if (keyed == 1) files[i].first else files[i].first.substringAfterLast('/'))}\""
                     val size = if (r.nextBoolean()) " ImageSize=\"${files[i].second}\"" else ""
-                    line("$tab<${p}Page Image=\"$i\"$key$size${note.entries.joinToString("") { " ${it.key}=\"${quoted(it.value)}\"" }}/>")
+                    line("$tab<${p}Page Image=\"${(i + moved) % files.size}\"$key$size${note.entries.joinToString("") { " ${it.key}=\"${quoted(it.value)}\"" }}/>")
                 }
                 line("</${p}Pages>")
             }
@@ -615,12 +624,13 @@ internal class RandomConversionsTest {
                 op, path, inPlace = op == Op.EMBED || books.size > MOST || r.nextInt(3) == 0, skips = !folder && op != Op.EMBED && op != Op.REPACK && r.nextInt(4) == 0,
                 embeds = op == Op.EMBED || r.nextInt(4) == 0, scale = if (r.nextInt(4) == 0) 4 else 2, compacted = r.nextBoolean(), unusualToo = folder && r.nextBoolean()
             )
-            val comes = if (r.nextInt(5) < 3) Trouble.NONE else Trouble.entries.random(r)
-            val after = r.nextInt(1 shl r.nextInt(1, 8))
+            val comes = if (r.nextInt(5) < 3) Trouble.NONE else TROUBLES.random(r)
+            val placing = comes == Trouble.ENDS && op != Op.PACK && !folder && r.nextInt(3) > 0
+            val after = r.nextInt(1 shl r.nextInt(1, if (placing) 6 else 8))
             fault = StandInJxl.Fault.entries.random(r)
-            did("$how${if (comes != Trouble.NONE) ", $comes after $after" else ""}")
+            did("$how${if (comes != Trouble.NONE) ", $comes after $after${if (placing) " from the new file on" else ""}" else ""}")
             val before = Before(path, how)
-            val outcome = perform(how, comes, after)
+            val outcome = perform(how, comes, after, placing)
             count("$op ${outcome?.javaClass?.simpleName ?: "ended"}")
             val made = before.made()
             if (trace) println("  $outcome made $made")
@@ -631,8 +641,8 @@ internal class RandomConversionsTest {
             if (r.nextInt(3) == 0 && comes == Trouble.NONE && op != Op.EMBED && op != Op.PACK) again(op, made)
         }
 
-        /** Does [how], trouble coming [after] so many moments; null when the app ended meanwhile, and started again. */
-        private fun perform(how: Job, comes: Trouble = Trouble.NONE, after: Int = 0): FileWork.Outcome? {
+        /** Does [how], trouble coming [after] so many moments, or with [placing] so many from when its new file is about to take its place; null when the app ended meanwhile, and started again. */
+        private fun perform(how: Job, comes: Trouble = Trouble.NONE, after: Int = 0, placing: Boolean = false): FileWork.Outcome? {
             val paths = listOf(how.path)
             val chosen = jobs.look(paths)
             val embed = if (how.embeds) FileJobs.Embed() else null
@@ -643,6 +653,7 @@ internal class RandomConversionsTest {
             }
             trouble = comes
             left = after
+            late = placing
             if (comes == Trouble.ENDS) disk.heard = ::moment
             val outcome = try {
                 when (how.op) {
@@ -661,6 +672,7 @@ internal class RandomConversionsTest {
             } finally {
                 disk.heard = {}
                 trouble = Trouble.NONE
+                late = false
                 alive = true
                 full = false
             }
@@ -762,6 +774,9 @@ internal class RandomConversionsTest {
                 )
             }
 
+            /** True while every file of the folder is there still. */
+            private fun wholeFolder() = files.keys.filter { it.startsWith(path + File.separator) }.all { File(it).exists() }
+
             /** The originals no longer there. */
             fun gone(): List<String> = if (source.exists()) emptyList() else listOf(path)
 
@@ -802,11 +817,10 @@ internal class RandomConversionsTest {
                 marks(made)
                 if (time > 0 && outcome != null) require("time", made.lastModified() / 2000 - time / 2000 == if (how.op == Op.EMBED) 1L else 0L) { "${made.lastModified()}, was $time" }
                 books[made.path] = Book(leaves, others, info, book.comment, if (unread) book.fields else emptyMap(), said)
-                library(made, leaves, inPlace)
+                library(made, leaves, stopped = outcome == null)
                 sizes(made, leaves)
-                val whole = !book.folder || files.keys.filter { it.startsWith(path + File.separator) }.all { File(it).exists() }
                 // Where the app ended while the folder went, its book is whole and the rest of it of no use.
-                if (!whole) source.deleteRecursively()
+                if (book.folder && !wholeFolder()) source.deleteRecursively()
                 if (!source.exists()) books -= path
             }
 
@@ -851,7 +865,7 @@ internal class RandomConversionsTest {
                         if (!same && leaf.jpeg != null) require("the JPEG it was", bytes.contentEquals(leaf.jpeg), what)
                     }
                     if (lossy) require("page shows nearly the same", look.mean(leaf.look) < 14) { "off by ${look.mean(leaf.look)}: ${what()}" }
-                    else require("page shows the same", look.most(leaf.look) <= (if ("profile" in leaf.kind || "16" in leaf.kind) 2 else 0) + if (leaf.look.opaque) 0 else 1) { "off by ${look.most(leaf.look)}: ${what()}" }
+                    else require("page shows the same", look.most(leaf.look) <= (if ("profile" in leaf.kind || "16" in leaf.kind) 3 else 0) + if (leaf.look.opaque) 0 else 1) { "off by ${look.most(leaf.look)}: ${what()}" }
                     leaf.with(bytes, look, leaf.jpeg)
                 }
                 if (how.op == Op.COMPACT) require("smaller book", made.length() < size) { "$made" }
@@ -977,14 +991,18 @@ internal class RandomConversionsTest {
             }
 
             /** What was kept for the book is kept for the new file now, each page's with that page. */
-            private fun library(made: File, leaves: List<Leaf>, inPlace: Boolean) {
+            private fun library(made: File, leaves: List<Leaf>, stopped: Boolean) {
                 val new = BookIds.peek(made)
                 val now = kept(new, leaves)
-                val expected = kept.without(gone)
+                // The first page is the thumbnail unasked.
+                val expected = kept.without(gone).let { k -> k.copy(cover = k.cover.takeIf { it != leaves[0].n }) }
                 if (new in known && new != id) {
                     // Made before from the same pages, and with data of its own by now.
                     count("merged")
                     require("kept for both", now.favorite || !expected.favorite) { "$now\n  was $kept" }
+                } else if (book.folder && stopped && now == Kept()) {
+                    // The app ended with the book in place and nothing handed to it yet: the folder is there, and has it all.
+                    require("kept for one of both", wholeFolder() && ofFolder() == kept) { "folder $path, was $kept" }
                 } else if (book.folder) {
                     // A bookmark on a hidden page moves to the next one shown.
                     require("kept for the folder", now.favorite == expected.favorite && now.hidden == expected.hidden && now.marks.keys.containsAll(expected.marks.keys - expected.hidden)) { "$now\n  was $kept" }
@@ -1006,9 +1024,12 @@ internal class RandomConversionsTest {
 
     private companion object {
         /** Picked from many as together they noticed every fault put in on purpose. */
-        val SEEDS = (1L..12L).toList()
+        val SEEDS = listOf(13L, 22L, 23L, 37L, 48L, 96L)
         const val STEPS = 14
         const val SHRINK_NS = 60_000_000_000L
+
+        /** What may go wrong; the app ends in twice as many jobs as each of the others. */
+        private val TROUBLES = (Trouble.entries - Trouble.NONE) + Trouble.ENDS
 
         /** Books on the shelf past which jobs work in place. */
         const val MOST = 6

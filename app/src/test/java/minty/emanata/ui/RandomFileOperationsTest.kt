@@ -97,9 +97,12 @@ internal class RandomFileOperationsTest {
     /** What crosses an operation: nothing, the user, the app's end, a share lost for one call (before it, or its answer) or for good, a full disk, another program, or the reader. */
     private enum class Fault { NONE, CANCEL, KILL, LOSE_CALL, LOSE_ANSWER, LOSE, FULL, OTHER, OPEN }
 
-    /** One step: what the user does, on what being told by [n], crossed by [fault] at its point [at]; it [waits] for those after it, or is followed by them at [once], what it left not put right. */
-    private data class Step(val op: Op, val n: Int, val fault: Fault = Fault.NONE, val at: Int = 0, val waits: Boolean = false, val once: Boolean = false) {
-        override fun toString() = "$op:$n" + (if (fault == Fault.NONE) "" else ":$fault@$at") + (if (waits) "+" else "") + if (once) "!" else ""
+    /**
+     * One step: what the user does, on what being told by [n], crossed by [fault] at its point [at]; it [waits] for those after it, or is followed by them at [once],
+     * what it left not put right. One that [aims] is about what something is kept for, or, by another program, about what is waited for; what it is crossed by then comes after so many changes, not calls.
+     */
+    private data class Step(val op: Op, val n: Int, val fault: Fault = Fault.NONE, val at: Int = 0, val waits: Boolean = false, val once: Boolean = false, val aims: Boolean = false) {
+        override fun toString() = "$op:$n" + (if (fault == Fault.NONE) "" else ":$fault@$at") + (if (waits) "+" else "") + (if (once) "!" else "") + if (aims) "*" else ""
 
         companion object {
             private val OPS = listOf(
@@ -114,10 +117,30 @@ internal class RandomFileOperationsTest {
                 return Step(OPS.random(r), r.nextInt(100_000), fault, r.nextInt(1 shl r.nextInt(3, 8)), waits = r.nextInt(5) == 0, once = r.nextInt(6) == 0)
             }
 
+            private val CONVERSIONS = listOf(Op.CONVERT, Op.CONVERT, Op.PACK, Op.EMBED)
+
+            /** Steps that meet at one item: what something is kept for, converted or moved as the app ends or others change it, waited for as others change it, and deleted once copied. */
+            private fun aimed(r: Random): List<Step> {
+                fun step(op: Op, fault: Fault = Fault.NONE, at: Int = 0, waits: Boolean = false) = Step(op, r.nextInt(100_000), fault, at, waits, aims = true)
+                return when (r.nextInt(16)) {
+                    0, 1 -> listOf(step(Op.MARK), step(Op.MARK))
+                    2, 3, 4, 5 -> listOf(step(Op.MARK), step(CONVERSIONS.random(r), Fault.KILL, r.nextInt(8)))
+                    6, 14 -> listOf(step(Op.MARK), step(listOf(Op.MOVE, Op.RENAME).random(r), Fault.KILL, r.nextInt(12)))
+                    7, 8 -> listOf(step(listOf(Op.MOVE, Op.COPY, Op.CONVERT).random(r), Fault.OTHER, r.nextInt(24)))
+                    9, 10 -> listOf(step(listOf(Op.DELETE, Op.DELETE, Op.EMBED, Op.CONVERT, Op.MOVE).random(r), waits = true), step(Op.OTHER))
+                    11, 12 -> listOf(step(Op.COPY), step(Op.OTHER), step(Op.DELETE))
+                    13 -> listOf(step(Op.MARK), step(Op.COPY, Fault.LOSE_CALL, r.nextInt(4)), step(Op.DELETE))
+                    else -> listOf(step(Op.MARK), step(CONVERSIONS.random(r)), step(Op.COPY), step(Op.DELETE))
+                }
+            }
+
+            /** The steps of the world of [seed], [count] or a few more: [aimed] in every other world. */
+            fun all(seed: Long, count: Int): List<Step> = Random(seed).let { r -> if (seed % 2 == 0L) buildList { while (size < count) addAll(aimed(r)) } else List(count) { random(r) } }
+
             fun of(text: String): Step {
-                val parts = text.trimEnd('+', '!').split(':')
+                val parts = text.trimEnd('+', '!', '*').split(':')
                 val fault = parts.getOrNull(2)?.split('@')
-                return Step(Op.valueOf(parts[0]), parts[1].toInt(), fault?.let { Fault.valueOf(it[0]) } ?: Fault.NONE, fault?.get(1)?.toInt() ?: 0, '+' in text, '!' in text)
+                return Step(Op.valueOf(parts[0]), parts[1].toInt(), fault?.let { Fault.valueOf(it[0]) } ?: Fault.NONE, fault?.get(1)?.toInt() ?: 0, '+' in text, '!' in text, '*' in text)
             }
         }
     }
@@ -161,8 +184,8 @@ internal class RandomFileOperationsTest {
             Play(text.substringBefore(':').trim().toLong(), trace = true).use { it.run(steps) }
             return
         }
-        val runs = given("runs")?.toInt() ?: RUNS
         val from = given("seed")?.toLong() ?: 1L
+        val seeds = given("runs")?.let { from until from + it.toInt() } ?: SEEDS
         val count = given("steps")?.toInt() ?: STEPS
         val until = System.nanoTime() + (given("minutes")?.toLong() ?: 11L) * 60_000_000_000L
         val found = LinkedHashMap<String, String>()
@@ -170,9 +193,9 @@ internal class RandomFileOperationsTest {
         fun tell(text: String) = log?.appendText(text + "\n") ?: println(text)
         var ran = 0
         tally.clear()
-        for (seed in from until from + runs) {
+        for (seed in seeds) {
             if (System.nanoTime() > until) break
-            val steps = Random(seed).let { r -> List(count) { Step.random(r) } }
+            val steps = Step.all(seed, count)
             log?.appendText("seed $seed\n")
             val broken = broken(seed, steps)
             ran++
@@ -181,7 +204,7 @@ internal class RandomFileOperationsTest {
             found[broken.rule] = "${broken(seed, least)?.message}\n  -Demanata.files.replay=\"$seed: ${least.joinToString(" ")}\""
             tell("FOUND ${found[broken.rule]}")
         }
-        tell("$ran runs of $count steps from seed $from: ${found.size} kinds of failures")
+        tell("$ran runs of $count steps from seed ${seeds.first()}: ${found.size} kinds of failures")
         if (log != null) for ((what, times) in tally) tell("$times $what")
         if (found.isNotEmpty()) throw AssertionError(found.values.joinToString("\n\n", "\n"))
     }
@@ -218,6 +241,7 @@ internal class RandomFileOperationsTest {
             fun put(step: Step) = holds(least.toMutableList().also { it[i] = step })
             if (least[i].waits) put(least[i].copy(waits = false))
             if (least[i].once) put(least[i].copy(once = false))
+            if (least[i].aims) put(least[i].copy(aims = false))
             if (least[i].fault != Fault.NONE && !put(least[i].copy(fault = Fault.NONE, at = 0))) {
                 for (at in 0 until minOf(least[i].at, 12)) if (put(least[i].copy(at = at))) break
             }
@@ -290,14 +314,20 @@ internal class RandomFileOperationsTest {
         /** What waited to be pasted before it. */
         private var picked: Set<String> = emptySet()
 
+        /** Where the app saw books last, before it. */
+        private var lastSeen: Map<BookId, Library.Seen> = emptyMap()
+
         /** The step heard last. */
         private var step = ""
         private var stopped = false
         private var saved: Saved? = null
         private val strange = ArrayList<Strange>()
 
-        /** The books other programs took away or wrote over somewhere, or the app just before it stopped: it takes a share's for still there. */
+        /** The books other programs took away or wrote over somewhere, or the app just before it stopped. */
         private val estranged = HashSet<BookId>()
+
+        /** Those of [estranged] that may be on a share: the app takes them for still there. */
+        private val away = HashSet<BookId>()
 
         /** What is kept for books, and the favorite folders. */
         private val marks = HashMap<BookId, Mark>()
@@ -306,9 +336,15 @@ internal class RandomFileOperationsTest {
         /** The files whose Book IDs the app knows, by their bytes then. */
         private val seen = world.byPath<String>()
 
+        /** Those of [seen] put there as the app stopped: until it lists them, it takes a book whose other copy is deleted, or the folder it was in, for gone. */
+        private val unheard = world.byPath<Boolean>()
+
         /** Every whole file there ever was, by its bytes; what each book shows, by its ID. */
         private val whole = HashSet<String>()
         private val pages = HashMap<BookId, List<String>>()
+
+        /** Copies of files of shares others wrote over meanwhile, small ones, that the app may take for what was there before. */
+        private val mistaken = world.byPath<Boolean>()
 
         private val open = world.byPath<Boolean>()
 
@@ -527,10 +563,11 @@ internal class RandomFileOperationsTest {
         private fun hear(what: String, done: Boolean, share: String?) {
             val ask = under ?: return
             if (stopped) throw Stopped()
-            val at = point++
             step = "${if (done) "did " else ""}$what"
-            if (trace) println("    $at $step")
-            if (fired || at < ask.step.at) return
+            val counts = !ask.step.aims || ask.step.fault !in setOf(Fault.KILL, Fault.LOSE_CALL) || what == "library" || done && FileWorld.changes(what)
+            if (trace) println("    ${if (counts) point else "-"} $step")
+            if (counts) point++
+            if (fired || point <= ask.step.at || !counts && ask.step.fault == Fault.KILL) return
             fun unreachable() = RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
             fun fire() {
                 fired = true
@@ -622,7 +659,8 @@ internal class RandomFileOperationsTest {
                     file.isDirectory && r.nextBoolean() -> file.deleteRecursively()
                     file.isDirectory -> File(file, "9.jpg").let { if (!it.exists()) it.writeBytes(MadeUp.page(next++)) }
                     existed && r.nextInt(3) == 0 -> file.delete()
-                    file.parentFile?.isDirectory == true -> file.writeBytes(fresh(file.name))
+                    // At a time of its own: some servers tell seconds alone, and no sizes.
+                    file.parentFile?.isDirectory == true -> old(file, fresh(file.name))
                 }
             }
             val now = heldAt(file)
@@ -630,6 +668,7 @@ internal class RandomFileOperationsTest {
             if (rawsAt(file) == raws) return
             whole += rawsAt(file).values
             estranged += ids + library.seenUnder(path)
+            if (Remotes.isRemote(path)) away += ids
             strange += Strange(path, was, now, step)
         }
 
@@ -671,16 +710,23 @@ internal class RandomFileOperationsTest {
         private fun choose(r: Random, all: TreeMap<String, Thing>, wanted: (String, Thing) -> Boolean = { _, _ -> true }): List<FileClipboard.Item> {
             val there = all.entries.filter { (path, thing) -> !isTop(path) && !side(path) && wanted(path, thing) }
             if (there.isEmpty()) return emptyList()
-            val kept = there.filter { (path, thing) -> thing.id in marks || path in folders }
-            if (kept.isNotEmpty() && r.nextInt(3) == 0) return kept.random(r).let { listOf(FileClipboard.Item(it.key, it.value.dir)) }
+            val kept = there.filter { (path, thing) -> thing.id in marks || path in folders || aims && thing.dir && all.any { (at, image) -> image.id in marks && Transfer.parentOf(at) == path } }
+            if (kept.isNotEmpty() && (aims || r.nextInt(3) == 0)) return kept.random(r).let { listOf(FileClipboard.Item(it.key, it.value.dir)) }
             return FileClipboard.outermost(List(if (r.nextInt(3) == 0) r.nextInt(2, 4) else 1) { there.random(r) }.map { FileClipboard.Item(it.key, it.value.dir) })
         }
 
         private fun folder(r: Random, all: TreeMap<String, Thing>): String = all.entries.filter { it.value.dir && !side(it.key) }.random(r).key
 
+        /** Whether the step under way [Step.aims]. */
+        private var aims = false
+
         private fun take(step: Step) {
             val r = Random(step.n)
             val all = world.scan()
+            aims = step.aims && step.op != Op.MARK
+
+            // The copies of books something is kept for.
+            fun twins() = all.filterValues { thing -> thing.id in marks && all.values.count { it.id == thing.id } > 1 }.keys
             fun readable(path: String, thing: Thing) = !thing.dir && (Formats.isOpenable(path) || Formats.isImageName(path))
             when (step.op) {
                 Op.COPY, Op.MOVE -> {
@@ -688,7 +734,9 @@ internal class RandomFileOperationsTest {
                     if (items.isEmpty()) return
                     val clip = FileClipboard.Clip(items, step.op == Op.MOVE)
                     FileClipboard.add(clip)
-                    paste(step, r, clip, folder(r, all), all)
+                    // Where its name is taken, when it aims.
+                    val taken = if (aims) all.keys.filter { path -> all.getValue(path).dir && !side(path) && path != Transfer.parentOf(items[0].path) && Transfer.child(path, items[0].name) in all } else emptyList()
+                    paste(step, r, clip, if (taken.isNotEmpty() && r.nextBoolean()) taken.random(r) else folder(r, all), all)
                 }
                 Op.PICK_COPY, Op.PICK_MOVE -> choose(r, all).takeIf { it.isNotEmpty() }?.let { FileClipboard.add(FileClipboard.Clip(it, step.op == Op.PICK_MOVE)) }
                 Op.PASTE -> FileClipboard.clips.value.lastOrNull()?.let { paste(step, r, it, folder(r, all), all) }
@@ -697,15 +745,20 @@ internal class RandomFileOperationsTest {
                 Op.DELETE -> {
                     // Now and then the original of a copy still to be made, or one of two copies something is kept for.
                     val copied = asks.randomOrNull(r)?.items.orEmpty().filter { it in all }.map { FileClipboard.Item(it, all.getValue(it).dir) }
-                    val twice = all.filterValues { thing -> thing.id in marks && all.values.count { it.id == thing.id } > 1 }.keys.randomOrNull(r)?.let { FileClipboard.Item(it, false) }
+                    val twice = twins().randomOrNull(r)?.let { FileClipboard.Item(it, false) }
                     (if (r.nextBoolean()) copied.ifEmpty { listOfNotNull(twice) } else emptyList()).ifEmpty { choose(r, all) }.takeIf { it.isNotEmpty() }?.let { delete(step, it, all) }
                 }
                 Op.MKDIR -> folder(r, all).let { dir -> runCatching { FileSpaces.of(dir).mkdir(Transfer.child(dir, FOLDERS.random(r))) } }
                 Op.PACK -> pack(step, r, all)
                 Op.CONVERT -> convert(step, r, all)
                 Op.EMBED -> embed(step, r, all)
-                Op.MARK -> choose(r, all) { path, thing -> thing.dir || readable(path, thing) }.forEach { mark(it, r, all) }
-                Op.OTHER -> all.keys.filter { !isTop(it) && !side(it) }.let { paths -> other(r, paths + paths.map { Transfer.child(Transfer.parentOf(it), FILES.random(r)) }) }
+                Op.MARK -> {
+                    choose(r, all) { path, thing -> thing.dir || readable(path, thing) }.forEach { mark(it, r, all) }
+                    // A folder and a book too.
+                    if (step.aims) for (dir in listOf(true, false)) choose(r, all) { path, thing -> thing.dir == dir && (dir || readable(path, thing)) }.firstOrNull()?.let { mark(it, r, all) }
+                }
+                Op.OTHER -> if (aims) other(r, asks.flatMap { it.items }.ifEmpty { twins().toList() })
+                    else all.keys.filter { !isTop(it) && !side(it) }.let { paths -> other(r, paths + paths.map { Transfer.child(Transfer.parentOf(it), FILES.random(r)) }) }
                 Op.LIST -> list()
                 Op.OPEN -> choose(r, all, ::readable).firstOrNull()?.let { opened(it.path) }
                 Op.CLOSE -> closeBooks()
@@ -855,6 +908,7 @@ internal class RandomFileOperationsTest {
             (file as? RemoteFile)?.refresh()
             // A share sending books only whole has them fetched first.
             val ref = BookRef(BookIds.find(file) ?: return, item.path)
+            if (ref.id != thing.id && item.path in mistaken) return
             val mark = marks.getOrPut(ref.id) { Mark() }
             all.filterIndexed { i, page -> i !in library.hiddenPages(ref.id) && page !in mark.notes }.takeIf { it.size > 1 && r.nextInt(3) == 0 }?.random(r)?.let { page ->
                 library.setHiddenPages(ref, library.hiddenPages(ref.id) + all.indexOf(page), all.size)
@@ -874,6 +928,7 @@ internal class RandomFileOperationsTest {
                 mark.read = true
             }
             seen[item.path] = thing.raw
+            unheard.remove(item.path)
         }
 
         /** Those of book [id]'s [pages] that are not hidden. */
@@ -885,6 +940,7 @@ internal class RandomFileOperationsTest {
         private fun list() {
             val all = world.scan()
             learn(all)
+            unheard.clear()
             for ((path, thing) in all) {
                 if (thing.dir || side(path) || !Formats.isOpenable(path) && !Formats.isImageName(path)) continue
                 val id = BookIds.find(Remotes.file(path)) ?: continue
@@ -930,6 +986,7 @@ internal class RandomFileOperationsTest {
                 fired = misspelled(ask, before)
                 val wasOpen = open.keys.toList()
                 val hides = pages.mapValues { (id, all) -> library.hiddenPages(id).mapNotNullTo(HashSet(), all::getOrNull) }
+                lastSeen = library.seenAt()
                 picked = FileClipboard.clips.value.flatMap { it.items }.mapTo(HashSet()) { it.path }
                 val thread = Thread.currentThread()
                 val handler = thread.uncaughtExceptionHandler
@@ -946,7 +1003,9 @@ internal class RandomFileOperationsTest {
                 val killed = stopped
                 stopped = false
                 if (killed) {
-                    before.filterKeys { path -> ask.items.any { Transfer.isWithin(path, it) } }.values.mapNotNullTo(estranged) { it.id }
+                    val taken = before.filterKeys { path -> (ask.items + overOf(ask, before)).any { Transfer.isWithin(path, it) } }.values.mapNotNull { it.id }
+                    estranged += taken
+                    away += taken
                     saved!!.restore()
                     saved = null
                     BookIds.close()
@@ -996,6 +1055,10 @@ internal class RandomFileOperationsTest {
 
         /** Whether [ask] names anything as it was before its name changed case. */
         private fun misspelled(ask: Ask, there: TreeMap<String, Thing>) = (ask.items + listOfNotNull(ask.into)).any { it in there && there.ceilingKey(it) != it }
+
+        /** What the user chose [ask] to replace, of all there was [before]. */
+        private fun overOf(ask: Ask, before: TreeMap<String, Thing>): List<String> = ask.plans.filter { it.replace }.map { Transfer.child(ask.into!!, it.name) } +
+            ask.packs.filter { it.replace }.flatMap { plan -> listOf(Transfer.parentOf(plan.folder), OutputLocation.place(prefs).dir.path).map { Transfer.child(it, plan.name) }.filter { before[it]?.dir == false } }
 
         private fun ended(ask: Ask, outcome: FileWork.Outcome) {
             asks -= ask
@@ -1063,8 +1126,7 @@ internal class RandomFileOperationsTest {
             private val out = OutputLocation.place(prefs).dir.path
 
             /** What the user chose to replace. */
-            private val over: List<String> = ask.plans.filter { it.replace }.map { Transfer.child(ask.into!!, it.name) } +
-                ask.packs.filter { it.replace }.flatMap { plan -> listOf(Transfer.child(Transfer.parentOf(plan.folder), plan.name), Transfer.child(out, plan.name)).filter { before[it]?.dir == false } }
+            private val over: List<String> = overOf(ask, before)
 
             /** Files that came, or came to hold something else. */
             private val new = world.byPath<Thing>().also { all -> for ((path, thing) in after) if (!thing.dir && before[path]?.raw != thing.raw) all[path] = thing }
@@ -1313,7 +1375,7 @@ internal class RandomFileOperationsTest {
                     val holds = if (was.dir) held(before, listOf(item)) else was.holds.orEmpty().toSet()
                     val stem = if (was.dir) Transfer.nameOf(item) else FlatNames.stem(Transfer.nameOf(item))
                     val mine = left.filter { path ->
-                        (if (ask.op == Op.EMBED) path == item else isIn(path, Transfer.parentOf(item)) || isIn(path, out) && Remotes.isRemote(item)) && Transfer.nameOf(path).startsWith(stem, ignoreCase = true) && new.getValue(path).holds.orEmpty().let { it.isNotEmpty() && holds.containsAll(it) }
+                        (path !in ask.items || path.equals(item, ignoreCase = world.caseless)) && (if (ask.op == Op.EMBED) path.equals(item, ignoreCase = world.caseless) else isIn(path, Transfer.parentOf(item)) || isIn(path, out) && Remotes.isRemote(item)) && Transfer.nameOf(path).startsWith(stem, ignoreCase = true) && new.getValue(path).holds.orEmpty().let { it.isNotEmpty() && holds.containsAll(it) }
                     }
                     val at = mine.firstOrNull { it.equals(item, ignoreCase = true) } ?: mine.minWithOrNull(compareBy({ isIn(it, out) }, { it.length }))
                     if (at != null) {
@@ -1348,10 +1410,16 @@ internal class RandomFileOperationsTest {
             /** Has what is known to be kept follow the books, as the app must have. */
             private fun follow() {
                 val renames = transfers || ask.op == Op.RENAME
+                if (copiedUnlooked()) for (path in new.keys) mistaken[path] = true
                 // What was kept for a folder replaced goes with it.
                 for (top in over) folders.keys.filter { within(it, top) }.forEach { folders.remove(it) }
                 if (renames) for ((item, now) in placed) {
-                    for ((path, raw) in seen.toList()) if (within(path, item) && before[path]?.raw == raw) seen[moved(path, item, now)] = raw
+                    // Of a folder moved whole the app knows as it starts again.
+                    val heard = !killed || before.getValue(item).dir && item !in after
+                    for ((path, raw) in seen.toList()) if (within(path, item) && before[path]?.raw == raw) moved(path, item, now).let { new ->
+                        seen[new] = raw
+                        if (!heard || ask.move && path in unheard) unheard[new] = true
+                    }
                     // A folder whose files all went has gone, though it could not be deleted.
                     if (!ask.move && ask.op != Op.RENAME || !now.equals(item, ignoreCase = true) && tree(after, item).values.any { it != FOLDER }) continue
                     for (dir in folders.keys.filter { within(it, item) }) {
@@ -1417,9 +1485,12 @@ internal class RandomFileOperationsTest {
             private fun dataKept() {
                 for ((id, mark) in marks.toMap()) {
                     val at = there(id, after)
-                    if (at.none { it in seen }) {
+                    // Another copy went, or the place it left as the app stopped.
+                    val parted = at.size < there(id, before).size || touched.any { within(lastSeen[id]?.path ?: return@any false, it) }
+                    if (at.none { it in seen && !(parted && it in unheard) }) {
                         val deleted = at.isEmpty() && there(id, before).let { was -> was.isNotEmpty() && was.all { path -> ask.items.any { Transfer.isWithin(path, it) } } } && plain && ask.op == Op.DELETE && ask.step.fault == Fault.NONE
-                        if (deleted && id !in estranged && library.historyFor(id) != null) broken("history of a deleted book", "$id ${there(id, before)}")
+                        // One seen last at a copy others changed is looked for there still.
+                        if (deleted && id !in away && ask.items.any { Transfer.isWithin(lastSeen[id]?.path ?: return@any false, it) } && library.historyFor(id) != null) broken("history of a deleted book", "$id ${there(id, before)}")
                         marks -= id
                         continue
                     }
@@ -1450,8 +1521,8 @@ internal class RandomFileOperationsTest {
         /** A folder among files' hashes. */
         val FOLDER = FileWorld.FOLDER.raw
 
-        /** Runs and steps of each in a full suite. */
-        const val RUNS = 6
+        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, or another book is taken for a copy. */
+        val SEEDS = listOf(1L, 3L, 5L, 18L, 36L, 38L)
         const val STEPS = 30
         const val SHRINK_MS = 90_000L
 

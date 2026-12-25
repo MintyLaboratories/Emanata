@@ -258,6 +258,21 @@ class DocFsTest {
         assertFalse(Remotes.unreachable("d1"))
     }
 
+    /** Its folder offline or still loading tells nothing of it, or not that it is there. */
+    @Test
+    fun aFileComingThroughAPipeIsReadWhileItsFolderDoesNotComeWhole() {
+        Remotes.serve(listOf(docs())) { DocFs(context.contentResolver, Uri.parse(provider.treeUri().toString()), anyPosition = { false }) }
+        names("/net/d1/Series")
+        provider.error = "Offline"
+        for (shows in 0..1) {
+            provider.errorShows = shows
+            assertArrayEquals(ByteArray(20), Remotes.wholeStream("/net/d1/Series/002.cbz").use { it.readBytes() })
+            assertArrayEquals(ByteArray(20), Remotes.readBytes("/net/d1/Series/002.cbz"))
+        }
+        // Not while anything still holds it open.
+        assertTrue(File(dir, "Series/002.cbz").delete())
+    }
+
     private fun failureOf(block: () -> Unit): RemoteException = assertThrows(RemoteException::class.java) { block() }
 
     /** Its id is asked for first, and the system's own storage fails on that as on a wrong one. */

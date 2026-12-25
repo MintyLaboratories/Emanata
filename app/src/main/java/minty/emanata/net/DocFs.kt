@@ -68,18 +68,30 @@ class DocFs(
 
     override fun stat(path: String): RemoteStat? = if (path.isEmpty()) ROOT else guard { rowAt(path) }?.stat
 
-    override fun open(path: String): RemoteInput = guard {
+    override fun open(path: String): RemoteInput {
+        guard { openAnywhere(path) }?.let { return it }
+        // What its folder does not tell now, the file itself may still give.
+        val length = try {
+            stat(path)?.size
+        } catch (e: RemoteException) {
+            null
+        }
+        if (length == null || length < 0) throw LengthUnknown(path)
+        return StreamInput(length) { ParcelFileDescriptor.AutoCloseInputStream(guard { openFd(path) }) }
+    }
+
+    /** The file at [path], read at any position; null when it comes as a pipe. */
+    private fun openAnywhere(path: String): RemoteInput? {
         val fd = openFd(path)
-        val channel = FileInputStream(fd.fileDescriptor).channel
-        if (anyPosition(channel)) {
-            seeks[path] = true
-            FdInput(fd, channel)
-        } else {
-            seeks[path] = false
-            val length = stat(path)?.size?.takeIf { it >= 0 }
-            fd.close()
-            length ?: throw LengthUnknown(path)
-            StreamInput(length) { ParcelFileDescriptor.AutoCloseInputStream(guard { openFd(path) }) }
+        var input: RemoteInput? = null
+        try {
+            val channel = FileInputStream(fd.fileDescriptor).channel
+            val anywhere = anyPosition(channel)
+            seeks[path] = anywhere
+            if (anywhere) input = FdInput(fd, channel)
+            return input
+        } finally {
+            if (input == null) fd.close()
         }
     }
 

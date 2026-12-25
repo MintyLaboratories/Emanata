@@ -375,6 +375,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The startup offer ([offerResume]) while it waits for an answer; asked again after a recreate. */
     private var resumeOffer: AlertDialog? = null
 
+    /** Whether "Don't ask again" was ticked in it before the screen was made again. */
+    private var offerTicked = false
+
     /** A folder handed in by another app, browsed by the first [startUp] instead of the startup location. */
     private var incomingDir: File? = null
 
@@ -669,6 +672,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
         siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
         typingToReopen = savedInstanceState?.getBoolean(STATE_SEARCH_TYPING) == true
+        offerTicked = savedInstanceState?.getBoolean(STATE_OFFER_TICKED) == true
         if (savedInstanceState != null && searchToReopen != null) {
             searchedAt = searchPlace(savedInstanceState.getInt(STATE_MODE), savedInstanceState.getString(STATE_DIR))
         }
@@ -699,7 +703,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             outState.putInt(STATE_MODE, mode)
             currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
             trail?.let { outState.putString(STATE_TRAIL, it) }
-            if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
+            resumeOffer?.takeIf { it.isShowing }?.let {
+                outState.putBoolean(STATE_OFFER, true)
+                outState.putBoolean(STATE_OFFER_TICKED, it.findViewById<CheckBox>(R.id.resume_dont_ask)!!.isChecked)
+            }
             selection.keys.takeIf { it.isNotEmpty() }?.let { outState.putStringArrayList(STATE_SELECTED, ArrayList(it)) }
             fileActions.naming?.let { naming ->
                 val typed = naming.typed ?: return@let
@@ -991,6 +998,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         val extra = layoutInflater.inflate(R.layout.dialog_resume, null)
         val dontAsk = extra.findViewById<CheckBox>(R.id.resume_dont_ask)
+        dontAsk.isChecked = offerTicked
         fun answer(resume: Boolean) {
             prefs.startupResume = prefs.startupResume.afterAnswer(resume, dontAsk.isChecked)
             if (resume) openViewer(file, page)
@@ -4538,6 +4546,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_NOTED = "noted_dir"
         private const val STATE_TRAIL = "trail"
         private const val STATE_OFFER = "resume_offer"
+        private const val STATE_OFFER_TICKED = "resume_offer_ticked"
         private const val STATE_HANDED_IN = "handed_in"
         private const val STATE_SELECTED = "selected"
 

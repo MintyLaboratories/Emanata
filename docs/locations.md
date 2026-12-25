@@ -248,7 +248,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 | CBZ | In place, page by page, as uploaded |
 | PDF, CBR, CB7, CBT | From the page images the Archive made of it (JPEG 2000), page by page. A downloaded copy may look slightly better |
 | A book the Archive made no page images of | As from a WebDAV share |
-| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included |
+| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included. A scan with TIFF images, or images in a TAR, is read from the PDF made of it |
 
 - Favorites, history, bookmarks and thumbnails work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
 - The next chapter is the next book of the item, by name.

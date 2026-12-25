@@ -14,7 +14,7 @@ import java.io.InputStream
  * of the kinds books are made of.
  */
 class ArchiveItem(val id: String, val title: String, val collection: Boolean, val lending: Boolean, val files: List<File>) {
-    /** One file: [original] names the file it was made from, null for an [uploaded] one; [count] the files inside a ZIP, -1 when not told. */
+    /** One file: [original] names the file it was made from, null for an [uploaded] one; [count] the files inside a ZIP or TAR, -1 when not told. */
     data class File(
         val name: String, val uploaded: Boolean, val original: String?, val size: Long, val modified: Long, val count: Int, val private: Boolean
     )
@@ -22,11 +22,11 @@ class ArchiveItem(val id: String, val title: String, val collection: Boolean, va
     /**
      * The item's books, by name, with addresses below [download]:
      * - each comic archive or PDF uploaded, with the page ZIP the Archive made of it;
-     * - each page ZIP made of anything else (a scan), with the PDF made with it as its file,
-     *   or, without one, the ZIP itself.
+     * - each scan, by its page images ([scanOf]): a page ZIP with the PDF made with it as its file,
+     *   or, without one, the ZIP itself; page images of another kind, not read page by page, as that PDF or themselves alike.
      *
-     * What the Archive made besides (text, EPUB, a PDF of an uploaded comic) is no book of its own.
-     * A book's identity is the item and the file uploaded, or a scan's page ZIP.
+     * What the Archive made besides (text, EPUB, a PDF of an uploaded comic) is no book of its own, nor
+     * are the images as they came from the scanner. A book's identity is the item and the file uploaded, or a scan's page images.
      */
     fun books(download: HttpUrl): List<CatalogBook> {
         fun address(name: String) = download.newBuilder().apply { name.split('/').forEach { addPathSegment(it) } }.build().toString()
@@ -50,11 +50,19 @@ class ArchiveItem(val id: String, val title: String, val collection: Boolean, va
         }
         val books = uploads.map { f -> book(f, f.name.substringBeforeLast('.'), Formats.ext(f.name), zipOf[f.name]) }
         val uploaded = uploads.mapTo(HashSet()) { it.name }
-        val scans = zips.filter { it.original !in uploaded }.map { zip ->
-            val stem = zip.name.removeSuffix(PAGES)
-            val pdf = byName["$stem.pdf"]
-            if (pdf != null) book(pdf, stem, "pdf", zip, known = zip) else book(zip, stem, "cbz", null)
-        }
+        val images = files.mapNotNull { f -> scanOf(f.name)?.let { stem -> f to stem } }
+        val stems = images.mapTo(HashSet()) { it.second }
+        val scans = images.filter { (f, stem) -> f.original !in uploaded && RAW.none { stem.endsWith(it) && stem.removeSuffix(it) in stems } }
+            .groupBy({ it.second }, { it.first }).mapNotNull { (stem, kinds) ->
+                val pages = kinds.minBy { f -> SCANS.indexOfFirst { f.name.endsWith(it, ignoreCase = true) } }
+                val pdf = byName["$stem.pdf"]
+                when {
+                    pdf == null -> book(pages, stem, if (pages.name.endsWith(".zip", ignoreCase = true)) "cbz" else "cbt", null)
+                    // Listed as uploaded.
+                    pdf.uploaded -> null
+                    else -> book(pdf, stem, "pdf", pages.takeIf { it.name.endsWith(PAGES) }, known = pages)
+                }
+            }
         return (books + scans).sortedWith(compareBy(NaturalOrder) { it.name }).take(MAX_BOOKS)
     }
 
@@ -64,6 +72,15 @@ class ArchiveItem(val id: String, val title: String, val collection: Boolean, va
 
         /** The ending of the page ZIP the Archive makes of a book. */
         const val PAGES = "_jp2.zip"
+
+        /** The endings of a scan's page images, those read page by page first. */
+        private val SCANS = listOf(PAGES, "_tif.zip", "_jp2.tar")
+
+        /** What the name of a scan's images ends in as they came from the scanner, neither cropped nor turned. */
+        private val RAW = listOf("_raw", "_orig")
+
+        /** The name a scan goes by whose page images are [file]; null when that is none. */
+        fun scanOf(file: String): String? = SCANS.firstOrNull { file.endsWith(it, ignoreCase = true) }?.let { file.dropLast(it.length) }
 
         /** A book's cover, scaled by the Archive to at least 200 pixels wide. */
         private const val COVER = "cover_w200.jpg"
@@ -124,7 +141,7 @@ class ArchiveItem(val id: String, val title: String, val collection: Boolean, va
         private fun file(json: JsonReader): File? {
             val f = fields(json, FILE)
             val name = f["name"]?.takeIf { it.isNotEmpty() && it.length <= MAX_FILE_NAME } ?: return null
-            if (!name.endsWith(PAGES) && Formats.ext(name) !in UPLOADS) return null
+            if (scanOf(name) == null && Formats.ext(name) !in UPLOADS) return null
             return File(
                 name, uploaded = f["source"] == "original", original = f["original"], size = f["size"]?.toLongOrNull()?.takeIf { it >= 0 } ?: -1,
                 modified = (f["mtime"]?.toLongOrNull()?.takeIf { it in 0..MAX_SECONDS } ?: 0) * 1000,

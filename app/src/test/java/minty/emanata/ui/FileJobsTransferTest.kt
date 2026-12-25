@@ -49,10 +49,12 @@ internal class FileJobsTransferTest : ShareJobsCase() {
     private fun write(dir: String, name: String, n: Int): String =
         Transfer.child(dir, name).also { at(it).apply { parentFile!!.mkdirs() }.writeBytes(bytes(n)) }
 
-    private fun paste(path: String, dir: String, move: Boolean, replace: Boolean = false): FileWork.Outcome.Done {
+    private fun paste(path: String, dir: String, move: Boolean, replace: Boolean = false) = pasted(path, dir, move, replace) as FileWork.Outcome.Done
+
+    private fun pasted(path: String, dir: String, move: Boolean, replace: Boolean): FileWork.Outcome {
         val item = FileClipboard.Item(path, at(path).isDirectory)
         val over = if (replace) FileSpaces.of(dir).stat(Transfer.child(dir, item.name)) else null
-        return jobs.transfer(FileClipboard.Clip(listOf(item), move), dir, listOf(FileJobs.Plan(item, item.name, replace, over)), Heard()) as FileWork.Outcome.Done
+        return jobs.transfer(FileClipboard.Clip(listOf(item), move), dir, listOf(FileJobs.Plan(item, item.name, replace, over)), Heard())
     }
 
     private fun delete(path: String) {
@@ -121,6 +123,28 @@ internal class FileJobsTransferTest : ShareJobsCase() {
             val again = write(folder("Again $move", from), "BOOK.cbz", 2)
             paste(again, shelf, move, replace = true)
             assertTrue(library.isFavorite(id))
+        }
+    }
+
+    /** The reader would go on saving its place for the book gone. */
+    @Test
+    fun aBookOpenInTheReaderIsNotReplacedByOneSpelledInOtherCase() = places { from, to ->
+        for (move in listOf(true, false)) {
+            val shelf = folder("Shelf $move", to)
+            val old = write(shelf, "book.cbz", 1)
+            assumeTrue(File(at(shelf), "BOOK.cbz").exists())
+            val id = keep(old)
+            val new = write(folder("New $move", from), "Book.cbz", 2)
+            OpenBooks.opened(old)
+            try {
+                val failed = pasted(new, shelf, move, replace = true) as FileWork.Outcome.Failed
+                assertEquals(ChangeRefused.Why.IN_READER, (failed.error as ChangeRefused).why)
+            } finally {
+                OpenBooks.closed(old)
+            }
+            assertArrayEquals(bytes(1), at(old).readBytes())
+            assertArrayEquals(bytes(2), at(new).readBytes())
+            assertKeptFor(id, old)
         }
     }
 

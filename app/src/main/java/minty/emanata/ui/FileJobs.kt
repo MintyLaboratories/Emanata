@@ -418,9 +418,8 @@ internal class FileJobs(
             if (first == null) first = Transfer.child(targetDir, plan.name)
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
-            val taking = listOfNotNull(source.takeIf { move }, target.takeIf { plan.replace })
-            // Storage that ignores case may have what goes by another spelling, which all that is kept for it is under.
-            val spelled = if (plan.replace) spelled(targetDir, plan.name) else target
+            val over = if (plan.replace) spellings(target) else emptySet()
+            val taking = listOfNotNull(source.takeIf { move }) + over
             val result = try {
                 // Before all of it is copied, and again as it goes.
                 OpenBooks.unlessOpenUnder(taking) {}
@@ -443,7 +442,7 @@ internal class FileJobs(
             val follows = move && !result.undeleted
             val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
-            attempt { if (plan.replace) listOf(target, spelled).distinct().forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
+            attempt { if (plan.replace) over.forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
             if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
@@ -452,10 +451,16 @@ internal class FileJobs(
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
     }
 
-    /** The path of the item [name] stands for in folder [dir], as its listing spells it; as given where it is listed so, or the folder is not listed. */
-    private fun spelled(dir: String, name: String): String {
+    /**
+     * The paths the item there at [path] may be known by: [path], and on storage that ignores case the one its folder
+     * lists it by, which the reader has it open under and all that is kept for it is under. Blocking.
+     */
+    private fun spellings(path: String): Set<String> {
+        val dir = Transfer.parentOf(path)
+        val name = Transfer.nameOf(path)
         val names = runCatching { FileSpaces.of(dir).list(dir).map { it.name } }.getOrDefault(emptyList())
-        return Transfer.child(dir, if (name in names) name else names.firstOrNull { it.equals(name, ignoreCase = true) } ?: name)
+        val listed = if (name in names) null else names.firstOrNull { it.equals(name, ignoreCase = true) }
+        return setOfNotNull(path, listed?.let { Transfer.child(dir, it) })
     }
 
     /**

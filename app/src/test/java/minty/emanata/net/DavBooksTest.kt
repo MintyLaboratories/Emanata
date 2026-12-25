@@ -130,6 +130,35 @@ class DavBooksTest {
         PageSources.open(file, "UTF-8", cacheDir).use { assertEquals(2, it.pageCount) }
     }
 
+    private fun solid(seed: Int) = Array(4) { entry("%02d.jpg".format(it), Random(seed * 10 + it).nextBytes(60_000)) }
+
+    /** Some of its pages kept, and another as long in its place before it is opened again as listed before. */
+    @Test
+    fun aSolidBookReplacedReadsAsTheNewOneThoughFilesComeWithoutATime() {
+        server.sentTime = { null }
+        val book = File(share, "s.cbr")
+        fun put(seed: Int) {
+            book.writeBytes(Fixtures.rar5Bytes(*solid(seed), solid = true))
+            assertTrue(book.setLastModified(1_600_000_000_000 + seed * 60_000))
+        }
+        put(1)
+        val listed = Remotes.list("/net/d1").single { it.name == "s.cbr" }
+        PageSources.open(listed, "UTF-8", cacheDir).use { assertArrayEquals(solid(1)[1].second, it.pageBytes(1)) }
+        put(2)
+        PageSources.open(listed, "UTF-8", cacheDir).use { src ->
+            solid(2).forEachIndexed { i, page -> assertArrayEquals("page $i", page.second, src.pageBytes(i)) }
+        }
+    }
+
+    @Test
+    fun filesSentWithAnotherTimeThanListedAreAskedAboutOnce() {
+        server.sentTime = { it.lastModified() + 3_600_000 }
+        val listed = Remotes.list("/net/d1").single()
+        val before = server.paths("PROPFIND").size
+        repeat(3) { PageSources.open(if (it == 0) listed else Remotes.list("/net/d1").single(), "UTF-8", cacheDir).close() }
+        assertEquals("beside the two listings", 2 + 1, server.paths("PROPFIND").size - before)
+    }
+
     @Test
     fun aRefusedSignInIsNotTriedAgainUntilRetried() {
         server.user = "user"

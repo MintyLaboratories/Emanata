@@ -55,16 +55,23 @@ class RemoteFile(
     }
 
     /**
-     * True when it was replaced since it was listed: opened, its server tells another [size] or time ([modified]) than
-     * then, and it is listed otherwise now ([refresh]). Some servers tell other times as they send a file than as they list it.
+     * True when the file open, [size] bytes long and [modified] then as its server told on opening it (0 when it did not),
+     * may be another than the one [stat] tells of from now on. One that is not as it was listed, or not told when it was
+     * modified, is listed anew ([fresh]) to find out; some servers tell other times as they send a file than as they list
+     * it, which is asked about once ([SENT]). A catalog, whose own record of its books tells, is asked nothing. Blocking.
      */
     fun wasReplaced(size: Long, modified: Long): Boolean {
         val listed = stat() ?: return false
         if (Remotes.isCatalog(where)) return false
-        val same = (listed.size < 0 || listed.size == size) && (listed.modified == 0L || modified == 0L || listed.modified == modified)
-        if (same) return false
-        refresh()
-        return stat() != listed
+        if ((listed.size < 0 || listed.size == size) && (listed.modified == 0L || listed.modified == modified)) return false
+        val key = "$where|${listed.size}|${listed.modified}"
+        if (synchronized(SENT) { SENT[key] } == size to modified) return false
+        val now = runCatching { fresh() }.getOrElse { return false } ?: return true
+        if (now.modified == listed.modified && (listed.size < 0 || now.size == listed.size)) {
+            if (modified != 0L) synchronized(SENT) { SENT[key] = size to modified }
+            return false
+        }
+        return modified == 0L || now.modified != modified || now.size >= 0 && now.size != size
     }
 
     /**
@@ -173,4 +180,16 @@ class RemoteFile(
     override fun getFreeSpace(): Long = 0L
 
     override fun getUsableSpace(): Long = 0L
+
+    companion object {
+        private const val MAX_SENT = 512
+
+        /** The size and time files on shares were sent with though listed otherwise, and found listed so still ([wasReplaced]), by path, size and time listed; the latest few. */
+        private val SENT = object : LinkedHashMap<String, Pair<Long, Long>>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, Long>>) = size > MAX_SENT
+        }
+
+        /** Forgets how files were sent; tests start each case anew. */
+        internal fun forgetSent() = synchronized(SENT) { SENT.clear() }
+    }
 }

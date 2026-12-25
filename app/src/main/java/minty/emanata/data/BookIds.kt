@@ -74,6 +74,7 @@ object BookIds {
         hashing.clear()
         synchronized(unindexed) { unindexed.clear() }
         FileEnds.clear()
+        RemoteFile.forgetSent()
         BookDirection.forgetChecks()
     }
 

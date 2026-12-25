@@ -39,14 +39,14 @@ class BookIndex(context: Context) {
      * For each of [ids], a path outside [root] it was last found at and where [exists]:
      * a copy of it there. IDs without one are left out.
      */
-    fun elsewhere(ids: Set<BookId>, root: String, exists: (String) -> Boolean): Map<BookId, String> {
+    fun elsewhere(ids: Set<BookId>, root: String, exists: (path: String, id: BookId) -> Boolean): Map<BookId, String> {
         if (ids.isEmpty()) return emptyMap()
         val wanted = ids.mapTo(HashSet()) { it.value }
         val out = HashMap<BookId, String>()
         for ((path, row) in loaded()) {
             if (row.id !in wanted || under(path, root)) continue
             val id = BookId(row.id)
-            if (id !in out && exists(path)) out[id] = path
+            if (id !in out && exists(path, id)) out[id] = path
         }
         return out
     }

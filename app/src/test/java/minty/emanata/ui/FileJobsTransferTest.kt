@@ -508,6 +508,20 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertForgotten(id)
     }
 
+    /** Its history would open the other book. */
+    @Test
+    fun aDeletedBookWhoseCopyIsAnotherBookByNowIsForgotten() {
+        val book = write(folder("Here", false), "Book.cbz", 1)
+        val card = folder("Card", false)
+        paste(book, card, move = false)
+        val id = keep(book)
+        assertArrayEquals(bytes(1), at(write(card, "Book.cbz", 1)).readBytes())
+        assertEquals("the same book written again", setOf(id), BookIds.elsewhere(setOf(id), book).keys)
+        write(card, "Book.cbz", 2)
+        delete(book)
+        assertForgotten(id)
+    }
+
     /** One file refuses to go, and the folder stays with it. */
     @Test
     fun aFolderDeletedInPartForgetsTheBooksThatWent() {

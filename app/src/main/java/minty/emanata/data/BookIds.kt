@@ -309,16 +309,19 @@ object BookIds {
 
     /**
      * For each of [ids], the path of a copy outside [root] the index knows of: a file on a
-     * share the app still has, or one on the device still there. IDs without one are left out. Blocking.
+     * share the app still has, or one on the device still there and still that book. IDs without one are left out. Blocking.
      */
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
-        index()?.elsewhere(ids, root) { if (Remotes.isRemote(it)) !Remotes.isOrphan(it) else File(it).isFile }.orEmpty()
+        index()?.elsewhere(ids, root) { path, id -> if (Remotes.isRemote(path)) !Remotes.isOrphan(path) else isHere(path, id) }.orEmpty()
+
+    /** True when the file at [path] on the device is book [id] still, read again where it changed; also when it cannot be read. Blocking. */
+    private fun isHere(path: String, id: BookId): Boolean = File(path).let { file -> file.isFile && find(file).let { it == null || it == id } }
 
     /** For each of [ids], a path it was last found at that is [root], a file or folder, or below it. IDs without one are left out. Blocking. */
     fun within(ids: Set<BookId>, root: String): Map<BookId, String> = index()?.within(ids, root).orEmpty()
 
     /** For each of [ids], the path of a copy on the device that is still there. Blocking. */
-    fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP) { File(it).isFile }.orEmpty()
+    fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP, ::isHere).orEmpty()
 
     /** The size the file at [path] had when found to be book [id]; null when not known now. Never blocks. */
     fun sizeAt(path: String, id: BookId): Long? = index()?.sizeAt(path, id)

@@ -90,6 +90,7 @@
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_reading_dir" />
 
+        <!-- An icon stands for its button's name where the names don't fit side by side. -->
         <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_dir"
             style="@style/Widget.Emanata.SheetSegments">
@@ -97,17 +98,20 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_dir_ltr"
                 style="@style/Widget.Emanata.SheetSegment"
-                android:text="@string/reading_ltr" />
+                android:text="@string/reading_ltr"
+                app:icon="@drawable/ic_arrow_right" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_dir_rtl"
                 style="@style/Widget.Emanata.SheetSegment"
-                android:text="@string/reading_rtl" />
+                android:text="@string/reading_rtl"
+                app:icon="@drawable/ic_arrow_left" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_dir_ttb"
                 style="@style/Widget.Emanata.SheetSegment"
-                android:text="@string/reading_ttb" />
+                android:text="@string/reading_ttb"
+                app:icon="@drawable/ic_arrow_down" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_dir_auto"

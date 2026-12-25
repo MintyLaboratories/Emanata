@@ -319,9 +319,9 @@ class LibrarySnapshot(
                 ),
                 accessById = byId,
                 seen = library.seenAt(),
-                directions = if (prefs.perSeries) library.folderDirections() else emptyMap(),
+                directions = if (prefs.perSeries) library.folderDirections(prefs.pageMode) else emptyMap(),
                 defaultDirection = ReadingDirection.of(prefs.readingDir) ?: ReadingDirection.LTR,
-                bookDirections = if (prefs.perSeries) library.bookDirections() else emptyMap()
+                bookDirections = if (prefs.perSeries) library.bookDirections(prefs.pageMode) else emptyMap()
             )
         }
     }

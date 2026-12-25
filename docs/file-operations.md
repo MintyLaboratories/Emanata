@@ -657,7 +657,7 @@ What goes in, unreviewed:
 - Seam checks the file holds stay where the app knows none.
 
 **Review…** opens the Embed dialog on top, a book at a time:
-- The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
+- The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out. Where Continuous turned it to top to bottom, it is the one from before.
 - The thumbnail you chose and your spread choices, each with a switch.
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
 - **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).

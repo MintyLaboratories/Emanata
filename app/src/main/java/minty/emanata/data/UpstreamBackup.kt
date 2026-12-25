@@ -97,14 +97,15 @@ object UpstreamBackup {
             else -> ReaderLayout.modeOf(old) to ReaderLayout.dirOf(o.optString("dir"))
         }
         val layout = defaults.copy(
-            mode = mode,
+            mode = ReaderLayout.MODE_PAGED,
             dir = dir,
+            pagedDir = null,
             fit = ReaderLayout.fitOf(o.optString("fit")),
             twoPage = if (o.optBoolean("two")) TwoPage.ON else TwoPage.OFF,
             autoCrop = old != LONGSTRIP && defaults.autoCrop
-        )
+        ).withMode(mode)
         val same = layout.mode == defaults.mode && layout.fit == defaults.fit && layout.twoPage == defaults.twoPage
-        return if (same) FolderLayout.Direction(dir) else FolderLayout.Frozen(layout)
+        return if (same) FolderLayout.Direction(layout.dir, layout.pagedDir) else FolderLayout.Frozen(layout)
     }
 
     /**

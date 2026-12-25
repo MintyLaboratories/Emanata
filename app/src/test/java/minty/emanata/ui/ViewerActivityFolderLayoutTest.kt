@@ -108,8 +108,8 @@ class ViewerActivityFolderLayoutTest {
         assertEquals("height", prefs.fit)
         assertEquals("width", (folder() as FolderLayout.Frozen).layout.fit)
         // And the default layout no longer reaches it, though the default direction does.
-        prefs.pageMode = "continuous"
         prefs.readingDir = "ttb"
+        prefs.pageMode = "continuous"
         idle()
         assertEquals(true, viewer.paged())
         assertEquals(androidx.viewpager2.widget.ViewPager2.ORIENTATION_VERTICAL, viewer.findViewById<androidx.viewpager2.widget.ViewPager2>(R.id.viewer_pager).orientation)

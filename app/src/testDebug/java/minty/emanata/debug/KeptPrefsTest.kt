@@ -35,8 +35,8 @@ class KeptPrefsTest {
     )!!
 
     private fun mine() = prefs.apply {
-        pageMode = ReaderLayout.MODE_CONTINUOUS
         readingDir = ReaderLayout.DIR_RTL
+        pageMode = ReaderLayout.MODE_CONTINUOUS
         fit = "width"
         twoPage = TwoPage.LANDSCAPE
         autoCrop = false
@@ -88,6 +88,7 @@ class KeptPrefsTest {
         prefs.preload = 5
         assertTrue(KeptPrefs.restoreLeft(prefs, file))
         assertEquals(ReaderLayout.MODE_CONTINUOUS, prefs.pageMode)
+        assertEquals(ReaderLayout.DIR_RTL, prefs.pagedDir)
         assertEquals(5, prefs.preload)
     }
 

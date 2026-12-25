@@ -948,13 +948,13 @@ class Library(context: Context) {
     fun folderLayout(folder: String): FolderLayout? =
         readObject(KEY_SERIES).optJSONObject(folder)?.let { FolderLayout.decode(it) }
 
-    /** The reading direction set for each folder that has one. */
-    fun folderDirections(): Map<String, ReadingDirection> {
+    /** The reading direction set for each folder that has one, or that continuous gives it, while the default mode is [defaultMode]. */
+    fun folderDirections(defaultMode: String): Map<String, ReadingDirection> {
         val all = readObject(KEY_SERIES)
         val out = HashMap<String, ReadingDirection>()
         all.keys().forEach { k ->
-            val layout = all.optJSONObject(k)?.let { FolderLayout.decode(it) } ?: return@forEach
-            if (layout.dirChosen) out[k] = ReadingDirection.of(layout.dir) ?: ReadingDirection.LTR
+            val layout = all.optJSONObject(k)?.let { FolderLayout.decode(it).under(defaultMode) } ?: return@forEach
+            if (layout.dirSettled) out[k] = ReadingDirection.of(layout.dir) ?: ReadingDirection.LTR
         }
         return out
     }
@@ -972,14 +972,14 @@ class Library(context: Context) {
     fun bookLayout(id: BookId): FolderLayout? =
         readObject(KEY_BOOK_LAYOUTS).optJSONObject(id.hex)?.let { FolderLayout.decode(it) }
 
-    /** The direction of each book keeping its own layout, null where that layout sets none. */
-    fun bookDirections(): Map<BookId, ReadingDirection?> {
+    /** The direction of each book keeping its own layout, null where that layout sets none, while the default mode is [defaultMode]. */
+    fun bookDirections(defaultMode: String): Map<BookId, ReadingDirection?> {
         val all = readObject(KEY_BOOK_LAYOUTS)
         val out = HashMap<BookId, ReadingDirection?>()
         all.keys().forEach { k ->
             val id = BookId.parse(k) ?: return@forEach
-            val layout = all.optJSONObject(k)?.let { FolderLayout.decode(it) } ?: return@forEach
-            out[id] = if (layout.dirChosen) ReadingDirection.of(layout.dir) ?: ReadingDirection.LTR else null
+            val layout = all.optJSONObject(k)?.let { FolderLayout.decode(it).under(defaultMode) } ?: return@forEach
+            out[id] = if (layout.dirSettled) ReadingDirection.of(layout.dir) ?: ReadingDirection.LTR else null
         }
         return out
     }

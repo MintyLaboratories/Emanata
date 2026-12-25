@@ -27,6 +27,8 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 | Paged | Top to bottom | Swipes up, one page a screen, snapping. |
 | Continuous | Top to bottom only | One scrolling column with a **page gap** (0 for webtoons) and optional auto-crop. |
 
+- Picking Continuous turns a chosen left or right direction to Top to bottom. Paged brings the direction from before back, also in a later session.
+- Picking Left to right or Right to left in Continuous goes to Paged.
 - Auto-crop never applies to detected slices, whose blank bands and widths belong to the strip.
 - From a ComicReader backup, Vertical becomes Paged top to bottom and Long strip Continuous, per folder too.
 
@@ -36,7 +38,9 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 - In right-to-left, the left/right tap zones follow unless mirroring is turned off.
 - Choosing a direction keeps it for the book's folder, and only the direction. A book with a direction of its own (packed from a folder, or from Emanata data in it) keeps the choice for itself; back in the library, a note offers to [update its file](file-operations.md#embed-metadata-in-place) when that says another.
 - A folder's direction always wins over detection. A folder read top to bottom still shows slices in one column.
-- **Auto** hands the direction back to detection and the default.
+- **Auto** hands the direction back to detection and the default. In Continuous the open book stays top to bottom, and Paged detects again:
+  - Continuous kept for the folder reads its books top to bottom, whatever detection finds. Only a book with a direction or layout of its own opens in that.
+  - Continuous picked for all books is the default page flow. The open book stays continuous too; any other opens paged when its own data or detection says left or right, else top to bottom.
 - "Apply to: This folder" keeps its layout as it is.
 
 ### Emanata data in a book
@@ -467,6 +471,7 @@ The **reader settings** sheet holds the reading options in four groups:
 | Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.
+- Long names take two lines, or stand one under another. Where the directions' names don't fit side by side, all three show as arrows; a long press tells the name.
 - The sheet opens over half the screen, so changes show behind it.
 
 ### When processing can't keep up

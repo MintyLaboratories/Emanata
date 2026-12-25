@@ -1785,7 +1785,7 @@
     <string name="restore_done">バックアップを復元しました</string>
     <string name="restore_partly">バックアップは一部のみ復元されました。空き容量を確認してください</string>
     <string name="restore_failed">そのファイルはEmanataのバックアップではありません</string>
-    <string name="restore_confirm">お気に入り、履歴、しおり、既読マーク、統計、設定を、バックアップファイルの内容に置き換えますか？バックアップに含まれるネットワーク共有フォルダとオンラインカタログは追加されます。</string>
+    <string name="restore_confirm">お気に入り、履歴、しおり、既読マーク、統計、設定を、バックアップファイルの内容に置き換えますか？バックアップに含まれるネットワーク共有フォルダとオンラインカタログは追加されます。自分で作ったテーマは、ファイルにテーマが含まれている場合に置き換えられます。</string>
     <string name="restore_choose">ファイルを選択…</string>
     <string name="backup_locked_title">バックアップのパスワードを入力</string>
     <string name="backup_locked_msg">共有フォルダのパスワードとカタログのアドレスを復元するために使います。スキップした場合は、共有フォルダを開くときにパスワードを、OPDSカタログを開くときにアドレスを入力する必要があります。</string>

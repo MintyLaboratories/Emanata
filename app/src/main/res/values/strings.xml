@@ -2561,7 +2561,7 @@
     <string name="restore_partly">Backup only partly restored; check the free space</string>
     <!-- After a file was picked to restore. -->
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
-    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
+    <string name="restore_confirm">Replace your favorites, history, bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added. Your own themes are replaced if the file holds any.</string>
     <!-- The button beside it: picks the backup to restore. -->
     <string name="restore_choose">Choose file…</string>
     <!-- Asked while restoring a backup that was exported with a password. -->

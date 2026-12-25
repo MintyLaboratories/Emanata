@@ -364,7 +364,7 @@
     <string name="restore_done">Backup dug up and restored</string>
     <string name="restore_partly">Only part of the backup be dug up; check the hold (free space)</string>
     <string name="restore_failed">That file ain\'t an Emanata backup</string>
-    <string name="restore_confirm">Replace your treasures (favorites), ship\'s log (history), bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
+    <string name="restore_confirm">Replace your treasures (favorites), ship\'s log (history), bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added. Your own themes are replaced if the file holds any.</string>
     <string name="pref_clear_history">Clear the whole ship\'s log</string>
     <string name="pref_clear_favorites">Clear all treasures</string>
     <string name="pref_clear_library_desc">Everything kept about your books and folders: treasures (favorites), read and Marooned marks, ship\'s log (history), bookmarks, hidden pages and layouts</string>

@@ -2015,7 +2015,7 @@
     <string name="restore_done">Sauvegarde restaurée</string>
     <string name="restore_partly">Sauvegarde restaurée en partie seulement ; vérifiez l\'espace libre</string>
     <string name="restore_failed">Ce fichier n\'est pas une sauvegarde d\'Emanata</string>
-    <string name="restore_confirm">Remplacer vos favoris, votre historique, vos signets, vos marques de lecture, vos statistiques et vos paramètres par ceux d\'un fichier de sauvegarde ? Ses partages réseau et ses catalogues en ligne sont ajoutés.</string>
+    <string name="restore_confirm">Remplacer vos favoris, votre historique, vos signets, vos marques de lecture, vos statistiques et vos paramètres par ceux d\'un fichier de sauvegarde ? Ses partages réseau et ses catalogues en ligne sont ajoutés. Vos propres thèmes sont remplacés si le fichier en contient.</string>
     <string name="restore_choose">Choisir un fichier…</string>
     <string name="backup_locked_title">Saisissez le mot de passe de la sauvegarde</string>
     <string name="backup_locked_msg">Il déverrouille les mots de passe des partages et les adresses des catalogues. Avec « Ignorer », les partages demanderont leur mot de passe et les catalogues OPDS leur adresse à l\'ouverture.</string>

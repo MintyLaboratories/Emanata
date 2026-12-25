@@ -2013,7 +2013,7 @@
     <string name="restore_done">Copia de seguridad restaurada</string>
     <string name="restore_partly">Copia de seguridad restaurada solo en parte; comprueba el espacio libre</string>
     <string name="restore_failed">Ese archivo no es una copia de seguridad de Emanata</string>
-    <string name="restore_confirm">¿Reemplazar tus favoritos, historial, marcadores, marcas de leído, estadísticas y ajustes por los de un archivo de copia de seguridad? Sus carpetas de red y catálogos en línea se añaden.</string>
+    <string name="restore_confirm">¿Reemplazar tus favoritos, historial, marcadores, marcas de leído, estadísticas y ajustes por los de un archivo de copia de seguridad? Sus carpetas de red y catálogos en línea se añaden. Tus propios temas se reemplazan si el archivo contiene alguno.</string>
     <string name="restore_choose">Elegir archivo…</string>
     <string name="backup_locked_title">Introduce la contraseña de la copia de seguridad</string>
     <string name="backup_locked_msg">Da acceso a las contraseñas de las carpetas de red y a las direcciones de los catálogos. Si la omites, las carpetas de red piden su contraseña y los catálogos OPDS, su dirección al abrirlos.</string>

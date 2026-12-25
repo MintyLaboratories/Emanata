@@ -2127,7 +2127,7 @@
     <string name="restore_done">Przywrócono kopię zapasową</string>
     <string name="restore_partly">Kopię zapasową przywrócono tylko częściowo; sprawdź wolne miejsce</string>
     <string name="restore_failed">Ten plik nie jest kopią zapasową aplikacji Emanata</string>
-    <string name="restore_confirm">Zastąpić ulubione, historię, zakładki, oznaczenia przeczytania, statystyki i ustawienia danymi z pliku kopii zapasowej? Zapisane w niej udziały sieciowe i katalogi online zostaną dodane.</string>
+    <string name="restore_confirm">Zastąpić ulubione, historię, zakładki, oznaczenia przeczytania, statystyki i ustawienia danymi z pliku kopii zapasowej? Zapisane w niej udziały sieciowe i katalogi online zostaną dodane. Własne motywy zostaną zastąpione, jeśli plik jakieś zawiera.</string>
     <string name="restore_choose">Wybierz plik…</string>
     <string name="backup_locked_title">Wpisz hasło kopii zapasowej</string>
     <string name="backup_locked_msg">Odblokowuje hasła udziałów i adresy katalogów. Jeśli je pominiesz, udziały zapytają przy otwieraniu o hasło, a katalogi OPDS o adres.</string>

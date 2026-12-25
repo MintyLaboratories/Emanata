@@ -1900,7 +1900,7 @@
     <string name="restore_done">Sicherung wiederhergestellt</string>
     <string name="restore_partly">Sicherung nur teils wiederhergestellt; prüfe den freien Speicherplatz</string>
     <string name="restore_failed">Diese Datei ist keine Emanata-Sicherung</string>
-    <string name="restore_confirm">Favoriten, Verlauf, Lesezeichen, Gelesen-Markierungen, Statistik und Einstellungen durch die aus einer Sicherungsdatei ersetzen? Ihre Netzwerkfreigaben und Onlinekataloge werden hinzugefügt.</string>
+    <string name="restore_confirm">Favoriten, Verlauf, Lesezeichen, Gelesen-Markierungen, Statistik und Einstellungen durch die aus einer Sicherungsdatei ersetzen? Ihre Netzwerkfreigaben und Onlinekataloge werden hinzugefügt. Deine eigenen Designs werden ersetzt, falls die Datei welche enthält.</string>
     <string name="restore_choose">Datei auswählen…</string>
     <string name="backup_locked_title">Passwort der Sicherung eingeben</string>
     <string name="backup_locked_msg">Es entschlüsselt die Passwörter der Freigaben und die Katalogadressen. Wenn du es überspringst, fragen Freigaben beim Öffnen nach ihrem Passwort und OPDS-Kataloge nach ihrer Adresse.</string>

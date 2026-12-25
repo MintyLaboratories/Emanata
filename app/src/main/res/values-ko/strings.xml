@@ -1786,7 +1786,7 @@
     <string name="restore_done">백업 복원됨</string>
     <string name="restore_partly">백업이 일부만 복원되었습니다. 여유 공간을 확인하세요.</string>
     <string name="restore_failed">Emanata 백업 파일이 아닙니다</string>
-    <string name="restore_confirm">즐겨찾기, 기록, 북마크, 읽음 표시, 통계, 설정을 백업 파일의 내용으로 바꿀까요? 백업에 있는 네트워크 공유 폴더와 온라인 카탈로그는 추가됩니다.</string>
+    <string name="restore_confirm">즐겨찾기, 기록, 북마크, 읽음 표시, 통계, 설정을 백업 파일의 내용으로 바꿀까요? 백업에 있는 네트워크 공유 폴더와 온라인 카탈로그는 추가됩니다. 직접 만든 테마는 파일에 테마가 있을 때만 바뀝니다.</string>
     <string name="restore_choose">파일 선택…</string>
     <string name="backup_locked_title">백업 비밀번호 입력</string>
     <string name="backup_locked_msg">공유 폴더 비밀번호와 카탈로그 주소의 암호화를 해제합니다. 건너뛰면 공유 폴더를 열 때는 비밀번호를, OPDS 카탈로그를 열 때는 주소를 입력해야 합니다.</string>

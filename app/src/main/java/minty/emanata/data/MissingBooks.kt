@@ -21,10 +21,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * "Forget missing books": finds the books [library] keeps data for that no reachable
  * location holds any more. Every location is walked for archives and PDFs; a file the
  * [BookIds] index knows at its size and time costs no read, and an unknown one is hashed
- * only when its size is that of a book still missing (a Book ID holds its file's size).
+ * only when its size is that of a book still missing (a Book ID holds its file's size), or
+ * when such a book's size is not known.
  * Books not found so are looked for where last seen ([lanes] at a time, as are the unknown
- * files hashed): loose images, books in hidden folders or outside every location, and books
- * whose size is not known. A book found anywhere reachable notes where ([Library.seenAll]);
+ * files hashed): loose images, and books in hidden folders or outside every location. A book found anywhere reachable notes where ([Library.seenAll]);
  * one last seen in a location that cannot be reached now (a share offline, storage not
  * mounted, a listing that failed, one that went away meanwhile, the device and its drives while the app may not see their
  * files, [seesFiles]) is left be, the location named in [Result.skipped].
@@ -136,12 +136,17 @@ class MissingBooks(
             (s.location != BookLocation.DEVICE && s.location !in reached && !isRemovedShare(s.location))
 
         // Looked at where last seen: loose images, books outside every location or where the
-        // walk did not go (hidden folders), and books whose size is not known.
+        // walk did not go (hidden folders).
         val atSeen = (wanted - foundAt.keys).filter { id -> seen[id]?.let { !skipped(it) } == true }
-        // Unknown files of the size of a book still missing may be it.
+        // Unknown files of the size of a book still missing may be it; any may be, where its size is not known.
         val sizes = library.sizes() + BookIds.sizesOf(wanted)
-        fun sizesLeft() = (wanted - foundAt.keys).mapNotNullTo(HashSet()) { sizes[it] }
-        val maybe = sizesLeft().let { left -> unknown.filter { it.size in left } }
+        fun maybe(): List<Entry> {
+            val left = wanted - foundAt.keys
+            if (left.any { id -> id !in sizes && seen[id]?.let { FolderReads.isLooseImage(it.path) } != true }) return unknown
+            val known = left.mapNotNullTo(HashSet()) { sizes[it] }
+            return unknown.filter { it.size in known }
+        }
+        val maybe = maybe()
         val checking = atSeen.size + maybe.size
         var checked = 0
         fun step(n: Int = 1) {
@@ -171,8 +176,7 @@ class MissingBooks(
                     }
                     step()
                 }
-                val left = sizesLeft()
-                val files = maybe.filter { it.size in left }
+                val files = maybe()
                 step(maybe.size - files.size)
                 val all = AtomicBoolean(foundAt.keys.containsAll(wanted))
                 val ids = files.map { e -> pool.submit(Callable { if (all.get()) null else BookIds.find(Remotes.file(e.path)) }) }
@@ -210,7 +214,7 @@ class MissingBooks(
             }
             val why = when {
                 id in changed -> Why.CHANGED
-                id in unsure || sizes[id]?.let { it in unread } == true || links.any { s.path.startsWith("$it/") } -> Why.UNREAD
+                id in unsure || (sizes[id]?.let { it in unread } ?: unread.isNotEmpty()) || links.any { s.path.startsWith("$it/") } -> Why.UNREAD
                 else -> Why.GONE
             }
             missing += Missing(id, s, kept.getValue(id), why)

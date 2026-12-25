@@ -1001,6 +1001,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun followLibrary() {
         if (Library.generation != libraryGeneration) {
             libraryGeneration = Library.generation
+            readerAi.refresh()
             if (source != null || openJob?.isActive == true) reopen()
         }
         if (source != null) {

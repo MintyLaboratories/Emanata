@@ -26,8 +26,6 @@ import java.util.concurrent.ConcurrentHashMap
  * and the device is online. Touched on the main thread only.
  */
 object SiteIconViews {
-    private const val DIR = "site-icons"
-
     /** Icons read or fetched, by origin. */
     private val bitmaps = HashMap<String, Bitmap>()
 
@@ -41,7 +39,7 @@ object SiteIconViews {
     private val waiting = HashMap<String, MutableList<Waiter>>()
 
     /** The folder icons are kept in. */
-    fun dir(context: Context): File = File(context.filesDir, DIR)
+    fun dir(context: Context): File = SiteIcons.dirIn(context.filesDir)
 
     /** [site]'s icon as read so far: its own, else a letter icon. */
     fun drawable(context: Context, site: SearchSite): Drawable =

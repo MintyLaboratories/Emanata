@@ -10,6 +10,7 @@ import minty.emanata.net.FileEnds
 import minty.emanata.net.Listings
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.Remotes
+import minty.emanata.net.SiteIcons
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageSeams
@@ -23,7 +24,7 @@ import java.io.File
 /**
  * What the app keeps that it can make again ("Clear cache"): covers, page previews, pages
  * processed by AI, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share
- * listings, online catalogs' covers, copies of nested archives, finished pages of books being upscaled, work files of conversions the app was stopped in and what the similar-books search read of books. Library data (favorites, read marks, history,
+ * listings, online catalogs' covers, copies of nested archives, finished pages of books being upscaled, work files of conversions the app was stopped in, what the similar-books search read of books and search sites' icons. Library data (favorites, read marks, history,
  * bookmarks, hidden pages, books' own settings) is never part of it, nor is where the index
  * found the books it is kept for: deleting one copy of such a book asks for the others.
  */
@@ -42,7 +43,8 @@ object BookCaches {
         Listings.dirIn(cacheDir),
         CatalogThumbs.dirIn(cacheDir),
         NestedArchives.dirIn(cacheDir),
-        UpscaledPages.dirIn(app)
+        UpscaledPages.dirIn(app),
+        SiteIcons.dirIn(app.filesDir)
     )
 
     /** The bytes the cache takes on disk. Blocking: walks every folder of it. */
@@ -77,6 +79,7 @@ object BookCaches {
         UpscaledPages.clear(UpscaledPages.dirIn(app))
         Compactor.clearLeft(app)
         SimilarStore.of(cacheDir).clear()
+        SiteIcons.dirIn(app.filesDir).deleteRecursively()
     }
 
     /**

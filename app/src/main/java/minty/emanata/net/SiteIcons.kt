@@ -42,6 +42,7 @@ object SiteIcons {
     /** Icon links tried from a home page. */
     private const val MAX_LINKS = 3
 
+    private const val DIR = "site-icons"
     private const val ICON = ".icon"
     private const val NONE = ".none"
 
@@ -68,6 +69,9 @@ object SiteIcons {
 
     /** Longest key kept readable; a longer one ends in a hash of the origin. */
     private const val MAX_KEY = 120
+
+    /** The folder icons are kept in. */
+    fun dirIn(filesDir: File): File = File(filesDir, DIR)
 
     /**
      * The file name of [origin]'s icon in the folder, without its ending: `scheme://host:port`

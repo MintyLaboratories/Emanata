@@ -2506,8 +2506,8 @@ class PageAdapter(
 
     /**
      * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) keeps its end where
-     * it is, so the pages below it, being read, stay put; filling the list, it ends at the list's end, so it
-     * is still the one on screen. One reached from the page before keeps its top, so none of it is skipped.
+     * it is, so the pages below it, being read, stay put; filling the list, it keeps its top, or once too short
+     * to fill it from there, ends at the list's end. One reached from the page before keeps its top, so none of it is skipped.
      */
     private fun keepEnd(holder: PageHolder, height: Int) {
         val list = recycler ?: return
@@ -2515,6 +2515,7 @@ class PageAdapter(
         val position = holder.bindingAdapterPosition
         if (position == RecyclerView.NO_POSITION || !item.isAttachedToWindow || item.height == height) return
         if (!holder.fromAbove || item.top >= 0 || item.bottom <= 0) return
+        if (item.bottom >= list.height && item.top + height >= list.height) return
         (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom.coerceAtMost(list.height) - height)
     }
 

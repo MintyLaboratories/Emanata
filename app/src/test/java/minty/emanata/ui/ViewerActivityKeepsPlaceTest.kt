@@ -354,6 +354,24 @@ class ViewerActivityKeepsPlaceTest {
     }
 
     @Test
+    fun aPageScrolledScreensUpIntoStaysThereAsItLoads() {
+        strips()
+        // 4480 px tall, but laid out as tall as the first page, 5120 px, until they load.
+        val viewer = launch(book("a.cbz", listOf(1600) + List(9) { 1400 }), page = 8)
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val strip = viewer.strip()
+        while (strip.getChildAt(0).let { it.height != 5120 || it.top < -600 }) strip.scrollBy(0, -20)
+        val item = strip.getChildAt(0)
+        val page = strip.getChildAdapterPosition(item)
+        val top = item.top
+        assertTrue("page $page starts above the screen: $top", top < 0)
+        slow.release()
+        viewer.settle()
+        assertEquals("page $page", top to 4480, viewer.placed()[page])
+    }
+
+    @Test
     fun aPageScrolledDownIntoLoadsWithoutSkippingAhead() {
         strips()
         prefs.preload = 2

@@ -118,6 +118,40 @@ class LibraryHistoryTest {
         assertEquals(0, item.copy(half = false).place)
     }
 
+    /** Every way a row is stored again keeps the half it was left at. */
+    @Test
+    fun theHalfLeftAtStaysWithItsBook() {
+        fun check(what: String, i: Int, page: Int) {
+            val rows = library.history()
+            assertEquals(what, page to true, rows.single { it.id == book(i).id }.let { it.page to it.half })
+            assertEquals(what, rows, stored())
+        }
+        library.addHistory(HistoryItem(book(1).path, "1.cbz", 19, 20, 1000, book(1).id, half = true))
+        assertTrue(library.lastRead()!!.half)
+        read(2)
+        read(3)
+        check("others read", 1, 19)
+        library.setHiddenPages(book(1), setOf(0), 20)
+        check("a page before it hidden", 1, 18)
+        val backup = library.exportAll()
+        library.clearLibraryData()
+        assertTrue(library.history().isEmpty())
+        library.importAll(backup)
+        check("restored", 1, 18)
+        library.carryOver(book(1).id, book(4), IntArray(20) { it - 1 }, 19)
+        check("rebuilt without it", 4, 18)
+        library.addHistory(HistoryItem(book(5).path, "5.cbz", 3, 19, 1000, book(5).id))
+        library.carryOver(book(4).id, book(5), IntArray(19) { it }, 19, merge = true)
+        check("joined with one read less", 5, 18)
+        library.addHistory(HistoryItem(book(6).path, "6.cbz", 18, 19, 1000, book(6).id))
+        library.carryOver(book(5).id, book(6), IntArray(19) { it }, 19, merge = true)
+        assertFalse("joined with one read to its end", library.historyFor(book(6).id)!!.half)
+        library.addHistory(HistoryItem(book(7).path, "7.cbz", 9, 10, 1000, book(7).id, half = true))
+        library.setPageCounts(book(7).id, PageCounts(file = 8, online = 10, out = setOf(0, 1)))
+        library.countPages(book(7).id, 8)
+        check("in its file", 7, 7)
+    }
+
     @Test
     fun theListGivenIsTheCallersOwn() {
         read(1)

@@ -300,7 +300,8 @@ class BookAdapter(
         items.clear()
         items.addAll(list)
         shownCovers.clear()
-        list.mapTo(shownCovers) { (it as? BookEntry)?.let(::coverId) }
+        val ids = CoverIds()
+        list.mapTo(shownCovers) { (it as? BookEntry)?.let(ids::of) }
         val same = RowChanges.sameRows(old, list)
         if (!same) onRowsMoved()
         if (redrawAll || !same) {
@@ -328,13 +329,23 @@ class BookAdapter(
     /** Pages hidden in each book, as covers skip them ([Thumbs.hiddenTag]). */
     var hiddenPages: () -> Library.Hidden = { Library.Hidden(emptyMap(), emptyMap(), emptyMap()) }
 
-    /**
-     * Everything the cover of [item] is made from: two entries with the same id show the same
-     * cover.
-     */
-    private fun coverId(item: BookEntry): String =
-        "${item.path}|${item.size}|${item.lastModified}|${item.isDir}|${item.type}|" +
-            "${item.bookmarkPage}${Thumbs.hiddenTag(item, hiddenPages())}|${prefs.coverStyleKey()}|${NameCharset.forBook(item.id, prefs.charset)}|${prefs.thumbnails}|${Remotes.thumbnails(item.path)}|$firstLayerOnly"
+    private fun coverId(item: BookEntry): String = CoverIds().of(item)
+
+    /** What the covers of all rows go by, read once for a whole list. */
+    private inner class CoverIds {
+        private val hidden = hiddenPages()
+        private val style = prefs.coverStyleKey()
+        private val charset = prefs.charset
+        private val thumbnails = prefs.thumbnails
+
+        /**
+         * Everything the cover of [item] is made from: two entries with the same id show the same
+         * cover.
+         */
+        fun of(item: BookEntry): String =
+            "${item.path}|${item.size}|${item.lastModified}|${item.isDir}|${item.type}|" +
+                "${item.bookmarkPage}${Thumbs.hiddenTag(item, hidden)}|$style|${NameCharset.forBook(item.id, charset)}|$thumbnails|${Remotes.thumbnails(item.path)}|$firstLayerOnly"
+    }
 
     init {
         setHasStableIds(true)

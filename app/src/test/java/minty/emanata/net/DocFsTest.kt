@@ -273,6 +273,30 @@ class DocFsTest {
         assertTrue(File(dir, "Series/002.cbz").delete())
     }
 
+    /** Also after a restart: what is kept shows while the app is away. */
+    @Test
+    fun whatIsKeptOfAFolderOutlivesOneListedInPart() {
+        val kept = tmp.newFolder("listings")
+        fun start() = Remotes.serve(listOf(docs()), listingsDir = kept) { Remotes.connect(it) }.also { Remotes.answerMs = 50 }
+        val both = setOf("001.cbz", "002.cbz")
+        start()
+        names("/net/d1/Series")
+        provider.loading = Int.MAX_VALUE
+        provider.loadingShows = 0
+        val nothing = failureOf { Remotes.list("/net/d1/Series") }
+        assertEquals(RemoteException.Reason.UNREACHABLE to true, nothing.reason to nothing.oneFile)
+        assertEquals(both, Remotes.cachedNames("/net/d1/Series"))
+        provider.loadingShows = 1
+        assertEquals(listOf("001.cbz"), names("/net/d1/Series"))
+        assertEquals(both, Remotes.cachedNames("/net/d1/Series"))
+        start()
+        assertEquals(both, Remotes.cachedNames("/net/d1/Series"))
+        provider.loading = 0
+        assertTrue(File(dir, "Series/002.cbz").delete())
+        assertEquals(listOf("001.cbz"), names("/net/d1/Series"))
+        assertEquals(setOf("001.cbz"), Remotes.cachedNames("/net/d1/Series"))
+    }
+
     private fun failureOf(block: () -> Unit): RemoteException = assertThrows(RemoteException::class.java) { block() }
 
     /** Its id is asked for first, and the system's own storage fails on that as on a wrong one. */

@@ -310,26 +310,35 @@ object Remotes {
         if (path !in stats) stats[path] = stat
     }
 
+    /** The name of the folder at [path] as shown: a share's root by the share's. */
+    private fun shownName(path: String): String = if (isRoot(path)) share(idOf(path)!!)?.name.orEmpty() else path.substringAfterLast('/')
+
     private fun isRoot(path: String) = isRemote(path) && relOf(path).isEmpty()
 
     /**
      * The entries of the folder at [path], their stats remembered; names no file can
      * have (empty, `.`, `..`, or holding `/`, `\` or NUL) are left out. Throws when
-     * the share fails. [unread] hears the names left out, and those of entries the server tells nothing of:
-     * with any, the listing does not tell what is gone ([listedAt]).
+     * the share fails, or gives nothing of a folder it can't list whole. [unread] hears the names left out,
+     * and those of entries the server tells nothing of, the folder's own for one without a name and for a
+     * folder that did not come whole: with any, the listing does not tell what is gone ([listedAt]). Of a
+     * folder that did not come whole, what was listed before is kept beside what came ([cachedList]).
      */
     fun list(path: String, unread: ((name: String) -> Unit)? = null): List<RemoteFile> {
         val base = path.trimEnd('/')
         var whole = true
+        var cut = false
         val leftOut = { name: String ->
             whole = false
-            unread?.invoke(name)
+            if (name == RemoteFs.ITSELF) cut = true
+            unread?.invoke(if (name.isEmpty() || name == RemoteFs.ITSELF) shownName(base) else name)
             Unit
         }
         val all = Timing.span("share list") { call(path) { fs -> asked { fs.list(relOf(path), leftOut) } } }
+        if (cut && all.isEmpty()) throw RemoteException(RemoteException.Reason.UNREACHABLE, "Not listed: $path", oneFile = true)
         val (found, unnamed) = all.partition { isName(it.name) }
-        for (e in unnamed) if (e.name.isNotEmpty() && e.name != "." && e.name != "..") leftOut(e.name)
-        listings.put(base, found)
+        for (e in unnamed) if (e.name != "." && e.name != "..") leftOut(e.name)
+        val names = if (cut) found.mapTo(HashSet()) { it.name } else emptySet()
+        listings.put(base, if (cut) found + listings.get(base).orEmpty().filter { it.name !in names } else found)
         synchronized(this) { if (whole) listedAt[base] = clock() else listedAt -= base }
         return filesOf(base, found, fresh = true)
     }

@@ -207,7 +207,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - It is read-only: rename, delete, move and New folder say so. Its books and folders can be copied out.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
 - A `/` or `\` in a name, which some cloud drives allow, shows as `_`. Of two items with one name, only the first shows.
-- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is. So is one the app says it could not list whole. A book not among what came does not count as missing.
+- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is. So is one the app says it could not list whole. One of which nothing came fails to open, and what was listed before stays kept. A book not among what came does not count as missing.
 - One folder or file the app refuses or fails to give fails alone; the rest stays readable.
 - Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.

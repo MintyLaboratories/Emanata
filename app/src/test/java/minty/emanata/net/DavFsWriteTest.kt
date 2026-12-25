@@ -2,6 +2,7 @@ package minty.emanata.net
 
 import minty.emanata.data.PresenceCheck
 import minty.emanata.files.FileProblem
+import minty.emanata.files.ShareSpace
 import minty.emanata.files.Transfer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -176,6 +177,7 @@ class DavFsWriteTest {
             server.unread.clear()
             server.cutsShort = true
             assertEquals("Series", refused(move = false))
+            assertEquals("Share D", assertThrows(FileProblem::class.java) { ShareSpace.wholeOf("/net/d1") }.name)
             server.cutsShort = false
             // One the server says is gone holds up nothing.
             File(dir, "Series/003.cbz").writeBytes(ByteArray(10))

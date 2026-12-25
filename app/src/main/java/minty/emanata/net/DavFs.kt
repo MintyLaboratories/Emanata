@@ -77,13 +77,14 @@ class DavFs(
 
     override fun list(path: String): List<RemoteStat> = list(path) {}
 
-    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is, by the folder's own name. */
+    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is. */
     override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val url = urlOf(path, folder = true)
-        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
-            if (status !in GONE) unread(hrefSegments(href).lastOrNull() ?: share.name)
-        }
         val base = segmentsOf(url)
+        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
+            val of = hrefSegments(href)
+            if (status !in GONE) unread(if (of.isEmpty() || of == base) RemoteFs.ITSELF else of.last())
+        }
         val self = entries.indexOfFirst { hrefSegments(it.href) == base }.takeIf { it >= 0 } ?: 0
         return entries.withIndex().mapNotNull { (i, e) ->
             if (i == self) return@mapNotNull null

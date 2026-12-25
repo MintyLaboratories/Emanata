@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
  * share is read: paths are names below the [tree]'s top, found by listing each folder
  * on the way, the ids the serving app gave them remembered. A folder the app still
  * loads (a cloud folder) is waited for up to [answerMs], then listed as it is, what it lacks
- * not taken to be gone; nor is what the app says it failed to list. A file
+ * not taken to be gone; nor is what the app says it failed to list, or lists without an id. A file
  * the app hands over as a plain file is read at any position; one handed over as a
  * pipe is read front to back ([seekable] false), and one whose size the app does not tell
  * either only as it comes ([stream]). Read-only; its free space is unknown.
@@ -50,8 +50,8 @@ class DocFs(
     /** One entry of a folder: its stat and the id the serving app gave it. */
     private class Row(val id: String, val stat: RemoteStat)
 
-    /** The entries of one folder: [rows]; [unread] names those left out; not [whole] when the app told of a part only, [failed] when it said it could not list it. */
-    private class Folder(val rows: List<Row>, val unread: List<String>, val whole: Boolean, val failed: Boolean) {
+    /** The entries of one folder: [rows]; [unread] names those left out, empty for one without a name; not [whole] when the app told of a part only, or could not list it. */
+    private class Folder(val rows: List<Row>, val unread: List<String>, val whole: Boolean) {
         fun named(name: String): Row? = rows.firstOrNull { it.stat.name == name }
     }
 
@@ -60,9 +60,8 @@ class DocFs(
     /** [unread] hears each entry of a name taken already, and the folder's own name when it did not come whole. */
     override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val folder = guard { folderAt(path) } ?: throw RemoteException(RemoteException.Reason.MISSING, "No folder at $path")
-        if (folder.failed && folder.rows.isEmpty()) throw failing("The serving app could not list $path")
         folder.unread.forEach(unread)
-        if (!folder.whole) unread(nameOf(path).ifEmpty { rootId })
+        if (!folder.whole) unread(RemoteFs.ITSELF)
         return folder.rows.map { it.stat }
     }
 
@@ -184,7 +183,7 @@ class DocFs(
                     })
                 }
                 val failed = it.extras?.getString(DocumentsContract.EXTRA_ERROR) != null
-                val folder = read(it, whole = !loading && !failed, failed = failed)
+                val folder = read(it, whole = !loading && !failed)
                 if (!loading) return folder
                 val left = deadline - System.nanoTime() / 1_000_000
                 if (left <= 0 || !changed.await(left, TimeUnit.MILLISECONDS)) return folder
@@ -196,7 +195,7 @@ class DocFs(
      * The rows of [cursor], the first of each name only (an app may give two entries one name), a `/`
      * or `\` in a name, which no path can hold, read as `_`. A size of 0 may stand for one not told.
      */
-    private fun read(cursor: Cursor, whole: Boolean, failed: Boolean): Folder {
+    private fun read(cursor: Cursor, whole: Boolean): Folder {
         val out = ArrayList<Row>(cursor.count)
         val unread = ArrayList<String>()
         val seen = HashSet<String>()
@@ -218,7 +217,7 @@ class DocFs(
             val modified = if (modifiedAt < 0 || cursor.isNull(modifiedAt)) 0L else cursor.getLong(modifiedAt)
             out += Row(id, RemoteStat(name, dir, if (dir) 0L else size, modified, 0L))
         }
-        return Folder(out, unread, whole, failed)
+        return Folder(out, unread, whole)
     }
 
     /** Keeps the ids in [folder], at [path]; those of what went by a name that is gone, or another item's now, are forgotten. */

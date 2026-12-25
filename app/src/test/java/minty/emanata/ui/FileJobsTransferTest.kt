@@ -99,6 +99,28 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         }
     }
 
+    /** Items its share lists without telling what they are, as a server does of files it can't read. */
+    @Test
+    fun aFolderIsCopiedWithoutWhatItsShareDoesNotTellOf() {
+        val series = Transfer.child(folder("Library", true), "Series")
+        for ((i, name) in listOf("01.cbz", "02.cbz", "Extras/03.cbz", "Extras/04.cbz").withIndex()) write(series, name, i)
+        val other = write(folder("Library", true), "Other.cbz", 9)
+        fake.untold += listOf("02.cbz", "04.cbz")
+        val near = folder("Near", false)
+        val items = listOf(FileClipboard.Item(series, true), FileClipboard.Item(other, false))
+        val asked = FileJobs.WaitingDeletes.ask()
+        val outcome = jobs.transfer(FileClipboard.Clip(items, move = false), near, items.map { FileJobs.Plan(it, it.name) }, Heard()) as FileWork.Outcome.Done
+        assertEquals(2 to listOf("02.cbz", "04.cbz"), outcome.count to outcome.missing)
+        assertEquals(setOf("01.cbz", "Extras/03.cbz"), File(near, "Series").walk().filter { it.isFile }.map { it.relativeTo(File(near, "Series")).invariantSeparatorsPath }.toSet())
+        // A delete waiting behind it leaves the original, all there is of those.
+        assertEquals(FileProblem.Kind.KEPT, FileJobs.WaitingDeletes.keeps(asked, series))
+        assertNull(FileJobs.WaitingDeletes.keeps(asked, other))
+        FileJobs.WaitingDeletes.done(asked)
+        assertTrue(pasted(series, folder("Moved", false), move = true, replace = false) is FileWork.Outcome.Failed)
+        assertTrue(at("$series/01.cbz").isFile)
+        FileClipboard.clear()
+    }
+
     @Test
     fun aFolderIsListedOnceForAllTheBooksReplacedInIt() {
         val shelf = folder("Shelf", remote = true)

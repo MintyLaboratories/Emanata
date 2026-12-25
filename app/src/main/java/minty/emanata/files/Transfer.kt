@@ -23,7 +23,7 @@ import java.util.concurrent.CancellationException
  * found to hold its own copy under way fails.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
  * even around the folder itself. A folder holding anything its share lists without telling what it is
- * fails before anything is made. [progress] hears bytes done of the total, reading back
+ * fails before anything is made; a plain copy that replaces nothing goes without what can be named ([Result.missing]). [progress] hears bytes done of the total, reading back
  * included; [alive] going false cancels at the next piece.
  */
 class Transfer(
@@ -45,6 +45,7 @@ class Transfer(
      * there: the files [changed] since they were copied (their names), or, when [undeleted], files as
      * they were copied. [gone] holds the paths it did delete then, a folder's alone for all in it.
      * [copied] holds what was copied by its path at the source, each as it was then; none for a rename.
+     * [missing] names what the copy lacks, as its share did not tell what it is.
      */
     data class Result(
         val path: String,
@@ -52,7 +53,8 @@ class Transfer(
         val changed: List<String> = emptyList(),
         val undeleted: Boolean = false,
         val gone: List<String> = emptyList(),
-        val copied: Map<String, Node> = emptyMap()
+        val copied: Map<String, Node> = emptyMap(),
+        val missing: List<String> = emptyList()
     )
 
     private var done = 0L
@@ -60,6 +62,9 @@ class Transfer(
 
     /** The source's files and folders copied so far, each as it was then, by path, folders before what they hold. */
     private val copied = LinkedHashMap<String, Node>()
+
+    /** The names of what the folders copied so far lack, as the source's share does not tell of it; null where any of that fails the transfer. */
+    private var missing: ArrayList<String>? = null
 
     /** The side name the copy is made under. */
     private var copy = ""
@@ -104,7 +109,9 @@ class Transfer(
             stoppable(true)
         }
 
-        total = bytesOf(from, source, node, whole = true) { path ->
+        // A move deletes the source for its copy, and what is replaced may hold what the copy would lack.
+        if (!move && existing == null) missing = ArrayList()
+        total = bytesOf(from, source, node, list = { inside(from, it) }) { path ->
             checkAlive()
             // Those inside a folder too: known before anything is copied.
             if (path != source) to.checkName(child(target, nameOf(path)))
@@ -116,6 +123,8 @@ class Transfer(
         try {
             copyTree(from, source, node, to, part, verify = move)
             checkAlive()
+            // Nothing else was there to copy.
+            if (firstFile == null) missing?.firstOrNull()?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
         } catch (e: Throwable) {
             discard(to, part)
             throw e
@@ -125,7 +134,7 @@ class Transfer(
             return placingCopy {
                 placed = true
                 commit(to, part, targetDir, name, existing != null, over) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
-                if (move) removeCopied(from, target) else Result(target, copied = copied)
+                if (move) removeCopied(from, target) else Result(target, copied = copied, missing = missing.orEmpty())
             }!!
         } finally {
             if (!placed) discard(to, part)
@@ -308,6 +317,12 @@ class Transfer(
         }
     }
 
+    /** What folder [path] holds; what its share does not tell of is [noted] as [missing], or fails the transfer. */
+    private fun inside(space: FileSpace, path: String, noted: Boolean = false): List<Node> {
+        val lacks = missing ?: return space.listWhole(path)
+        return space.listWhole(path) { name -> if (noted) lacks += name }
+    }
+
     private fun copyTree(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean) {
         checkAlive()
         if (from.isLink(source, node)) return
@@ -318,7 +333,7 @@ class Transfer(
         }
         to.mkdir(target)
         copied[source] = node
-        val inside = from.listWhole(source)
+        val inside = inside(from, source, noted = true)
         // It would be copied into itself without end.
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
         for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
@@ -452,13 +467,15 @@ class Transfer(
         /**
          * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one
          * whose size is not known as [unsized] tells of its path; [each] hears the path of every item copied.
-         * With [whole], fails for a folder that cannot be copied whole ([FileSpace.listWhole]).
+         * [list] gives what a folder holds.
          */
-        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, whole: Boolean = false, each: (String) -> Unit = {}): Long {
+        fun bytesOf(
+            space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, list: (String) -> List<Node> = space::list, each: (String) -> Unit = {}
+        ): Long {
             if (space.isLink(path, node)) return 0
             each(path)
             if (!node.isDirectory) return if (node.size >= 0) node.size else unsized(path)
-            return (if (whole) space.listWhole(path) else space.list(path)).sumOf { bytesOf(space, child(path, it.name), it, unsized, whole, each) }
+            return list(path).sumOf { bytesOf(space, child(path, it.name), it, unsized, list, each) }
         }
 
         /** How old a side name is before [sweep] takes it for left behind: another device may be at work. */

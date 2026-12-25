@@ -951,7 +951,7 @@
     <string name="file_bad_name_any">The share can\'t hold that name</string>
     <!-- %1$s: a page or other file inside a book. -->
     <string name="file_broken">%1$s is damaged</string>
-    <!-- %1$s: a file or folder. No reason is known, here and in the three below. -->
+    <!-- %1$s: a file or folder; also several, as a list, for file_not_read. No reason is known, here and in the three below. -->
     <string name="file_not_read">%1$s couldn\'t be read</string>
     <string name="file_not_made">%1$s couldn\'t be made</string>
     <string name="file_not_renamed">%1$s couldn\'t be renamed</string>

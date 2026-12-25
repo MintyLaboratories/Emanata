@@ -183,7 +183,7 @@ internal class FileWorld(val base: File) {
 
         override fun list(path: String): List<Node> = step("list $path") { DeviceSpace.list(path) }
 
-        override fun listWhole(path: String): List<Node> = list(path)
+        override fun listWhole(path: String, missing: ((name: String) -> Unit)?): List<Node> = list(path)
 
         override fun mkdir(path: String) = step("mkdir $path") { if (full) throw IOException(NO_ROOM) else DeviceSpace.mkdir(path) }
 

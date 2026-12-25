@@ -688,7 +688,7 @@ class TransferTest {
         val links = object : FileSpace by DeviceSpace {
             override fun list(path: String) = DeviceSpace.list(path).map { if (it.name == "Elsewhere") it.copy(isLink = true) else it }
 
-            override fun listWhole(path: String) = list(path)
+            override fun listWhole(path: String, missing: ((String) -> Unit)?) = list(path)
 
             override fun stat(path: String) = DeviceSpace.stat(path)?.let { if (it.name == "Elsewhere") it.copy(isLink = true) else it }
         }

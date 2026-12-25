@@ -448,10 +448,14 @@ class DocFsTest {
         assertArrayEquals(book, Remotes.readBytes("/net/d1/Series/No. 1_2.cbz"))
     }
 
-    /** Only one of two files of one name can be read: a copy would lack the other, or the rest of what is still loading. */
+    /** Only one of two files of one name can be read: a copy names the other; what has no name, or is still loading, it could not. */
     @Test
-    fun aFolderNotReadWholeIsNotCopied() {
+    fun aFolderNotReadWholeIsCopiedOnlyWhereWhatItLacksCanBeNamed() {
         val copies = tmp.newFolder("Copies")
+        fun lacking(): Pair<List<String>, List<String>> {
+            val result = Transfer().run("/net/d1/Series", copies.path, "Series", move = false, replace = false)
+            return (File(copies, "Series").list()!!.sorted() to result.missing).also { File(copies, "Series").deleteRecursively() }
+        }
         fun refused(): String {
             val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/d1/Series", copies.path, "Series", move = false, replace = false) }
             assertEquals(FileProblem.Kind.NOT_READ, e.kind)
@@ -459,7 +463,7 @@ class DocFsTest {
             return e.name
         }
         provider.shown = { if (it.isFile) "Same.cbz" else it.name }
-        assertEquals("Same.cbz", refused())
+        assertEquals(listOf("Same.cbz") to listOf("Same.cbz"), lacking())
         // One without a name is told of by its folder's.
         for (none in listOf(null, "")) {
             provider.shown = { if (it.name == "002.cbz") none else it.name }
@@ -469,7 +473,7 @@ class DocFsTest {
         }
         provider.shown = { it.name }
         provider.withoutId += "002.cbz"
-        assertEquals("002.cbz", refused())
+        assertEquals(listOf("001.cbz") to listOf("002.cbz"), lacking())
         assertEquals(Presence.UNREACHABLE, PresenceCheck.live { true }.stat("/net/d1/Series/002.cbz").presence)
         provider.withoutId.clear()
         provider.error = "Offline"

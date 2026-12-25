@@ -27,10 +27,20 @@ import android.view.WindowManager
 import android.view.inspector.WindowInspector
 import android.widget.AbsListView
 import android.widget.Checkable
+import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.RadioButton
 import android.widget.TextView
+import androidx.fragment.app.DialogFragment
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.slider.Slider
+import com.google.android.material.textfield.TextInputLayout
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import minty.emanata.R
@@ -797,6 +807,14 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
         private val dialog = title()
         private val words = roots().flatMap(::all).filterIsInstance<EditText>().filter { idName(it) in typed }.associate { idName(it) to it.text.toString() }
         private val checks = roots().lastOrNull().takeIf { dialog != null }?.let(::all).orEmpty().filter { it is Checkable && it.id != View.NO_ID }.map { idName(it) + " " + spoken(it) to (it as Checkable).isChecked }.toMap()
+
+        /** The sets of chips with all of them on, by their names: a filter that lets all through is none. */
+        private val full = roots().lastOrNull()?.let(::all).orEmpty().filterIsInstance<ChipGroup>().map { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<Chip>() }
+            .filter { chips -> chips.size > 1 && chips.all { it.isChecked } }.flatten().map { idName(it) + " " + spoken(it) }.toSet()
+
+        /** The dialogs that come back by themselves, and the text naming one the app opens again. */
+        private val held = dialogs((front.activity as? FragmentActivity)?.supportFragmentManager)
+        private val kept = KEPT.firstOrNull { front.activity!!.getString(it) == dialog && roots().none { r -> r.findViewById<View>(R.id.picker_list) != null } }
         private val library = (front.activity as? ListActivity)?.let { a ->
             fun of(name: String) = ListActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(a)
             listOf(of("mode"), of("currentDir")?.toString(), a.selection.keys.toSet())
@@ -808,15 +826,23 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
         /** Checks that this place, kept from before [act], shows now. */
         fun compare(act: String) {
             val now = Place()
-            if (dialog != null && now.dialog == dialog) for ((name, on) in checks) now.checks[name]?.let { if (it != on) breaks("$act: another choice in a dialog") { "'$name' in [$dialog] was ${if (on) "on" else "off"}" } }
+            if (dialog != null && now.dialog == dialog) for ((name, on) in checks) now.checks[name]?.let { if (it != on && name !in full) breaks("$act: another choice in a dialog") { "'$name' in [$dialog] was ${if (on) "on" else "off"}" } }
             if (now.type != type) return breaks("$act: another screen") { "$type -> ${now.type}" }
             val name = type.simpleName
+            for (kind in now.held) count("$act keeps $kind")
+            for (lost in held - now.held.toSet()) breaks("$act: $lost closed") { "[$dialog] in $name -> [${now.dialog}]" }
+            if (kept != null && now.kept != kept) breaks("$act: a dialog closed in $name") { "[$dialog] -> [${now.dialog}]" }
             for ((field, text) in words) if (now.words[field] != text && text.isNotEmpty() && (text.toIntOrNull() == null || now.words[field]?.toIntOrNull() != text.toInt())) breaks("$act: typed text lost in $field") { "'$text' in [$dialog] -> '${now.words[field]}' in [${now.dialog}]" }
             if (now.library != library) breaks("$act: another place in the library") { "$library -> ${now.library}" }
             if (dialog != null && now.dialog == null) count("$act closes $name [$dialog]")
             if (act == "LANGUAGE") return
             if (scrolled && rows.isNotEmpty() && now.rows.isNotEmpty() && rows.none { it in now.rows }) breaks("$act: scrolled away in $name") { "$rows -> ${now.rows}" }
         }
+    }
+
+    /** The kinds of dialogs shown that [manager] or a fragment in it holds. */
+    private fun dialogs(manager: FragmentManager?): List<String> = manager?.fragments.orEmpty().flatMap { f ->
+        listOfNotNull((f as? DialogFragment)?.takeIf { it.dialog?.isShowing == true }?.javaClass?.simpleName) + if (f.host != null) dialogs(f.childFragmentManager) else emptyList()
     }
 
     /**
@@ -848,34 +874,80 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
             if (v.isClickable && v.isEnabled && visible(v) != null) named(v)
         }
         val was = tapped
-        // The same tap again may change nothing more: an empty form refused, all selected.
-        val again = !tappedHere.add("$where $tappedName")
+        // The same tap again may change nothing more: an empty form refused, all selected. A box always turns.
+        val again = !tappedHere.add("$where $tappedName") && was?.let(::turnsOff) != true
         if (was != null && step != null && !again && !settled(was) && picture() == before) {
             breaks("does nothing: ${idName(was)} in ${front.type.simpleName}") { step.what.orEmpty() + " in " + told() }
         }
     }
 
     /** A tap on [v] may leave all as it is: what is chosen already, a field with the cursor, a text to select from, a slider's row, the reader at its book's end, all selected before, what is asked again and fails at once, what only keeps taps from what is under it, a picture turned. */
-    private fun settled(v: View): Boolean =
-        v is Checkable && v.isChecked || v.isSelected || v.isActivated || v is EditText || v is TextView && v.isTextSelectable || v.findViewById<View>(androidx.preference.R.id.seekbar) != null ||
+    private fun settled(v: View): Boolean = refused(v) ||
+        v is Checkable && v.isChecked && !turnsOff(v) || atMiddle(v) || v.isSelected || v.isActivated || v is EditText || v is TextView && v.isTextSelectable || v.findViewById<View>(androidx.preference.R.id.seekbar) != null ||
             v.id in setOf(R.id.btn_prev_page, R.id.btn_next_page, R.id.menu_select_all, R.id.catalog_retry, R.id.settings_results, R.id.crop_rotate) || front.type == ModelsActivity::class.java && v.id == R.id.action
 
+    /** True for what is refused in sight: a form that tells what is wrong with it, a view ring to be of too few or too many. */
+    private fun refused(v: View): Boolean = v.id == android.R.id.button1 && all(v.rootView).any { it is TextInputLayout && it.error != null } ||
+        v.id == R.id.toolbar_button_shown && roots().any { it.findViewById<View>(R.id.view_ring_list) != null }
+
+    /** True for a box or switch that a tap turns off again, unlike one of several to pick from. */
+    private fun turnsOff(v: View): Boolean = v is CompoundButton && v !is RadioButton && (v.parent as? ChipGroup)?.let { it.isSingleSelection || it.isSelectionRequired } != true
+
+    /** True for a slider whose value is, to a step, what a tap on its middle picks. */
+    private fun atMiddle(v: View): Boolean = v is Slider && abs(v.value - (v.valueFrom + v.valueTo) / 2) <= maxOf(v.stepSize, (v.valueTo - v.valueFrom) / 50)
+
     private fun text(v: TextView) {
-        val text = v.text?.toString() ?: return
-        PLACEHOLDER.find(text)?.let { breaks("raw placeholder in ${idName(v)}") { "'$text' in ${told()}" } }
-        if (v is EditText || visible(v) == null) return
-        if (text in untranslated()) breaks("left in English: ${idName(v)} '$text'") { "in ${LANGUAGES[language]}, ${told()}" }
+        val text = v.text?.toString().orEmpty()
+        // "Auf null" is German.
+        PLACEHOLDER.find(text)?.takeIf { it.value != "null" || LANGUAGES[language] != "de" }?.let { breaks("raw placeholder in ${idName(v)}") { "'$text' in ${told()}" } }
+        if (v is EditText || visible(v) == null || hidden(v)) return
+        if (text.isBlank()) {
+            // A badge too wide for its cover is a dot.
+            if (v !is CompoundButton && v.id != R.id.badge && v.contentDescription.isNullOrBlank() && v.hint.isNullOrBlank() && v.compoundDrawablesRelative.all { it == null }) breaks("empty text: ${idName(v)} in ${front.type.simpleName}") { told() + " under " + under(v) }
+            return
+        }
+        // Licenses and the notices of what the app is made with are in English.
+        if (front.type == AboutActivity::class.java && (v.id == android.R.id.message || v.id == R.id.notice_text)) return
+        val english = ENGLISH.getOrPut(language) { HashMap() }.getOrPut(text) { inEnglish(text).orEmpty() }
+        if (english.isNotEmpty()) breaks("left in English: $english in ${idName(v)}") { "'$text' in ${LANGUAGES[language]}, ${told()}" }
     }
 
-    /** English texts of the app that read otherwise in the language chosen. */
-    private fun untranslated(): Set<String> = ENGLISH.getOrPut(language) {
-        fun texts(tag: String): Map<Int, String> {
-            val res = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }).resources
-            return R.string::class.java.fields.associate { f -> f.getInt(null).let { it to res.getString(it) } }
+    /** The name of the app's text that [text], or a part of it, is in English though it reads otherwise in the language chosen, whatever is put into it. */
+    private fun inEnglish(text: String): String? {
+        if (language == 0) return null
+        val english = TEXTS.getOrPut(LANGUAGES[0]) { Texts(LANGUAGES[0]) }
+        val there = TEXTS.getOrPut(LANGUAGES[language]) { Texts(LANGUAGES[language]) }
+        return (text.split('\n', '·').map(String::trim) + text).filter { it.length > 2 }.firstNotNullOfOrNull { part ->
+            english.keys(part).takeIf { keys -> keys.none { english.forms[it] == there.forms[it] } && there.keys(part).isEmpty() }?.firstOrNull()
         }
-        val there = texts(LANGUAGES[language].replace("-r", "-"))
-        val words = there.values.toSet()
-        texts("en-US").filter { (id, text) -> text.length > 2 && there[id] != text && text !in words }.values.toSet()
+    }
+
+    /** The app's texts in the language of resource qualifier [tag], as written: plain ones, those of lists, and each form of those that count. */
+    private inner class Texts(tag: String) {
+        private val res = context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag.replace("-r", "-"))) }).resources
+        val forms: Map<String, List<String>> = buildMap {
+            for (f in R.string::class.java.fields) put(f.name, listOf(res.getString(f.getInt(null))))
+            for (f in R.array::class.java.fields) res.getTextArray(f.getInt(null)).forEachIndexed { i, t -> if (t != null) put("${f.name}[$i]", listOf(t.toString())) }
+            for (f in R.plurals::class.java.fields) put("${f.name}#", COUNTS.map { res.getQuantityText(f.getInt(null), it).toString() }.distinct())
+        }
+        private val whole = forms.entries.flatMap { (key, texts) -> texts.map { it to key } }.groupBy({ it.first }, { it.second })
+
+        /** Those with something put into them and a word of their own to tell them by. */
+        private val filled = forms.entries.flatMap { (key, texts) -> texts.filter { FILLED.containsMatchIn(it) && WORD.containsMatchIn(it.replace(FILLED, " ")) }.map { pattern(it, key.endsWith('#')) to key } }
+
+        /** What [text] is with anything put into it, a number at least where it is [counted]. */
+        private fun pattern(text: String, counted: Boolean): Regex {
+            val out = StringBuilder(if (counted) "(?s:(?=.*\\d))" else "")
+            var from = 0
+            for (m in FILLED.findAll(text)) {
+                out.append(Regex.escape(text.substring(from, m.range.first))).append(if (m.value == "%%") "%" else if (m.value.endsWith('d')) "[\\d\\p{Zs}.,]+" else "(?s:.+)")
+                from = m.range.last + 1
+            }
+            return Regex(out.append(Regex.escape(text.substring(from))).toString())
+        }
+
+        /** The keys of the texts [text] can be. */
+        fun keys(text: String): List<String> = whole[text] ?: filled.filter { (p, _) -> p.matches(text) }.map { it.second }
     }
 
     private fun hidden(v: View): Boolean = v.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO ||
@@ -884,8 +956,10 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
     private fun named(v: View) {
         if (hidden(v) || v.accessibilityNodeProvider != null || spoken(v).isNotBlank()) return
         if (v.id != View.NO_ID && all(v.rootView).any { it.labelFor == v.id }) return
-        breaks("no name: ${idName(v)} in ${front.type.simpleName}") { told() + " under " + generateSequence(v.parent as? View) { it.parent as? View }.take(4).map(::idName).toList() }
+        breaks("no name: ${idName(v)} in ${front.type.simpleName}") { told() + " under " + under(v) }
     }
+
+    private fun under(v: View) = generateSequence(v.parent as? View) { it.parent as? View }.take(4).map(::idName).toList()
 
     /** Back leads out of the app. */
     private fun leave() {
@@ -944,6 +1018,19 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
         /** What runs the app's coroutines off the main thread; it tells how many are at work and wait to be. */
         val POOL by lazy { (Dispatchers.Default as ExecutorCoroutineDispatcher).executor }
         val STATES = listOf("CPU = (\\d+)", "blocking = (\\d+)", "global CPU queue size = (\\d+)", "global blocking queue size = (\\d+)").map(::Regex)
-        private val ENGLISH = HashMap<Int, Set<String>>()
+
+        /** The titles of dialogs opened again with their screen as they were left. */
+        val KEPT = listOf(R.string.menu_rename, R.string.menu_new_folder, R.string.startup_resume_title, R.string.theme_save_as, R.string.theme_rename, R.string.pref_backup, R.string.search_site_edit, R.string.search_site_new)
+
+        /** What a text has put into it. */
+        val FILLED = Regex("""%%|%(\d+\$)?[-,.\d]*[a-zA-Z]|\^[1-9]""")
+        val WORD = Regex("""\p{L}{4}""")
+
+        /** Numbers that between them take every form of a text that counts. */
+        val COUNTS = listOf(0, 1, 2, 3, 5, 11, 21, 100, 1_000_000)
+        private val TEXTS = HashMap<String, Texts>()
+
+        /** The app's text a text seen is in English, by the language it showed in; empty for none. */
+        private val ENGLISH = HashMap<Int, HashMap<String, String>>()
     }
 }

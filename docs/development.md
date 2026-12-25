@@ -136,7 +136,7 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 ./gradlew :app:testDebugUnitTest --tests '*RandomScreensTest' -Demanata.screens.replay=steps.txt
 ```
 
-Plain dialogs close with their screen when it is made again; what was typed in one must come back.
+When a screen is made again, dialogs held by a `DialogFragment`, those the walk lists as opened again (`KEPT`, such as Rename), and what was typed in any must come back. The app closes its other dialogs with their screen: the search counts them as "closes" and fails for none. A replay fails too where a step's view is not there.
 
 ### Test catalog
 

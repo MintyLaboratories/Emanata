@@ -54,6 +54,7 @@ import minty.emanata.net.ShareStore
 import minty.emanata.net.SpeedMeter
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.Xxh3Port
+import minty.emanata.testing.toggleFavorite
 import minty.emanata.testing.whileNotStored
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.CacheFiles

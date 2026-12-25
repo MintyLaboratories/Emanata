@@ -19,3 +19,6 @@ fun ref(file: File): BookRef = BookRef(bookId(file), file.absolutePath)
 /** Adds [file], a folder or a book, to the favorites, or removes it. */
 fun Library.toggleFavorite(file: File): Boolean =
     if (file.isDirectory) toggleFavoriteFolder(file.absolutePath) else toggleFavorite(ref(file))
+
+/** Adds [book] to the favorites, or removes it; true when added. */
+fun Library.toggleFavorite(book: BookRef): Boolean = !isFavorite(book.id).also { setFavorite(book, !it) }

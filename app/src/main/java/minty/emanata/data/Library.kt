@@ -142,11 +142,6 @@ class Library(context: Context) {
     /** Returns true when folder [path] was added, false when it was removed. */
     fun toggleFavoriteFolder(path: String): Boolean = synchronized(LOCK) { toggle(path) }
 
-    /** Returns true when [book] was added, false when it was removed. */
-    fun toggleFavorite(book: BookRef): Boolean = synchronized(LOCK) {
-        toggle(tokenOf(book.id)).also { if (it) keep(book) }
-    }
-
     /** Makes [book] a favorite, or not, whatever it was. */
     fun setFavorite(book: BookRef, favorite: Boolean) = synchronized(LOCK) {
         val token = tokenOf(book.id)

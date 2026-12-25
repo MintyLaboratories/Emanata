@@ -3,6 +3,7 @@ package minty.emanata.data
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.testing.toggleFavorite
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

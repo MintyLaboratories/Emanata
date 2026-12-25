@@ -10,6 +10,7 @@ import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.reader.Adjustments
+import minty.emanata.testing.toggleFavorite
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

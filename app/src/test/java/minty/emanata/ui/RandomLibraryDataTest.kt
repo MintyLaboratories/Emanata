@@ -42,7 +42,6 @@ import minty.emanata.net.AesGcmBox
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
-import minty.emanata.net.Share
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.ComicInfo
@@ -243,6 +242,7 @@ internal class RandomLibraryDataTest {
         private val connections = ArrayList<FakeRemoteFs>()
         private var next = 1
         private var hours = 0L
+        private var passwords = 0
 
         private var offline = false
 
@@ -285,7 +285,7 @@ internal class RandomLibraryDataTest {
             Remotes.serve({ ShareStore(disk).all() }) { FakeRemoteFs(served).also { fs -> fs.offline = offline; connections += fs } }
             Remotes.clock = { hours * 3_600_000L }
             start()
-            put(FakeRemoteFs.share("s1", "Share"))
+            put("s1")
             model.settings = prefs.exportAll()
             scan()
             stored = model.copy()
@@ -311,9 +311,11 @@ internal class RandomLibraryDataTest {
             jobs = FileJobs(disk, library, prefs, jxl = { null }) { PageWork(FakeJxl(), FakeImages()) }
         }
 
-        private fun put(share: Share) {
+        /** Adds a share, or gives the one there another password. */
+        private fun put(id: String) {
+            val share = FakeRemoteFs.share(id, "Share").copy(password = "secret ${++passwords}")
             ShareStore(disk).put(share)
-            model.shares[share.id] = share.password
+            model.shares[id] = share.password
         }
 
         // ---------------------------------------------------------------- the made-up files
@@ -465,8 +467,7 @@ internal class RandomLibraryDataTest {
                 }
                 Op.ACCESS -> check(if (access) device.renameTo(away) else away.renameTo(device)) { "Still in use" }.also { did("access: $access") }
                 Op.SHARE_REMOVED -> removeShare(r)
-                // One anew, or the password of one that lost it.
-                Op.SHARE_ADDED -> if (!disk.full) put(FakeRemoteFs.share(model.shares.keys.singleOrNull() ?: "s${next++}", "Share"))
+                Op.SHARE_ADDED -> if (!disk.full) put(model.shares.keys.singleOrNull() ?: "s${next++}")
                 Op.EXPORT -> export(r)
                 Op.RESTORE -> backups.randomOrNull(r)?.let { restore(it, r) }
                 Op.INSTALL -> backups.lastOrNull()?.let { install(it, r) }

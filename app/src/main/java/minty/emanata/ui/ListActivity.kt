@@ -3736,7 +3736,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     private fun openCleanup(cleanupMode: String) {
-        // What it deletes changes them.
+        // What it deletes changes them, one being counted now too: the list made on return counts it again.
+        factsJob?.cancel()
         folderSizes.clear()
         val root = currentDir ?: Environment.getExternalStorageDirectory()
         startActivity(

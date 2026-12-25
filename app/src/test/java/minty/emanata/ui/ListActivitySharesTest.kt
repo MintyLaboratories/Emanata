@@ -13,6 +13,7 @@ import minty.emanata.data.Bookmark
 import android.Manifest
 import android.app.Application
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -969,6 +970,43 @@ class ListActivitySharesTest {
             awaitLeftoverWork()
             BookIds.reset()
         }
+    }
+
+    @Test
+    fun aFolderCountedAsCleanUpOpensIsCountedAgain() {
+        val book = File(tmp.root, "share/A large/Set/1.cbz").apply { parentFile!!.mkdirs() }.apply { writeBytes(ByteArray(1_000)) }
+        File(tmp.root, "share/B small/1.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(100))
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        Prefs(context).similarShares = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
+        idle()
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        val counting = java.util.concurrent.CountDownLatch(1)
+        val deleted = java.util.concurrent.CountDownLatch(1)
+        // Only a count looks into the folder's own folders.
+        fake.step = { what, done ->
+            if (done && what == "list A large/Set" && counting.count > 0) {
+                counting.countDown()
+                deleted.await()
+            }
+        }
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE).let { if (it.descending) it else it.flip() }))
+        controller.pause().stop().start().resume()
+        idleUntil("the folder being counted") { counting.count == 0L }
+        val counted = activity.factsJob!!
+        activity.invalidateOptionsMenu()
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(activity).clickMenuItem(R.id.menu_dupes)
+        assertTrue(book.delete())
+        deleted.countDown()
+        idleUntil("the count over") { counted.isCompleted }
+        controller.pause().stop().start().resume()
+        idle()
+        assertEquals(listOf("B small", "A large"), rows(activity.findViewById(R.id.recycler)).filter { it in setOf("A large", "B small") })
     }
 
     @Test

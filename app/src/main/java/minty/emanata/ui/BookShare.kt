@@ -86,7 +86,7 @@ internal class BookShare(
         coverCheck.isChecked = last.cover
         fileCheck.isChecked = last.file && !noFile
         for ((row, check) in listOf(R.id.share_title_row to titleCheck, R.id.share_cover_row to coverCheck, R.id.share_file_row to fileCheck)) {
-            view.findViewById<View>(row).setOnClickListener { if (check.isEnabled) check.toggle() }
+            view.findViewById<View>(row).setOnClickListener { check.toggle() }
         }
 
         // The row's cover stands in until the one sent is made; without one, a note says what the box sends.
@@ -145,6 +145,7 @@ internal class BookShare(
                     coverNote.setText(R.string.share_no_cover)
                     coverNote.visibility = View.VISIBLE
                     coverCheck.isEnabled = false
+                    view.findViewById<View>(R.id.share_cover_row).isEnabled = false
                     coverCheck.isChecked = false
                 }
                 update()

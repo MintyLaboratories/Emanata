@@ -1019,6 +1019,7 @@ class ListActivityFileOpsTest {
         assertFalse(dialog.check(R.id.share_file_check).isChecked)
         // Not a real book: no cover, so it cannot be picked.
         settle { !dialog.check(R.id.share_cover_check).isEnabled }
+        assertFalse(dialog.findViewById<View>(R.id.share_cover_row)!!.isEnabled)
         assertFalse(dialog.check(R.id.share_cover_check).isChecked)
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.share_cover_none)!!.visibility)
 

@@ -1216,7 +1216,9 @@ internal class RandomFileOperationsTest {
                     val told = top + path.substring(top.length).let { if (Remotes.isRemote(path)) it.replace('/', '\\') else it.replace('\\', '/') }
                     if (after.getValue(path).dir) {
                         if (library.isFavoriteFolder(told)) library.toggleFavoriteFolder(told).also { if (!library.isFavoriteFolder(path)) library.toggleFavoriteFolder(path) }
-                    } else if (before[path] == null) {
+                    } else if (before[path] == null || BookIds.last(told) != null) {
+                        // Found there by its own path too, that tells more of it.
+                        if (BookIds.last(path) != null) BookIds.removed(told)
                         library.replacePath(told, path)
                     }
                 }
@@ -1518,7 +1520,10 @@ internal class RandomFileOperationsTest {
                             // Its data goes with the new file, also from a book that stays.
                             marks.remove(was.id)?.let { mark ->
                                 if (ask.skipHidden) mark.hidden.clear()
-                                marks.getOrPut(id) { Mark() }.join(mark)
+                                val kept = marks.getOrPut(id) { Mark() }
+                                // Where both would leave no page, those hidden in the one made anew stay hidden alone.
+                                if (pagesOf(book).toSet().let { all -> all.isNotEmpty() && (hides[was.id].orEmpty() + hides[id].orEmpty()).containsAll(all) }) kept.hidden.clear()
+                                kept.join(mark)
                             }
                         }
                     }

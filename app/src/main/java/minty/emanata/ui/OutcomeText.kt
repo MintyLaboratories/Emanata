@@ -152,7 +152,7 @@ internal class OutcomeText(private val context: Context) {
         return if (kept.isEmpty()) text else context.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.listed(context))
     }
 
-    /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
+    /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, or stay as their data could not be stored, as [summary] of [kind] tells. */
     private fun withPlaces(text: String, kind: FileWork.Kind, summary: FileWork.Summary): String {
         // A reason's closing period goes after all of it.
         if (text.last() in ".。") return withPlaces(text.dropLast(1), kind, summary).asSentence(context)
@@ -160,6 +160,8 @@ internal class OutcomeText(private val context: Context) {
         val kept = summary.originalsKept
         val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
         var out = if (kept.isEmpty()) text else res.getQuantityString(left, kept.size, text, kept.size, kept.listed(context))
+        val unstored = summary.unstored
+        if (unstored.isNotEmpty()) out = res.getQuantityString(R.plurals.pack_folders_unstored, unstored.size, out, unstored.size, unstored.listed(context))
         val device = summary.onDevice ?: return out
         val folder = FolderPicker.describe(context, device.folder)
         val saved = device.files.size - device.instead

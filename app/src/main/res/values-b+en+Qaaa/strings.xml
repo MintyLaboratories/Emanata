@@ -179,6 +179,10 @@
     <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Rigging › Image processing</string>
     <string name="upscaled_nothing">Nary a page to upscale</string>
     <string name="rebuild_no_books">Nary a book in the folders selected</string>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s was kept beside its new file, as its treasure (favorite) and places couldn\'t be saved; check the hold (free space)</item>
+        <item quantity="other">%1$s; %2$d folders (%3$s) were kept beside their new files, as their treasures (favorites) and places couldn\'t be saved; check the hold (free space)</item>
+    </plurals>
     <string name="repack_not_now">Not now, matey</string>
     <string name="convert_blocked">Conversion blocked on a metered connection. See Rigging › Network.</string>
     <string name="compact_nothing">Naught to compact: no page got smaller</string>

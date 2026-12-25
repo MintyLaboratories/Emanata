@@ -1093,6 +1093,11 @@
         <item quantity="many">%1$s ; %2$d de dossiers n\'ont pas pu être supprimés en entier, et ce qu\'il en reste est à côté de leurs nouveaux fichiers : %3$s</item>
         <item quantity="other">%1$s ; %2$d dossiers n\'ont pas pu être supprimés en entier, et ce qu\'il en reste est à côté de leurs nouveaux fichiers : %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s ; %2$d dossier (%3$s) a été conservé à côté de son nouveau fichier, car son favori et ses positions de lecture n\'ont pas pu être enregistrés ; vérifiez l\'espace libre</item>
+        <item quantity="many">%1$s ; %2$d de dossiers (%3$s) ont été conservés à côté de leurs nouveaux fichiers, car leurs favoris et leurs positions de lecture n\'ont pas pu être enregistrés ; vérifiez l\'espace libre</item>
+        <item quantity="other">%1$s ; %2$d dossiers (%3$s) ont été conservés à côté de leurs nouveaux fichiers, car leurs favoris et leurs positions de lecture n\'ont pas pu être enregistrés ; vérifiez l\'espace libre</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s ; %2$d nouveau fichier se trouve dans %3$s</item>
         <item quantity="many">%1$s ; %2$d de nouveaux fichiers se trouvent dans %3$s</item>

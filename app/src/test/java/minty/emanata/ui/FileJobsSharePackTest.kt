@@ -331,7 +331,7 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         fake.step = { what, done -> if (what == "remove Shelf/Loose/2.jpg" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) }
         val outcome = pack(folder) as FileWork.Outcome.Done
         assertEquals(1, outcome.count)
-        assertEquals(listOf("Loose"), outcome.summary!!.originalsKept)
+        assertEquals(listOf("Loose") to emptyList<String>(), outcome.summary!!.let { it.originalsKept to it.unstored })
         assertTrue(outcome.gone.isEmpty())
         assertEquals(listOf("2.jpg", "3.jpg"), on("Loose").list()!!.sorted())
         assertHolds(on("Loose.cbz"))
@@ -527,7 +527,7 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         val folder = folder()
         keepFolder(folder)
         val outcome = whileNotStored(context, "library") { pack(folder) } as FileWork.Outcome.Done
-        assertEquals(listOf("Loose"), outcome.summary!!.originalsKept)
+        assertEquals(listOf("Loose") to emptyList<String>(), outcome.summary!!.let { it.unstored to it.originalsKept })
         assertEquals(emptyList<String>(), outcome.gone)
         assertEquals(listOf("Loose", "Loose.cbz"), names())
         assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), on("Loose").list()!!.sorted())

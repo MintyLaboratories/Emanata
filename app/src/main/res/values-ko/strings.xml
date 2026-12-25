@@ -912,6 +912,9 @@
     <plurals name="pack_folders_kept">
         <item quantity="other">%1$s · 폴더 %2$d개는 모두 삭제하지 못해 나머지가 새 파일 옆에 남아 있음: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="other">%1$s · 즐겨찾기와 읽던 위치를 저장하지 못해 폴더 %2$d개(%3$s)를 새 파일 옆에 남겨 둠, 여유 공간을 확인하세요</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="other">%1$s · 새 파일 %2$d개의 위치: %3$s</item>
     </plurals>

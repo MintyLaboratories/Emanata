@@ -911,6 +911,9 @@
     <plurals name="pack_folders_kept">
         <item quantity="other">%1$s。%2$d個のフォルダを完全には削除できなかったため、残りが新しいファイルと一緒に残っています: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="other">%1$s。お気に入りと読書位置を保存できなかったため、%2$d個のフォルダ（%3$s）を新しいファイルと一緒に残しました。空き容量を確認してください</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="other">%1$s。%2$d個の新しいファイルを「%3$s」に保存しました</item>
     </plurals>

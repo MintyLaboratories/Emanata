@@ -96,14 +96,14 @@ internal object UpscaleRuns {
         }
     }
 
-    /** Finishes the folder [item] names ([FileJobs.finishFolder]); where it stays though it should have gone, an operation tells why, its book counted as made. */
+    /** Finishes the folder [item] names ([FileJobs.finishFolder]); where it stays though it should have gone, an operation tells so, its book counted as made. */
     private fun finish(jobs: FileJobs, item: UpscaleJournal.Item) {
-        val why = try {
+        val outcome = try {
             jobs.finishFolder(item)
         } catch (e: Exception) {
-            e
+            FileWork.Outcome.Failed(e, 1, 1)
         } ?: return
-        FileWork.start(FileWork.Kind.UPSCALE, File(item.path).name, paths = listOf(item.path)) { FileWork.Outcome.Failed(why, 1, 1) }
+        FileWork.start(FileWork.Kind.UPSCALE, File(item.path).name, paths = listOf(item.path)) { outcome }
     }
 
     /** What was at each of [items] when they were chosen, as [FileJobs.look] told it. */

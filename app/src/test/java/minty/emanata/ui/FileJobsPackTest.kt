@@ -249,8 +249,8 @@ class FileJobsPackTest {
     fun aFolderStaysWhileItsDataCannotBeStored() {
         val dir = folder("Loose", 2)
         library.toggleFavoriteFolder(dir.absolutePath)
-        val outcome = whileNotStored(context, "library") { pack(plan(dir)) } as FileWork.Outcome.Failed
-        assertEquals(FileProblem.Kind.NOT_DELETED to "Loose", (outcome.error as FileProblem).let { it.kind to it.name })
+        val outcome = whileNotStored(context, "library") { pack(plan(dir)) } as FileWork.Outcome.Done
+        assertEquals(1 to listOf("Loose"), outcome.count to outcome.summary!!.unstored)
         assertEquals(emptyList<String>(), outcome.gone)
         assertEquals(listOf("1.jpg", "2.jpg"), dir.list()!!.sorted())
         val cbz = File(tmp.root, "Loose.cbz")

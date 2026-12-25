@@ -379,9 +379,9 @@ class UpscaleRunsTest {
         val dir = stoppedAsPlaced("Full")
         val told = whileNotStored(context, "library") {
             resume()
-            outcome() as FileWork.Outcome.Failed
+            outcome() as FileWork.Outcome.Done
         }
-        assertEquals(FileProblem.Kind.NOT_DELETED to "Full", (told.error as FileProblem).let { it.kind to it.name })
+        assertEquals(1 to listOf("Full"), told.count to told.summary!!.unstored)
         assertEquals(4, dir.list()!!.size)
         assertTookOver(dir)
     }

@@ -1519,10 +1519,11 @@ internal class FileJobs(
         val onDevice = ArrayList<String>()
         var instead = 0
         val foldersKept = ArrayList<String>()
+        val unstored = ArrayList<String>()
         fun summary() = FileWork.Summary(
             saved, unchanged, failed = failedPages, keptBoth = keptBoth, infoKept = infoKept,
             onDevice = shares.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) }, originalsKept = foldersKept,
-            broken = broken, stopped = stopped
+            broken = broken, stopped = stopped, unstored = unstored
         )
         try {
             for ((i, plan) in plans.withIndex()) {
@@ -1561,6 +1562,8 @@ internal class FileJobs(
                         } else if (packed.removed) {
                             forget(plan.folder)
                             gone += plan.folder
+                        } else if (packed.unstored) {
+                            unstored += dir.name
                         } else {
                             foldersKept += dir.name
                             down.heard(packed.why, plan.folder)
@@ -1582,6 +1585,7 @@ internal class FileJobs(
                     val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, FlatNames.packed(dir.name))) }) else null
                     val (target, replace) = beside?.let { it() to false } ?: packTarget(plan, parent)
                     var removed = false
+                    var stored = true
                     // Also one with broken images: it stays for another try.
                     var keep = plan.keepFolder
                     val placer = Compactor.Placer { result, part, swap ->
@@ -1619,7 +1623,10 @@ internal class FileJobs(
                         if (upscaling == null) OpenBooks.unlessOpenIn(plan.folder, ::put)
                         else upscaling.whenClosed({ OpenBooks.isOpenIn(plan.folder) }, { OpenBooks.unlessOpenIn(plan.folder, it) }, ::put)
                         // Past the reader's wait: the folder holds nothing the library still needs, once what it kept for it is on storage.
-                        if (!keep) removed = library.stored() && removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        if (!keep) {
+                            stored = library.stored()
+                            removed = stored && removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        }
                     }
                     val meter = if (upscaling == null) BookMeter(rates, op, ConvertRates.location(plan.folder), Container.FOLDER) else null
                     val request = Compactor.Request(
@@ -1658,6 +1665,8 @@ internal class FileJobs(
                     if (removed) {
                         forget(plan.folder)
                         gone += plan.folder
+                    } else if (!stored) {
+                        unstored += dir.name
                     } else if (!keep && failure == null) {
                         failure = FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
                     }
@@ -1710,8 +1719,8 @@ internal class FileJobs(
         if (!Remotes.isRemote(target)) BookIds.find(File(target))
     }
 
-    /** What packing one folder on a share came to: its CBZ at [path], as [result] tells; [removed] when the folder went; [why] when its removal failed. */
-    private class Packed(val result: Compactor.Result.Rebuilt, val path: String, val removed: Boolean = false, val why: Exception? = null)
+    /** What packing one folder on a share came to: its CBZ at [path], as [result] tells; [removed] when the folder went; [why] when its removal failed; [unstored] when it stays as its data could not be stored. */
+    private class Packed(val result: Compactor.Result.Rebuilt, val path: String, val removed: Boolean = false, val why: Exception? = null, val unstored: Boolean = false)
 
     /**
      * Packs one folder of loose images on a share after another for one [pack]: its files
@@ -1807,7 +1816,7 @@ internal class FileJobs(
 
         /** Deletes [folder], its CBZ in place at [path], once its data is on storage; what cannot go stays. */
         private fun remove(folder: ShareFolder, result: Compactor.Result.Rebuilt, path: String): Packed {
-            if (!library.stored()) return Packed(result, path)
+            if (!library.stored()) return Packed(result, path, unstored = true)
             p.stoppable(false)
             return try {
                 Packed(result, path, removed = folder.remove())
@@ -2207,11 +2216,11 @@ internal class FileJobs(
     /**
      * Does what was left to do for the folder of loose images [item] names, its new file in
      * place ([upscaledAt]) as the app stopped: hands over what is kept for it, again where that
-     * was done (both are joined), then, that on storage, removes what is left of it unless it was to stay. Gives why
-     * the folder is still there when it should not be; null when all is done, or for a book. One
+     * was done (both are joined), then, that on storage, removes what is left of it unless it was to stay. Gives what
+     * to tell of a folder still there that should not be, its book made; null when all is done, or for a book. One
      * open in the reader stays with all it had. Blocking.
      */
-    fun finishFolder(item: UpscaleJournal.Item): Exception? {
+    fun finishFolder(item: UpscaleJournal.Item): FileWork.Outcome? {
         val placed = item.placed ?: return null
         val packed = placed.packed ?: return null
         val dir = File(item.path)
@@ -2222,14 +2231,16 @@ internal class FileJobs(
             OpenBooks.unlessOpenIn(item.path) { handOver(packed.keep) }
         } catch (e: ChangeRefused) {
             handOver(keep = true)
-            return e.takeUnless { packed.keep }
+            return if (packed.keep) null else FileWork.Outcome.Failed(e, 1, 1)
         }
         if (packed.keep) return null
         // Those gone went before the app stopped.
         val left = packed.files.filter { File(dir, it.path).exists() }
         val unusual = item.folder?.unusual.orEmpty().mapTo(HashSet()) { File(dir, it) }
-        val gone = !dir.exists() || library.stored() && removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
-        if (!gone) return FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
+        val there = dir.exists()
+        if (there && !library.stored()) return FileWork.Outcome.Done(placed.target, summary = FileWork.Summary(0, unstored = listOf(dir.name)))
+        val gone = !there || removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
+        if (!gone) return FileWork.Outcome.Failed(FileProblem(FileProblem.Kind.NOT_DELETED, dir.name), 1, 1)
         forget(item.path)
         return null
     }

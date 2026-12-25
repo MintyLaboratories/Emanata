@@ -1002,6 +1002,10 @@
         <item quantity="one">%1$s; %3$s konnte nicht vollständig gelöscht werden, der Rest liegt noch neben der neuen Datei</item>
         <item quantity="other">%1$s; %2$d Ordner konnten nicht vollständig gelöscht werden, der Rest liegt noch neben den neuen Dateien: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s wurde neben der neuen Datei behalten, da Favorit und Lesestellen nicht gespeichert werden konnten; prüfe den freien Speicherplatz</item>
+        <item quantity="other">%1$s; %2$d Ordner (%3$s) wurden neben ihren neuen Dateien behalten, da ihre Favoriten und Lesestellen nicht gespeichert werden konnten; prüfe den freien Speicherplatz</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d neue Datei liegt in %3$s</item>
         <item quantity="other">%1$s; %2$d neue Dateien liegen in %3$s</item>

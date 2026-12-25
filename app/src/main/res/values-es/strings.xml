@@ -1091,6 +1091,11 @@
         <item quantity="many">%1$s; no se pudo eliminar todo el contenido de %2$d de carpetas, así que lo que queda sigue ahí junto a sus nuevos archivos: %3$s</item>
         <item quantity="other">%1$s; no se pudo eliminar todo el contenido de %2$d carpetas, así que lo que queda sigue ahí junto a sus nuevos archivos: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s se conservó junto a su nuevo archivo, ya que no se pudieron guardar su favorito ni sus posiciones de lectura; comprueba el espacio libre</item>
+        <item quantity="many">%1$s; %2$d de carpetas (%3$s) se conservaron junto a sus nuevos archivos, ya que no se pudieron guardar sus favoritos ni sus posiciones de lectura; comprueba el espacio libre</item>
+        <item quantity="other">%1$s; %2$d carpetas (%3$s) se conservaron junto a sus nuevos archivos, ya que no se pudieron guardar sus favoritos ni sus posiciones de lectura; comprueba el espacio libre</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d nuevo archivo está en %3$s</item>
         <item quantity="many">%1$s; %2$d de nuevos archivos están en %3$s</item>

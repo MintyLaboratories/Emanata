@@ -1181,6 +1181,12 @@
         <item quantity="many">%1$s; nie udało się usunąć w całości %2$d folderów, więc ich reszta pozostała obok nowych plików: %3$s</item>
         <item quantity="other">%1$s; nie udało się usunąć w całości %2$d folderu, więc ich reszta pozostała obok nowych plików: %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; folder %3$s pozostał obok nowego pliku, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+        <item quantity="few">%1$s; %2$d foldery (%3$s) pozostały obok nowych plików, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+        <item quantity="many">%1$s; %2$d folderów (%3$s) pozostało obok nowych plików, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+        <item quantity="other">%1$s; %2$d folderu (%3$s) pozostało obok nowych plików, bo nie udało się zapisać ulubionych i postępów czytania; sprawdź wolne miejsce</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d nowy plik jest w: %3$s</item>
         <item quantity="few">%1$s; %2$d nowe pliki są w: %3$s</item>

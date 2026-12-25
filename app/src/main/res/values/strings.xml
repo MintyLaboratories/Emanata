@@ -1346,6 +1346,11 @@
         <item quantity="one">%1$s; couldn\'t delete all of %3$s, so what\'s left is still there beside its new file</item>
         <item quantity="other">%1$s; couldn\'t delete all of %2$d folders, so what\'s left is still there beside their new files: %3$s</item>
     </plurals>
+    <!-- For folders left whole: with no space left, nothing kept for them could be stored. "Places": the page each was left on, and bookmarks. %1$s: what was done; %2$d: folders; %3$s: their names. -->
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s was kept beside its new file, as its favorite and places couldn\'t be saved; check the free space</item>
+        <item quantity="other">%1$s; %2$d folders (%3$s) were kept beside their new files, as their favorites and places couldn\'t be saved; check the free space</item>
+    </plurals>
     <!-- %1$s: what was done; %2$d: new files; %3$s: a folder on the device. -->
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s; %2$d new file is in %3$s</item>

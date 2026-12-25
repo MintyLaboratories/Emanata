@@ -912,6 +912,9 @@
     <plurals name="pack_folders_kept">
         <item quantity="other">%1$s；有 %2$d 个文件夹无法完全删除，剩余内容仍留在新文件旁边：%3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="other">%1$s；%2$d 个文件夹（%3$s）已保留在新文件旁边，因为无法保存其收藏和阅读位置；请检查可用空间</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="other">%1$s；%2$d 个新文件位于“%3$s”</item>
     </plurals>

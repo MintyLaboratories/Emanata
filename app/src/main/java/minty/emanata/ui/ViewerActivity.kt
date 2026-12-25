@@ -736,6 +736,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var topResumed = true
     private val autoIdle = AutoScrollIdle()
 
+    /** True once a page is turned by hand while auto-scroll stands still: reading, until it goes on. */
+    private var autoByHand = false
+
     /** True while the chip shows, or fades in. */
     private var autoChipShown = false
     private val autoClock = AutoScrollClock()
@@ -4133,13 +4136,21 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun onPageChanged() {
         if (pairedPage >= 0 && pageToItem(pairedPage) != shownItem()) pairedPage = -1
         if (secondHalfOf >= 0 && (secondHalfOf != currentIndex || layout.lastItemOf(currentIndex) != shownItem())) secondHalfOf = -1
-        if (currentIndex != backPage) {
+        val moved = currentIndex != backPage
+        if (moved) {
             repeatedBack.reset()
             hideHintNow()
             backPage = currentIndex
         }
-        // Turned while auto-scroll stands still, the page gets its full time.
-        if (autoScrolling && !autoRunning && mode == MODE_PAGED && startAutoPage()) showAutoProgress(0f)
+        // Turned while auto-scroll stands still, the page gets its full time, and reading by hand counts.
+        if (autoScrolling && !autoRunning) {
+            val anew = mode == MODE_PAGED && startAutoPage()
+            if (anew) showAutoProgress(0f)
+            if (anew || moved) {
+                autoByHand = true
+                paceAutoScroll()
+            }
+        }
         timeShareWait(shownItem())
         ReadProbes.current?.moved(shownItem())
         adapter?.reading(listItem())
@@ -6120,6 +6131,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun startAutoScroll() {
         if (source == null || autoScrolling) return
         autoScrolling = true
+        autoByHand = false
         autoClock.reset()
         autoPage = shownItem()
         paceAutoScroll()
@@ -6148,12 +6160,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         paceAutoScroll()
     }
 
-    /** Runs auto-scroll while it is on and nothing pauses or holds it. Only then does it keep the screen on and count as reading. */
+    /** Runs auto-scroll while it is on and nothing pauses or holds it. Only then does it keep the screen on; standing still counts as reading once a page is turned by hand ([autoByHand]). */
     private fun paceAutoScroll() {
         val run = autoScrolling && !autoPaused && autoHolds.isEmpty() && !covered()
         if (run != autoRunning) {
             autoRunning = run
             if (run) {
+                autoByHand = false
                 autoLastFrame = SystemClock.uptimeMillis()
                 autoDelay = FRAME_MS
                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -6163,7 +6176,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 applyKeepScreenOn()
             }
         }
-        autoIdle.set(autoScrolling && !run, SystemClock.elapsedRealtime())
+        autoIdle.set(autoScrolling && !run && !autoByHand, SystemClock.elapsedRealtime())
         syncAutoChip()
     }
 

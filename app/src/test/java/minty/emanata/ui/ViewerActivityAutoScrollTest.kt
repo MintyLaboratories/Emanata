@@ -602,6 +602,26 @@ class ViewerActivityAutoScrollTest {
     }
 
     @Test
+    fun pagesTurnedByHandWhilePausedCountAsReading() {
+        prefs.autoSpeed = 1f
+        val controller = launched()
+        val viewer = controller.get()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        pass(300_000)
+        viewer.tap(R.id.btn_next_page)
+        pass(60_000)
+        viewer.tap(R.id.btn_next_page)
+        pass(20_000)
+        // Paused anew, it is no reading again.
+        viewer.tap(R.id.auto_play)
+        viewer.tap(R.id.auto_play)
+        pass(300_000)
+        controller.pause().stop()
+        assertEquals(80.0, Library(context).stats().seconds.toDouble(), 2.0)
+    }
+
+    @Test
     fun aMenuOpenAsALargeNextBookIsConfirmedKeepsTheBookOnScreen() {
         val shelf = book.parentFile!!
         Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shelf) }

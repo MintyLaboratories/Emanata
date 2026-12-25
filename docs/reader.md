@@ -325,7 +325,7 @@ A tap that shows the UI pauses it and brings a small chip above the bottom bar, 
 - A tap that hides the UI goes on.
 - In a low window, the card at the end of a chapter takes the chip's place until it is closed.
 
-While paused or held, the screen may turn off as usual, and the time doesn't count as reading.
+While paused or held, the screen may turn off as usual, and the time doesn't count as reading until you turn a page by hand.
 
 ### Bookmarks and favorites
 

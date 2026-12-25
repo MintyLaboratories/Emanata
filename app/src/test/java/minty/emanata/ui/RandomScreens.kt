@@ -114,6 +114,9 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
     val done = ArrayList<ScreenStep>()
     val tally = HashMap<String, Int>()
 
+    /** The steps, from 0, whose view was not there: they did nothing. */
+    val missed = ArrayList<Int>()
+
     private val context: Application = world.context
     private val manager = context.getSystemService(WindowManager::class.java)
 
@@ -573,8 +576,9 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
     private fun idName(v: View): String =
         if (v.id == View.NO_ID || v.id ushr 24 == 0) v.javaClass.simpleName else runCatching { v.resources.getResourceEntryName(v.id) }.getOrDefault(v.javaClass.simpleName)
 
-    /** What a screen reader has to say of [v]: of itself, else of what it holds. */
+    /** What a screen reader has to say of [v]: of itself, else of what it holds; without a location's free space, which changes by itself. */
     private fun spoken(v: View): String {
+        if (v.id == R.id.location_detail) return ""
         val node = v.createAccessibilityNodeInfo()
         val own = listOf(node.contentDescription, node.text, node.hintText, node.tooltipText).firstOrNull { !it.isNullOrBlank() }
         if (own != null) return own.toString()
@@ -595,8 +599,6 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
             v to name + times.merge(name, 1, Int::plus)!!.let { if (it > 1) "#$it" else "" }
         }
     }
-
-
 
     /** The title of the dialog, sheet or menu in front; null with none. */
     private fun title(): String? = roots().lastOrNull()?.takeIf { it !== front.activity!!.window.decorView }?.let(::titleOf)
@@ -659,16 +661,16 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
             ScreenStep.Act.TAP, ScreenStep.Act.HOLD -> {
                 val long = step.act == ScreenStep.Act.HOLD
                 val spots = spots(long)
-                val (view, name) = (if (step.what == null) spots.randomOrNull(Random(n)) else spots.firstOrNull { it.second == step.what }) ?: return step.what ?: NOTHING
-                val at = visible(view)!!
+                val (view, name) = (if (step.what == null) spots.randomOrNull(Random(n)) else spots.firstOrNull { it.second == step.what }) ?: return (step.what ?: NOTHING).also { if (it != NOTHING) missed += at }
+                val area = visible(view)!!
                 before = picture()
-                trace?.invoke("  at $at of ${view.rootView.width} x ${view.rootView.height}")
+                trace?.invoke("  at $area of ${view.rootView.width} x ${view.rootView.height}")
 
                 tapped = view.takeUnless { long }
                 where = told()
                 tappedName = name
                 // A sheet lies over the middle of what is outside it.
-                val (x, y) = if (view.id == com.google.android.material.R.id.touch_outside) at.left + 2f to at.top + 2f else at.exactCenterX() to at.exactCenterY()
+                val (x, y) = if (view.id == com.google.android.material.R.id.touch_outside) area.left + 2f to area.top + 2f else area.exactCenterX() to area.exactCenterY()
                 touch(view.rootView, x, y, if (long) ViewConfiguration.getLongPressTimeout() + 100L else 0)
                 return name
             }

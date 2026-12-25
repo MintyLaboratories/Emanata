@@ -26,7 +26,8 @@ import kotlin.random.Random
  *
  * A few fixed seeds run by default. `-Demanata.screens.minutes=13 -Demanata.screens.seed=1000` searches from that
  * seed on for as long, telling as it goes in the file `-Demanata.screens.log` names; `-Demanata.screens.steps` sets how many steps
- * each has. `-Demanata.screens.replay` names a file with a seed and steps as a failure prints them, and does those.
+ * each has. `-Demanata.screens.replay` names a file with a seed and steps as a failure prints them, and does those;
+ * it fails where a rule breaks, or a step's view is not there.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -106,10 +107,12 @@ internal class RandomScreensTest {
     @Test
     fun everyScreenKeepsItsPlaceWhateverIsTapped() {
         given("replay")?.let { file ->
-            val lines = File(file).readLines().filter { it.isNotBlank() }
+            val lines = File(file).readLines().filter { it.isNotBlank() }.dropWhile { !it.startsWith("seed ") }
             val run = RandomScreens(world, lines[0].removePrefix("seed ").trim().toLong(), lines.drop(1).map(ScreenStep::of), trace = ::tell)
             run.run()
-            run.broken.forEach { (rule, b) -> tell("BROKEN at step ${b.step + 1}: $rule\n${b.what}") }
+            val told = run.broken.map { (rule, b) -> "BROKEN at step ${b.step + 1}: $rule\n${b.what}" } + run.missed.map { "NOT THERE at step ${it + 1}: ${run.done[it]}" }
+            told.forEach(::tell)
+            if (told.isNotEmpty()) fail(told.joinToString("\n\n", "\n"))
             return
         }
         val minutes = given("minutes")?.toLong() ?: 0

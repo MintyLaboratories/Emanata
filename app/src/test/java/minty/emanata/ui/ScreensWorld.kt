@@ -74,7 +74,7 @@ internal class ScreensWorld(val context: Application, private val dir: File) {
         folder.mkdirs()
         val salt = name.hashCode()
         val pages = List(count) { Fixtures.entry("p%03d.png".format(it + 1), page(it, salt, it == wide)) }
-        return Fixtures.zip(File(folder, name), *pages.toTypedArray(), Fixtures.entry("salt.txt", (folder.path + name).toByteArray()))
+        return Fixtures.zip(File(folder, name), *pages.toTypedArray(), Fixtures.entry("salt.txt", (folder.name + name).toByteArray()))
     }
 
     private fun page(n: Int, salt: Int, wide: Boolean): ByteArray {

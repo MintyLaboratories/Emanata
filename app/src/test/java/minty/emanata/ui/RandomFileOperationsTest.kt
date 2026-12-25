@@ -343,9 +343,6 @@ internal class RandomFileOperationsTest {
         private val whole = HashSet<String>()
         private val pages = HashMap<BookId, List<String>>()
 
-        /** Copies of files of shares others wrote over meanwhile, small ones, that the app may take for what was there before. */
-        private val mistaken = world.byPath<Boolean>()
-
         private val open = world.byPath<Boolean>()
 
         /** Copies of files made up before, by their names' endings. */
@@ -908,7 +905,6 @@ internal class RandomFileOperationsTest {
             (file as? RemoteFile)?.refresh()
             // A share sending books only whole has them fetched first.
             val ref = BookRef(BookIds.find(file) ?: return, item.path)
-            if (ref.id != thing.id && item.path in mistaken) return
             val mark = marks.getOrPut(ref.id) { Mark() }
             all.filterIndexed { i, page -> i !in library.hiddenPages(ref.id) && page !in mark.notes }.takeIf { it.size > 1 && r.nextInt(3) == 0 }?.random(r)?.let { page ->
                 library.setHiddenPages(ref, library.hiddenPages(ref.id) + all.indexOf(page), all.size)
@@ -1203,7 +1199,6 @@ internal class RandomFileOperationsTest {
             private fun nothingHalfMade() {
                 for ((path, thing) in new) {
                     if (thing.raw in whole || thing.raw in halves || before[path]?.let { !it.dir && it.holds == null } == true || strange.any { within(path, it.path) }) continue
-                    if (copiedUnlooked()) continue
                     // Made of what was half made before.
                     if (!transfers && before.any { (at, was) -> was.raw in halves && ask.items.any { within(at, it) } }) continue
                     val holds = thing.holds ?: broken("half made", path)
@@ -1215,11 +1210,8 @@ internal class RandomFileOperationsTest {
                 }
             }
 
-            /** The files of before that were neither whole nor known, as [copiedUnlooked] leaves, by their bytes. */
+            /** The files of before that were neither whole nor known, by their bytes. */
             val halves: Set<String> = before.values.filter { !it.dir && it.holds == null }.mapTo(HashSet()) { it.raw }
-
-            /** Whether it copied a file of a share another program wrote over: a small one is not looked at again. */
-            private fun copiedUnlooked() = transfers && !ask.move && strange.any { Remotes.isRemote(it.path) && ask.items.any { item -> within(it.path, item) } }
 
             private fun nothingLost() {
                 val had = before.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
@@ -1259,7 +1251,7 @@ internal class RandomFileOperationsTest {
                 fun fail(rule: String, what: String): Nothing = throw Broken("AT ONCE: $rule", "$what\n  " + heaped.joinToString("\n  ") { it.told() })
                 now.keys.firstOrNull { side(it) }?.let { fail("side file left", it) }
                 leftInOwn()?.let { (where, what) -> fail("$where left", what) }
-                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> thing.raw in h.halves || h.copiedUnlooked() || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
+                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> thing.raw in h.halves || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
                 val had = first.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
                 val may = HashSet<String>()
                 for (h in heaped) {
@@ -1410,7 +1402,6 @@ internal class RandomFileOperationsTest {
             /** Has what is known to be kept follow the books, as the app must have. */
             private fun follow() {
                 val renames = transfers || ask.op == Op.RENAME
-                if (copiedUnlooked()) for (path in new.keys) mistaken[path] = true
                 // What was kept for a folder replaced goes with it.
                 for (top in over) folders.keys.filter { within(it, top) }.forEach { folders.remove(it) }
                 if (renames) for ((item, now) in placed) {

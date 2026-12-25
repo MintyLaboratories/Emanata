@@ -13,7 +13,7 @@ import java.util.concurrent.CancellationException
  * Copies and moves files and folders, within a [FileSpace] or between two. Nothing
  * half-written is ever left under the final name: a copy is written under a hidden
  * side name in the target folder ([sideName]) and renamed into place once complete,
- * and a failed or canceled one is deleted. Every file copied is checked for its size, and fails when it changed while it was copied ([asksAgain]);
+ * and a failed or canceled one is deleted. Every file copied is checked for its size, and fails when it changed while it was copied ([asksAgain], [checkFolder]);
  * a move that copies (between spaces, or between the device's drives) also reads each
  * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied and is still as it was, so
  * whatever came into a folder or changed meanwhile stays, and the folder with it; a file that changed while it was read fails the
@@ -327,7 +327,7 @@ class Transfer(
         checkAlive()
         if (from.isLink(source, node)) return
         if (!node.isDirectory) {
-            copied[source] = copyFile(from, source, node, to, target, verify)
+            copied[source] = copyFile(from, source, node, to, target, verify, alone = copied.isEmpty())
             if (firstFile == null) firstFile = source
             return
         }
@@ -336,13 +336,16 @@ class Transfer(
         val inside = inside(from, source, noted = true)
         // It would be copied into itself without end.
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
-        for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        val (folders, files) = inside.sortedBy { it.name }.partition { it.isDirectory }
+        for (c in files) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        if (!verify) checkFolder(from, source, files)
+        for (c in folders) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
         // Last, as each file put into it moves it on.
         if (!Remotes.isRemote(target) && node.modified > 0) to.setModified(target, node.modified)
     }
 
-    /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */
-    private fun copyFile(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean): Node {
+    /** Copies file [source], listed as [node], [alone] or with its folder; [node] with the size read where its listing left that out. */
+    private fun copyFile(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean, alone: Boolean): Node {
         val base = done
         // A copy a move deletes the source for is read back, so never made by a server unseen.
         if (!verify && from.sameAs(to)) {
@@ -355,7 +358,7 @@ class Transfer(
             if (copied) {
                 done = base + node.size.coerceAtLeast(0)
                 checkSize(to, target, node.size, source)
-                checkUnchanged(from, source, node, must = false)
+                if (alone || asksAgain(source, node.size)) checkUnchanged(from, source, node, must = false)
                 return node
             }
         }
@@ -377,7 +380,7 @@ class Transfer(
             throw FileProblem(FileProblem.Kind.NOT_READ, nameOf(source))
         }
         val was = node.copy(size = read.count)
-        checkUnchanged(from, source, was, must = verify)
+        if (verify || alone || asksAgain(source, was.size)) checkUnchanged(from, source, was, must = verify)
         if (verify) {
             val back = checked(to.open(target))
             back.use { it.drain() }
@@ -388,11 +391,11 @@ class Transfer(
 
     /**
      * Fails when file [source] is no longer as it [was]: written over while it was copied, by the
-     * device or by its server, the copy may be part old, part new. Unless it [must] be known, only
-     * looked at where [asksAgain], and one gone or not reached passes.
+     * device or by its server, the copy may be part old, part new. Unless it [must] be known, one gone
+     * or not reached passes, and an online catalog's book is not looked at.
      */
     private fun checkUnchanged(space: FileSpace, source: String, was: Node, must: Boolean) {
-        if (!must && !asksAgain(source, was.size)) return
+        if (!must && Remotes.isCatalog(source)) return
         val now = try {
             space.stat(source)
         } catch (e: IOException) {
@@ -403,12 +406,23 @@ class Transfer(
     }
 
     /**
-     * Whether a plain copy of [source], of [size] bytes, looks at it once more when done: on a
-     * share only at a large file, as a folder of small ones would cost a request each; never at an
-     * online catalog's book.
+     * Whether the plain copy of a folder looks at its file [source], of [size] bytes, once more by itself when
+     * that is done: on a share only at a large one, as small ones would cost a request each ([checkFolder]).
      */
-    private fun asksAgain(source: String, size: Long): Boolean =
-        !Remotes.isRemote(source) || size >= ASK_AGAIN_BYTES && !Remotes.isCatalog(source)
+    private fun asksAgain(source: String, size: Long): Boolean = !Remotes.isRemote(source) || size >= ASK_AGAIN_BYTES
+
+    /** [checkUnchanged] for those of [files], just copied from folder [source], that were not looked at by themselves: one listing tells of them all. */
+    private fun checkFolder(space: FileSpace, source: String, files: List<Node>) {
+        val left = files.mapNotNull { f -> child(source, f.name).let { path -> copied[path]?.takeIf { !asksAgain(path, it.size) } } }
+        if (left.isEmpty()) return
+        checkAlive()
+        val now = try {
+            space.list(source).associateBy { it.name }
+        } catch (e: IOException) {
+            return
+        }
+        left.firstOrNull { was -> now[was.name]?.let { differs(it, was) } == true }?.let { throw FileProblem(FileProblem.Kind.CHANGED, it.name) }
+    }
 
     /** Fails unless the copy at [path] holds [size] bytes, as [source] does. */
     private fun checkSize(space: FileSpace, path: String, size: Long, source: String) {
@@ -446,7 +460,7 @@ class Transfer(
         /** The ending of a book set aside by [ShareUpload], which only the device that set it aside deletes, and of an item whose name changes case. */
         internal const val KEPT = "emanata-kept"
 
-        /** The size a file on a share is looked at again from after a plain copy: books, not their pages. */
+        /** The size a file in a share's folder is looked at again by itself from after a plain copy: books, not their pages. */
         private const val ASK_AGAIN_BYTES = 8L shl 20
 
         /** The bytes read to tell [isMessage]. */

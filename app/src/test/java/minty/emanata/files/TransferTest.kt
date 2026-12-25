@@ -1027,15 +1027,15 @@ class TransferTest {
     /** One of the same size too, whose copy would pass every other check. */
     @Test
     fun aBookWrittenOverWhileACopyReadsItFailsTheCopy() {
-        for (share in listOf(false, true)) {
+        for (share in listOf(false, true)) for (size in listOf(5_000, 9_000_000)) {
             val dir = if (share) shareDir else File(device, "Shelf").apply { mkdirs() }
             val book = File(dir, "big.cbz")
-            write(book, 9_000_000)
+            write(book, size)
             book.setLastModified(1_600_000_000_000L)
-            val new = Random(9).nextBytes(9_000_000)
+            val new = Random(9).nextBytes(size)
             var written = false
             fun writeOver() = RandomAccessFile(book, "rw").use { it.write(new) }.also { written = true }
-            val e = assertThrows("share $share", FileProblem::class.java) {
+            val e = assertThrows("share $share, $size", FileProblem::class.java) {
                 Transfer(progress = { done, _ -> if (done > 0 && !written) writeOver() })
                     .run(if (share) "/net/s1/big.cbz" else book.path, File(device, "To").apply { mkdirs() }.path, "big.cbz", move = false, replace = false)
             }
@@ -1066,18 +1066,78 @@ class TransferTest {
         assertEquals(0L, fake.bytesRead)
     }
 
+    /** Of its size or another, also in a folder inside; told by its time and size, or by its size alone where the server tells no time. */
+    @Test
+    fun aSmallFileWrittenOverWhileItsFolderIsCopiedFailsTheCopy() {
+        val untimed = object : FileSpace by ShareSpace("s1") {
+            private fun bare(node: Node) = node.copy(modified = 0)
+            override fun stat(path: String) = ShareSpace("s1").stat(path)?.let(::bare)
+            override fun list(path: String) = ShareSpace("s1").list(path).map(::bare)
+            override fun listWhole(path: String, missing: ((String) -> Unit)?) = ShareSpace("s1").listWhole(path, missing).map(::bare)
+        }
+        for (times in listOf(true, false)) for (serverCopies in listOf(false, true)) for (changed in listOf("Series/002.png", "Series/Extras/002.png")) for (size in listOf(5_000, 6_000)) {
+            val case = "times $times, copied by the server $serverCopies, $changed, $size"
+            shareDir.listFiles()!!.forEach { it.deleteRecursively() }
+            for (dir in listOf("Series", "Series/Extras")) for (n in 1..3) {
+                write(File(shareDir, "$dir/00$n.png"), 5_000)
+                File(shareDir, "$dir/00$n.png").setLastModified(1_600_000_000_000L)
+            }
+            File(shareDir, "To").mkdirs()
+            fake.copies = serverCopies
+            // Once it was copied, before the last file of its folder.
+            val next = changed.replace("002", "003")
+            fake.step = { what, done -> if (!done && (what == "open $next" || what.startsWith("copy $next "))) write(File(shareDir, changed), size, seed = 7) }
+            val to = if (serverCopies) "/net/s1/To" else device.path
+            val spaces = { path: String -> if (!Remotes.isRemote(path)) DeviceSpace else if (times) ShareSpace("s1") else untimed }
+            val copy = { Transfer(spaceOf = spaces).run("/net/s1/Series", to, "Series", move = false, replace = false) }
+            if (times || size != 5_000) {
+                val e = assertThrows(case, FileProblem::class.java) { copy() }
+                assertEquals(case, FileProblem.Kind.CHANGED to "002.png", e.kind to e.name)
+                assertEquals(case, emptyList<String>(), names(if (serverCopies) File(shareDir, "To") else device))
+            } else {
+                copy()
+                File(device, "Series").deleteRecursively()
+            }
+            fake.step = { _, _ -> }
+        }
+    }
+
+    /** What went since was copied whole, and a share gone since undoes no copy. */
+    @Test
+    fun aCopiedFolderIsNotUndoneByWhatWentSince() {
+        for (gone in listOf(false, true)) {
+            for (n in 1..2) write(File(shareDir, "Series/00$n.png"), 5_000)
+            var opened = 0
+            fake.step = { what, done ->
+                if (!done && what.startsWith("open ")) opened++
+                if (!done && what == "list Series" && opened == 2) if (gone) throw RemoteException(RemoteException.Reason.UNREACHABLE) else assertTrue(File(shareDir, "Series/001.png").delete())
+            }
+            Transfer().run("/net/s1/Series", device.path, "Series", move = false, replace = false)
+            fake.step = { _, _ -> }
+            Remotes.retry("s1")
+            assertEquals(2, opened)
+            assertEquals(listOf("001.png", "002.png"), names(File(device, "Series")))
+            File(device, "Series").deleteRecursively()
+        }
+    }
+
+    /** One listing for each folder instead. */
     @Test
     fun aCopyOfSmallFilesOfAShareAsksForNoneOfThemAgain() {
         fake.copies = true
         for (n in 1..3) write(File(shareDir, "Series/00$n.png"), 5_000)
+        for (n in 1..3) write(File(shareDir, "Series/Extras/00$n.png"), 5_000)
+        File(shareDir, "Series/Empty").mkdirs()
         File(shareDir, "To").mkdirs()
         val asked = ArrayList<String>()
         fake.step = { what, done -> if (!done) asked += what }
         for ((to, dir) in listOf(device.path to device, "/net/s1/To" to File(shareDir, "To"))) {
             asked.clear()
             Transfer().run("/net/s1/Series", to, "Series", move = false, replace = false)
-            assertEquals(3, names(File(dir, "Series")).size)
+            assertEquals(5, names(File(dir, "Series")).size)
             assertEquals(asked.toString(), emptyList<String>(), asked.filter { it.startsWith("stat Series/") })
+            // Weighed, copied and looked at again; one without files is not.
+            assertEquals(asked.toString(), listOf(3, 3, 2), listOf("Series", "Series/Extras", "Series/Empty").map { dir -> asked.count { it == "list $dir" } })
         }
     }
 }

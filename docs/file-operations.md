@@ -265,7 +265,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   2. It checks each file's size and reads it back to compare its CRC-32. A file that changed at its source while it was read fails the move; the original stays.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
 - A folder copied to the device keeps its date, as its files do.
-- A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
+- A plain copy checks each file's size, and fails when the file changed while it was copied, also when the server copies it itself. Files under 8 MB in a share's folder are checked together, by listing the folder once more after they are copied; other files one by one. Where a server tells no times, only a changed size tells. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. Files a Windows server deduplicated, compressed or moved to slower storage or a cloud are no links. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
 - A WebDAV server may list something in a folder but tell nothing of it, as of a file it can't read. So may another app, or it gives two items one name.

@@ -38,8 +38,8 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 - In right-to-left, the left/right tap zones follow unless mirroring is turned off.
 - Choosing a direction keeps it for the book's folder, and only the direction. A book with a direction of its own (packed from a folder, or from Emanata data in it) keeps the choice for itself; back in the library, a note offers to [update its file](file-operations.md#embed-metadata-in-place) when that says another.
 - A folder's direction always wins over detection. A folder read top to bottom still shows slices in one column.
-- **Auto** hands the direction back to detection and the default. In Continuous it stays selected, and Paged detects again:
-  - Continuous kept for the folder or book reads everything there top to bottom, whatever detection finds.
+- **Auto** hands the direction back to detection and the default. In Continuous the open book stays top to bottom, and Paged detects again:
+  - Continuous kept for the folder reads its books top to bottom, whatever detection finds. Only a book with a direction or layout of its own opens in that.
   - Continuous picked for all books is the default page flow. The open book stays continuous too; any other opens paged when its own data or detection says left or right, else top to bottom.
 - "Apply to: This folder" keeps its layout as it is.
 

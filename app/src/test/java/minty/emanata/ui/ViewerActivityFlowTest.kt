@@ -290,6 +290,14 @@ class ViewerActivityFlowTest {
     }
 
     @Test
+    fun inAContinuousFolderABooksOwnDirectionPagesIt() {
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Frozen(ReaderLayout("continuous", "ttb"), dirChosen = false))
+        val book = book("Book 1.cbz")
+        library.setBookLayout(ref(book), FolderLayout.Direction("rtl"))
+        assertEquals("rtl", launch(book).reads())
+    }
+
+    @Test
     fun inAContinuousFolderABookToldRightToLeftIsReadOnInto() {
         library.setFolderLayout(dir.absolutePath, FolderLayout.Frozen(ReaderLayout("continuous", "ttb"), dirChosen = false))
         val first = book("Book 1.cbz")

@@ -422,7 +422,18 @@ class DocFsTest {
         }
         provider.shown = { if (it.isFile) "Same.cbz" else it.name }
         assertEquals("Same.cbz", refused())
+        // One without a name is told of by its folder's.
+        for (none in listOf(null, "")) {
+            provider.shown = { if (it.name == "002.cbz") none else it.name }
+            assertEquals("Series", refused())
+            assertNull(Remotes.listedAt("/net/d1/Series"))
+            assertEquals(listOf("001.cbz"), names("/net/d1/Series"))
+        }
         provider.shown = { it.name }
+        provider.withoutId += "002.cbz"
+        assertEquals("002.cbz", refused())
+        assertEquals(Presence.UNREACHABLE, PresenceCheck.live { true }.stat("/net/d1/Series/002.cbz").presence)
+        provider.withoutId.clear()
         provider.error = "Offline"
         provider.errorShows = 1
         // Its folder comes in part too, itself with it.

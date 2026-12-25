@@ -57,7 +57,7 @@ class DocFs(
 
     override fun list(path: String): List<RemoteStat> = list(path) {}
 
-    /** [unread] hears each entry of a name taken already, and the folder's own name when it did not come whole. */
+    /** [unread] hears each entry of a name taken already, or without a name or id. */
     override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val folder = guard { folderAt(path) } ?: throw RemoteException(RemoteException.Reason.MISSING, "No folder at $path")
         folder.unread.forEach(unread)
@@ -118,10 +118,11 @@ class DocFs(
         return remember(path, listed(path) { children(row.id) })
     }
 
-    /** The entry at [path], as its folder is listed now; null when none is there. Throws when it is missing from a folder that did not come whole. */
+    /** The entry at [path], as its folder is listed now; null when none is there. Throws when it was left out, or is missing from a folder that did not come whole. */
     private fun rowAt(path: String): Row? {
         val folder = folderAt(parentOf(path)) ?: return null
-        return folder.named(nameOf(path)) ?: if (folder.whole) null else throw failing("Only a part of the folder came, without $path")
+        val name = nameOf(path)
+        return folder.named(name) ?: if (folder.whole && name !in folder.unread) null else throw failing("Not told of with its folder: $path")
     }
 
     /** The file at [path], opened for reading; a remembered id gone stale is found again once. */
@@ -204,11 +205,11 @@ class DocFs(
         val mimeAt = cursor.getColumnIndex(Document.COLUMN_MIME_TYPE)
         val sizeAt = cursor.getColumnIndex(Document.COLUMN_SIZE)
         val modifiedAt = cursor.getColumnIndex(Document.COLUMN_LAST_MODIFIED)
-        if (idAt < 0 || nameAt < 0) return Folder(out, unread, whole, failed)
+        if (idAt < 0 || nameAt < 0) return Folder(out, unread, whole && cursor.count == 0)
         while (cursor.moveToNext()) {
-            val id = cursor.getString(idAt) ?: continue
-            val name = cursor.getString(nameAt)?.replace('/', '_')?.replace('\\', '_') ?: continue
-            if (!seen.add(name)) {
+            val id = cursor.getString(idAt)
+            val name = cursor.getString(nameAt).orEmpty().replace('/', '_').replace('\\', '_')
+            if (id == null || name.isEmpty() || !seen.add(name)) {
                 unread += name
                 continue
             }

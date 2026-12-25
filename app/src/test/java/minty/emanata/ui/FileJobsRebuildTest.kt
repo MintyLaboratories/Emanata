@@ -16,6 +16,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.PageCounts
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
+import minty.emanata.data.Thumbs
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.net.ChangeRefused
@@ -304,7 +305,10 @@ class FileJobsRebuildTest {
         book.delete()
         // One whose new file never took its place is let go.
         jobs.handovers.add(Handovers.Entry(old.id, BookId(42), book.absolutePath, File(tmp.root, "Never.cbz").absolutePath, true, intArrayOf(0, 1), 2))
+        val folderCover = File(Thumbs.dirIn(context.cacheDir), CacheFiles.nameOf(tmp.root.parent!!, "cover")).apply { parentFile!!.mkdirs() }
+        folderCover.writeText("of the old file")
         jobs.recover()
+        assertFalse("a folder above may show another cover", folderCover.exists())
         assertTrue(library.isFavorite(new))
         assertFalse(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())

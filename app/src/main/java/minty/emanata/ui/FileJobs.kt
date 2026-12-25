@@ -2040,6 +2040,7 @@ internal class FileJobs(
             if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, embedded = e.embedded)
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
+            putAt(e.target)
         }
         handedOver(e)
     }

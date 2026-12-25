@@ -18,6 +18,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.net.ChangeRefused
@@ -278,6 +279,24 @@ class FileJobsDownloadTest {
         Remotes.retry(CatalogShare.ID)
         assertTrue(download(CatalogShare.path("f", "a.cbz"), replace = true, over = node()) is FileWork.Outcome.Done)
         assertArrayEquals(image(2), there.readBytes())
+    }
+
+    /** As a server sends once a sign-in ran out, or a network that wants one first. */
+    @Test
+    fun aWebPageSentInsteadOfTheBookIsNoBook() {
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"))), Follows.BY_NAME)
+        serve(catalog)
+        dir.mkdirs()
+        val there = File(dir, "a.cbz").apply { writeText("old") }
+        for (page in listOf("<!DOCTYPE html>\n<html><body>Sign in</body></html>", "\uFEFF \r\n<HTML lang=\"en\">" + "x".repeat(200_000))) {
+            web.text("books.example", "/a.cbz", page, "text/html")
+            Remotes.retry(CatalogShare.ID)
+            val failed = download(CatalogShare.path("f", "a.cbz"), replace = true, over = Node("a.cbz", false, there.length(), there.lastModified()))
+            assertEquals(FileProblem.Kind.NOT_READ to "a.cbz", (failure(failed) as FileProblem).let { it.kind to it.name })
+            assertEquals("old", there.readText())
+            assertEquals(listOf("a.cbz"), dir.list()!!.toList())
+        }
     }
 
     @Test

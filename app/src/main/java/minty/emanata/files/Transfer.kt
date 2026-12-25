@@ -338,6 +338,10 @@ class Transfer(
         checkAlive()
         if (size >= 0 && read.count != size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
+        // As a server that wants a sign-in, or one between, sends for any file.
+        if (Remotes.isCatalog(source) && WEB_PAGE.containsMatchIn(String(to.peek(target, 0, WEB_PAGE_BYTES), Charsets.ISO_8859_1))) {
+            throw FileProblem(FileProblem.Kind.NOT_READ, nameOf(source))
+        }
         val was = node.copy(size = read.count)
         checkUnchanged(from, source, was, must = verify)
         if (verify) {
@@ -410,6 +414,10 @@ class Transfer(
 
         /** The size a file on a share is looked at again from after a plain copy: books, not their pages. */
         private const val ASK_AGAIN_BYTES = 8L shl 20
+
+        /** How a web page starts, a byte order mark or white space before it aside, and the bytes read to tell. */
+        private val WEB_PAGE = Regex("""^(?:\u00EF\u00BB\u00BF)?\s*<(?:!doctype\s+html|html|head)\b""", RegexOption.IGNORE_CASE)
+        private const val WEB_PAGE_BYTES = 512
 
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)

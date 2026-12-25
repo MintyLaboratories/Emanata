@@ -40,7 +40,6 @@ import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Filters
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.bookId
-import minty.emanata.testing.close
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals

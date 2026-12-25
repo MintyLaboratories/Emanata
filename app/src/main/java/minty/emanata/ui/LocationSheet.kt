@@ -58,7 +58,7 @@ import minty.emanata.util.AppDispatchers
  * Tapping a root hands it to the [Host] activity. [update] redraws an open sheet as
  * drives and shares come and go; the sheet comes back after a rotation, with the name being typed. Free space
  * is read off the main thread and kept ([LocationSpace]): a share's shows as kept and
- * is asked over the network only when that is over an hour old.
+ * is asked over the network only when that is over an hour old. One known to fail ([Remotes.failed]) is asked anew, saying why it fails.
  */
 class LocationSheet : BottomSheetDialogFragment() {
     /** The activity showing the sheet. */
@@ -203,9 +203,10 @@ class LocationSheet : BottomSheetDialogFragment() {
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
             if (root.kind == StorageRoot.Kind.CATALOG) continue
-            val kept = spaces.get(root.path)
+            val share = Remotes.idOf(root.path)
+            val kept = spaces.get(root.path).takeUnless { share != null && Remotes.failed(share) }
             if (kept != null) showSpace(details[i], kept.free, kept.total)
-            if (Remotes.idOf(root.path) != null && !spaces.stale(kept)) continue
+            if (share != null && !spaces.stale(kept)) continue
             spaceJobs += lifecycleScope.launch {
                 val space = withContext(AppDispatchers.io) { runCatching { StorageRoots.space(root) } }
                 space.fold(

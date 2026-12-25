@@ -177,6 +177,27 @@ class RemotesTest {
         assertEquals(1, fake.stats)
     }
 
+    /** Past [Remotes.QUIET_MS] too: what was found on it before may not hold until it is heard from. */
+    @Test
+    fun aShareCountsAsFailedUntilItAnswersOrIsRetried() {
+        val dir = Remotes.file("/net/s1/Series") as RemoteFile
+        assertFalse(Remotes.failed("s1"))
+        fake.offline = true
+        dir.listFiles()
+        assertTrue(Remotes.failed("s1"))
+        now += Remotes.QUIET_MS
+        assertFalse(Remotes.unreachable("s1"))
+        assertTrue(Remotes.failed("s1"))
+        fake.offline = false
+        dir.entries()
+        assertFalse(Remotes.failed("s1"))
+        fake.refuse = RemoteException.Reason.DENIED
+        dir.listFiles()
+        assertTrue(Remotes.failed("s1"))
+        Remotes.retry("s1")
+        assertFalse(Remotes.failed("s1"))
+    }
+
     @Test
     fun anUnreachableShareFailsFastUntilRetriedOrAWhileLater() {
         fake.offline = true

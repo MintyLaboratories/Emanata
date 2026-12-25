@@ -105,7 +105,7 @@ WebDAV notes:
 - An answer with a document type (`<!DOCTYPE`) counts as unreadable.
 - Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. The form then warns that comics cross the network unencrypted or, with a password, that anyone on the same network can read it.
 
-Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old.
+Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old. A share that failed when last asked is asked again rather than shown with an old value; editing a share drops its value.
 
 ### Editing and removing a share
 

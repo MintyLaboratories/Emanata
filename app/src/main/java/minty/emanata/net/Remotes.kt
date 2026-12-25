@@ -291,6 +291,10 @@ object Remotes {
         return clock() - at < QUIET_MS
     }
 
+    /** True while share [id] is known to fail: it counts as [unreachable], or turned the app down or could not be reached and did not answer since, nor was told to [retry]. */
+    @Synchronized
+    fun failed(id: String): Boolean = unreachable(id) || id in failedAt || id in refused || share(id)?.let { it.passwordLost || it.addressLost } == true
+
     /** Lets the next call to share [id] try the network again at once, signing in again after a refusal. */
     @Synchronized
     fun retry(id: String) {
@@ -783,7 +787,7 @@ object Remotes {
         val fs = fsOf(id)
         if (eager) fs.retry()
         return try {
-            block(fs)
+            block(fs).also { answered(id) }
         } catch (e: RemoteException) {
             synchronized(this) {
                 if (e.lasting) refused[id] = e
@@ -791,6 +795,12 @@ object Remotes {
             }
             throw e
         }
+    }
+
+    /** Forgets that share [id] failed, once it no longer counts as unreachable for it: an answer to a call made before does not end that. */
+    @Synchronized
+    private fun answered(id: String) {
+        if (failedAt[id]?.let { clock() - it >= QUIET_MS } == true) failedAt.remove(id)
     }
 
     /**

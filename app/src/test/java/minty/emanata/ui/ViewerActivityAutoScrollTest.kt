@@ -1,15 +1,22 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.graphics.Matrix
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -34,9 +41,11 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.RandomAccessFile
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import minty.emanata.net.FakeRemoteFs
@@ -75,13 +84,16 @@ class ViewerActivityAutoScrollTest {
     }
 
     /** Opens the book and waits until everything its open started is done: a late result would land mid-run on the fake clock. */
-    private fun launch(): ViewerActivity {
+    private fun launch(): ViewerActivity = launched().get()
+
+    private fun launched(): ActivityController<ViewerActivity> {
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
-        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
         val progress = viewer.findViewById<View>(R.id.viewer_progress)
         idleUntil("the book open and all its open started done") { progress.visibility != View.VISIBLE && viewer.openSettled() }
         assertTrue("book still opening", progress.visibility != View.VISIBLE && viewer.openSettled())
-        return viewer
+        return controller
     }
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -117,14 +129,31 @@ class ViewerActivityAutoScrollTest {
     }
 
     @Test
-    fun askingForThePagesGridEndsTheRun() {
+    fun thePagesGridHoldsItUntilItClosesAndAPagePickedThereKeepsItPaused() {
         prefs.autoSpeed = 45f
-        val viewer = launch()
-        shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
-        // The grid counts the pages of the book it was asked in: the reader stays there until it shows.
-        viewer.findViewById<View>(R.id.btn_pages).performClick()
-        pass(AutoScroll.pageMs(45f) + 100)
-        assertEquals(0, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        for (picked in listOf(false, true)) {
+            val controller = launched()
+            val viewer = controller.get()
+            viewer.scrollWithoutBars()
+            viewer.tapPage()
+            viewer.tap(R.id.auto_play)
+            // The grid counts the pages of the book it was asked in: the reader stays there until it shows, and behind it.
+            viewer.tap(R.id.btn_pages)
+            pass(2 * AutoScroll.pageMs(45f))
+            controller.pause().stop()
+            pass(2 * AutoScroll.pageMs(45f))
+            assertEquals(0, page(viewer))
+            assertFalse(flagged(viewer))
+            controller.start()
+            val result = if (picked) Intent().putExtra(PagesActivity.EXTRA_RESULT_PAGE, 1) else null
+            shadowOf(viewer).receiveResult(shadowOf(viewer).nextStartedActivityForResult.intent, if (picked) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
+            controller.resume()
+            pass(AutoScroll.pageMs(45f) + 100)
+            assertEquals("picked: $picked", 1, page(viewer))
+            assertEquals("picked: $picked", !picked, viewer.running())
+            assertTrue(viewer.chipShown())
+            viewer.finish()
+        }
     }
 
     @Test
@@ -187,12 +216,12 @@ class ViewerActivityAutoScrollTest {
         assertEquals(1, pager.currentItem)
     }
 
-    /** The reader on the first of two books in a folder, on a share when [shared], auto-scrolling. */
-    private fun scrolling(shared: Boolean): ActivityController<ViewerActivity> {
+    /** The reader on the first of two books in a folder, on a share when [shared], auto-scrolling; [change] is made to the second. */
+    private fun scrolling(shared: Boolean, change: (File) -> Unit = {}): ActivityController<ViewerActivity> {
         prefs.autoSpeed = 45f
         prefs.keepScreenOn = false
         val shelf = book.parentFile!!
-        book.copyTo(File(shelf, "Book 02.cbz"))
+        change(book.copyTo(File(shelf, "Book 02.cbz")))
         val path = if (shared) "/net/s1/Book 01.cbz" else book.absolutePath
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, path)
         val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
@@ -208,8 +237,328 @@ class ViewerActivityAutoScrollTest {
 
     private fun page(viewer: ViewerActivity) = viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem
 
+    private fun ViewerActivity.tap(id: Int) = findViewById<View>(id).performClick()
+
+    /** Taps the page where a tap shows or hides the bars. */
+    private fun ViewerActivity.tapPage() = shownImage(this).performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null)
+
+    private fun ViewerActivity.chipShown(): Boolean = findViewById<View>(R.id.auto_chip).visibility == View.VISIBLE
+
+    /** Whether the chip's button would pause: auto-scroll goes on, or is only held. */
+    private fun ViewerActivity.running(): Boolean = findViewById<ImageButton>(R.id.auto_play).contentDescription == getString(R.string.auto_pause)
+
     @Test
-    fun aMenuOfTheBooksPagesStopsItSoNoneActsOnTheNextBook() {
+    fun showingTheBarsPausesItAndHidingThemGoesOn() {
+        prefs.autoSpeed = 6f
+        prefs.keepScreenOn = false
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        assertFalse(viewer.chipShown())
+        // The bars took 150 ms to go.
+        val at = viewer.findViewById<View>(R.id.auto_progress)
+        idleUntil("half the page's time", { pass(100) }) { at.scaleX >= 0.5f }
+        viewer.tapPage()
+        assertTrue(viewer.chipShown())
+        assertFalse(viewer.running())
+        assertFalse("the screen held on", flagged(viewer))
+        val part = at.scaleX
+        pass(30_000)
+        assertEquals(0, page(viewer))
+        assertEquals(part, at.scaleX, 0f)
+
+        // The page keeps the time it had.
+        viewer.tapPage()
+        assertTrue(flagged(viewer))
+        pass(5_500)
+        assertEquals(1, page(viewer))
+        assertFalse(viewer.chipShown())
+    }
+
+    @Test
+    fun playGoesOnWithTheBarsShownAndIntoTheNextBook() {
+        prefs.autoSpeed = 45f
+        book.copyTo(File(book.parentFile!!, "Book 02.cbz"))
+        val controller = launched()
+        val viewer = controller.get()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        viewer.tap(R.id.auto_play)
+        assertTrue(viewer.running())
+        pass(3 * AutoScroll.pageMs(45f) + 200)
+        controller.newIntent(shadowOf(viewer).nextStartedActivity)
+        awaitOpen(viewer)
+        assertEquals(listOf(true, true), barsShown(viewer))
+        assertTrue(viewer.chipShown() && viewer.running())
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(1, page(viewer))
+
+        // Hidden and shown again, the bars pause it again.
+        viewer.tapPage()
+        viewer.tapPage()
+        assertFalse(viewer.running())
+        viewer.tap(R.id.auto_play)
+        viewer.tap(R.id.auto_play)
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(1, page(viewer))
+    }
+
+    @Test
+    fun stopEndsItAndTheChipGoes() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        viewer.tap(R.id.auto_stop)
+        idleUntil("the chip gone") { !viewer.chipShown() }
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.auto_progress).visibility)
+        assertEquals(listOf(true, true), barsShown(viewer))
+        viewer.tapPage()
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(0, page(viewer))
+    }
+
+    @Test
+    fun theChipStepsThroughTheSheetsSpeedsAndBothStayInStep() {
+        prefs.autoSpeed = 1.5f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        val text = viewer.findViewById<TextView>(R.id.auto_speed)
+        fun shown() = text.text.toString().replace('\u00A0', ' ')
+        fun enabled() = listOf(R.id.auto_slower, R.id.auto_faster).map { viewer.findViewById<View>(it).isEnabled }
+        assertEquals("1.5 screens/min · 40 s a page", shown())
+        viewer.tap(R.id.auto_faster)
+        assertEquals(2f, prefs.autoSpeed, 0f)
+        assertEquals("2 screens/min · 30 s a page", shown())
+        assertEquals("Auto-scroll speed · 2 screens/min · 30 s a page", text.contentDescription.toString())
+        repeat(AutoScroll.SPEEDS.size) { viewer.tap(R.id.auto_slower) }
+        assertEquals(AutoScroll.SPEEDS.first(), prefs.autoSpeed, 0f)
+        assertEquals(listOf(false, true), enabled())
+        repeat(AutoScroll.SPEEDS.size) { viewer.tap(R.id.auto_faster) }
+        assertEquals(AutoScroll.SPEEDS.last(), prefs.autoSpeed, 0f)
+        assertEquals(listOf(true, false), enabled())
+
+        val sheet = ReaderSheet(viewer)
+        val slider = sheet.view<Slider>(R.id.sheet_auto_speed)
+        assertEquals(slider.valueTo, slider.value, 0f)
+        // Changed elsewhere, as by the sheet or in Settings.
+        prefs.autoSpeed = 3f
+        idleUntil("the chip to follow") { shown() == "3 screens/min · 20 s a page" }
+        assertEquals(listOf(true, true), enabled())
+    }
+
+    @Test
+    fun aVolumeKeyPausesItWithTheChipInViewAndEndsItWithout() {
+        prefs.autoSpeed = 45f
+        prefs.volumeKeys = true
+        for (chip in listOf(true, false)) {
+            val viewer = launch()
+            viewer.scrollWithoutBars()
+            if (chip) {
+                viewer.tapPage()
+                viewer.tap(R.id.auto_play)
+            }
+            viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
+            val at = page(viewer)
+            pass(3 * AutoScroll.pageMs(45f))
+            assertEquals(at, page(viewer))
+            viewer.tapPage()
+            idleUntil("the bars there or gone") { barsShown(viewer) == listOf(!chip, !chip) }
+            assertFalse("chip: $chip", viewer.chipShown())
+            pass(AutoScroll.pageMs(45f) + 100)
+            assertEquals("chip: $chip", if (chip) at + 1 else at, page(viewer))
+            viewer.finish()
+        }
+    }
+
+    @Test
+    fun aJumpPausesItWithTheChipInView() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        viewer.tap(R.id.auto_play)
+        shadowOf(viewer).clickMenuItem(R.id.menu_jump)
+        val dialog = latestDialogOf(viewer) as AlertDialog
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(0, page(viewer))
+        val field = dialog.window!!.decorView.findFocus() as TextView
+        field.text = "2"
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(1, page(viewer))
+        assertTrue(viewer.chipShown())
+        assertFalse(viewer.running())
+        viewer.tap(R.id.auto_play)
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(2, page(viewer))
+    }
+
+    @Test
+    fun thePreviewStripHoldsItInTheChipsPlace() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        viewer.tap(R.id.auto_play)
+        viewer.openSeekPanel()
+        idleUntil("the chip gone") { !viewer.chipShown() }
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(0, page(viewer))
+        viewer.onBackPressedDispatcher.onBackPressed()
+        assertTrue(viewer.chipShown() && viewer.running())
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(1, page(viewer))
+    }
+
+    @Test
+    fun aDragOnTheSeekBarHoldsItUntilTheFingerLifts() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        viewer.tapPage()
+        viewer.tap(R.id.auto_play)
+        val seek = viewer.findViewById<SeekBar>(R.id.viewer_seek)
+        val from = seek.paddingLeft.toFloat()
+        val middle = seek.width / 2f
+        val t = SystemClock.uptimeMillis()
+        fun touch(action: Int, x: Float) = seek.dispatchTouchEvent(MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, x, seek.height / 2f, 0))
+        touch(MotionEvent.ACTION_DOWN, from)
+        touch(MotionEvent.ACTION_MOVE, middle)
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(1, page(viewer))
+        touch(MotionEvent.ACTION_UP, middle)
+        assertTrue(viewer.running())
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(2, page(viewer))
+    }
+
+    @Test
+    fun anyWindowOverThePageHoldsItButNotTheAppBesideIt() {
+        prefs.autoSpeed = 45f
+        val controller = launched()
+        val viewer = controller.get()
+        viewer.scrollWithoutBars()
+        controller.windowFocusChanged(false)
+        pass(3 * AutoScroll.pageMs(45f))
+        assertEquals(0, page(viewer))
+        controller.windowFocusChanged(true)
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(1, page(viewer))
+
+        shadowOf(viewer).setInMultiWindowMode(true)
+        controller.topActivityResumed(false).windowFocusChanged(false)
+        pass(AutoScroll.pageMs(45f))
+        assertEquals(2, page(viewer))
+    }
+
+    @Test
+    fun aHiddenPageIsNoJump() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        shadowOf(viewer).clickMenuItem(R.id.menu_hide_page)
+        awaitOpen(viewer)
+        assertEquals(2, viewer.pageAdapter!!.itemCount)
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(1, page(viewer))
+    }
+
+    @Test
+    fun aStripStandsStillWhilePausedAndGoesOnFromThere() {
+        prefs.detectDirection = false
+        prefs.readingDir = "ttb"
+        prefs.pageMode = "continuous"
+        prefs.autoSpeed = 6f
+        prefs.autoNext = false
+        val viewer = launch()
+        val strip = viewer.findViewById<RecyclerView>(R.id.viewer_vertical)
+        fun at() = strip.computeVerticalScrollOffset()
+        viewer.scrollWithoutBars()
+        pass(2_000)
+        val from = at()
+        assertTrue("at $from", from > 0)
+        // No picture decodes here to tap.
+        viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+        pass(5_000)
+        assertEquals(from, at())
+        assertTrue(viewer.chipShown())
+        viewer.tap(R.id.auto_play)
+        pass(2_000)
+        assertTrue("from $from to ${at()}", at() > from)
+    }
+
+    @Test
+    fun aPauseIsNoReadingTime() {
+        prefs.autoSpeed = 1f
+        val controller = launched()
+        val viewer = controller.get()
+        viewer.scrollWithoutBars()
+        pass(20_000)
+        viewer.tapPage()
+        pass(300_000)
+        viewer.tapPage()
+        pass(10_000)
+        controller.pause().stop()
+        assertEquals(30.0, Library(context).stats().seconds.toDouble(), 2.0)
+    }
+
+    @Test
+    fun aMenuOpenAsALargeNextBookIsConfirmedKeepsTheBookOnScreen() {
+        val shelf = book.parentFile!!
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shelf) }
+        metered(true)
+        prefs.meteredStart = MeteredStart.ASK
+        try {
+            for (menu in listOf(true, false)) {
+                File(shelf, "Book 02.cbz").delete()
+                val controller = scrolling(shared = true) { RandomAccessFile(it, "rw").use { f -> f.setLength(2_000_000_000L) } }
+                val viewer = controller.get()
+                val ask = latestDialogOf(viewer) as AlertDialog
+                controller.windowFocusChanged(false)
+                if (menu) viewer.showPageActions(2)
+                ask.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                pass(100)
+                assertEquals("menu: $menu", menu, shadowOf(viewer).nextStartedActivity == null)
+                controller.pause().stop().destroy()
+            }
+        } finally {
+            metered(false)
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    @Test
+    fun theChipStandsClearOfTheBarsOnEveryScreen() {
+        val wrong = ArrayList<String>()
+        for ((screen, scale) in listOf("w360dp-h740dp-xhdpi" to 1f, "w360dp-h740dp-xhdpi" to 2f, "w910dp-h1435dp-xhdpi" to 1f, "w910dp-h1435dp-xhdpi" to 2f, "w360dp-h360dp-xhdpi" to 1f, "w360dp-h230dp-xhdpi" to 1f)) {
+            RuntimeEnvironment.setQualifiers(screen)
+            RuntimeEnvironment.setFontScale(scale)
+            val viewer = launch()
+            viewer.scrollWithoutBars()
+            viewer.tapPage()
+            val chip = viewer.findViewById<LinearLayout>(R.id.auto_chip)
+            val root = viewer.findViewById<View>(R.id.viewer_root)
+            idleUntil("the chip laid out") { chip.height > 0 && !root.isLayoutRequested }
+            fun top(id: Int) = viewer.findViewById<View>(id).let { it.top + it.translationY }
+            fun bottom(id: Int) = viewer.findViewById<View>(id).let { it.bottom + it.translationY }
+            val at = "$screen at $scale"
+            if (bottom(R.id.auto_chip) >= top(R.id.viewer_bottom)) wrong += "$at: over the bottom bar"
+            if (top(R.id.auto_chip) < bottom(R.id.viewer_toolbar)) wrong += "$at: over the toolbar"
+            if (chip.left < 0 || chip.right > root.width) wrong += "$at: off the screen"
+            val text = viewer.findViewById<TextView>(R.id.auto_speed)
+            if (text.layout.height > text.height || text.right > chip.width) wrong += "$at: speed cut"
+            val least = (48 * viewer.resources.displayMetrics.density).toInt()
+            for (id in listOf(R.id.auto_slower, R.id.auto_play, R.id.auto_faster, R.id.auto_stop)) viewer.findViewById<View>(id).let {
+                if (it.width < least || it.height < least) wrong += "$at: a button of ${it.width} x ${it.height}"
+            }
+            viewer.finish()
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    fun aMenuOfTheBooksPagesHoldsItSoNoneActsOnTheNextBook() {
         prefs.autoSpeed = 45f
         prefs.twoPage = TwoPage.ON
         val shelf = book.parentFile!!
@@ -227,6 +576,7 @@ class ViewerActivityAutoScrollTest {
         )
         Library(context).setAdjustments(BookRef(bookId(book), book.path), Adjustments(contrast = 10))
         val wentOn = ArrayList<String>()
+        val stayed = ArrayList<String>()
         for ((name, open) in menus) {
             if (name == "hidden pages") Library(context).setHiddenPages(BookRef(bookId(book), book.path), setOf(0), 3)
             val viewer = launch()
@@ -238,9 +588,14 @@ class ViewerActivityAutoScrollTest {
             assertNotSame(name, before, ShadowDialog.getLatestDialog())
             pass(4 * AutoScroll.pageMs(45f))
             if (shadowOf(viewer).nextStartedActivity != null) wentOn += name
+            // Closed without a choice, it goes on, at the end into the next book.
+            ShadowDialog.getShownDialogs().filter { it.isShowing }.forEach { it.dismiss() }
+            pass(4 * AutoScroll.pageMs(45f))
+            if (shadowOf(viewer).nextStartedActivity == null) stayed += name
             viewer.finish()
         }
         assertEquals(emptyList<String>(), wentOn)
+        assertEquals(emptyList<String>(), stayed)
     }
 
     @Test
@@ -327,7 +682,7 @@ class ViewerActivityAutoScrollTest {
     }
 
     @Test
-    fun aKeyBringsTheBarsBackAndStopsIt() {
+    fun aKeyBringsTheBarsBackAndPausesIt() {
         prefs.autoSpeed = 6f
         val viewer = launch()
         viewer.scrollWithoutBars()
@@ -336,6 +691,7 @@ class ViewerActivityAutoScrollTest {
         val at = page(viewer)
         pass(3 * AutoScroll.pageMs(6f))
         assertEquals("still scrolling", at, page(viewer))
+        assertTrue(viewer.chipShown())
     }
 
     @Test

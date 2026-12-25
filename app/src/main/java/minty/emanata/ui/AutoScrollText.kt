@@ -16,6 +16,10 @@ internal object AutoScrollText {
         return res.getString(R.string.auto_speed_value, screens, pageTime(res, AutoScroll.pageMs(speed)))
     }
 
+    /** [of] for a narrow place: a line breaks between its two parts only. */
+    fun inTwo(res: Resources, speed: Float): String =
+        of(res, speed).split(DetailText.SEPARATOR).joinToString("\u00A0· ") { it.replace(' ', '\u00A0') }
+
     /** [speed] alone: "0.25", "3". */
     fun speed(res: Resources, speed: Float): String = Locales.decimal(res, speed.toDouble(), 2)
 

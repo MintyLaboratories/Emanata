@@ -313,9 +313,18 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
 - In paged mode a tall page scrolls to its bottom first, most of a screen each time.
 - At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
-- A swipe, a volume key, the page previews, or a change between paged and continuous stops it.
-- So does a menu or question about the open book: the Page menu, **Go to page…**, **Chapters**, **Bookmarks**, **Book info**, the lists of pages to hide or show again, and the question before its adjustments are reset.
-- Leaving the reader stops it, also while the next book opens.
+- With the UI hidden, a swipe or a volume key stops it. A change between paged and continuous always does, and so does leaving the reader, also while the next book opens.
+- Menus, dialogs, the reader settings sheet, the page previews and the Pages grid hold it. Closed, it goes on; after a jump to another page it stays paused, or stops with the UI hidden.
+- In a split screen it goes on while the other app is in use.
+
+A tap that shows the UI pauses it and brings a small chip above the bottom bar, with the speed and buttons for slower, play or pause, faster and stop:
+
+- Play goes on with the UI shown, also into the next book and from where the seek bar is let go.
+- A swipe, a volume key or a jump pauses it. The chip stays.
+- Slower and faster take the steps of **Auto-scroll speed**.
+- A tap that hides the UI goes on.
+
+While paused or held, the screen may turn off as usual, and the time doesn't count as reading.
 
 ### Bookmarks and favorites
 
@@ -482,7 +491,7 @@ The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸
 
 ### Screen options
 
-The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars. Without touch, an arrow key, Tab or Enter brings hidden bars back and stops auto-scroll; a screen reader's click on the page brings them back too.
+The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars. Without touch, an arrow key, Tab or Enter brings hidden bars back, as a screen reader's click on the page does; both pause auto-scroll.
 
 ### Book info
 

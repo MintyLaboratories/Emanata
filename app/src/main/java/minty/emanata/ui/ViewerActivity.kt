@@ -42,6 +42,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
+import androidx.appcompat.widget.TooltipCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
@@ -137,6 +138,7 @@ import minty.emanata.reader.Adjustments
 import minty.emanata.reader.ArchiveKind
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.AutoScrollClock
+import minty.emanata.reader.AutoScrollIdle
 import minty.emanata.reader.BookDirection
 import minty.emanata.reader.BookFactsReader
 import minty.emanata.reader.Calibrator
@@ -245,6 +247,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var chapterText: TextView
     private lateinit var nightOverlay: View
     private lateinit var autoProgress: View
+
+    /** Auto-scroll's controls, shown with the bars while it is on. */
+    private lateinit var autoChip: LinearLayout
+    private lateinit var autoSpeedText: TextView
+    private lateinit var autoPlay: ImageButton
 
     /** The processing indicator ([AiDot]). */
     private lateinit var aiDot: AiDot
@@ -699,7 +706,28 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     // auto-scroll
     private val handler = Handler(Looper.getMainLooper())
+
+    /** True while auto-scroll is on: running, paused ([autoPaused]) or held ([autoHolds], [covered]). */
     private var autoScrolling = false
+
+    /** True while auto-scroll goes on: on, neither paused nor held ([paceAutoScroll]). */
+    private var autoRunning = false
+
+    /** Paused by the bars coming back, on the chip, or by hand while it shows; kept while a run is carried into another book. */
+    private var autoPaused = false
+
+    /** What holds auto-scroll until it is gone: dialogs, or their facts being gathered, the reader sheet, a drag on the seek bar, the preview strip, the Pages grid. */
+    private val autoHolds = HashSet<Any>()
+
+    /** True while another window has the focus: a menu, a dialog, or in a split screen the app beside this one. */
+    private var focusLost = false
+
+    /** False while, in a split screen, the app beside this one is the one in use. */
+    private var topResumed = true
+    private val autoIdle = AutoScrollIdle()
+
+    /** True while the chip shows, or fades in. */
+    private var autoChipShown = false
     private val autoClock = AutoScrollClock()
     private var autoLastFrame = 0L
 
@@ -748,8 +776,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private val pagesLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             pagesOpen = false
+            letAutoScroll(PAGES_HOLD)
             if (result.resultCode == RESULT_OK) {
                 val page = result.data?.getIntExtra(PagesActivity.EXTRA_RESULT_PAGE, -1) ?: -1
+                if (page >= 0) takeOver()
                 // A reader rebuilt behind the grid is still opening: the book opens there.
                 val book = result.data?.getStringExtra(PagesActivity.EXTRA_RESULT_BOOK)
                 when {
@@ -800,7 +830,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             override fun onPageScrollStateChanged(state: Int) {
                 if (state == ViewPager2.SCROLL_STATE_DRAGGING) {
                     swiping = true
-                    stopAutoScroll()
+                    takeOver()
                     // A swipe lands on a tall page as taps and keys do, back at its bottom: set before it slides in.
                     if (mode == MODE_PAGED) adapter?.swipingFrom(pager.currentItem)
                 }
@@ -829,7 +859,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         vertical.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                 // Touching the list takes over from auto-scroll.
-                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) stopAutoScroll()
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) takeOver()
             }
 
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
@@ -852,13 +882,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 if (fromUser) goToItem(value)
             }
 
-            override fun onStartTrackingTouch(sb: SeekBar) {
-                // Intentionally empty: the page is updated in onProgressChanged only.
-            }
+            // The page is updated in onProgressChanged only; auto-scroll would pull against the finger.
+            override fun onStartTrackingTouch(sb: SeekBar) = holdAutoScroll(sb)
 
-            override fun onStopTrackingTouch(sb: SeekBar) {
-                // Intentionally empty: the page is updated in onProgressChanged only.
-            }
+            override fun onStopTrackingTouch(sb: SeekBar) = letAutoScroll(sb)
         })
 
         // Neither paged nor strip mode can scroll past their last page, so a swipe in
@@ -965,7 +992,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         val path = file?.absolutePath ?: return
         carry = placeIn(src, path)
+        // No jump: auto-scroll goes on in the book opened again.
+        val scrolling = autoScrolling
         stopAutoScroll()
+        keepAutoScroll = scrolling
         flushInPlace()
         saveHistory()
         library.setHiddenPages(ref, hidden, HiddenPages.bookCount(src))
@@ -1077,18 +1107,25 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Turned to by its page or by a sheet or dialog over it, which takes the focus instead ([onWindowFocusChanged]). */
     override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
         super.onTopResumedActivityChanged(isTopResumedActivity)
-        if (isTopResumedActivity) followLibrary()
+        inUse(isTopResumedActivity)
+    }
+
+    private fun inUse(now: Boolean) {
+        topResumed = now
+        paceAutoScroll()
+        if (now) followLibrary()
     }
 
     override fun onResume() {
         super.onResume()
         // Before, only the window turned to is resumed.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) followLibrary()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) inUse(true)
     }
 
     override fun onStart() {
         super.onStart()
         sessionStart = SystemClock.elapsedRealtime()
+        autoIdle.take(sessionStart)
         // The drive may have gone while the reader was away.
         checkStorage()
         updateShareWait()
@@ -1119,6 +1156,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Leaving for good, the book is let go at once, all of it stored: the library, there before this screen ends, may move or delete it ([OpenBooks]). */
     override fun onPause() {
         super.onPause()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) inUse(false)
         if (!isFinishing) return
         openJob?.cancel()
         persistAdjustments()
@@ -1133,7 +1171,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         super.onStop()
         persistAdjustments()
         persistBrightness()
-        stopAutoScroll()
+        // The Pages grid is part of the reader: closed without a page picked, auto-scroll goes on.
+        if (!pagesOpen) stopAutoScroll()
         // Nor does it go on in a book still opening.
         keepAutoScroll = false
         autoScrollInto = null
@@ -1191,11 +1230,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Adds this session's reading time and newly seen pages to the statistics. */
     private fun flushStats() {
         if (sessionStart == 0L) return
-        val seconds = ((SystemClock.elapsedRealtime() - sessionStart) / 1000L)
+        val now = SystemClock.elapsedRealtime()
+        val seconds = ((now - sessionStart - autoIdle.take(now)) / 1000L)
             .coerceIn(0L, MAX_SESSION_SECONDS)
         seenPages.andNot(countedPages)
         val pages = seenPages.cardinality()
-        sessionStart = SystemClock.elapsedRealtime()
+        sessionStart = now
         seenPages.clear()
         countedPages.clear()
         if (source != null) library.addReading(seconds, pages)
@@ -1243,6 +1283,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         chapterText = findViewById(R.id.viewer_chapter_text)
         nightOverlay = findViewById(R.id.night_overlay)
         autoProgress = findViewById(R.id.auto_progress)
+        bindAutoChip()
         aiDot = AiDot(findViewById(R.id.ai_dot), resources.getDimensionPixelSize(R.dimen.ai_dot_margin))
         progress = findViewById(R.id.viewer_progress)
         spinnerTint = progress.indeterminateTintList
@@ -1277,6 +1318,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Any relayout (rotation, the card's buttons, the bars) places what floats over the page again, from the bottom up.
         findViewById<View>(R.id.viewer_root).addOnLayoutChangeListener { root, _, _, _, _, _, _, _, _ ->
             placeSeekPanel()
+            placeAutoChip()
             placeNote(root.height)
             placeEndCard(root.height)
             placeHint(root.height)
@@ -1333,24 +1375,27 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seekPanel.translationY = (limit - gap - seekPanel.bottom).toFloat()
     }
 
-    /** Puts [note]'s bar just above the preview strip or the bottom bar while one shows, else above the bottom of a root [rootHeight] tall. */
+    /** Puts [note]'s bar just above the preview strip, auto-scroll's chip or the bottom bar while one shows, else above the bottom of a root [rootHeight] tall. */
     private fun placeNote(rootHeight: Int) {
         if (noteView.visibility != View.VISIBLE) return
         val gap = resources.getDimensionPixelSize(R.dimen.reader_hint_gap)
         val limit = when {
             seekPanel.visibility == View.VISIBLE -> seekPanel.top + seekPanel.translationY.toInt()
-            bottomBar.visibility == View.VISIBLE -> bottomBar.top
-            else -> rootHeight
+            else -> barsTop(rootHeight)
         }
         noteView.translationY = (limit - gap - noteView.bottom).toFloat()
     }
 
-    /** Where the end card and the hint must end in a root [rootHeight] tall: above [note]'s bar, which stays put under a finger, else the bottom bar, while it shows. */
-    private fun floorOver(rootHeight: Int): Int = when {
-        noteView.visibility == View.VISIBLE -> noteView.top + noteView.translationY.toInt()
+    /** The top of auto-scroll's chip, else of the bottom bar, while it shows; the bottom of a root [rootHeight] tall without. */
+    private fun barsTop(rootHeight: Int): Int = when {
+        autoChip.visibility == View.VISIBLE -> autoChip.top + autoChip.translationY.toInt()
         bottomBar.visibility == View.VISIBLE -> bottomBar.top
         else -> rootHeight
     }
+
+    /** Where the end card and the hint must end in a root [rootHeight] tall: above [note]'s bar, which stays put under a finger, else [barsTop]. */
+    private fun floorOver(rootHeight: Int): Int =
+        if (noteView.visibility == View.VISIBLE) noteView.top + noteView.translationY.toInt() else barsTop(rootHeight)
 
     /** Puts the end card at [EndCard.top] in a root [rootHeight] tall, above what shows at the bottom ([floorOver]). */
     private fun placeEndCard(rootHeight: Int) {
@@ -1407,9 +1452,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (s.keepScreenOn != old.keepScreenOn && s.keepScreenOn != keepOn) {
             keepOn = s.keepScreenOn
             // A running auto-scroll keeps the screen on by itself.
-            if (!autoScrolling) applyKeepScreenOn()
+            if (!autoRunning) applyKeepScreenOn()
             shown = true
         }
+        if (s.autoSpeed != old.autoSpeed) syncAutoChip()
         if (s.screenBrightness != old.screenBrightness && s.screenBrightness != brightness) {
             showScreenAt(s.screenBrightness)
             syncSheet()
@@ -2734,7 +2780,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         shownVisits = 0
         tallPages = findTallPages()
         syncAiSizes()
-        // Left open as auto-scroll went on into this book.
+        // Left open as the reader went on into this book.
         syncSheet()
     }
 
@@ -4071,6 +4117,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             hideHintNow()
             backPage = currentIndex
         }
+        // Turned while auto-scroll stands still, the page gets its full time.
+        if (autoScrolling && !autoRunning && mode == MODE_PAGED && startAutoPage()) showAutoProgress(0f)
         timeShareWait(shownItem())
         ReadProbes.current?.moved(shownItem())
         adapter?.reading(listItem())
@@ -4234,8 +4282,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     override fun openConfirmed(path: String, page: Int) {
-        keepAutoScroll = path == autoScrollInto
+        val scrolling = path == autoScrollInto
         autoScrollInto = null
+        // A menu or dialog opened while the share was asked for the next book's size is about the book on screen, which stays.
+        if (scrolling && (autoHolds.isNotEmpty() || covered() && !LargeBookWarning.Ask.shown(this))) return
+        keepAutoScroll = scrolling
         saveHistory()
         val intent = Intent(this, ViewerActivity::class.java)
             .putExtra(EXTRA_PATH, path)
@@ -4341,7 +4392,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      */
     internal fun openSeekPanel() {
         val src = source ?: return
-        stopAutoScroll()
+        holdAutoScroll(seekPanel)
         val a = seekPreviews ?: SeekPreviewAdapter(
             src,
             resources.getDimensionPixelSize(R.dimen.seek_thumb_h),
@@ -4350,6 +4401,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             exact = src.cheapSizes
         ) { item ->
             closeSeekPanel()
+            takeOver()
             goToItem(item)
         }.also { strip ->
             seekPreviews = strip
@@ -4363,6 +4415,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seekScrim.visibility = View.VISIBLE
         seekPanel.visibility = View.VISIBLE
         seekBack.isEnabled = true
+        syncAutoChip()
         centerSeekPanel()
     }
 
@@ -4409,6 +4462,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seekPanel.visibility = View.GONE
         seekScrim.visibility = View.GONE
         seekPanel.adapter = null
+        letAutoScroll(seekPanel)
     }
 
     /** Closes the strip and forgets its previews, which belong to the book being closed. */
@@ -4513,7 +4567,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         ownAdjustments = own != null
         adjustmentsDirty = false
         showAdjustments(own ?: prefs.defaultAdjustments)
-        // A sheet left open as auto-scroll went on into this book.
+        // A sheet left open as the reader went on into this book.
         sheetAdjustments?.invoke()
     }
 
@@ -4625,7 +4679,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         root.findViewById<View>(R.id.adjust_reset).setOnClickListener {
             val reset = { resetAdjustments(); show() }
             if (ownAdjustments) {
-                stopAutoScroll()
                 confirm(this, R.string.confirm_reset_adjust_title, R.string.confirm_reset_adjust_msg, R.string.reset) { reset() }
             } else {
                 reset()
@@ -4675,6 +4728,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Back from a dialog, sheet or menu, the bars hide again in fullscreen, and a suggestion that waited for it shows. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        focusLost = !hasFocus
+        paceAutoScroll()
         if (hasFocus && prefs.fullscreen) applyFullscreen(true)
         note.hold(!hasFocus)
         // Turned to from another window, which may have changed what this one shows.
@@ -4692,11 +4747,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         progress.background = VeilColors(progress).veil(this, surround.opacity, listOfNotNull(tint?.defaultColor))
     }
 
+    /** Shows or hides the bars. Shown, they pause auto-scroll and bring its chip; hidden, it goes on. */
     private fun toggleBars() {
         barsVisible = !barsVisible
+        autoPaused = barsVisible
         if (!barsVisible) closeSeekPanel()
         animateBar(toolbar, barsVisible)
         animateBar(bottomBar, barsVisible)
+        paceAutoScroll()
     }
 
     private fun animateBar(view: View, visible: Boolean) {
@@ -4715,14 +4773,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (prefs.volumeKeys && isVolumeKey(keyCode)) {
             // Auto-repeat would skip pages while the key is held; one press, one page.
             if (event.repeatCount == 0) {
-                stopAutoScroll()
+                takeOver()
                 turn(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
             }
             return true
         }
         // Without touch, only a key brings the bars back.
         if (!barsVisible && keyCode in NAVIGATION_KEYS) {
-            stopAutoScroll()
             toggleBars()
             return true
         }
@@ -5143,7 +5200,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             dialog.dismiss()
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+        holdAutoScroll(view)
         dialog.setOnDismissListener {
+            letAutoScroll(view)
             handler.removeCallbacks(followDownloads)
             if (sheet === view) {
                 sheet = null
@@ -5281,6 +5340,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 if (!fromUser) return@addOnChangeListener
                 prefs.autoSpeed = speedAt(value)
                 syncSheet()
+                syncAutoChip()
             }
         }
     }
@@ -6027,35 +6087,145 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     // ------------------------------------------------------------------ auto-scroll
 
+    /** The menu's Auto-scroll: starts it with the bars out of the way, or ends it. */
     private fun toggleAutoScroll() {
-        setAutoScroll(!autoScrolling)
+        if (autoScrolling) return stopAutoScroll()
+        if (source == null) return
+        if (barsVisible) toggleBars()
+        startAutoScroll()
     }
 
-    /** One place that turns auto-scroll on or off, so the sheet and the menu agree. */
-    private fun setAutoScroll(enabled: Boolean) {
-        if (enabled) startAutoScroll() else stopAutoScroll()
-    }
-
+    /** Turns auto-scroll on: running, unless [autoPaused]. Bars that show stay. */
     private fun startAutoScroll() {
         if (source == null || autoScrolling) return
         autoScrolling = true
         autoClock.reset()
         autoPage = shownItem()
-        autoLastFrame = SystemClock.uptimeMillis()
-        autoDelay = FRAME_MS
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (barsVisible) toggleBars()
-        handler.post(autoTick)
+        paceAutoScroll()
         invalidateOptionsMenu()
     }
 
     private fun stopAutoScroll() {
         if (!autoScrolling) return
         autoScrolling = false
-        handler.removeCallbacks(autoTick)
         autoProgress.visibility = View.GONE
-        applyKeepScreenOn()
+        paceAutoScroll()
         invalidateOptionsMenu()
+    }
+
+    /** The reader moves by hand (a swipe, a volume key, a jump): with its chip in view auto-scroll pauses, else it ends. */
+    private fun takeOver() {
+        if (!barsVisible) return stopAutoScroll()
+        autoPaused = true
+        paceAutoScroll()
+    }
+
+    /** Runs auto-scroll while it is on and nothing pauses or holds it. Only then does it keep the screen on and count as reading. */
+    private fun paceAutoScroll() {
+        val run = autoScrolling && !autoPaused && autoHolds.isEmpty() && !covered()
+        if (run != autoRunning) {
+            autoRunning = run
+            if (run) {
+                autoLastFrame = SystemClock.uptimeMillis()
+                autoDelay = FRAME_MS
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                handler.post(autoTick)
+            } else {
+                handler.removeCallbacks(autoTick)
+                applyKeepScreenOn()
+            }
+        }
+        autoIdle.set(autoScrolling && !run, SystemClock.elapsedRealtime())
+        syncAutoChip()
+    }
+
+    /**
+     * Holds auto-scroll until [letAutoScroll] is told the same [by]. What asks about the open book holds it at once,
+     * or the next book could open behind it and take what is picked there; [covered] tells of every window, but later.
+     */
+    private fun holdAutoScroll(by: Any) {
+        autoHolds += by
+        paceAutoScroll()
+    }
+
+    private fun letAutoScroll(by: Any) {
+        if (autoHolds.remove(by)) paceAutoScroll()
+    }
+
+    /** Holds auto-scroll until this dialog closes. */
+    private fun <T : Dialog> T.holdingAutoScroll(): T = also { dialog ->
+        holdAutoScroll(dialog)
+        dialog.setOnDismissListener { letAutoScroll(dialog) }
+    }
+
+    /** True while a menu, a dialog or another screen has the focus; the app beside this one in a split screen covers nothing. */
+    private fun covered(): Boolean = focusLost && (topResumed || !isInMultiWindowMode)
+
+    private fun bindAutoChip() {
+        autoChip = findViewById(R.id.auto_chip)
+        autoSpeedText = findViewById(R.id.auto_speed)
+        autoPlay = findViewById(R.id.auto_play)
+        ViewCompat.setAccessibilityPaneTitle(autoChip, getString(R.string.menu_auto_scroll))
+        autoPlay.setOnClickListener {
+            autoPaused = !autoPaused
+            paceAutoScroll()
+        }
+        TooltipCompat.setTooltipText(autoPlay, autoPlay.contentDescription)
+        fun button(id: Int, onTap: () -> Unit) = findViewById<View>(id).run {
+            TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { onTap() }
+        }
+        button(R.id.auto_slower) { stepAutoSpeed(-1) }
+        button(R.id.auto_faster) { stepAutoSpeed(1) }
+        button(R.id.auto_stop) { stopAutoScroll() }
+    }
+
+    /** Takes the speed [notches] of the sheet's slider on; the new one is read out. */
+    private fun stepAutoSpeed(notches: Int) {
+        prefs.autoSpeed = AutoScroll.step(prefs.autoSpeed, notches) ?: return
+        autoSpeedText.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        syncAutoChip()
+    }
+
+    /** Shows the chip, with the state and speed now, while auto-scroll is on and the bars show; the open preview strip takes its place. */
+    private fun syncAutoChip() {
+        val show = autoScrolling && barsVisible && !seekPanelShown
+        if (show) {
+            val speed = prefs.autoSpeed
+            val text = AutoScrollText.inTwo(resources, speed)
+            if (autoSpeedText.text.toString() != text) {
+                autoSpeedText.contentDescription = autoSpeedLabel()
+                autoSpeedText.text = text
+            }
+            val label = getString(if (autoPaused) R.string.auto_play else R.string.auto_pause)
+            if (autoPlay.contentDescription != label) {
+                autoPlay.setImageResource(if (autoPaused) R.drawable.ic_play else R.drawable.ic_pause)
+                autoPlay.contentDescription = label
+                TooltipCompat.setTooltipText(autoPlay, label)
+            }
+            findViewById<View>(R.id.auto_slower).isEnabled = AutoScroll.step(speed, -1) != null
+            findViewById<View>(R.id.auto_faster).isEnabled = AutoScroll.step(speed, 1) != null
+        }
+        if (show == autoChipShown) return
+        autoChipShown = show
+        animateBar(autoChip, show)
+    }
+
+    /** Puts the chip just above the bottom bar: its speed over its buttons, or beside them in a window too low for that. */
+    private fun placeAutoChip() {
+        if (autoChip.visibility != View.VISIBLE) return
+        val gap = resources.getDimensionPixelSize(R.dimen.space_2)
+        autoChip.translationY = (bottomBar.top - gap - autoChip.bottom).toFloat()
+        val buttons = findViewById<View>(R.id.auto_buttons)
+        val low = bottomBar.top - toolbar.bottom - 2 * gap < buttons.height + 3 * autoSpeedText.lineHeight
+        if (low == (autoChip.orientation == LinearLayout.HORIZONTAL)) return
+        // In the middle of a layout, the next one takes it.
+        autoChip.post {
+            autoChip.orientation = if (low) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            val most = resources.getDimensionPixelSize(R.dimen.auto_speed_max_w)
+            val beside = (autoChip.parent as View).width - 2 * gap - autoChip.paddingStart - autoChip.paddingEnd - buttons.width
+            autoSpeedText.maxWidth = if (low) minOf(most, beside) else most
+        }
     }
 
     /**
@@ -6067,7 +6237,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      */
     private val autoTick = object : Runnable {
         override fun run() {
-            if (!autoScrolling) return
+            if (!autoRunning) return
             val now = SystemClock.uptimeMillis()
             // A stalled main thread does not jump the run ahead.
             val dt = (now - autoLastFrame).coerceAtMost(autoDelay + MAX_LATE_MS)
@@ -6075,10 +6245,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val speed = prefs.autoSpeed
             if (mode == MODE_PAGED) {
                 val count = source?.pageCount ?: return
-                if (shownItem() != autoPage) {
-                    autoClock.reset()
-                    autoPage = shownItem()
-                }
+                startAutoPage()
                 if (autoClock.turn(dt, speed) && adapter?.scrollTall(shownItem(), forward = true) != true) {
                     val next = shownItem() + 1
                     if (next >= layout.itemCount(count)) {
@@ -6104,6 +6271,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             handler.postDelayed(this, autoDelay)
         }
+    }
+
+    /** Gives the page on screen its full time when it is another one than [autoClock] counts for; true when it is. */
+    private fun startAutoPage(): Boolean {
+        if (shownItem() == autoPage) return false
+        autoClock.reset()
+        autoPage = shownItem()
+        return true
     }
 
     /** Fills [fraction] of the bottom edge, from where the reading direction starts. */
@@ -6269,9 +6444,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val readChapters = if (read.isEmpty()) emptySet() else chapters.filter { f -> BookIds.last(f.absolutePath)?.let { it in read } == true }.mapTo(HashSet()) { it.absolutePath }
         val rows = ChapterDrawer.rows(bookChapters, currentIndex, chapters, file?.absolutePath, readChapters)
         if (rows.isEmpty()) return
-        stopAutoScroll()
         val view = layoutInflater.inflate(R.layout.sheet_chapters, null)
-        val dialog = SideSheetDialog(this)
+        val dialog = SideSheetDialog(this).holdingAutoScroll()
         val width = minOf(
             resources.getDimensionPixelSize(R.dimen.chapter_drawer_width),
             (resources.displayMetrics.widthPixels * 0.85f).toInt()
@@ -6287,11 +6461,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             rows,
             onChapter = { chapter ->
                 dialog.dismiss()
+                takeOver()
                 goTo(chapter.first)
             },
             onFile = { f ->
                 dialog.dismiss()
-                if (f.absolutePath != file?.absolutePath) openChapter(f)
+                if (f.absolutePath != file?.absolutePath) {
+                    takeOver()
+                    openChapter(f)
+                }
             }
         )
         // Two rows of context above the current chapter.
@@ -6313,7 +6491,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (bookInfoJob?.isActive == true) return
         val f = file ?: return
         val src = source ?: return
-        stopAutoScroll()
+        // Until its dialog does.
+        val gathering = Any().also(::holdAutoScroll)
         val pages = src.pageCount
         val hidden = hiddenCount()
         val siblings = chapters
@@ -6333,6 +6512,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
             } finally {
                 releaseProgress()
+                letAutoScroll(gathering)
             }
             val (kind, info, size, told) = facts
             if (isFinishing || source !== src) return@launch
@@ -6368,10 +6548,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             // An advanced setting: offered once Keep it simple is off.
             if (read != null && book != null && !prefs.keepSimple) {
                 dialog.setNeutralButton(R.string.menu_name_charset) { _, _ ->
-                    NameCharsetDialog.builder(this@ViewerActivity, library, bookId, prefs.charset) { switchCharset(it) }.showKeepingFullscreen()
+                    NameCharsetDialog.builder(this@ViewerActivity, library, bookId, prefs.charset) { switchCharset(it) }.showKeepingFullscreen().holdingAutoScroll()
                 }
             }
-            dialog.showKeepingFullscreen()
+            dialog.showKeepingFullscreen().holdingAutoScroll()
         }
     }
 
@@ -6390,8 +6570,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     internal fun showPageActions(page: Int) {
         val src = source ?: return
         if (page !in 0 until src.pageCount) return
-        // It could go on into the next book meanwhile, whose page would then be meant.
-        stopAutoScroll()
         val view = layoutInflater.inflate(R.layout.dialog_page_actions, null)
         val top = view.findViewById<LinearLayout>(R.id.page_actions_top)
         val rows = view.findViewById<LinearLayout>(R.id.page_actions_rows)
@@ -6461,6 +6639,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setTitle(getString(R.string.page_actions_title, page + 1))
             .setView(view)
             .showKeepingFullscreen()
+            .holdingAutoScroll()
         pageDialog = dialog
     }
 
@@ -6536,6 +6715,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Page info: [page]'s name in the book, pixel size, format and size in bytes, read in the background, and what AI last did with it. */
     private fun showPageInfo(page: Int) {
         val src = source ?: return
+        val gathering = Any().also(::holdAutoScroll)
         holdProgress()
         lifecycleScope.launch {
             val facts = try {
@@ -6548,6 +6728,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
             } finally {
                 releaseProgress()
+                letAutoScroll(gathering)
             }
             if (isFinishing || source !== src) return@launch
             val (format, size, bytes) = facts
@@ -6583,6 +6764,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     }
                 }
                 .showKeepingFullscreen()
+                .holdingAutoScroll()
         }
     }
 
@@ -6591,11 +6773,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         val pages = layout.slots(layout.itemOf(currentIndex), src.pageCount).filter { it != PageLayout.NONE }.distinct()
         if (pages.size < 2) return hidePage(currentIndex)
-        stopAutoScroll()
         pageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.hide_which_page)
             .setItems(pages.map { getString(R.string.page_number, it + 1) }.toTypedArray()) { _, which -> hidePage(pages[which]) }
             .showKeepingFullscreen()
+            .holdingAutoScroll()
     }
 
     /** Pages hidden in the open book. */
@@ -6627,7 +6809,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source as? HidingSource ?: return
         val hidden = library.hiddenPages(bookId).filter { it < src.inner.pageCount }.sorted()
         if (hidden.isEmpty()) return
-        stopAutoScroll()
         val picked = HashSet<Int>()
         val grid = RecyclerView(this)
         grid.id = R.id.hidden_pages_grid
@@ -6657,8 +6838,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             .setNeutralButton(R.string.unhide_all) { _, _ -> applyHidden(emptySet()) }
             .setNegativeButton(R.string.cancel, null)
-            .setOnDismissListener { thumbs.release() }
+            .setOnDismissListener {
+                thumbs.release()
+                letAutoScroll(thumbs)
+            }
             .showKeepingFullscreen()
+        holdAutoScroll(thumbs)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
         pageDialog = dialog
     }
@@ -6743,29 +6928,31 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             toast(R.string.no_bookmarks_in_book)
             return
         }
-        stopAutoScroll()
         val count = source?.pageCount ?: 0
         // One on a scanner tag page hidden now stands for the last page shown.
         val pages = marks.map { it.page.coerceIn(0, (count - 1).coerceAtLeast(0)) }
         val labels = pages.map { pageNumber(it, pageToItem(it)) }.toTypedArray()
         pageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.menu_bookmark_list)
-            .setItems(labels) { _, which -> goTo(pages[which]) }
+            .setItems(labels) { _, which ->
+                takeOver()
+                goTo(pages[which])
+            }
             .setNeutralButton(R.string.clear) { _, _ ->
                 val message = getString(R.string.confirm_clear_book_bookmarks_msg, f.name)
                 confirm(this, R.string.confirm_clear_book_bookmarks_title, message, R.string.clear) {
                     library.removeBookmarks(library.bookmarksFor(marks.first().id).map { it.id to it.page })
                     invalidateOptionsMenu()
-                }
+                }.holdingAutoScroll()
             }
             .showKeepingFullscreen()
+            .holdingAutoScroll()
     }
 
     /** Asks for the page to go to; [typed] is what was in the field already. */
     private fun showJumpDialog(typed: String = "") {
         if (source == null) return
         jumpTyped = null
-        stopAutoScroll()
         val input = EditText(this)
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
         input.hint = getString(R.string.jump_hint)
@@ -6786,11 +6973,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setPositiveButton(R.string.ok) { _, _ ->
                 val n = input.text.toString().toIntOrNull() ?: return@setPositiveButton
                 val count = source?.pageCount ?: return@setPositiveButton
+                takeOver()
                 if (itemNumbers()) goToItem((n - 1).coerceIn(0, layout.itemCount(count) - 1))
                 else goTo((n - 1).coerceIn(0, count - 1))
             }
             .setNegativeButton(R.string.cancel, null)
-            .showTyping(input) to input
+            .showTyping(input)
+            .holdingAutoScroll() to input
     }
 
     // ------------------------------------------------------------------ crop / pages
@@ -6799,8 +6988,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val f = file ?: return
         // A second tap before the grid shows would open another over it.
         if (pagesOpen) return
-        // It could go on into the next book before the grid shows, whose page would then be meant.
-        stopAutoScroll()
+        holdAutoScroll(PAGES_HOLD)
         pagesOpen = true
         pagesLauncher.launch(
             Intent(this, PagesActivity::class.java)
@@ -6950,6 +7138,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_TAB
         )
+
+        /** What the Pages grid holds auto-scroll by. */
+        private const val PAGES_HOLD = "pages"
 
         /** How much later than posted an auto-scroll tick may count. */
         private const val MAX_LATE_MS = 100L

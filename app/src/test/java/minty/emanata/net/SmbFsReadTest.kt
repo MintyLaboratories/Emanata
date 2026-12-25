@@ -9,6 +9,7 @@ import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -136,6 +137,31 @@ class SmbFsReadTest {
             }
             assertThrows(IOException::class.java) { RemoteCache.fetch(file, tmp.newFolder("other")) }
             assertEquals(emptyList<String>(), RemoteCache.dirIn(File(tmp.root, "other")).list()!!.toList())
+        } finally {
+            server.drop = { Drop.NONE }
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+            BookIds.reset()
+        }
+    }
+
+    /** Open as it was, its ID read once another is in its place: its pages must not be kept as the other's. */
+    @Test
+    fun pagesOfAFileReplacedAsItOpensAreKeptApartFromTheNewOnes() {
+        put("s.cbr", Random(1).nextBytes(100_000))
+        Remotes.serve(listOf(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret"))) { fs }
+        BookIds.reset()
+        BookIds.hasher = Xxh3Port
+        try {
+            val cache = tmp.newFolder("cache")
+            val file = Remotes.list("/net/s1").single()
+            val replaced = AtomicBoolean()
+            server.drop = {
+                if (it == "open s.cbr" && replaced.compareAndSet(false, true)) files.replace("s.cbr", Random(2).nextBytes(100_000), TIME + 60_000)
+                Drop.NONE
+            }
+            val pages = RemoteCache.pagesOf(file, cache)
+            assertTrue(replaced.get())
+            assertNotEquals(pages, RemoteCache.pagesOf(Remotes.list("/net/s1").single(), cache))
         } finally {
             server.drop = { Drop.NONE }
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }

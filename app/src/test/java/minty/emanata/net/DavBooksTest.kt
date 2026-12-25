@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -106,6 +107,56 @@ class DavBooksTest {
             Remotes.list("/net/d1")
             assertEquals(copy, RemoteCache.cached(remote("a.cbz"), cacheDir))
         }
+    }
+
+    /** Its inner archives are copied as it opens: one failing so must not count as unreadable, and leave its pages out. */
+    @Test
+    fun aBookOfArchivesReplacedAsItOpensFailsRatherThanOpenWithoutPages() {
+        fun inner(seed: Int) = Fixtures.zipBytes(entry("01.jpg", Random(seed).nextBytes(300_000)))
+        val book = Fixtures.zip(File(share, "n.cbz"), entry("1.cbz", inner(1)), entry("2.cbz", inner(2)))
+        val file = Remotes.list("/net/d1").single { it.name == "n.cbz" }
+        var replaced = false
+        server.around = { request, answer ->
+            val from = request.getHeader("Range")?.substringAfter('=')?.substringBefore('-')?.toInt() ?: 0
+            if (!replaced && from in 65_536 until 500_000) {
+                replaced = true
+                Fixtures.zip(book, entry("1.cbz", inner(3)), entry("2.cbz", inner(4)))
+                book.setLastModified(1_600_000_000_000)
+            }
+            answer()
+        }
+        assertThrows(IOException::class.java) { PageSources.open(file, "UTF-8", cacheDir).close() }
+        assertTrue(replaced)
+        PageSources.open(file, "UTF-8", cacheDir).use { assertEquals(2, it.pageCount) }
+    }
+
+    private fun solid(seed: Int) = Array(4) { entry("%02d.jpg".format(it), Random(seed * 10 + it).nextBytes(60_000)) }
+
+    /** Some of its pages kept, and another as long in its place before it is opened again as listed before. */
+    @Test
+    fun aSolidBookReplacedReadsAsTheNewOneThoughFilesComeWithoutATime() {
+        server.sentTime = { null }
+        val book = File(share, "s.cbr")
+        fun put(seed: Int) {
+            book.writeBytes(Fixtures.rar5Bytes(*solid(seed), solid = true))
+            assertTrue(book.setLastModified(1_600_000_000_000 + seed * 60_000))
+        }
+        put(1)
+        val listed = Remotes.list("/net/d1").single { it.name == "s.cbr" }
+        PageSources.open(listed, "UTF-8", cacheDir).use { assertArrayEquals(solid(1)[1].second, it.pageBytes(1)) }
+        put(2)
+        PageSources.open(listed, "UTF-8", cacheDir).use { src ->
+            solid(2).forEachIndexed { i, page -> assertArrayEquals("page $i", page.second, src.pageBytes(i)) }
+        }
+    }
+
+    @Test
+    fun filesSentWithAnotherTimeThanListedAreAskedAboutOnce() {
+        server.sentTime = { it.lastModified() + 3_600_000 }
+        val listed = Remotes.list("/net/d1").single()
+        val before = server.paths("PROPFIND").size
+        repeat(3) { PageSources.open(if (it == 0) listed else Remotes.list("/net/d1").single(), "UTF-8", cacheDir).close() }
+        assertEquals("beside the two listings", 2 + 1, server.paths("PROPFIND").size - before)
     }
 
     @Test

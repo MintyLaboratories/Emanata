@@ -14,6 +14,8 @@ import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
 import minty.emanata.files.FileProblem
 import minty.emanata.files.Transfer
+import minty.emanata.reader.Fixtures
+import minty.emanata.reader.PageSources
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -34,6 +36,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import kotlin.concurrent.thread
+import kotlin.random.Random
 
 /** A folder another app serves, read through the document layer as a share ([DocFs] behind [Remotes]). */
 @RunWith(RobolectricTestRunner::class)
@@ -93,6 +96,29 @@ class DocFsTest {
             }
             assertEquals(-1, input.read(book.size.toLong(), buffer, 0, 100))
         }
+    }
+
+    /** Some of its pages kept, and another as long in its place before it is opened again as listed before. */
+    @Test
+    fun aSolidBookReplacedSinceItWasListedReadsAsTheNewOneThroughout() {
+        val cacheDir = tmp.newFolder("cache")
+        val file = File(dir, "Series/003.cbr")
+        fun pages(seed: Int) = Array(4) { Fixtures.entry("%02d.jpg".format(it), Random(seed * 10 + it).nextBytes(60_000)) }
+        fun put(seed: Int) {
+            file.writeBytes(Fixtures.rar5Bytes(*pages(seed), solid = true))
+            assertTrue(file.setLastModified(1_600_000_000_000 + seed * 60_000))
+        }
+        put(1)
+        val listed = Remotes.list("/net/d1/Series").single { it.name == "003.cbr" }
+        PageSources.open(listed, "UTF-8", cacheDir).use { assertArrayEquals(pages(1)[1].second, it.pageBytes(1)) }
+        put(2)
+        val listings = provider.listings
+        PageSources.open(listed, "UTF-8", cacheDir).use { src ->
+            pages(2).forEachIndexed { i, page -> assertArrayEquals("page $i", page.second, src.pageBytes(i)) }
+        }
+        assertEquals("listed anew once", 1, provider.listings - listings)
+        PageSources.open(listed, "UTF-8", cacheDir).close()
+        assertEquals("not again", 1, provider.listings - listings)
     }
 
     @Test

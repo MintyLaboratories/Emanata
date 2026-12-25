@@ -40,6 +40,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     @Volatile
     var freshFiles = false
 
+    /** The time told of a file as it is sent, null for none; listings tell its own. */
+    @Volatile
+    var sentTime: (File) -> Long? = { it.lastModified() }
+
     /** Whether listings tell file sizes. */
     @Volatile
     var sizes = true
@@ -86,6 +90,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     var drop: (RecordedRequest) -> Drop = { Drop.NONE }
 
     enum class Drop { NONE, BEFORE, AFTER }
+
+    /** Stands around the answering of each request not dropped: may wait, change files before it, or answer otherwise. */
+    @Volatile
+    var around: (RecordedRequest, () -> MockResponse) -> MockResponse = { _, answer -> answer() }
 
     @Volatile
     var password = ""
@@ -136,7 +144,7 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
                 if (lost == Drop.BEFORE) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
                 // Thrown, it would leave the client waiting for an answer.
                 val answer = try {
-                    answer(request)
+                    around(request) { answer(request) }
                 } catch (e: IOException) {
                     MockResponse().setResponseCode(500)
                 }
@@ -217,22 +225,24 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
         if (!file.isFile) return MockResponse().setResponseCode(404)
         val length = file.length()
         val etag = (if (freshFiles) "W/" else "") + "\"$length-${file.lastModified()}\""
-        val modified = HTTP_DATE.format(Instant.ofEpochMilli(file.lastModified()))
+        val modified = sentTime(file)?.let { HTTP_DATE.format(Instant.ofEpochMilli(it)) }
         // A range of another version than If-Range names: the whole file instead.
         val range = request.getHeader("Range")?.takeIf { ranges && request.getHeader("If-Range").let { it == null || it == etag && !freshFiles } }
             ?.removePrefix("bytes=")?.split('-')
-        if (range == null) return paced(MockResponse().setResponseCode(200).setHeader("ETag", etag).setHeader("Last-Modified", modified).setBody(slice(file, 0, length)))
+        if (range == null) return paced(MockResponse().setResponseCode(200).setHeader("ETag", etag).modified(modified).setBody(slice(file, 0, length)))
         val from = range[0].toLong()
         if (from >= length) return MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */$length")
         val to = minOf(range[1].toLongOrNull() ?: (length - 1), length - 1)
         return paced(
             MockResponse().setResponseCode(206)
                 .setHeader("ETag", etag)
-                .setHeader("Last-Modified", modified)
+                .modified(modified)
                 .setHeader("Content-Range", "bytes $from-$to/$length")
                 .setBody(slice(file, from, to - from + 1))
         )
     }
+
+    private fun MockResponse.modified(date: String?): MockResponse = if (date == null) this else setHeader("Last-Modified", date)
 
     private fun change(request: RecordedRequest, file: File): MockResponse {
         val code = when (request.method) {

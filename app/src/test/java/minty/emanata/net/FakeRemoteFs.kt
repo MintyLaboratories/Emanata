@@ -167,6 +167,8 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         return object : RemoteInput {
             override val length: Long = raf.length()
 
+            override val modified: Long = at(path).lastModified()
+
             override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
                 check(position, count)
                 synchronized(raf) {

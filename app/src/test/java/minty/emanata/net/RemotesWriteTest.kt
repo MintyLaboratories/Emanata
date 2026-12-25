@@ -59,8 +59,8 @@ class RemotesWriteTest {
             { Remotes.remove(path) }, { Remotes.delete("/net/s1/Series") }
         )
         for (change in changes) {
-            FileEnds.put(path, 10, 5, ByteArray(BookIdBytes.length(10)))
-            FileEnds.put("/net/s1/Series 2/001.cbz", 10, 5, ByteArray(BookIdBytes.length(10)))
+            FileEnds.put(path, 10, 5, 5, ByteArray(BookIdBytes.length(10)))
+            FileEnds.put("/net/s1/Series 2/001.cbz", 10, 5, 5, ByteArray(BookIdBytes.length(10)))
             assertNotNull(FileEnds.head(path, 10, 5, 4))
             change()
             assertNull(FileEnds.head(path, 10, 5, 4))

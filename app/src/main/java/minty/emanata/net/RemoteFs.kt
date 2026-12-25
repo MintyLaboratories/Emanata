@@ -128,7 +128,10 @@ sealed interface RemotePages {
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
 /** A server's answer that it failed, telling nothing more; the share itself stays reachable. */
-class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+open class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+
+/** What reading a file throws once another is in its place on the server: that tells nothing of the book. */
+class FileReplaced(message: String) : ServerFailure(message)
 
 /** A change the share turned down, by [why], for the item [name] where that matters; the share itself stays reachable. */
 class ChangeRefused(val why: Why, message: String? = null, val name: String? = null) : IOException(message ?: why.name) {
@@ -180,6 +183,9 @@ data class RemoteStat(
 /** An open file on a share, read at any position. */
 interface RemoteInput : Closeable {
     val length: Long
+
+    /** When the file open here was modified, as its server told on opening it, in milliseconds since the epoch; 0 when it did not. */
+    val modified: Long get() = 0
 
     /** Reads up to [count] bytes at [position] into [buffer] from [offset]; -1 at the end. */
     fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int

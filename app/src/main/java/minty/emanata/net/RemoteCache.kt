@@ -46,21 +46,24 @@ object RemoteCache {
     fun pagesIn(cacheDir: File) = File(cacheDir, PAGES_DIR)
 
     /**
-     * The folder pages unpacked from [file] are kept in, by its Book ID ([nameOf]), marked
+     * The folder pages unpacked from [file], listed at [stat], are kept in, by its Book ID ([nameOf]), and by when it was [modified] where given, marked
      * as just used and held from trimming until [release]d as often as asked for. Blocking:
      * an unseen file's ends are read.
      */
-    fun pagesOf(file: RemoteFile, cacheDir: File): File {
-        val stat = file.stat()
-        val dir = File(pagesIn(cacheDir), stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path))
+    fun pagesOf(file: RemoteFile, cacheDir: File, modified: Long? = null, stat: RemoteStat? = file.stat()): File {
+        val name = stat?.let { nameOf(file, it, read = true) } ?: pathName(file.path, file.path)
+        val dir = File(pagesIn(cacheDir), if (modified == null) name else "$name.$modified")
         hold(dir.path)
         if (dir.isDirectory) touch(dir)
         return dir
     }
 
-    /** Lets trimming take [pages], a folder from [pagesOf], again, then trims what [cacheDir] keeps. */
+    /** Lets trimming take [pages], a folder from [pagesOf], again, an empty one going now, then trims what [cacheDir] keeps. */
     fun release(pages: File, cacheDir: File) {
-        letGo(pages.path)
+        synchronized(writing) {
+            letGo(pages.path)
+            if (pages.path !in writing) pages.delete()
+        }
         trim(dirIn(cacheDir))
     }
 
@@ -164,12 +167,12 @@ object RemoteCache {
                 }
             }
             val named = idNamed(file, stat, part, target)
-            if (named != target && whole(named, stat)) {
-                // The same book, copied before from elsewhere.
+            if (whole(named, stat)) {
+                // The same book, copied before from elsewhere, or meanwhile.
                 touch(named)
                 return named
             }
-            if (!part.renameTo(named)) {
+            if (!part.renameTo(named) && !whole(named, stat)) {
                 named.delete()
                 if (!part.renameTo(named)) throw IOException("Could not store ${file.name}")
             }
@@ -221,11 +224,11 @@ object RemoteCache {
 
     /**
      * The name [file]'s copy or kept pages go by: a hash of its Book ID, found by reading its
-     * ends when unknown and [read] says so; else of its path, size and time ([pathName]).
+     * ends when unknown and [read] says so; else, or found replaced then, of its path, size and time ([pathName]).
      */
     private fun nameOf(file: RemoteFile, stat: RemoteStat, read: Boolean): String {
         BookIds.load()
-        val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file) else null
+        val id = if (read) BookIds.find(file, stat) else BookIds.known(file.path, stat.size, stat.modified)
         return id?.let { nameOf(it) } ?: pathName(file.path, "${file.path}|${stat.size}|${stat.modified}")
     }
 

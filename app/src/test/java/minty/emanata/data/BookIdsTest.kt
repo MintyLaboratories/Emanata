@@ -194,6 +194,44 @@ class BookIdsTest {
         assertEquals(id, BookIds.known(file))
     }
 
+    /** Listed as it was, its ID read, then replaced by one as long: opened, it is the new file throughout. */
+    @Test
+    fun theEndsReadOfAFileReplacedSinceAreNotTakenForTheNewOnes() {
+        val shareDir = tmp.newFolder("share")
+        val old = File(shareDir, "a.cbz").apply { writeBytes(Random(5).nextBytes(200_000)); setLastModified(1_600_000_000_000) }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shareDir) }
+        val file = Remotes.list("/net/s1").single()
+        BookIds.of(file)
+        val new = Random(6).nextBytes(200_000)
+        old.writeBytes(new)
+        assertTrue(old.setLastModified(1_600_000_060_000))
+        RemoteChannel.open(file.path).use { channel ->
+            val read = ByteBuffer.allocate(new.size)
+            while (read.hasRemaining() && channel.read(read) >= 0) Unit
+            assertArrayEquals(new, read.array())
+        }
+    }
+
+    /** As folders swapped and swapped back: the ID read meanwhile is the other file's. */
+    @Test
+    fun theIdOfAFilePutInItsPlaceIsNotKeptForTheFileListed() {
+        val shareDir = tmp.newFolder("share")
+        val at = File(shareDir, "a.cbz")
+        fun put(seed: Int) {
+            at.writeBytes(Random(seed).nextBytes(100_000))
+            assertTrue(at.setLastModified(1_600_000_000_000 + seed * 60_000))
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shareDir) }
+        put(1)
+        val file = Remotes.list("/net/s1").single()
+        put(2)
+        val other = BookIds.of(file)
+        assertEquals(expected(Random(2).nextBytes(100_000)), other)
+        assertEquals("listed anew", other, BookIds.of(file))
+        put(1)
+        assertEquals(expected(Random(1).nextBytes(100_000)), BookIds.of(Remotes.list("/net/s1").single()))
+    }
+
     @Test
     fun oneFileIsHashedOnceHoweverManyAsk() {
         val shareDir = tmp.newFolder("share")

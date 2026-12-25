@@ -57,6 +57,9 @@ class RemoteChannel(
     @Volatile
     private var open = true
     private val size = input.length
+
+    /** When the file was modified ([RemoteInput.modified]). */
+    val modified: Long get() = input.modified
     private var minBlock = minBlock
 
     /** How long a run fetched after a seek is: small while walking an archive's headers, larger for its pages. */
@@ -701,13 +704,12 @@ class RemoteChannel(
 
         /**
          * Opens the file at [path] on its share as a channel, starting from its ends when just
-         * read for its Book ID ([FileEnds]) and its time is known to be the same; [entriesAhead]
+         * read for its Book ID ([FileEnds]) and its server tells the same time; [entriesAhead]
          * as the channel's.
          */
         @Throws(IOException::class)
         fun open(path: String, entriesAhead: Boolean = true): RemoteChannel = RemoteChannel(Remotes.open(path), entriesAhead = entriesAhead).also { channel ->
-            val modified = Remotes.cachedStat(path)?.modified ?: return@also
-            for ((start, bytes) in FileEnds.of(path, channel.size, modified)) channel.seed(start, bytes)
+            for ((start, bytes) in FileEnds.of(path, channel.size, channel.modified)) channel.seed(start, bytes)
         }
     }
 }

@@ -1040,8 +1040,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Takes what is kept for the open book and its folder as stored now, where another window changed it: with
-     * other pages hidden or in another order the book opens again at the page shown; its layout, spread choices,
-     * adjustments and AI picks show in place.
+     * other pages hidden or in another order the book opens again at the page shown; its layout, whether it reads
+     * as a strip, spread choices, adjustments and AI picks show in place.
      */
     private fun followKept() {
         val src = source ?: return
@@ -1052,9 +1052,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         val was = folderLayout
         takeKeptLayout()
-        if (folderLayout != was) {
-            if (was?.dirChosen == true && !folderDirection()) redetect() else showDetection()
-        }
+        val turned = folderLayout != was
+        val answered = takeTallStrip()
+        if (turned && was?.dirChosen == true && !folderDirection()) redetect() else if (turned || answered) showDetection()
         // While the book's ID is unknown its choices are kept here alone.
         if (bookId != null && takeSpreadChoices()) {
             if (mode == MODE_PAGED) attach()
@@ -2875,6 +2875,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Whether [book] of [id] reads as a strip, as answered before for it, or for its folder when it is a loose image; null when never asked. */
     private fun keptTallStrip(book: File, id: BookId?): Boolean? =
         if (looseImage(book)) book.parent?.let { library.folderTallStrip(it) } else id?.let { library.tallStrip(it) }
+
+    /** Takes whether the open book is kept as a strip; true when it is not shown by that, or still asked about. */
+    private fun takeTallStrip(): Boolean {
+        val strip = favoriteFile()?.let { keptTallStrip(it, bookId) } ?: return false
+        if (tallJudged && tallAsk == null && strip == tallStrip) return false
+        tallAsk?.dismiss()
+        tallStrip = strip
+        tallJudged = true
+        layoutPicked = true
+        if (!strip) stripPicked = false
+        return true
+    }
 
     /** Keeps [strip] as the answer for the open book, or for its folder when it is a loose image. */
     private fun keepTallStrip(strip: Boolean) {

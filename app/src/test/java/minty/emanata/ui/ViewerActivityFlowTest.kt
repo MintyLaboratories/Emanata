@@ -326,4 +326,21 @@ class ViewerActivityFlowTest {
         assertEquals("rtl", first.reads())
         assertEquals(FolderLayout.Direction("rtl"), folder())
     }
+
+    @Test
+    fun continuousKeptForTheBookReachesTheOtherWindow() {
+        val manga = book("Book 1.cbz", manga = true)
+        val first = launch(manga)
+        assertEquals("rtl", first.reads())
+        val second = launch(manga)
+        ReaderSheet(second).tap(R.id.btn_mode_continuous).dialog.dismiss()
+        open[0].windowFocusChanged(false).windowFocusChanged(true)
+        first.settle()
+        assertEquals("strip", first.reads())
+        ReaderSheet(first).tap(R.id.btn_mode_paged).dialog.dismiss()
+        open[1].windowFocusChanged(false).windowFocusChanged(true)
+        second.settle()
+        assertEquals("rtl", second.reads())
+        assertEquals(false, library.tallStrip(bookId(manga)))
+    }
 }

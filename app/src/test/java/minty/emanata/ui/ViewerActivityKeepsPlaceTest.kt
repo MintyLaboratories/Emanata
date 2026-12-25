@@ -10,13 +10,13 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
-import kotlinx.coroutines.CoroutineDispatcher
 import minty.emanata.R
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -45,8 +45,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 /** The page on screen stays where the reader has it while pages load, the reader is rebuilt or resized, and the next book rolls in. */
 @RunWith(RobolectricTestRunner::class)
@@ -261,6 +259,21 @@ class ViewerActivityKeepsPlaceTest {
         assertEquals(images[3].absolutePath, viewer.opened())
     }
 
+    @Test
+    fun aPageTurnedToAmongOthersShownWholeStaysTheOneReadAsTheStripIsLaidOutAnew() {
+        strips()
+        // Three pages in one screen: turning on moves none.
+        val viewer = launch(book("a.cbz", List(3) { 40 }))
+        assertFalse(viewer.strip().canScrollVertically(1))
+        viewer.next()
+        assertEquals("2 / 3", viewer.indicator())
+        val before = viewer.pageAdapter
+        prefs.autoCrop = true
+        idleUntil("the strip laid out anew") { viewer.pageAdapter !== before }
+        viewer.settle()
+        assertEquals("2 / 3", viewer.indicator())
+    }
+
     // ---------------------------------------------------------------- pages loading, a new size
 
     /** Binds pages only as they come on screen, as when a scroll outruns the list's own prefetch. */
@@ -290,25 +303,6 @@ class ViewerActivityKeepsPlaceTest {
         assertTrue("no page came in short", grown > 0)
     }
 
-    /** Holds the decodes [adapter] asks for from now on until [release], as pages slow to load. */
-    private class SlowPages(adapter: PageAdapter) : CoroutineDispatcher() {
-        private val queue = adapter.decodeQueue
-        private var held: ArrayList<Runnable>? = ArrayList()
-
-        init {
-            adapter.decodeQueue = this
-        }
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            if (synchronized(this) { held?.add(block) } == null) queue.dispatch(context, block)
-        }
-
-        fun release() {
-            val waiting = synchronized(this) { held.orEmpty().also { held = null } }
-            for (block in waiting) queue.dispatch(EmptyCoroutineContext, block)
-        }
-    }
-
     /** Loads the strip's first page, laid out short and partly above the screen: it grows from its top. Pages held are let load by [release]. */
     private fun ViewerActivity.assertFirstGrowsDownward(release: () -> Unit = {}) {
         val item = strip().getChildAt(0)
@@ -319,6 +313,41 @@ class ViewerActivityKeepsPlaceTest {
         release()
         settle()
         assertEquals("page $page", top to 1280, placed()[page])
+    }
+
+    @Test
+    fun aPageScrolledUpIntoUntilItFillsTheScreenShowsItsEndOnceItLoadsShorter() {
+        strips()
+        // The first page is tall, so the others are laid out tall until they load.
+        val viewer = launch(book("a.cbz", listOf(400) + List(9) { 90 }), page = 8)
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val strip = viewer.strip()
+        while (strip.childCount > 1 || strip.getChildAt(0).height < 1280) strip.scrollBy(0, -20)
+        val item = strip.getChildAt(0)
+        val page = strip.getChildAdapterPosition(item)
+        assertTrue("page $page fills the screen: ${item.top} to ${item.bottom}", item.top < 0 && item.bottom >= strip.height)
+        slow.release()
+        viewer.settle()
+        assertEquals("page $page", strip.height - 288 to 288, viewer.placed()[page])
+    }
+
+    @Test
+    fun aPageScrolledScreensUpIntoStaysThereAsItLoads() {
+        strips()
+        // 4480 px tall, but laid out as tall as the first page, 5120 px, until they load.
+        val viewer = launch(book("a.cbz", listOf(1600) + List(9) { 1400 }), page = 8)
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val strip = viewer.strip()
+        while (strip.getChildAt(0).let { it.height != 5120 || it.top < -600 }) strip.scrollBy(0, -20)
+        val item = strip.getChildAt(0)
+        val page = strip.getChildAdapterPosition(item)
+        val top = item.top
+        assertTrue("page $page starts above the screen: $top", top < 0)
+        slow.release()
+        viewer.settle()
+        assertEquals("page $page", top to 4480, viewer.placed()[page])
     }
 
     @Test
@@ -334,6 +363,50 @@ class ViewerActivityKeepsPlaceTest {
         while (!outrun() && list.canScrollVertically(1)) list.scrollBy(0, 100)
         list.scrollBy(0, -20)
         viewer.assertFirstGrowsDownward { slow.release() }
+    }
+
+    @Test
+    fun aPageLeavingTheScreenAsItLoadsShorterIsNoLongerTheOneRead() {
+        strips()
+        prefs.preload = 2
+        // Pages 240 px tall, laid out as tall as the first one, 480 px, until they load.
+        val viewer = launch(book("a.cbz", listOf(150) + List(12) { 75 }))
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val list = viewer.strip()
+        fun heights() = (0 until list.childCount).map { list.getChildAt(it).height }
+        while (list.getChildAt(0).let { list.getChildAdapterPosition(it) == 0 || it.top > -260 } || heights() != listOf(480, 480)) list.scrollBy(0, 20)
+        val page = list.getChildAdapterPosition(list.getChildAt(0))
+        assertEquals("${page + 1} / 13", viewer.indicator())
+        slow.release()
+        viewer.settle()
+        // The page after it lies partly above the screen, the next one whole on it.
+        assertEquals(listOf(page + 1, page + 2), viewer.placed().filterValues { (top, height) -> top + height > 0 && top < list.height }.keys.take(2))
+        // Which of them depends on which loaded first.
+        val read = viewer.findViewById<SeekBar>(R.id.viewer_seek).progress
+        assertTrue("page $read is read, page $page left the screen", read in page + 1..page + 2)
+        assertEquals("${read + 1} / 13", viewer.indicator())
+    }
+
+    @Test
+    fun aStripEndingOnTheScreenAsItsLastPagesLoadShorterIsReadToItsEnd() {
+        strips()
+        prefs.preload = 0
+        val file = book("a.cbz", listOf(150, 150, 150, 70, 115))
+        val viewer = launch(file)
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val list = viewer.strip()
+        // The fourth page, laid out 480 px tall, starts above the screen, and is 224 px once loaded.
+        while (list.getChildAt(0).let { list.getChildAdapterPosition(it) < 3 || it.top > -130 }) list.scrollBy(0, 20)
+        assertEquals("4 / 5", viewer.indicator())
+        assertFalse(library.isRead(bookId(file)))
+        slow.release()
+        viewer.settle()
+        assertFalse(list.canScrollVertically(1))
+        assertTrue("page 4 still shows", list.getChildAt(0).let { list.getChildAdapterPosition(it) == 3 && it.bottom > 0 })
+        assertEquals("5 / 5", viewer.indicator())
+        assertTrue(library.isRead(bookId(file)))
     }
 
     @Test
@@ -382,6 +455,26 @@ class ViewerActivityKeepsPlaceTest {
     }
 
     // ---------------------------------------------------------------- the reader rebuilt
+
+    @Test
+    fun autoCropKeepsTheEndOfATallLastPageAboveTheNextBook() {
+        strips()
+        val first = book("a.cbz", listOf(150, 400))
+        book("b.cbz", listOf(150, 150, 150))
+        // Laid out as tall as the page before it, 480 px, the last page would lie above the screen.
+        val viewer = launch(first, page = 1)
+        idleUntil("the next book laid in", step = { pass(20) }) { viewer.strip().adapter!!.itemCount == 5 }
+        viewer.strip().scrollBy(0, 1_000)
+        viewer.settle()
+        assertEquals(-1000 to 1280, viewer.placed()[1])
+        val before = viewer.pageAdapter
+        prefs.autoCrop = true
+        idleUntil("the strip laid out anew") { viewer.pageAdapter !== before }
+        viewer.settle()
+        assertEquals(first.absolutePath, viewer.openPath())
+        assertEquals("2 / 2", viewer.indicator())
+        assertEquals(-1000 to 1280, viewer.placed()[1])
+    }
 
     @Test
     fun batterySaverKeepsThePlaceInAStrip() {
@@ -564,6 +657,45 @@ class ViewerActivityKeepsPlaceTest {
         val viewer = launch(book("a.cbz", List(4) { 90 }), page = 3)
         assertEquals(470 - 288 to 288, viewer.placed()[3])
         assertEquals("4 / 4", viewer.indicator())
+    }
+
+    @Test
+    fun theEndCardLeavesAsTheLastPageShowsFromItsTopAgain() {
+        strips()
+        prefs.autoNext = false
+        book("b.cbz", listOf(140, 140))
+        // The last page is 1280 px tall.
+        val viewer = launch(book("a.cbz", listOf(140, 140, 400)), page = 2)
+        val card = viewer.findViewById<View>(R.id.viewer_end)
+        assertEquals(View.GONE, card.visibility)
+        viewer.strip().scrollBy(0, 2_000)
+        idle()
+        assertFalse(viewer.strip().canScrollVertically(1))
+        assertEquals(View.VISIBLE, card.visibility)
+        val seek = viewer.findViewById<SeekBar>(R.id.viewer_seek)
+        shadowOf(seek).onSeekBarChangeListener.onProgressChanged(seek, 2, true)
+        viewer.settle()
+        assertEquals(mapOf(2 to (0 to 1280)), viewer.placed())
+        assertEquals(View.GONE, card.visibility)
+        // Turned past there, the page asks for it.
+        viewer.next()
+        viewer.settle()
+        assertEquals(View.VISIBLE, card.visibility)
+    }
+
+    @Test
+    fun theEndCardLeavesAsALargerScreenReachesTheEndNoMore() {
+        strips()
+        prefs.autoNext = false
+        val viewer = launch(book("a.cbz", List(2) { 400 }), page = 1)
+        viewer.resize(200, 300, 800)
+        viewer.strip().scrollBy(0, 2_000)
+        viewer.settle()
+        val card = viewer.findViewById<View>(R.id.viewer_end)
+        assertEquals(View.VISIBLE, card.visibility)
+        viewer.resize(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 1280)
+        assertTrue(viewer.strip().canScrollVertically(1))
+        assertEquals(View.GONE, card.visibility)
     }
 
     @Test

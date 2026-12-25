@@ -391,7 +391,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The item on screen in paged reading: a page, a pair, or one half of a page. */
     private var currentItem = 0
 
-    /** The page read as turning the screen paired it, while its pair shows; -1 for none ([onConfigurationChanged]). */
+    /** The page read or gone to, while a screen shows it with another: a layout that parts them comes back to it. -1 for none. */
     private var pairedPage = -1
 
     /** The page to show by its second half, now or once found to be split in two, until the reader leaves it; -1 for none. */
@@ -424,6 +424,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** Lays the book out again with the sizes pages left as they loaded ([learnSize]); [learnRound] numbers its rounds. */
     private var learnJob: Job? = null
+
+    /** True while [learnJob] gathers sizes: one learned meanwhile is its too. */
+    private var learnGathers = false
     private var learnRound = 0
 
     /** True when the open book's seams never pair, merge or join its pages, nor are checked for that. */
@@ -578,8 +581,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The file name charset the open book was read in ([NameCharset.forBook]); null before it opens. */
     private var openedCharset: String? = null
 
-    /** Book page [page] of [path], by its [second] half where split in two, read in [charset], for the next open of [path] to land on ([reopen], [onCreate]). */
-    private class Carry(val path: String, val page: Int, val charset: String?, val second: Boolean)
+    /**
+     * Book page [page] of [path], by its [second] half where split in two, read in [charset], for the next open of [path]
+     * to land on ([reopen], [onCreate]); hidden by then, the page [beside] it on the screen instead (-1 for none).
+     */
+    private class Carry(val path: String, val page: Int, val charset: String?, val second: Boolean, val beside: Int)
 
     /** Where [reopen] or a recreated reader asked the book to open again, until an open of it lands there. */
     private var carry: Carry? = null
@@ -676,6 +682,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The library's facts of books, which already hold what their contents tell of direction. */
     private val factsCache by lazy { BookFactsCache(this) }
     private var endDismissed = false
+
+    /** True while the end card shows before a strip's end, as its last page was turned past ([handleAdvance]). */
+    private var endAsked = false
+
+    /** True once the strip was scrolled down last, and no page was gone to since: laid out to end there, it is read to its end. */
+    private var scrolledDown = false
     private var markedRead = false
 
     /** Whether the open comic and its folder are favorites, read once per file for the menu. */
@@ -776,7 +788,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         savedInstanceState?.getString(STATE_PATH)?.let {
             intent.putExtra(EXTRA_PATH, it)
             if (savedInstanceState.containsKey(STATE_START)) intent.putExtra(EXTRA_PAGE, savedInstanceState.getInt(STATE_START))
-            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET), savedInstanceState.getBoolean(STATE_SECOND_HALF))
+            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET), savedInstanceState.getBoolean(STATE_SECOND_HALF), savedInstanceState.getInt(STATE_BESIDE, -1))
         }
 
         setSupportActionBar(toolbar)
@@ -823,42 +835,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (mode == MODE_PAGED) return
                 val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                val pos = itemRead(lm, down = dy > 0)
-                // The chapter behind the reader was appended to this strip, so the
-                // pages on screen already belong to it: rolling over is bookkeeping.
-                // RecyclerView warns against trimming items from inside a scroll
-                // callback, so the roll is posted; until it runs the index is left
-                // alone rather than being read against a strip it no longer matches.
-                if (stripAhead != null && pos >= stripBase + chapterPages()) {
-                    if (!stripRollPending) {
-                        stripRollPending = true
-                        rv.post {
-                            stripRollPending = false
-                            commitStripChapter(atEnd = !rv.canScrollVertically(1))
-                        }
-                    }
-                    return
-                }
-                if (stripRollPending) return
-                // Never count past this chapter: crossing into the next one is
-                // the roll-on's job, not the indicator's. Nor before it, on pages of the one read past.
-                val page = itemToPage((pos - stripBase).coerceAtLeast(0)).coerceIn(0, (chapterPages() - 1).coerceAtLeast(0))
-                if (pos >= 0 && page != currentIndex) {
-                    currentIndex = page
-                    seek.progress = pageToItem(page)
-                    onPageChanged()
-                }
-                if (stripBase > 0 && lm.findFirstVisibleItemPosition() >= stripBase) {
-                    // The chapter read past has left the screen: trimmed once out of this callback.
-                    stripRollPending = true
-                    rv.post {
-                        stripRollPending = false
-                        if (lm.findFirstVisibleItemPosition() >= stripBase) trimStrip(stripBase)
-                    }
-                }
-                if (mode == MODE_CONTINUOUS) updateEndCard()
+                if (dy != 0) scrolledDown = dy > 0
+                followStrip(lm, dy)
             }
         })
+
+        // The strip tells of no scroll while its items stay the same, however they are laid out anew.
+        vertical.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> vertical.post(::stripLaidOut) }
 
         seekHold = SeekHold(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
         watchSeekHolds()
@@ -974,21 +957,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Leaves the book pages [hidden] out of the open book and opens it again at the page
-     * on screen, or the next one shown when that one is hidden. Its history and
+     * on screen; that one hidden, at the one beside it, or the next one shown. Its history and
      * bookmarks follow the new numbering ([Library.setHiddenPages]).
      */
     private fun applyHidden(hidden: Set<Int>) {
         val ref = book() ?: return
         val src = source ?: return
-        val count = HiddenPages.bookCount(src)
-        val page = HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1))
+        val path = file?.absolutePath ?: return
+        carry = placeIn(src, path)
         stopAutoScroll()
         flushInPlace()
         saveHistory()
-        library.setHiddenPages(ref, hidden, count)
-        val now = library.hiddenPages(ref.id)
-        val shown = HiddenPages.shown(count, now).size
-        intent.putExtra(EXTRA_PAGE, HiddenPages.toShown(page, now).coerceIn(0, shown - 1))
+        library.setHiddenPages(ref, hidden, HiddenPages.bookCount(src))
         openJob?.cancel()
         closeSource()
         endDismissed = false
@@ -1019,13 +999,19 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         outState.putInt(STATE_BOOK_PAGE, c.page)
         outState.putString(STATE_CHARSET, c.charset)
         outState.putBoolean(STATE_SECOND_HALF, c.second)
+        outState.putInt(STATE_BESIDE, c.beside)
     }
 
     /** The place on screen in the open book [src] at [path], for it to open at again. */
     private fun placeIn(src: PageSource, path: String): Carry {
         val second = secondHalfOf == currentIndex || mode == MODE_PAGED && currentItem > pageToItem(currentIndex)
-        return Carry(path, HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)), openedCharset, second)
+        val read = pageRead().coerceIn(0, src.pageCount - 1)
+        val beside = if (mode != MODE_PAGED) null else listOf(layout.firstPage(currentItem), layout.lastPage(currentItem, src.pageCount)).firstOrNull { it != read && it in 0 until src.pageCount }
+        return Carry(path, HiddenPages.bookIndex(src, read), openedCharset, second, beside?.let { HiddenPages.bookIndex(src, it) } ?: -1)
     }
+
+    /** The page read: of two on a screen the one come to, which is not always the first ([pairedPage]). */
+    private fun pageRead(): Int = if (pairedPage >= 0) pairedPage else currentIndex
 
     /**
      * Takes in what was done to the library elsewhere (Settings, another window): restored or cleared, the book
@@ -1187,6 +1173,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         handler.removeCallbacks(seekHoldUp)
         handler.removeCallbacks(checkShareWait)
         handler.removeCallbacks(releaseScans)
+        handler.removeCallbacks(stayedTurned)
         handler.removeCallbacks(followDownloads)
         stopAutoScroll()
         openJob?.cancel()
@@ -1834,7 +1821,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val strip = mode != MODE_PAGED
             val charset = prefs.charset
             var readIn: String? = null
-            var landing: Int? = null
+            var landing: Landing? = null
             var known: KnownPages? = null
             var sliceSizes: List<IntArray?> = emptyList()
             var sliced: DirectionDetection.Detected? = null
@@ -1883,7 +1870,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                         Traces.section("open: direction") { runCatching { detectBeforeOpen(target, src, siblings) }.getOrNull() }
                     }
                     known = s.getOrNull()?.let { src ->
-                        val opening = startOf(src.pageCount, id, landing ?: intent.getIntExtra(EXTRA_PAGE, -1)).page
+                        val opening = startOf(src.pageCount, id, landing?.page ?: intent.getIntExtra(EXTRA_PAGE, -1)).page
                         knownSizes(target, src, opening, strip = strip && own == null && found?.detected == null)
                     }
                     // Slices found before, or whose shape alone tells, read as one column from the first page; seams wait.
@@ -1907,9 +1894,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             openedCharset = readIn
             if (carried != null) {
                 carry = null
-                landing?.let { intent.putExtra(EXTRA_PAGE, it) }
+                landing?.let { intent.putExtra(EXTRA_PAGE, it.page) }
             }
-            var second = carried?.second == true && landing != null
+            var second = landing?.second == true
             if (pickedPage >= 0) {
                 intent.putExtra(EXTRA_PAGE, pickedPage)
                 pickedPage = -1
@@ -2369,6 +2356,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         sizesFound = null
         learnJob?.cancel()
         learnJob = null
+        learnGathers = false
         learnRound++
         seamsJob?.cancel()
         seamsJob = null
@@ -2573,18 +2561,27 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True when book [id], reached from another chapter, opens past its first page. */
     private fun resumes(id: BookId?): Boolean = id != null && startOf(library.pageFor(id) + 1, id, KEPT_PAGE).page > 0
 
+    /** Page [page] of a book opened again, by its [second] half where split in two. */
+    private class Landing(val page: Int, val second: Boolean)
+
     /**
-     * The index in [src], [target] opened with names read in [charset], of the book page
-     * [c] carries: moved with its entry when the names read in another charset reorder
-     * the pages ([PageMoves]), then counted without the pages hidden now. Blocking.
+     * Where [c] lands in [src], [target] opened with names read in [charset]: its pages moved
+     * with their entries when the names read in another charset reorder them ([PageMoves]),
+     * then counted without the pages hidden now. Blocking.
      */
-    private fun carriedPage(c: Carry, target: File, charset: String?, src: PageSource): Int {
-        val page = if (c.charset == null || charset == null || c.charset == charset) c.page else runCatching {
+    private fun carriedPage(c: Carry, target: File, charset: String?, src: PageSource): Landing {
+        val moves = if (c.charset == null || charset == null || c.charset == charset) null else runCatching {
             val before = PageSources.pageKeys(target, c.charset, cacheDir)
             val after = PageSources.pageKeys(target, charset, cacheDir)
-            if (before == null || after == null) null else PageMoves.of(before, after).getOrNull(c.page)?.takeIf { it >= 0 }
-        }.getOrNull() ?: c.page
-        return HiddenPages.shownIndex(src, page).coerceIn(0, src.pageCount - 1)
+            if (before == null || after == null) null else PageMoves.of(before, after)
+        }.getOrNull()
+        fun now(page: Int) = moves?.getOrNull(page)?.takeIf { it >= 0 } ?: page
+        fun shows(page: Int) = HiddenPages.shownIndex(src, page).let { it < src.pageCount && HiddenPages.bookIndex(src, it) == page }
+        val page = now(c.page)
+        val beside = if (c.beside >= 0) now(c.beside) else -1
+        val to = if (!shows(page) && beside >= 0 && shows(beside)) beside else page
+        // Another page in a hidden one's place shows from its start.
+        return Landing(HiddenPages.shownIndex(src, to).coerceIn(0, src.pageCount - 1), c.second && shows(page))
     }
 
     /**
@@ -2819,11 +2816,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val store = pageStore ?: return
         if (mode != MODE_PAGED || src.cheapSizes || page !in pageSizes.indices || pageSizes[page] != null) return
         pageSizes[page] = src.loadedSize(page) ?: return
-        if (learnJob != null) return
+        if (learnGathers) return
+        learnGathers = true
         learnJob = lifecycleScope.launch {
             delay(LEARN_DELAY_MS)
             // Sizes learned from here on start a round of their own.
-            learnJob = null
+            learnGathers = false
             val round = ++learnRound
             val names = pageNames
             val sizes = pageSizes.copyOf()
@@ -3219,10 +3217,30 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         adapter?.refreshTurns()
         // A lock let go first: a turn to landscape asked for after it wins.
         updateImageLock()
+        val held = spreadRotation.held >= 0
         spreadRotation.show(widePageShown(), prefs.widePages == WidePages.ORIENTATION, landscape(), screenOrientation(), unsure)?.let { requestTurn(it) }
+        if (held && spreadRotation.held < 0) awaitTurnBack()
         adapter?.turned = spreadRotation.held >= 0
         watchUpright()
         placeAiDot()
+    }
+
+    /**
+     * The screen no longer held for a wide page, pages are laid out for the way it turns back ([useSpread]).
+     * The device turned meanwhile, or its orientation picked, it stays: they are laid out for that in [TURN_BACK_MS].
+     */
+    private fun awaitTurnBack() {
+        handler.removeCallbacks(stayedTurned)
+        handler.postDelayed(stayedTurned, TURN_BACK_MS)
+    }
+
+    /** Lays pages out for the way the screen stayed ([awaitTurnBack]). */
+    private val stayedTurned = Runnable {
+        if (source == null || useSpread() == spread) return@Runnable
+        // As a layout of its own ([relayout]), not under a finger, nor on a zoomed page.
+        if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true || brightnessDragged) return@Runnable awaitTurnBack()
+        attach()
+        syncSheet()
     }
 
     /** Locks the screen while the page on screen is drawn turned ([imageTurn]); lets it go back to the reader's own orientation otherwise. */
@@ -3337,7 +3355,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * A [fresh] layout, one the reader asked for, takes every seam found so far
      * ([relayout]). The pages the old adapter decoded show at once in the new one, the one
      * on screen where it was: as far down a strip, at the same half of a split page, and as
-     * zoomed while the pages lie as they did.
+     * zoomed while the pages lie as they did. A page paired, or its half shown whole, is come
+     * back to by the next layout that parts them ([pairedPage], [secondHalfOf]).
      * These are only emitted from the UI thread.
      */
     private fun attach(fresh: Boolean = true, laid: PageLayout? = null) {
@@ -3347,9 +3366,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val decoded = adapter?.decoded(src).orEmpty()
         val processed = adapter?.processedOf(decoded).orEmpty()
         val made = adapter?.madeOf(decoded).orEmpty()
-        val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() && shownCrop == cropOn() }?.shownOf(src)
+        // Cropped or not, a strip's pages are about as tall: until they load, they keep the place in it.
+        val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() }?.shownOf(src, places = shownCrop == cropOn())
         val place = stripPlace()
+        scrolledDown = false
         val part = if (pager.adapter == null) null else layout.parts(currentItem, src.pageCount).filterNotNull().singleOrNull()
+        if (pairedPage >= 0) currentIndex = pairedPage
+        else if (part != null && currentItem > pageToItem(currentIndex)) secondHalfOf = currentIndex
         pager.adapter = null
         vertical.adapter = null
         // The new adapter reads the same chapters: they must stay open, but for one read past.
@@ -3364,6 +3387,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val shownPage = layout.shownPage(currentIndex)
         if (secondHalfOf == currentIndex) secondHalfOf = shownPage
         currentIndex = shownPage
+        pairedPage = -1
         val ahead = pagesAhead()
         shownAhead = ahead
         val a = PageAdapter(
@@ -3421,8 +3445,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (!started) a.pauseAi()
         adapter = a
 
-        val item = if (secondHalfOf == currentIndex) layout.lastItemOf(currentIndex)
-        else part?.takeIf { it.page == currentIndex }?.let(layout::itemOf) ?: pageToItem(currentIndex)
+        val item = part?.takeIf { it.page == currentIndex }?.let(layout::itemShowing)
+            ?: if (secondHalfOf == currentIndex) layout.lastItemOf(currentIndex) else pageToItem(currentIndex)
         currentItem = item
         // The roll-on chapter travels with the reader: adapters are rebuilt for
         // every layout change, so the already-opened source is laid in again.
@@ -3435,6 +3459,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             pager.visibility = View.VISIBLE
             pager.adapter = a
             pager.setCurrentItem(item, false)
+            // Its first item it takes for the one shown already, though its list may still be on the way to another.
+            (pager.getChildAt(0) as? RecyclerView)?.scrollToPosition(item)
         } else {
             pager.visibility = View.GONE
             vertical.visibility = View.VISIBLE
@@ -3448,6 +3474,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // An open preview strip follows the new layout.
         if (seekPanel.visibility == View.VISIBLE) seekPreviews?.show(seekCells(src), item)
         onPageChanged()
+        if (mode == MODE_PAGED && !layout.alone(item, src.pageCount)) pairedPage = shownPage
         // A new direction may make it read as manga, or no longer.
         syncAiKind()
     }
@@ -3747,12 +3774,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (source != null && useSpread() != spread) {
-            if (pairedPage >= 0) currentIndex = pairedPage
-            // Split in two but shown whole in a spread, a page is come back to by the half read.
-            else if (mode == MODE_PAGED && currentItem > pageToItem(currentIndex)) secondHalfOf = currentIndex
-            val read = currentIndex
             attach()
-            pairedPage = if (spread) read else -1
             syncSheet()
         }
         // In landscape no page is drawn turned, so none locks the screen.
@@ -3781,6 +3803,53 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The item on screen: tracked in paged reading, where a page can span two; the page's otherwise. */
     private fun shownItem() = if (mode == MODE_PAGED) currentItem else pageToItem(currentIndex)
 
+    /** Has the page read and the end card follow the strip as it lies now; one about to be laid out again waits for that. */
+    private fun stripLaidOut() {
+        val lm = vertical.layoutManager as? LinearLayoutManager ?: return
+        if (mode != MODE_CONTINUOUS || source == null || vertical.isLayoutRequested) return
+        val cardStays = endCard.visibility == View.VISIBLE && (endAsked || !vertical.canScrollVertically(1))
+        if (!cardStays || !readShows(lm)) followStrip(lm, dy = 0)
+    }
+
+    /** Counts the page the strip shows as the one read once it scrolled by [dy], or was laid out anew (0): in the next book, that one is rolled into. */
+    private fun followStrip(lm: LinearLayoutManager, dy: Int) {
+        val ended = scrolledDown && !vertical.canScrollVertically(1)
+        val pos = if (dy == 0 && !ended && readShows(lm)) listItem() else itemRead(lm, down = dy > 0 || ended)
+        // The chapter behind the reader was appended to this strip, so the
+        // pages on screen already belong to it: rolling over is bookkeeping.
+        // RecyclerView warns against trimming items from inside a scroll
+        // callback, so the roll is posted; until it runs the index is left
+        // alone rather than being read against a strip it no longer matches.
+        if (stripAhead != null && pos >= stripBase + chapterPages()) {
+            if (!stripRollPending) {
+                stripRollPending = true
+                vertical.post {
+                    stripRollPending = false
+                    commitStripChapter(atEnd = !vertical.canScrollVertically(1))
+                }
+            }
+            return
+        }
+        if (stripRollPending) return
+        // Never count past this chapter: crossing into the next one is
+        // the roll-on's job, not the indicator's. Nor before it, on pages of the one read past.
+        val page = itemToPage((pos - stripBase).coerceAtLeast(0)).coerceIn(0, (chapterPages() - 1).coerceAtLeast(0))
+        if (pos >= 0 && page != currentIndex) {
+            currentIndex = page
+            seek.progress = pageToItem(page)
+            onPageChanged()
+        }
+        if (stripBase > 0 && lm.findFirstVisibleItemPosition() >= stripBase) {
+            // The chapter read past has left the screen: trimmed once out of this callback.
+            stripRollPending = true
+            vertical.post {
+                stripRollPending = false
+                if (lm.findFirstVisibleItemPosition() >= stripBase) trimStrip(stripBase)
+            }
+        }
+        if (mode == MODE_CONTINUOUS) updateEndCard()
+    }
+
     /**
      * The strip's item the reader counts as current: the first one fully on screen, or the last one once
      * scrolled [down] to the very end, where short pages before it still show whole.
@@ -3790,6 +3859,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val atEnd = !vertical.canScrollVertically(1) && (down || listItem() == last)
         return if (atEnd) last else lm.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 } ?: lm.findFirstVisibleItemPosition()
     }
+
+    /** True while the strip shows the item read: laid out anew without a scroll, it stays the one read though others show before it. */
+    private fun readShows(lm: LinearLayoutManager): Boolean =
+        lm.findFirstVisibleItemPosition().let { it >= 0 && listItem() in it..lm.findLastVisibleItemPosition() }
 
     /** Where the adapter has the item on screen: past what a strip still holds of the chapter read before ([stripBase]). */
     private fun listItem() = shownItem() + stripBase
@@ -3842,6 +3915,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (mode == MODE_PAGED) showItem(item) else showInStrip(listItem())
         seek.progress = item
         onPageChanged()
+        pairedPage = if (mode == MODE_PAGED && currentIndex != page && pageToItem(page) == item) page else -1
     }
 
     /** Shows [item] in the pager; a tall page there from its top, or its bottom when turned [back] to. */
@@ -3855,6 +3929,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * down to it would show its end; one in view no further than it takes to show it.
      */
     private fun showInStrip(position: Int) {
+        scrolledDown = false
         val lm = vertical.layoutManager as LinearLayoutManager
         val a = adapter ?: return
         if (lm.findViewByPosition(position) != null) return a.bringIn(position)
@@ -3874,6 +3949,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 if (mode == MODE_PAGED) showItem(item, back) else showInStrip(listItem())
                 seek.progress = item
                 onPageChanged()
+                pairedPage = -1
             }
         }
     }
@@ -3895,6 +3971,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             return
         }
         if (!autoAdvance()) {
+            endAsked = mode == MODE_CONTINUOUS && vertical.canScrollVertically(1)
             showEndCard()
             return
         }
@@ -4058,6 +4135,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             endDismissed = false
             hideEndCard()
         } else if (!endDismissed) {
+            endAsked = false
             showEndCard()
         }
     }
@@ -4072,6 +4150,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun hideEndCard() {
+        endAsked = false
         endCard.visibility = View.GONE
     }
 
@@ -4090,10 +4169,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val atEnd = layout.isLastItem(shownItem(), src.pageCount)
         // Two pages shown together at the end count as its last ([HistoryItem.place]).
         val (page, count) = countedNow(src, book.id, if (atEnd) (src.pageCount - 1).coerceAtLeast(0) else currentIndex) ?: return
+        val half = !atEnd && layout.lastItemOf(currentIndex) > shownItem()
         // Left partway though marked read: it is being read again, and resumes there.
         val again = page > 0 && (!atEnd || page < count - 1) && library.isRead(book.id)
         library.addHistory(
-            HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again)
+            HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again, half)
         )
     }
 
@@ -4927,7 +5007,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         redetect()
     }
 
-    /** Detects the open book's direction again, as on open, and shows what it finds. */
+    /** Detects the open book's direction again, as on open, and shows what it finds; the next book in the strip is laid in anew, as it may now open by itself. */
     private fun redetect() {
         lateDetectionJob?.cancel()
         val src = source
@@ -4937,6 +5017,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             showDetection()
             return
         }
+        dropStripAhead()
+        prepareStripAhead()
         val choices = directionChoices
         val siblings = chapters
         // A folder that kept a left or right direction never checked its pages for slices.
@@ -5020,7 +5102,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun setOrientationLock(value: Int) {
         imageTurn.choose()
+        val held = spreadRotation.held >= 0
         requestedOrientation = spreadRotation.choose(value)
+        if (held) awaitTurnBack()
         adapter?.let {
             it.turned = false
             // The page the screen was turned for is declined: it shows at the size the reader picked.
@@ -6348,8 +6432,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 PageAction.SPREAD -> {
                     if (!spreadChoosable()) continue
                     val alone = layout.shownAlone(page, src.pageCount)
-                    // The last page pairs with none.
-                    if (alone && page + 1 >= src.pageCount) continue
+                    // The last page shown pairs with none.
+                    if (alone && layout.isLastItem(layout.itemOf(page), src.pageCount)) continue
                     if (alone) PageActionsDialog.iconOf(action) to R.string.page_pair_next else R.drawable.ic_crop_portrait to R.string.page_show_alone
                 }
             }
@@ -6415,13 +6499,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = src.pageCount
         if (page !in 0 until count) return
         fun book(p: Int) = HiddenPages.bookIndex(src, p)
+        // The pages beside it on the screens: those the layout leaves out pair with none.
+        fun shows(p: Int) = layout.shownPage(p) == p
         val at = book(page)
-        val previous = if (page > 0) book(page - 1) else -1
+        val previous = (page - 1 downTo 0).firstOrNull(::shows)?.let(::book) ?: -1
         val stored = library.spreadOverrides(ref.id)
         val alone = layout.shownAlone(page, count)
         val candidates = if (alone) {
-            if (page + 1 >= count) return
-            val next = book(page + 1)
+            val next = (page + 1 until count).firstOrNull(::shows)?.let(::book) ?: return
             listOf(stored.cleared(at, previous).let { it.copy(alone = it.alone - next) }, stored.pairing(at, next, previous))
         } else {
             listOf(stored.cleared(at, previous), stored.showingAlone(at, previous))
@@ -6762,6 +6847,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_BOOK_PAGE = "state_book_page"
         private const val STATE_CHARSET = "state_charset"
         private const val STATE_SECOND_HALF = "state_second_half"
+        private const val STATE_BESIDE = "state_beside"
         private const val STATE_START = "state_start"
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"
@@ -6800,6 +6886,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
         /** How long [learnSize] gathers sizes before laying the book out again. */
         private const val LEARN_DELAY_MS = 300L
+
+        /** How long the screen may take to turn back once no longer held for a wide page ([awaitTurnBack]). */
+        private const val TURN_BACK_MS = 1_000L
 
         /** How long the open book's scans wait at most for its first page to show ([startScans]). */
         private const val SCAN_HOLD_MS = 2_000L

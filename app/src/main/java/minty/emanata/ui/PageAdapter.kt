@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -679,19 +680,19 @@ class PageAdapter(
      */
     internal class Shown(val aspects: Map<Int, Float>, val places: Map<PageLayout.Part, ZoomImageView.Place>)
 
-    /** How the chapter read from [source] shows here ([Shown]). */
-    internal fun shownOf(source: PageSource): Shown {
+    /** How the chapter read from [source] shows here ([Shown]), with no [places] where its pages are to lie otherwise. */
+    internal fun shownOf(source: PageSource, places: Boolean = true): Shown {
         val chapter = strip.chapters.find { it.value.source === source }
         if (released || chapter == null) return Shown(emptyMap(), emptyMap())
         val pages = chapter.first until chapter.first + chapter.count
-        val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
-        for (image in images) {
+        val lying = HashMap<PageLayout.Part, ZoomImageView.Place>()
+        if (places) for (image in images) {
             if (!image.isAttachedToWindow) continue
             val part = (image.detailSource as? SlotDetail)?.key?.part?.takeIf { it.page in pages } ?: continue
-            image.place()?.let { places[part.copy(page = part.page - chapter.first)] = it }
+            image.place()?.let { lying[part.copy(page = part.page - chapter.first)] = it }
         }
         val shapes = if (mode == Mode.CONTINUOUS) aspects.filterKeys { it in pages }.mapKeys { it.key - chapter.first } else emptyMap()
-        return Shown(shapes, places)
+        return Shown(shapes, lying)
     }
 
     /** Shows its first chapter's pages as an adapter they showed in before did ([shownOf]); call before it shows any. */
@@ -706,8 +707,8 @@ class PageAdapter(
     /** Where pages show within their view once their bitmap is there ([adopt]). */
     private val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
 
-    /** True when a page on screen is zoomed in. */
-    fun zoomed(): Boolean = images.any { it.isAttachedToWindow && it.isZoomed }
+    /** True when a page on screen is zoomed in, or two fingers pinch it. */
+    fun zoomed(): Boolean = images.any { it.isAttachedToWindow && (it.isZoomed || it.isPinched) }
 
     /**
      * True while item [position] shows nothing of a page it holds, not even why it failed:
@@ -901,7 +902,7 @@ class PageAdapter(
             left.joinWith(right)
             return PageHolder(frame, listOf(left, right), joined = true, turner = turnerOf(frame))
         }
-        val container = FrameLayout(context).apply {
+        val container = GapFrame(context).apply {
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -916,6 +917,18 @@ class PageAdapter(
             )
         )
         return PageHolder(container, listOf(image), turner = turnerOf(container))
+    }
+
+    /** Holds a page's image with the page gap around or below it, and gives the image the touches on the gap: tap zones reach the screen's edge. */
+    private class GapFrame(context: Context) : FrameLayout(context) {
+        @SuppressLint("ClickableViewAccessibility") // The image tells its own clicks.
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val image = getChildAt(0) ?: return super.onTouchEvent(event)
+            val dx = -image.left.toFloat()
+            val dy = -image.top.toFloat()
+            event.offsetLocation(dx, dy)
+            return image.dispatchTouchEvent(event).also { event.offsetLocation(-dx, -dy) }
+        }
     }
 
     /** In paged reading, a [TurnFrame] holding [content] as the item; null otherwise. */
@@ -2491,17 +2504,18 @@ class PageAdapter(
     }
 
     /**
-     * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) that ends inside
-     * the list keeps its end where it is, so the pages below it, being read, stay put. One reached
-     * from the page before keeps its top, so none of it is skipped.
+     * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) keeps its end where
+     * it is, so the pages below it, being read, stay put; filling the list, it keeps its top, or once too short
+     * to fill it from there, ends at the list's end. One reached from the page before keeps its top, so none of it is skipped.
      */
     private fun keepEnd(holder: PageHolder, height: Int) {
         val list = recycler ?: return
         val item = holder.itemView
         val position = holder.bindingAdapterPosition
         if (position == RecyclerView.NO_POSITION || !item.isAttachedToWindow || item.height == height) return
-        if (!holder.fromAbove || item.top >= 0 || item.bottom !in 1 until list.height) return
-        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom - height)
+        if (!holder.fromAbove || item.top >= 0 || item.bottom <= 0) return
+        if (item.bottom >= list.height && item.top + height >= list.height) return
+        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom.coerceAtMost(list.height) - height)
     }
 
     /** Gives [container] [height]; true when it had another. */

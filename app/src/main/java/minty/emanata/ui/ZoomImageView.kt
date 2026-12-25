@@ -848,6 +848,9 @@ class ZoomImageView @JvmOverloads constructor(
     /** [zoomed], for the adapter. */
     internal val isZoomed: Boolean get() = zoomed
 
+    /** True while two fingers pinch the page. */
+    internal val isPinched: Boolean get() = scaleDetector.isInProgress
+
     /** The detail drawn over the page, if any; for tests. */
     internal val detailShown: Bitmap? get() = detail
 

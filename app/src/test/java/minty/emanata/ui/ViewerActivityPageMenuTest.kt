@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
+import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.PageAction
 import minty.emanata.data.PageActions
@@ -250,6 +251,36 @@ class ViewerActivityPageMenuTest {
         viewer.menu(7).row(PageAction.HIDE).performClick()
         viewer.settle()
         assertEquals("Pair with next", viewer.menu(3).rowLabels().last())
+    }
+
+    @Test
+    fun theLastPageShownBeforeAHiddenInsertedOnePairsWithNone() {
+        Prefs(context).insertedPages = InsertedPages.HIDE
+        val names = listOf("01", "02", "03", "04", "04b")
+        val viewer = launch(Fixtures.zip(File(tmp.newFolder("inserted"), "Book 02.cbz"), *names.map { Fixtures.entry("Page $it.png", TestImages.png(26, 40)) }.toTypedArray()))
+        idleUntil("the inserted page left out") { viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter?.itemCount == 4 }
+        assertEquals("Pair with next", viewer.menu(2).rowLabels().last())
+        assertEquals("Page info", viewer.menu(3).rowLabels().last())
+    }
+
+    @Test
+    fun twoPagesPairedAroundAHiddenInsertedOnePartAgain() {
+        Prefs(context).insertedPages = InsertedPages.HIDE
+        val names = listOf("01", "02", "03", "03b", "04", "05")
+        val book = Fixtures.zip(File(tmp.newFolder("inserted"), "Book 02.cbz"), *names.map { Fixtures.entry("Page $it.png", TestImages.png(26, 40)) }.toTypedArray())
+        val viewer = launch(book)
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        idleUntil("the inserted page left out") { pager.adapter?.itemCount == 5 }
+        viewer.menu(2).row(PageAction.SPREAD).performClick()
+        viewer.settle()
+        assertEquals(4, pager.adapter!!.itemCount)
+        // [1] [2] [3|4] [5]
+        val menu = viewer.menu(4)
+        assertEquals("Show alone", menu.rowLabels().last())
+        menu.row(PageAction.SPREAD).performClick()
+        viewer.settle()
+        assertEquals(5, pager.adapter!!.itemCount)
+        assertEquals("Pair with next", viewer.menu(4).rowLabels().last())
     }
 
     @Test

@@ -1199,7 +1199,7 @@ internal class RandomLibraryDataTest {
 
     private companion object {
         /** Runs and steps of each in a full suite. */
-        const val RUNS = 6
+        const val RUNS = 10
         const val STEPS = 60
         const val SHRINK_MS = 90_000L
         const val DEVICE_ID = "device-1"

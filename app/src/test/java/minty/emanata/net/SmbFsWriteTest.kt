@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.files.Transfer
 import minty.emanata.net.FakeSmbServer.Answer
 import minty.emanata.net.FakeSmbServer.Drop
 import minty.emanata.testing.Waits
@@ -139,6 +140,32 @@ class SmbFsWriteTest {
         // The link went; the folder standing in for what it pointed to did not.
         assertEquals(emptySet<String>(), files.links)
         assertEquals(4L, File(dir, "Series/Link/Elsewhere.cbz").length())
+    }
+
+    /** Windows lists both as reparse points; only their tags tell a link from a file kept once for several. */
+    @Test
+    fun aDeduplicatedFileIsNoLinkAndALinksOwnSizeIsNotItsFiles() {
+        fs.mkdir("Series")
+        create("Series/Kept.cbz", ByteArray(3))
+        create("Series/Link.cbz", ByteArray(4))
+        create("Series/Stored.cbz", ByteArray(5))
+        files.tags["Series/Link.cbz"] = FakeSmbFiles.LINK_TAG
+        files.tags["Series/Stored.cbz"] = FakeSmbFiles.DEDUPLICATED_TAG
+        val listed = fs.list("Series").sortedBy { it.name }
+        assertEquals(listOf(false, true, false), listed.map { it.isLink })
+        assertEquals(listOf(3L, -1L, 5L), listed.map { it.size })
+        assertEquals(listOf(false, false), listOf("Link", "Stored").map { fs.stat("Series/$it.cbz")!!.isLink })
+        val device = tmp.newFolder("device")
+        Remotes.serve(listOf(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "", ""))) { fs }
+        try {
+            val copied = Transfer().run("/net/s1/Series", device.path, "Series", move = false, replace = false)
+            assertEquals(listOf("Kept.cbz", "Stored.cbz"), File(copied.path).list()!!.sorted())
+            Transfer().run("/net/s1/Series/Stored.cbz", device.path, "Stored.cbz", move = true, replace = false)
+            assertEquals(5L, File(device, "Stored.cbz").length())
+            assertFalse(File(dir, "Series/Stored.cbz").exists())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

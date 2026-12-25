@@ -264,8 +264,8 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
 - A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
-- Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
-- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The message names it, and nothing is copied.
+- Links (junctions, symbolic links) are neither copied nor followed when deleting. Files a Windows server deduplicated, compressed or moved to slower storage are no links. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
+- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The same goes for a folder from another app that did not come whole, or holds two items of one name. The message names it, and nothing is copied.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.

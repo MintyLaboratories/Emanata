@@ -1039,7 +1039,7 @@ internal class RandomConversionsTest {
 
     private companion object {
         /** Picked from many as together they noticed every fault put in on purpose. */
-        val SEEDS = listOf(13L, 22L, 23L, 40L, 48L, 96L)
+        val SEEDS = listOf(13L, 22L, 48L, 96L, 1004L, 1011L, 1027L, 2326L)
         const val STEPS = 14
         const val SHRINK_NS = 60_000_000_000L
 

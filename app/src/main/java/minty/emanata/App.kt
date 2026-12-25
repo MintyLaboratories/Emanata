@@ -171,8 +171,8 @@ open class App : Application() {
 
         /**
          * Files shared out of the reader. Not those a screen restored after the app was
-         * stopped still reads, one of each at most: the document copied in from another app
-         * ("incoming") and the picture being cropped.
+         * stopped still reads: the document copied in from another app ("incoming"), one at
+         * most, and the pictures being cropped ("crop"), one for each reader.
          */
         private val TEMP_DIRS = listOf("shared", "pictures", "cropped")
         private const val STALE_MS = 10L * 60 * 1000

@@ -71,6 +71,7 @@ import minty.emanata.util.ReadProbes
 import minty.emanata.util.Traces
 import minty.emanata.util.listed
 import java.io.IOException
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 import java.util.concurrent.CancellationException
@@ -588,9 +589,31 @@ class PageAdapter(
 
     /** The heap limit the page cache is sized by ([cacheBytes], [fitCache]); tests set it. */
     internal var heapBytes: Long = Runtime.getRuntime().maxMemory()
+        set(value) {
+            field = value
+            cache.resize(cacheBytes())
+        }
 
     private val cache = object : LruCache<PageKey, Bitmap>(cacheBytes()) {
         override fun sizeOf(key: PageKey, value: Bitmap): Int = value.byteCount
+
+        override fun entryRemoved(evicted: Boolean, key: PageKey, oldValue: Bitmap, newValue: Bitmap?) {
+            if (!evicted) return
+            outgrown.values.removeAll { it.get() == null }
+            outgrown[key] = WeakReference(oldValue)
+        }
+    }
+
+    /** The bitmaps [cache] had no room for, for as long as an image shows them ([bitmapOf]). */
+    private val outgrown = ConcurrentHashMap<PageKey, WeakReference<Bitmap>>()
+
+    /** [key]'s bitmap: cached, or while the cache has no room for it, as an image shows it. */
+    private fun bitmapOf(key: PageKey): Bitmap? = cache.get(key) ?: outgrown[key]?.get()
+
+    /** Lets go of [key]'s bitmap, one to be made anew. */
+    private fun forgetBitmap(key: PageKey) {
+        cache.remove(key)
+        outgrown.remove(key)
     }
 
     /** True while no decode is under way ([pending] is empty). */
@@ -1389,8 +1412,8 @@ class PageAdapter(
         }
     }
 
-    /** Frees the full-detail pages; zooms that settle later load them again. */
-    fun trimMemory() = details.clear()
+    /** Frees the full-detail pages, once drawn where a zoom waits for one; zooms that settle later load them again. */
+    fun trimMemory() = details.letGo()
 
     // ------------------------------------------------------------------ binding
 
@@ -1887,14 +1910,28 @@ class PageAdapter(
     /** True while the cache holds the screen behind beside those shown and ahead ([fitCache]). */
     private var behindFits = false
 
+    /** Bytes of the bitmap a column shows a page [width] x [height] by: a stand-in's where that is drawn in bands ([Target.banded]). */
+    private fun bytesOf(width: Int, height: Int): Long {
+        val pixels = width.toLong() * height
+        return 4 * if (pixels > Target.BAND_ABOVE_PIXELS || height > Target.MAX_OUTPUT_SIDE) Target.BASE_PIXELS else pixels
+    }
+
     /**
      * Sizes the cache in paged reading for the pages read at once ([cacheFor]), so reading
      * ahead and behind never evicts a page about to show; the screen behind is decoded only
-     * where the cache can grow to hold it too ([behindFits]).
+     * where the cache can grow to hold it too ([behindFits]). In a column it grows to hold the
+     * items laid out, that at [position], the pages read ahead of it and a spare, each as tall as known.
      */
-    private fun fitCache() {
-        if (mode != Mode.PAGED) return
+    private fun fitCache(position: Int) {
         val size = itemSize()
+        if (mode == Mode.CONTINUOUS) {
+            val items = recycler?.let { list -> (0 until list.childCount).mapTo(HashSet()) { list.getChildAdapterPosition(list.getChildAt(it)) } } ?: HashSet()
+            items += position..position + partsAhead(position).size
+            val pages = items.filter { it in 0 until itemCount }.map { bytesOf(size[0], longStripHeight(strip.slots(it).first())) }
+            val bytes = (pages.sum() + (pages.maxOrNull() ?: 0L)).coerceAtMost(heapBytes / MAX_CACHE_SHARE).coerceIn(cacheBytes().toLong(), Int.MAX_VALUE.toLong())
+            if (bytes.toInt() != cache.maxSize()) cache.resize(bytes.toInt())
+            return
+        }
         val screen = size[0].toLong() * size[1] * 4
         val perScreen = if (twoPage) 2 else 1
         val base = cacheBytes().toLong()
@@ -1910,7 +1947,7 @@ class PageAdapter(
      */
     private fun prefetchAfter(position: Int) {
         prefetchFrom = position
-        fitCache()
+        fitCache(position)
         for (part in partsAhead(position)) {
             val key = keyFor(part)
             if (key == null) {
@@ -2150,7 +2187,7 @@ class PageAdapter(
                 continue
             }
             if (key in processed) continue
-            val bitmap = cache.get(key) ?: return null
+            val bitmap = bitmapOf(key) ?: return null
             // A stand-in for a page drawn in bands is never processed.
             if (key.target.bandsAt(bitmap.width.toDouble(), bitmap.height.toDouble())) continue
             when (skips[key]) {
@@ -2169,7 +2206,7 @@ class PageAdapter(
      */
     fun aiChanged() {
         if (enhancer == null || released) return
-        for (key in processed) cache.remove(key)
+        processed.forEach(::forgetBitmap)
         processed.clear()
         made.clear()
         skips.clear()
@@ -2199,7 +2236,7 @@ class PageAdapter(
         if (enhancer == null || released) return
         fun picked(key: PageKey): Boolean {
             if (key != keyFor(key.part)) return false
-            val bitmap = cache.get(key) ?: return false
+            val bitmap = bitmapOf(key) ?: return false
             val chapter = strip.chapterOf(key.page)
             // A page of a chapter trimmed from the strip is none of the chapters left.
             if (key.page < chapter.first) return false
@@ -2211,7 +2248,7 @@ class PageAdapter(
         // Asked while the processed bitmaps are still cached, as their pages were judged by their size.
         ai?.again(::picked)
         skips.keys.removeAll(::picked)
-        for (key in dropped) cache.remove(key)
+        dropped.forEach(::forgetBitmap)
         processed -= dropped.toSet()
         made -= dropped.toSet()
         if (dropped.isNotEmpty()) sample?.excluded = true
@@ -2382,7 +2419,7 @@ class PageAdapter(
             val key = keyFor(part)
             // A page shown processed already needs nothing, but its processed detail when a zoom wants it.
             if (key != null && key in processed && key !in remakes) continue
-            val bitmap = key?.let { cache.get(it) }
+            val bitmap = key?.let(::bitmapOf)
             if (key == null || bitmap == null) {
                 if (item == readingAt && (key == null || permanentFailure(key) == null)) return null
                 continue
@@ -2401,7 +2438,7 @@ class PageAdapter(
     /** What AI work is given for [key]'s page ([aiCandidates]), from its bitmap cached when not noted; null when it is not cached. */
     private fun aiPageOf(key: PageKey): AiPage? {
         aiPages[key]?.let { return it }
-        val bitmap = cache.get(key) ?: return null
+        val bitmap = bitmapOf(key) ?: return null
         val chapter = strip.chapterOf(key.page)
         if (key.page < chapter.first) return null
         return AiPage(chapter.value.source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(strip.positionOf(key.part)))
@@ -2517,6 +2554,7 @@ class PageAdapter(
         scope.cancel()
         pending.clear()
         cache.evictAll()
+        outgrown.clear()
         failures.clear()
         val chapters = strip.clear()
         // Every chapter's handle is released here rather than earlier, so a decode

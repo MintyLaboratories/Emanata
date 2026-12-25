@@ -126,7 +126,7 @@ class AppTest {
                 assertTrue(setLastModified(System.currentTimeMillis() - 60L * 60 * 1000))
             }
             val book = old("incoming/a.cbz")
-            val page = old("crop_src.png")
+            val page = old("crop/page.png")
             val shared = old("shared/page.png")
             go.countDown()
             app.onTerminate()

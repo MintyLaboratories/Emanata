@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -225,6 +226,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** The [Library.generation] the open book's own settings were read in. */
     private var libraryGeneration = Library.generation
+
+    /** What the open book's pages were left out and ordered by as it opened ([orderOf]). */
+    private var openedOrder: Pair<Set<Int>, String?>? = null
+
+    /** The open book's own AI picks and its folder's, as its pages go by them ([aiBooks]). */
+    private var aiKept: Pair<AiPicks?, AiPicks?>? = null
 
     private lateinit var pager: ViewPager2
     private lateinit var vertical: RecyclerView
@@ -547,6 +554,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private val storageWatcher = StorageWatcher(this) { checkStorage() }
 
+    /** The dialog last opened that holds pages by the numbers they had then; closed with the book ([closeSource]). */
+    private var pageDialog: Dialog? = null
+
     /** The reader settings sheet's content while it is open. */
     private var sheet: View? = null
 
@@ -694,10 +704,20 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var sessionStart = 0L
     private val seenPages = BitSet()
 
+    /** The open book's pages counted before it was opened again in place ([flushInPlace]). */
+    private val countedPages = BitSet()
+
+    /** The book pages on screen as book [id] was let go of to open again in place, its names read in [charset]. */
+    private class Counted(val id: BookId?, val charset: String?, val pages: Set<Int>)
+
+    /** What [flushInPlace] counted, until the book is open again ([setup]). */
+    private var counted: Counted? = null
+
+    /** The page the crop screen opened from here reads: this reader's own copy, known again after a restore. */
     private var cropSource: File? = null
 
     private val cropLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { runCatching { cropFile().delete() } }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { deleteCropSource() }
 
     private val pictures = PictureSaver(this)
 
@@ -710,9 +730,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (result.resultCode == RESULT_OK) {
                 val page = result.data?.getIntExtra(PagesActivity.EXTRA_RESULT_PAGE, -1) ?: -1
                 // A reader rebuilt behind the grid is still opening: the book opens there.
+                val book = result.data?.getStringExtra(PagesActivity.EXTRA_RESULT_BOOK)
                 when {
                     page < 0 -> Unit
                     source == null -> pickedPage = page
+                    // The file was replaced since it opened here: the page is the new one's.
+                    book != null && bookId != null && book != bookId?.hex -> {
+                        pickedPage = page
+                        reopen()
+                    }
                     else -> goTo(page)
                 }
             }
@@ -736,6 +762,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // was; one still opening its book opens it as asked.
         spreadRotation.restore(savedInstanceState?.getIntArray(STATE_ROTATION))
         imageTurn.restore(savedInstanceState?.getIntArray(STATE_IMAGE_TURN))
+        cropSource = savedInstanceState?.getString(STATE_CROP)?.let(::File)
         savedInstanceState?.getString(STATE_PATH)?.let {
             intent.putExtra(EXTRA_PATH, it)
             if (savedInstanceState.containsKey(STATE_START)) intent.putExtra(EXTRA_PAGE, savedInstanceState.getInt(STATE_START))
@@ -901,7 +928,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val path = file?.absolutePath
         if (src != null && path != null) carry = placeIn(src, path)
         stopAutoScroll()
-        flushStats()
+        flushInPlace()
         openJob?.cancel()
         closeSource()
         endDismissed = false
@@ -917,7 +944,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val book = favoriteFile() ?: return
         val opened = source != null
         stopAutoScroll()
-        flushStats()
+        flushInPlace()
         saveHistory()
         openJob?.cancel()
         closeSource()
@@ -946,7 +973,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = HiddenPages.bookCount(src)
         val page = HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1))
         stopAutoScroll()
-        flushStats()
+        flushInPlace()
         saveHistory()
         library.setHiddenPages(ref, hidden, count)
         val now = library.hiddenPages(ref.id)
@@ -963,6 +990,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         super.onSaveInstanceState(outState)
         outState.putIntArray(STATE_ROTATION, spreadRotation.save())
         outState.putIntArray(STATE_IMAGE_TURN, imageTurn.save())
+        outState.putString(STATE_CROP, cropSource?.path)
         val path = file?.absolutePath ?: return
         val src = source
         outState.putString(STATE_PATH, path)
@@ -989,19 +1017,76 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * Takes in what was done to the library elsewhere (Settings): restored or cleared, the book opens again at
-     * the page shown, with its own settings as stored now; favorites changed, the menu shows them so.
+     * Takes in what was done to the library elsewhere (Settings, another window): restored or cleared, the book
+     * opens again at the page shown, with its own settings as stored now; favorites changed, the menu shows them
+     * so; what the open book or its folder keeps changed, the reader goes by it ([followKept]).
      */
     private fun followLibrary() {
         if (Library.generation != libraryGeneration) {
             libraryGeneration = Library.generation
+            readerAi.refresh()
             if (source != null || openJob?.isActive == true) reopen()
         }
         if (source != null) {
             val favorites = favoriteBook to favoriteFolder
             refreshFavorites()
             if ((favoriteBook to favoriteFolder) != favorites) invalidateOptionsMenu()
+            followKept()
         }
+    }
+
+    /** What book [id]'s pages are left out and ordered by: those hidden by hand, and its own file name charset. */
+    private fun orderOf(id: BookId): Pair<Set<Int>, String?> = library.hiddenPages(id) to library.nameCharset(id)
+
+    /**
+     * Takes what is kept for the open book and its folder as stored now, where another window changed it: with
+     * other pages hidden or in another order the book opens again at the page shown; its layout, spread choices,
+     * adjustments and AI picks show in place.
+     */
+    private fun followKept() {
+        val src = source ?: return
+        if (isFinishing) return
+        bookId?.let { id ->
+            library.countPages(id, HiddenPages.bookCount(src))
+            if (openedOrder != orderOf(id)) return reopen()
+        }
+        val was = folderLayout
+        takeKeptLayout()
+        if (folderLayout != was) {
+            if (was?.dirChosen == true && !folderDirection()) redetect() else showDetection()
+        }
+        // While the book's ID is unknown its choices are kept here alone.
+        if (bookId != null && takeSpreadChoices()) {
+            if (mode == MODE_PAGED) attach()
+            syncSheet()
+        }
+        if (!adjustmentsDirty && bookId?.let { library.adjustmentsFor(it) } != adjustments.takeIf { ownAdjustments }) loadAdjustments()
+        if (aiOwn() to aiOfFolder() != aiKept) aiChanged() else syncAiKind()
+    }
+
+    /**
+     * Takes what the open book keeps of its spreads; true when that is not what it was shown by. A copy another
+     * app handed over goes by the pages shown alone or paired ([toggleSpread]), but by no switch of the book's.
+     */
+    private fun takeSpreadChoices(): Boolean {
+        val was = Triple(ignoreSeams, ownFirstAlone, spreadChoices)
+        val id = favoriteFile()?.let { bookId }
+        ignoreSeams = id != null && library.ignoresSeams(id)
+        ownFirstAlone = id?.let(library::firstPageAlone)
+        spreadChoices = shownChoices(library.spreadOverrides(bookId))
+        return Triple(ignoreSeams, ownFirstAlone, spreadChoices) != was
+    }
+
+    /** Turned to by its page or by a sheet or dialog over it, which takes the focus instead ([onWindowFocusChanged]). */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) followLibrary()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Before, only the window turned to is resumed.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) followLibrary()
     }
 
     override fun onStart() {
@@ -1012,7 +1097,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         updateShareWait()
         started = true
         followLibrary()
-        source?.let { src -> bookId?.let { library.countPages(it, HiddenPages.bookCount(src)) } }
         watchUpright()
         // Thresholds or a fallback upscaler changed in Settings: the pages shown go through the models they call for now.
         if (readerAi.rulesMoved()) adapter?.aiChanged()
@@ -1095,7 +1179,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         openJob?.cancel()
         closeSource(keepLock = true)
         note.release()
-        deleteCropSource()
+        // Made again, the reader may still have the crop screen over it.
+        if (isFinishing) deleteCropSource()
         readerAi.close()
         file = null
         // The pages' pixels go with their bitmaps, at a collection: one runs once the page in progress ends.
@@ -1107,14 +1192,40 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (sessionStart == 0L) return
         val seconds = ((SystemClock.elapsedRealtime() - sessionStart) / 1000L)
             .coerceIn(0L, MAX_SESSION_SECONDS)
+        seenPages.andNot(countedPages)
         val pages = seenPages.cardinality()
         sessionStart = SystemClock.elapsedRealtime()
         seenPages.clear()
+        countedPages.clear()
         if (source != null) library.addReading(seconds, pages)
     }
 
-    /** The page being cropped; also after a restore, which forgets [cropSource]. */
-    private fun cropFile() = File(cacheDir, "crop_src.png")
+    /** [flushStats] before the open book opens again in place: its pages on screen are not counted again there. */
+    private fun flushInPlace() {
+        source?.let { src ->
+            val item = shownItem()
+            val pages = layout.firstPage(item).coerceAtLeast(0)..layout.lastPage(item, src.pageCount).coerceAtMost(src.pageCount - 1)
+            counted = Counted(bookId, openedCharset, pages.mapTo(HashSet()) { HiddenPages.bookIndex(src, it) })
+        }
+        flushStats()
+    }
+
+    /** Leaves out what [flushInPlace] counted of [src], just opened again; in another order, the page it opens at. */
+    private fun takeCounted(src: PageSource) {
+        countedPages.clear()
+        val c = counted?.takeIf { it.id == bookId } ?: return
+        if (c.charset != openedCharset) countedPages.set(currentIndex)
+        else (0 until src.pageCount).filter { HiddenPages.bookIndex(src, it) in c.pages }.forEach(countedPages::set)
+    }
+
+    /** A new file for a page to crop, apart from other readers'; those left by readers that never came back go. Blocking. */
+    private fun cropFile(): File {
+        val dir = File(cacheDir, "crop")
+        dir.mkdirs()
+        val stale = System.currentTimeMillis() - CROP_KEPT_MS
+        dir.listFiles()?.filter { it.lastModified() < stale }?.forEach { it.delete() }
+        return File.createTempFile("page", ".png", dir)
+    }
 
     private fun deleteCropSource() {
         cropSource?.let { runCatching { it.delete() } }
@@ -1357,7 +1468,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             s.perSeries != old.perSeries || s.detectDirection != old.detectDirection || s.spreads != old.spreads
         ) {
             if (s.readingDir != old.readingDir) directionChoices++
+            val undetected = !old.detectDirection || folderDirection()
             if (reloadLayout()) rebuild = true
+            // What the book's contents tell was not looked at so far.
+            if (undetected && s.detectDirection && !folderDirection() && source != null) redetect()
             shown = true
         }
         if (s.charset != old.charset && (source != null || openJob?.isActive == true)) {
@@ -1427,7 +1541,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * What decides how a book opens by itself: the layout [own] it or its embedded data keeps, else its
      * [folder]'s; what its contents tell ([detection], [slices]); and the answer kept for its [tall]
-     * pages. [seed] is its embedded data not read in yet, for its [pages] pages, hidden ones included.
+     * pages. [seed] is its embedded data not read in yet, for its [pages] pages, hidden ones included,
+     * left out and ordered by [order] ([orderOf]).
      */
     private data class OwnWay(
         val own: FolderLayout?,
@@ -1436,7 +1551,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val slices: DirectionDetection.Detected?,
         val tall: Boolean?,
         val seed: EmbeddedSeed?,
-        val pages: Int
+        val pages: Int,
+        val order: Pair<Set<Int>, String?>?
     ) {
         val kept: FolderLayout? get() = own ?: folder
 
@@ -1709,6 +1825,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             var sliced: DirectionDetection.Detected? = null
             var sliceSettled = false
             var found: BookId? = null
+            var order: Pair<Set<Int>, String?>? = null
             var fresh = false
             val (opened, siblings, contents) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 // A file taking the book's place is waited for here, never on the main thread.
@@ -1734,6 +1851,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 // Before opening keeps anything for it.
                 fresh = found?.let { !library.hasData(it) } == true
                 val id = found
+                order = id?.let(::orderOf)
                 try {
                     ensureActive()
                     val raw = whole
@@ -1823,6 +1941,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             applyDetection()
             source = src
+            openedOrder = order
             aiBooks()
             readMarked(src, spreads = known?.marks == null)
             known?.let { showPages(it) }
@@ -2047,7 +2166,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setPositiveButton(R.string.carry_over) { _, _ ->
                 if (book() != to) return@setPositiveButton
                 stopAutoScroll()
-                flushStats()
+                flushInPlace()
                 saveHistory()
                 lifecycleScope.launch {
                     AskedWrites.make { CopyMatch.carryOver(store, library, match, to, likeness, pageCount) }
@@ -2222,6 +2341,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             it.setOnDismissListener(null)
             it.dismiss()
         }
+        // Its pages may be others once the book is open again.
+        pageDialog?.dismiss()
+        pageDialog = null
         likenessJob?.cancel()
         likenessJob = null
         slicesJob?.cancel()
@@ -2398,6 +2520,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pairedPage = -1
         bookChapters = chaptersOf(src)
         seenPages.clear()
+        takeCounted(src)
+        counted = null
         scansReleased = false
         handler.removeCallbacks(releaseScans)
         handler.postDelayed(releaseScans, SCAN_HOLD_MS)
@@ -2472,7 +2596,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val dontAsk = extra.findViewById<CheckBox>(R.id.resume_dont_ask)
         fun answer(resume: Boolean) {
             prefs.resumeMode = prefs.resumeMode.afterAnswer(resume, dontAsk.isChecked)
-            goTo(if (resume) saved else 0)
+            // Already there, or where the book, opened again meanwhile, puts that page now.
+            goTo(if (resume) currentIndex else 0)
         }
         AlertDialog.Builder(this)
             .setTitle(chapterLabel(file!!))
@@ -2582,10 +2707,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pageStore = known.store
         pageSizes = known.sizes
         pageMarks = known.marks.orEmpty()
-        val id = favoriteFile()?.let { bookId }
-        ignoreSeams = id != null && library.ignoresSeams(id)
-        ownFirstAlone = id?.let(library::firstPageAlone)
-        spreadChoices = shownChoices(library.spreadOverrides(id))
+        takeSpreadChoices()
         analysis = known.analysis
         pageSeams = known.seams
         seamsMissed.clear()
@@ -3436,7 +3558,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val around = folder?.let { library.folderLayout(it) }
         val kept = own ?: around
         val detection = if (!prefs.detectDirection || kept?.dirChosen == true) null else runCatching { detectBeforeOpen(next, src, siblings).detected }.getOrNull()
-        val way = OwnWay(own, around, detection, null, keptTallStrip(next, id), seed, raw.pageCount)
+        val way = OwnWay(own, around, detection, null, keptTallStrip(next, id), seed, raw.pageCount, id?.let(::orderOf))
         if (!maySlice(kept)) return way
         val checked = keptSlices(next) ?: if (readsOn(way, strip) || !src.cheapSizes) null else runCatching {
             BookDirection.slices(src, BookDirection.sliceSizes(src, null, read = true), canceled)
@@ -3488,6 +3610,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         file = nextFile
         bookId = stripAheadId
         openedCharset = NameCharset.forBook(bookId, prefs.charset)
+        openedOrder = way.order
         takeKeptLayout()
         // Its spreads are read on the next paged layout; its shape for AI waits for its own pages.
         sizesJob?.cancel()
@@ -3948,17 +4071,29 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun saveHistory() {
         val book = book() ?: return
         val src = source ?: return
-        val count = src.pageCount
-        // Its other version, with other pages, may have been read meanwhile ([Library.countPages]).
-        library.countPages(book.id, HiddenPages.bookCount(src))
-        val atEnd = layout.isLastItem(shownItem(), count)
-        // Left partway though marked read: it is being read again, and resumes there.
-        val again = currentIndex > 0 && !atEnd && library.isRead(book.id)
+        val atEnd = layout.isLastItem(shownItem(), src.pageCount)
         // Two pages shown together at the end count as its last ([HistoryItem.place]).
-        val page = if (atEnd) (count - 1).coerceAtLeast(0) else currentIndex
+        val (page, count) = countedNow(src, book.id, if (atEnd) (src.pageCount - 1).coerceAtLeast(0) else currentIndex) ?: return
+        // Left partway though marked read: it is being read again, and resumes there.
+        val again = page > 0 && (!atEnd || page < count - 1) && library.isRead(book.id)
         library.addHistory(
             HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again)
         )
+    }
+
+    /**
+     * Page [page] of [src], the open book [id], as the library counts it now, and how many pages it counts:
+     * another window may have hidden or shown pages since the book opened here. Null while the book is
+     * read in another order now.
+     */
+    private fun countedNow(src: PageSource, id: BookId, page: Int): Pair<Int, Int>? {
+        // Its other version, with other pages, may have been read meanwhile ([Library.countPages]).
+        library.countPages(id, HiddenPages.bookCount(src))
+        val order = orderOf(id)
+        if (order == openedOrder) return page to src.pageCount
+        if (order.second != openedOrder?.second) return null
+        val now = hiding(id, (src as? HidingSource)?.inner ?: src)
+        return HiddenPages.shownIndex(now, HiddenPages.bookIndex(src, page)).coerceIn(0, (now.pageCount - 1).coerceAtLeast(0)) to now.pageCount
     }
 
     // ------------------------------------------------------------------ chapters
@@ -4422,6 +4557,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && prefs.fullscreen) applyFullscreen(true)
         note.hold(!hasFocus)
+        // Turned to from another window, which may have changed what this one shows.
+        if (hasFocus) followLibrary()
         if (hasFocus) showSuggestion()
     }
 
@@ -4956,7 +5093,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             filterChips.firstOrNull { it.first == checked.firstOrNull() }?.let { setFilter(it.second) }
         }
         fun switch(id: Int, set: (Boolean) -> Unit) =
-            view.findViewById<MaterialSwitch>(id).setOnCheckedChangeListener { _, checked -> if (!syncingSheet) set(checked) }
+            view.findViewById<MaterialSwitch>(id).setOnCheckedChangeListener { _, checked ->
+                if (syncingSheet) return@setOnCheckedChangeListener
+                followLibrary()
+                set(checked)
+                syncSheet()
+            }
         switch(R.id.sheet_auto_crop) { setAutoCrop(it) }
         switch(R.id.sheet_first_alone) { setFirstAlone(it) }
         switch(R.id.sheet_ignore_seams) { setIgnoreSeams(it) }
@@ -4975,6 +5117,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         ) { value, done -> setBrightness(value, persist = done) }
         view.findViewById<Slider>(R.id.sheet_spacing).addOnChangeListener { _, value, fromUser ->
             if (!fromUser) return@addOnChangeListener
+            followLibrary()
             setSpacingDp(value.toInt())
             syncSheet()
         }
@@ -4992,6 +5135,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun <T> bindSegments(view: View, s: Segments<T>) {
         view.findViewById<MaterialButtonToggleGroup>(s.group).addOnButtonCheckedListener { _, id, checked ->
             if (!checked || syncingSheet) return@addOnButtonCheckedListener
+            // A tap may come before the window is told it was turned to: the choice adds to what is stored now.
+            followLibrary()
             s.buttons.firstOrNull { it.first == id }?.let { s.pick(it.second) }
             syncSheet()
         }
@@ -5666,6 +5811,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * their keys hold none) and the default chain each runs, and closes the models none of them runs.
      */
     private fun aiBooks() {
+        aiKept = aiOwn() to aiOfFolder()
         readerAi.know(source?.bookKey, bookId)
         readerAi.know(stripAhead?.bookKey, stripAheadId)
         aiKinds()
@@ -5997,6 +6143,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Two rows of context above the current chapter.
         if (current > 2) lm.scrollToPositionWithOffset(current - 2, 0)
         Immersive.follow(dialog).show()
+        pageDialog = dialog
     }
 
     // ------------------------------------------------------------------ book info
@@ -6160,6 +6307,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setTitle(getString(R.string.page_actions_title, page + 1))
             .setView(view)
             .showKeepingFullscreen()
+        pageDialog = dialog
     }
 
     /** Makes [page] the open book's thumbnail in the library, or gives it back its first page when [page] is already its thumbnail. Never writes to the book. */
@@ -6289,7 +6437,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val pages = layout.slots(layout.itemOf(currentIndex), src.pageCount).filter { it != PageLayout.NONE }.distinct()
         if (pages.size < 2) return hidePage(currentIndex)
         stopAutoScroll()
-        AlertDialog.Builder(this)
+        pageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.hide_which_page)
             .setItems(pages.map { getString(R.string.page_number, it + 1) }.toTypedArray()) { _, which -> hidePage(pages[which]) }
             .showKeepingFullscreen()
@@ -6349,13 +6497,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setTitle(R.string.unhide_pages_title)
             .setView(grid)
             .setPositiveButton(R.string.unhide) { _, _ ->
-                applyHidden(hidden.filterIndexed { i, _ -> i !in picked }.toSet())
+                // Of those hidden now: another window may have hidden more.
+                applyHidden(library.hiddenPages(bookId) - picked.mapTo(HashSet()) { hidden[it] })
             }
             .setNeutralButton(R.string.unhide_all) { _, _ -> applyHidden(emptySet()) }
             .setNegativeButton(R.string.cancel, null)
             .setOnDismissListener { thumbs.release() }
             .showKeepingFullscreen()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
+        pageDialog = dialog
     }
 
     private fun savePage(page: Int = currentIndex) = pictures.whenAllowed { exportPage(share = false, page) }
@@ -6408,9 +6558,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     // ------------------------------------------------------------------ bookmarks
 
-    /** Bookmarks [page], or removes its bookmark. */
-    private fun toggleBookmark(page: Int = currentIndex) {
+    /** Bookmarks the page [shown], or removes its bookmark. */
+    private fun toggleBookmark(shown: Int = currentIndex) {
         val ref = keptBook() ?: return
+        val src = source ?: return
+        // In another order now, the book opens again before a page of it is meant.
+        val (page, _) = countedNow(src, ref.id, shown) ?: return followLibrary()
         if (library.isBookmarked(ref.id, page)) {
             library.removeBookmark(ref.id, page)
             toast(R.string.bookmark_removed)
@@ -6433,13 +6586,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // One on a scanner tag page hidden now stands for the last page shown.
         val pages = marks.map { it.page.coerceIn(0, (count - 1).coerceAtLeast(0)) }
         val labels = pages.map { pageNumber(it, pageToItem(it)) }.toTypedArray()
-        AlertDialog.Builder(this)
+        pageDialog = AlertDialog.Builder(this)
             .setTitle(R.string.menu_bookmark_list)
             .setItems(labels) { _, which -> goTo(pages[which]) }
             .setNeutralButton(R.string.clear) { _, _ ->
                 val message = getString(R.string.confirm_clear_book_bookmarks_msg, f.name)
                 confirm(this, R.string.confirm_clear_book_bookmarks_title, message, R.string.clear) {
-                    marks.forEach { library.removeBookmark(it.id, it.page) }
+                    library.removeBookmarks(library.bookmarksFor(marks.first().id).map { it.id to it.page })
                     invalidateOptionsMenu()
                 }
             }
@@ -6447,7 +6600,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun showJumpDialog() {
-        val count = source?.pageCount ?: return
+        if (source == null) return
         stopAutoScroll()
         val input = EditText(this)
         input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -6467,6 +6620,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .setView(container)
             .setPositiveButton(R.string.ok) { _, _ ->
                 val n = input.text.toString().toIntOrNull() ?: return@setPositiveButton
+                val count = source?.pageCount ?: return@setPositiveButton
                 if (itemNumbers()) goToItem((n - 1).coerceIn(0, layout.itemCount(count) - 1))
                 else goTo((n - 1).coerceIn(0, count - 1))
             }
@@ -6480,6 +6634,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val f = file ?: return
         // A second tap before the grid shows would open another over it.
         if (pagesOpen) return
+        // It could go on into the next book before the grid shows, whose page would then be meant.
+        stopAutoScroll()
         pagesOpen = true
         pagesLauncher.launch(
             Intent(this, PagesActivity::class.java)
@@ -6529,6 +6685,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_START = "state_start"
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"
+        private const val STATE_CROP = "state_crop"
 
         /** What processes the reader's pages, given its AI: that AI; tests put work they control in its place. */
         @VisibleForTesting
@@ -6607,6 +6764,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val DIR_AUTO = "auto"
 
         private const val SHARE_DIR = "shared"
+
+        /** How long a page to crop stays when its reader never came back to delete it. */
+        private const val CROP_KEPT_MS = 24L * 3600 * 1000
 
         /** Columns of the hidden pages grid. */
         private const val HIDDEN_COLUMNS = 4

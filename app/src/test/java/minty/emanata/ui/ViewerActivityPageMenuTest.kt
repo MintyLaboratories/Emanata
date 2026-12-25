@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 import java.io.File
@@ -79,8 +80,12 @@ class ViewerActivityPageMenuTest {
         val intent = Intent(context, ViewerActivity::class.java)
             .putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
             .putExtra(ViewerActivity.EXTRA_PAGE, page)
-        return Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get().settle()
+        controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        return controller.get().settle()
     }
+
+    /** The reader opened last. */
+    private lateinit var controller: ActivityController<ViewerActivity>
 
     /** The menu of [page], as a long-press on it opens it. */
     private fun ViewerActivity.menu(page: Int): AlertDialog {
@@ -227,6 +232,24 @@ class ViewerActivityPageMenuTest {
         assertEquals(View.VISIBLE, progress.visibility)
         viewer.releaseProgress()
         assertEquals(View.GONE, progress.visibility)
+    }
+
+    @Test
+    fun aPageShownAloneInABookHandedOverStaysSoOnceItsMenuCloses() {
+        Prefs(context).twoPage = TwoPage.ON
+        val handed = book().copyTo(File(context.cacheDir, "opened/Book 01.cbz"), overwrite = true)
+        val viewer = launch(handed, 3)
+        viewer.menu(3).row(PageAction.SPREAD).performClick()
+        viewer.settle()
+        controller.windowFocusChanged(false).windowFocusChanged(true)
+        viewer.settle()
+        val menu = viewer.menu(3)
+        assertEquals("Pair with next", menu.rowLabels().last())
+        menu.dismiss()
+        // Opened again, as when a page is hidden, it is still alone.
+        viewer.menu(7).row(PageAction.HIDE).performClick()
+        viewer.settle()
+        assertEquals("Pair with next", viewer.menu(3).rowLabels().last())
     }
 
     @Test

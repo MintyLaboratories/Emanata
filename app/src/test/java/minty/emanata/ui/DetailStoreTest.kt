@@ -92,6 +92,29 @@ class DetailStoreTest {
     }
 
     @Test
+    fun aPageLetGoWhileItLoadsForARenderServesItAndIsFreed() {
+        val proceed = gate()
+        var done = 0
+        var failed = 0
+        store.render("a", listOf("a"), {
+            proceed.await()
+            loader("a")()
+        }, { it }, failed = { failed++ }) { done++ }
+        store.letGo()
+        proceed.countDown()
+        idleUntil("the render over") { done + failed == 1 }
+        assertEquals(1, done)
+        idleUntil("the page freed") { detail("a").released }
+        assertTrue(store.keys.isEmpty())
+        // One no render waits for goes at once.
+        store.render("b", listOf("b"), loader("b"), { it }) { done++ }
+        idleUntil("b rendered") { done == 2 }
+        store.letGo()
+        assertTrue(detail("b").released)
+        assertTrue(store.keys.isEmpty())
+    }
+
+    @Test
     fun pageDroppedMidRenderIsFreedOnceTheRenderEnds() {
         val started = CountDownLatch(1)
         val proceed = gate()

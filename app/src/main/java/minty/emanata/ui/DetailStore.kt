@@ -44,6 +44,12 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
         /** Renders using the detail; it is freed only once none is. */
         var users = 0
 
+        /** Renders asked of it and not over yet, whether or not its detail is loaded. */
+        var asked = 0
+
+        /** True once it is let go of ([letGo]) but for the renders asked of it. */
+        var leaving = false
+
         /** The loaded detail; guarded by the entry. */
         var detail: PageDetail? = null
         var dropped = false
@@ -112,7 +118,8 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     ): Job {
         val entry = entry(key, keep, load)
         if (zoom) focus = key
-        return scope.launch {
+        entry.asked++
+        val rendering = scope.launch {
             val job = coroutineContext.job
             // A drop cancels the load: that fails this render, unless it was canceled itself.
             val detail = try {
@@ -147,6 +154,11 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
             }
             result.fold(done) { failed() }
         }
+        rendering.invokeOnCompletion {
+            entry.asked--
+            if (entry.leaving && entry.asked == 0 && entries[key] === entry) drop(key)
+        }
+        return rendering
     }
 
     /**
@@ -200,7 +212,12 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /** Drops the made details of [keys], as when what made those changed; loaded ones stay. */
     fun dropMade(keys: Collection<K>) = keys.forEach { if (entries[it]?.made == true) drop(it) }
 
-    /** Drops every page, as when memory runs low. */
+    /** Drops every page, as when memory runs low; one still asked for a render ([render]) once that is over, as nothing would ask for it again. */
+    fun letGo() {
+        for ((key, entry) in entries.entries.toList()) if (entry.asked > 0) entry.leaving = true else drop(key)
+    }
+
+    /** Drops every page at once, its renders with it. */
     fun clear() = entries.keys.toList().forEach { drop(it) }
 
     private fun entry(key: K, keep: Collection<K>, load: () -> PageDetail): Entry {

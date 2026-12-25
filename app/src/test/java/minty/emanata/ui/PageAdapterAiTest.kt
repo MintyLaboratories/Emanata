@@ -1392,6 +1392,28 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun aColumnWhosePagesOutgrowTheCacheStillProcessesThePageRead() {
+        val adapter = PageAdapter(
+            source = Source(4, plain), mode = PageAdapter.Mode.CONTINUOUS, onTap = { _, _ -> }, doubleTapZoom = false,
+            preload = 2, enhancer = enhancer
+        )
+        // The cache stays at its least, room for one of the pages at 1600 x 2400.
+        adapter.heapBytes = 1
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false)
+            this.adapter = adapter
+            layOut(1600, 1200)
+        }
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { colorAt(rv, 0) == processed }
+        settled(adapter)
+        assertEquals("page 0 processed once", 1, enhancer.asked.count { it == 0 })
+        adapter.release()
+    }
+
+    @Test
     fun busyIsHeardOnceWhileModelsWorkOnThePagesQueued() {
         val heard = ArrayList<Boolean>()
         val (adapter, rv) = reader()

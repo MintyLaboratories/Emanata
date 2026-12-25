@@ -71,10 +71,10 @@ class Transfer(
 
     /**
      * Copies, or moves when [move], [source] into folder [targetDir] as [name]; what is
-     * there by that name is replaced when [replace], else fails the transfer.
+     * there by that name is replaced when [replace], while it is still [over] where that is given, else fails the transfer.
      */
-    fun run(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean): Result = try {
-        transfer(source, targetDir, name, move, replace)
+    fun run(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean, over: Node? = null): Result = try {
+        transfer(source, targetDir, name, move, replace, over)
     } catch (e: FileProblem) {
         // Told by a side name, which holds a long name cut short.
         throw if (e.name != name && e.name == FileUtils.aside(name)) FileProblem(e.kind, name).apply { initCause(e) } else e
@@ -82,7 +82,7 @@ class Transfer(
         release()
     }
 
-    private fun transfer(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean): Result {
+    private fun transfer(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean, over: Node?): Result {
         val from = spaceOf(source)
         val to = spaceOf(targetDir)
         val target = child(targetDir, name)
@@ -92,6 +92,7 @@ class Transfer(
         if (from.isLink(source, node)) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
         val existing = to.stat(target)
         if (existing != null && !replace) throw FileWork.NameTaken(name)
+        if (existing != null) checkOver(existing, over, name)
         // Side names may pass where the name itself does not: known before anything is made.
         if (existing == null) to.checkName(target)
         // Replacing what holds the source would delete the source with it.
@@ -122,7 +123,7 @@ class Transfer(
         try {
             return placingCopy {
                 placed = true
-                commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
+                commit(to, part, targetDir, name, existing != null, over) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
                 if (move) removeCopied(from, target) else Result(target, copied = copied)
             }!!
         } finally {
@@ -254,12 +255,22 @@ class Transfer(
         firstFile?.let { path -> space.open(path).use { it.read() } }
     }
 
+    /** Fails when [there], what has the name [name] now, is no longer [over], the item the user chose to replace, where that is given. */
+    private fun checkOver(there: Node?, over: Node?, name: String) {
+        if (over == null) return
+        val same = there != null && there.isDirectory == over.isDirectory && (over.size < 0 || there.size == over.size) && there.modified == over.modified
+        if (!same) throw FileProblem(FileProblem.Kind.ALTERED, name)
+    }
+
     /** Renames the complete copy [part] to [name], setting aside what it replaces until then; [whileAside] throws to have that back. */
-    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean, whileAside: () -> Unit) {
+    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean, over: Node?, whileAside: () -> Unit) {
         val target = child(targetDir, name)
         val old = if (replace) sideName(space, targetDir, name, OLD) else null
         try {
-            if (old != null) check(space.renameSurely(target, old)) { "Could not set $target aside" }
+            if (old != null) {
+                checkOver(space.stat(target), over, name)
+                check(space.renameSurely(target, old)) { "Could not set $target aside" }
+            }
             try {
                 if (old != null) whileAside()
                 check(space.renameSurely(part, target)) { "Could not rename $part" }

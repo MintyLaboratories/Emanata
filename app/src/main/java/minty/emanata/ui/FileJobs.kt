@@ -428,7 +428,7 @@ internal class FileJobs(
                     // Opened meanwhile, the reader is waited for: all of it is copied by then.
                     placingCopy = { put -> whenClosed(p, { OpenBooks.isOpenUnder(taking) }, { OpenBooks.unlessOpenUnder(taking, it) }, p::paused, put) }
                 )
-                    .run(source, targetDir, plan.name, move, plan.replace)
+                    .run(source, targetDir, plan.name, move, plan.replace, plan.over.takeIf { plan.replace })
             } catch (e: CancellationException) {
                 return ended(FileWork.Outcome.Canceled(done, plans.size, gone))
             } catch (e: Exception) {

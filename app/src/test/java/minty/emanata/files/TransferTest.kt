@@ -303,6 +303,34 @@ class TransferTest {
         assertEquals(listOf("book.cbz"), names(File(device, "B")))
     }
 
+    /** As another device or program puts it there while a large book is copied over the one chosen. */
+    @Test
+    fun whatCameInPlaceOfTheItemToReplaceStays() {
+        for ((dir, targetDir) in listOf(File(device, "B") to p("B"), shareDir to "/net/s1")) for (move in listOf(false, true)) {
+            val book = write(File(device, "book.cbz"), 3_000_000)
+            write(File(dir, "book.cbz"), 99)
+            val over = FileSpaces.of(targetDir).stat(Transfer.child(targetDir, "book.cbz"))
+            var new = ByteArray(0)
+            val e = assertThrows(FileProblem::class.java) {
+                Transfer(spaceOf = ::copying, progress = { done, _ -> if (done > 0 && new.isEmpty()) new = write(File(dir, "book.cbz"), 98) })
+                    .run(p("book.cbz"), targetDir, "book.cbz", move, replace = true, over)
+            }
+            assertEquals(FileProblem.Kind.ALTERED to "book.cbz", e.kind to e.name)
+            assertArrayEquals(new, File(dir, "book.cbz").readBytes())
+            assertArrayEquals(book, File(device, "book.cbz").readBytes())
+            assertEquals(listOf("book.cbz"), names(dir))
+        }
+    }
+
+    /** The device's storage as several drives: a move copies. */
+    private fun copying(path: String): FileSpace {
+        val space = FileSpaces.of(path)
+        if (space !== DeviceSpace) return space
+        return object : FileSpace by DeviceSpace {
+            override fun rename(from: String, to: String) = if (from == p("book.cbz")) false else DeviceSpace.rename(from, to)
+        }
+    }
+
     /** As Samba lists links to folders. */
     @Test
     fun linksAShareListsAsFoldersAreLeftOut() {

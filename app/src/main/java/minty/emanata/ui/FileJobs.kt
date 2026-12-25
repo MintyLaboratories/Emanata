@@ -1093,14 +1093,14 @@ internal class FileJobs(
 
         /**
          * Runs [place], which puts the new file where [result] says, once the reader has [book]
-         * closed, keeping it from opening meanwhile. In place it never goes over a book that
-         * changed since its pages were read, nor where one went, nor anywhere over a file come since;
+         * closed, keeping it from opening meanwhile. It fails where the book changed since its
+         * pages were read, as it may be part old, part new; it never goes in place where the book went, nor anywhere over a file come since;
          * and where pages are broken ([Compactor.Result.Rebuilt.broken]) it goes beside the book,
          * which stays for another try.
          */
         fun place(book: File, result: Compactor.Result.Rebuilt, place: () -> Unit) =
             whenClosed({ OpenBooks.isOpen(book.path) }, { OpenBooks.unlessOpen(book.path, it) }) {
-                if (inPlace) checkSame(book.path, was)
+                if (inPlace || DeviceSpace.stat(book.path) != null) checkSame(book.path, was)
                 if (inPlace && result.broken.isNotEmpty()) {
                     result.removed = null
                     result.file = beside(book)

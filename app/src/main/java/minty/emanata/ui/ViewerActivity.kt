@@ -112,6 +112,7 @@ import minty.emanata.data.ReaderLayout
 import minty.emanata.data.ReaderSettings
 import minty.emanata.data.RemovalNotices
 import minty.emanata.data.ScreenBrightness
+import minty.emanata.data.SearchSite
 import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
@@ -4572,7 +4573,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * Reader ⋮ "Drop…" or "Undrop" for the open book. Undrop takes the Dropped mark off at once.
      * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, then
      * searches it when asked; or, with Delete the file, closes the book and hands it to the library,
-     * which asks as Delete does. Either mark is made even when the reader closes meanwhile.
+     * which asks as Delete does. Either mark is made, and the book handed over ([handToDelete]), even when the reader closes meanwhile.
      */
     private fun dropOrUndrop() {
         val ref = keptBook() ?: return
@@ -4597,24 +4598,27 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val choice = done.choice()
             val site = choice.siteIn(prefs.searchSites)
             lifecycleScope.launch {
-                val deleting = choice.does == DropDoes.DELETE
-                if (!deleting) {
-                    markDropped(ref, true)
-                    toast(R.string.marked_dropped)
-                    invalidateOptionsMenu()
-                }
-                val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, name, f, prefs, cacheDir, deleting) }
-                if (deleting) {
-                    val intent = Intent(this@ViewerActivity, ListActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra(ListActivity.EXTRA_DROP_DELETE, ListActivity.handOffDropDelete(f.absolutePath, site?.name, query))
-                    startActivity(intent)
-                    finish()
-                    return@launch
-                }
-                if (site != null && query != null) WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
+                if (choice.does == DropDoes.DELETE) return@launch handToDelete(f, name, site)
+                markDropped(ref, true)
+                toast(R.string.marked_dropped)
+                invalidateOptionsMenu()
+                if (site == null) return@launch
+                val query = withContext(AppDispatchers.io) { DropDialog.query(site, name, f, prefs, cacheDir) }
+                WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
             }
         }
+    }
+
+    /**
+     * Has the library ask about deleting [book], called [name], then search it on [site], and closes it here.
+     * With the reader closed meanwhile the library comes over the app's screen in front; with none there, nothing is asked or deleted.
+     */
+    private suspend fun handToDelete(book: File, name: String, site: SearchSite?) = withContext(NonCancellable) {
+        val query = site?.let { withContext(AppDispatchers.io) { DropDialog.query(it, name, book, prefs, cacheDir, deleting = true) } }
+        val from = FrontScreen.insteadOf(this@ViewerActivity) ?: return@withContext
+        from.startActivity(ListActivity.askToDelete(from, book.absolutePath, site?.name, query))
+        // Made anew meanwhile, the reader shows the book on another screen.
+        if (from is ViewerActivity && from.file?.absolutePath == book.absolutePath) from.finish()
     }
 
     /** Marks [book] Dropped, or not, even when the reader closes meanwhile. */

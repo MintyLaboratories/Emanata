@@ -12,8 +12,10 @@ import android.widget.CheckBox
 import android.widget.RadioButton
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Job
 import minty.emanata.R
 import minty.emanata.data.DropChoice
 import minty.emanata.data.DropDoes
@@ -28,6 +30,7 @@ import minty.emanata.net.Remotes
 import minty.emanata.testing.bookId
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.withIoBusy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -192,6 +195,39 @@ class ViewerActivityDropTest {
         assertEquals("the intent carries only a token", setOf(ListActivity.EXTRA_DROP_DELETE), started.extras!!.keySet())
         assertNotEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
         assertTrue("deleted only once confirmed there", book.exists())
+        assertFalse(library.isDropped(bookId(book)))
+    }
+
+    /** Drops the open book with Delete the file and Search, and closes the reader at once, with [next] shown then. */
+    private fun deleteAndClose(next: () -> Unit): ViewerActivity {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Alpha", "https://a.example/s?q={q}")))
+        prefs.dropChoice = DropChoice(DropDoes.DELETE, search = true, site = "Alpha")
+        val viewer = launch()
+        viewer.click(R.id.menu_drop)
+        withIoBusy {
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            idle()
+            controller.pause()
+            next()
+            controller.stop().destroy()
+        }
+        idleUntil("the reader's work over") { viewer.lifecycleScope.coroutineContext[Job]!!.children.all { it.isCompleted } }
+        assertTrue("deleted only once confirmed", book.exists())
+        return viewer
+    }
+
+    @Test
+    fun deleteWithSearchIsHandedToTheLibraryThoughTheReaderClosesAtOnce() {
+        deleteAndClose { Robolectric.buildActivity(SettingsActivity::class.java).setup() }
+        val started = shadowOf(context).nextStartedActivity
+        assertEquals(ListActivity::class.java.name, started.component?.className)
+        assertEquals(setOf(ListActivity.EXTRA_DROP_DELETE), started.extras!!.keySet())
+    }
+
+    @Test
+    fun deleteAsksNothingOnceTheAppIsLeft() {
+        deleteAndClose {}
+        assertNull(shadowOf(context).nextStartedActivity)
         assertFalse(library.isDropped(bookId(book)))
     }
 

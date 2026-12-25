@@ -3062,18 +3062,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /** Drops [books] as [choice] says; Search runs for [one] book only, once they are marked. */
+    /** Drops [books] as [choice] says; Search runs for [one] book only, once they are marked or, with Delete, once that is confirmed. */
     private fun drop(books: List<BookEntry>, choice: DropChoice, one: BookEntry?) {
         val site = one?.let { choice.siteIn(prefs.searchSites) }
         markJob = lifecycleScope.launch {
-            val deleting = choice.does == DropDoes.DELETE
-            if (!deleting) {
-                tellDone(R.string.marked_dropped, markDropped(books, true), books.size)
-                refreshCurrent()
-            }
-            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting) }
-            val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
-            if (deleting) fileActions.delete(itemsOf(books)) { search() } else search()
+            if (choice.does == DropDoes.DELETE) return@launch askAboutDeleting(books, one, site)
+            marking(R.string.marked_dropped, books.size) { markDropped(books, true) }
+            if (one == null || site == null) return@launch
+            val query = withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir) }
+            WebSearch.open(this@ListActivity, site, query, prefs.searchOpen)
+        }
+    }
+
+    /**
+     * Asks about [books], dropped with Delete the file, as Delete does, then searches [one] on [site]. When this screen
+     * closes before it could ask, the app's screen in front has the library ask; with none there, nothing is asked or deleted.
+     */
+    private suspend fun askAboutDeleting(books: List<BookEntry>, one: BookEntry?, site: SearchSite?) = withContext(NonCancellable) {
+        val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(site, one.name, one.file, prefs, cacheDir, deleting = true) }
+        if (FrontScreen.stays(this@ListActivity)) {
+            fileActions.delete(itemsOf(books)) { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
+        } else if (one != null) {
+            FrontScreen.insteadOf(this@ListActivity)?.let { it.startActivity(askToDelete(it, one.path, site?.name, query)) }
         }
     }
 
@@ -4460,6 +4470,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         @Synchronized
         fun handOffDropDelete(path: String, site: String?, query: String?): String =
             UUID.randomUUID().toString().also { dropHandOff = DropHandOff(it, path, site, query) }
+
+        /** Opens the library asking about deleting book [path] ([handOffDropDelete]). */
+        fun askToDelete(context: Context, path: String, site: String?, query: String?): Intent = Intent(context, ListActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_DROP_DELETE, handOffDropDelete(path, site, query))
 
         /** The hand-off [token] names, taken so it acts once; null for any other token. */
         @Synchronized

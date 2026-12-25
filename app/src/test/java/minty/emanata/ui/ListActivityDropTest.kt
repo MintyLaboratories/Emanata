@@ -434,6 +434,44 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun deleteWithSearchIsAskedOnTheScreenThatReplacesALibraryTurnedMeanwhile() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        dialog.radio(R.id.drop_delete).isChecked = true
+        withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            launched.last().recreate()
+        }
+        idleUntil("the library asked to ask") { shadowOf(context).peekNextStartedActivity() != null }
+        assertFalse("asked on the screen gone", askedToDelete(tagged.name))
+        launched.last().newIntent(shadowOf(context).nextStartedActivity)
+        idle()
+        assertTrue(askedToDelete(tagged.name))
+        assertTrue(tagged.exists())
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !tagged.exists() }
+        val started = generateSequence { shadowOf(context).nextStartedActivity }.toList()
+        assertTrue(started.toString(), started.any { it.data?.toString() == "https://a.example/s?q=Quux%20Chronicle%207" })
+    }
+
+    @Test
+    fun deleteWithSearchDeletesAndAsksNothingOnceTheLibraryIsLeft() {
+        val dialog = launch().dropDialog(tagged.absolutePath)
+        dialog.check(R.id.drop_search).isChecked = true
+        dialog.radio(R.id.drop_delete).isChecked = true
+        withIoBusy {
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            close()
+        }
+        awaitLeftoverWork()
+        assertFalse(askedToDelete(tagged.name))
+        assertNull(shadowOf(context).nextStartedActivity)
+        assertTrue(tagged.exists())
+        assertFalse(library.isDropped(bookId(tagged)))
+    }
+
+    @Test
     fun aListShownAgainFollowsAMarkMadeOnceItShows() {
         val dialog = launch().dropDialog(one.absolutePath)
         withHeldWrite(AskedWrites.Kind.DROPPED, one.absolutePath) { release ->

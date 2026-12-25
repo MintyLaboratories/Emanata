@@ -335,6 +335,26 @@ class InPlaceEmbedTest {
         }
     }
 
+    /** By another program, once all of the write was made. */
+    @Test
+    fun aFilePutThereAsTheWriteEndsIsLeftAlone() {
+        for (at in listOf(InPlaceEmbed.Step.CUT, InPlaceEmbed.Step.SYNCED)) {
+            val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+            val other = zip("Other.cbz", pages.reversed() + ("ComicInfo.xml" to info)).readBytes()
+            var put = 0L
+            val e = embedder {
+                if (it == at) {
+                    book.writeBytes(other)
+                    put = book.lastModified()
+                }
+            }
+            assertThrows(IOException::class.java) { embed(book, e) }
+            assertArrayEquals("at $at", other, book.readBytes())
+            assertEquals("at $at", put, book.lastModified())
+            assertEquals(0, journals.listFiles()!!.size)
+        }
+    }
+
     @Test
     fun aJournalNotFullyWrittenGoesAndTheBookStays() {
         val book = zip("Book.cbz", pages)

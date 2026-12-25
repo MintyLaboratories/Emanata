@@ -41,7 +41,8 @@ import java.util.zip.Inflater
  *
  * Before the book is written, the bytes about to be overwritten and its length are kept in
  * [journals] and synced; the book is opened `"rw"`, which never truncates. A write that fails
- * is undone at once; one the app stopped midway is undone when it next starts ([recover]).
+ * is undone at once; one the app stopped midway is undone when it next starts ([recover]). Another
+ * file put there meanwhile is left alone.
  */
 class InPlaceEmbed(
     private val journals: File,
@@ -167,7 +168,7 @@ class InPlaceEmbed(
     /**
      * Writes [plan] into its book, unless the book changed since: what it overwrites kept
      * first, then the renames, the tail, the length, a sync and a check read back; any
-     * failure puts the book back as it was before it is thrown (else [recover] does, at the
+     * failure puts the book back as it was, unless another file is there now, before it is thrown (else [recover] does, at the
      * next start). Moves the book's time on by [TIME_STEP_MS]: written again, a book may come out
      * at a size it had before, and size and time are what tells it changed. Blocking.
      */
@@ -219,7 +220,7 @@ class InPlaceEmbed(
             } catch (e: Exception) {
                 if (touched) {
                     try {
-                        restore(book, saved)
+                        if (isStill(book, saved)) restore(book, saved)
                     } catch (r: Exception) {
                         // The journal stays: the next start tries again.
                         e.addSuppressed(r)
@@ -551,7 +552,7 @@ class InPlaceEmbed(
                     val book = File(saved.path)
                     when {
                         !book.exists() -> renamed(book, saved)?.let { restore(it, saved) } != null
-                        !book.isFile || book.length() < saved.from || !same(book, saved) -> true
+                        !book.isFile || !isStill(book, saved) -> true
                         else -> {
                             restore(book, saved)
                             true
@@ -605,6 +606,9 @@ class InPlaceEmbed(
             while (n < tail.size && n < new.size && tail[n] == new[n]) n++
             tail.copyOfRange(n, tail.size).contentEquals(old.copyOfRange(minOf(n, old.size), old.size)) && !tail.contentEquals(new)
         }
+
+        /** True when the file at [book] is the one [saved] was taken from, long enough to put its tail back ([same]). */
+        private fun isStill(book: File, saved: Saved): Boolean = book.length() >= saved.from && same(book, saved)
 
         /** True when [book] is the one [saved] was taken from: the bytes before its tail as they were, once its saved names are put back. */
         private fun same(book: File, saved: Saved): Boolean =

@@ -161,6 +161,9 @@ internal class RandomReader(private val context: Application, private val dir: F
     /** Each page its own color, so what is on the screen tells which it is. */
     private fun color(book: Int, page: Int) = Color.rgb(40 + 55 * book, 20 + 15 * page, 200 - 12 * page)
 
+    /** The right half of a wide page is of another tone than its left: too near to it to be taken for a border. */
+    private fun rightTone(color: Int) = Color.rgb(Color.red(color) + TONE, Color.green(color), Color.blue(color))
+
     /** Page [p] of book [b], encoded: its color, and with art a picture down both edges, going on from the page before or into the next. */
     private fun encoded(b: Int, p: Int): ByteArray {
         val pages = case.shelf[b].pages
@@ -170,6 +173,10 @@ internal class RandomReader(private val context: Application, private val dir: F
         val right = if (!page.art) 0L else if (page.joins) 100L * b + p + 1 else 20_000L + 100 * b + p
         return images.getOrPut(listOf(page.width, page.height, color(b, p), left, right)) {
             val bitmap = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888).apply { eraseColor(color(b, p)) }
+            if (page.wide) {
+                val half = page.width - page.width / 2
+                bitmap.setPixels(IntArray(half * page.height) { rightTone(color(b, p)) }, 0, half, page.width / 2, 0, half, page.height)
+            }
             if (page.art) {
                 fun strip(seed: Long, from: Int) = SyntheticArt.columns(pictures.getOrPut(seed) { SyntheticArt.art(2 * EDGE, page.height, seed) }, 2 * EDGE, from, from + EDGE)
                 bitmap.setPixels(strip(left, EDGE), 0, EDGE, 0, 0, EDGE, page.height)
@@ -266,7 +273,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         if (!ok) throw Wrong(what())
     }
 
-    /** The page [image] shows, told by its color or by the name on its error page. */
+    /** The page [image] shows, and which half of it, told by its color or by the name on its error page. */
     private fun pictured(image: ZoomImageView, where: String): Cell {
         when (val d = image.drawable) {
             null -> throw Wrong("blank page at $where")
@@ -276,12 +283,18 @@ internal class RandomReader(private val context: Application, private val dir: F
             }
             is BitmapDrawable -> {
                 val bitmap = d.bitmap
-                val c = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
-                for ((b, book) in case.shelf.withIndex()) for (p in book.pages.indices) {
+                // To either side of the middle, where a wide page changes its tone.
+                val left = bitmap.getPixel(bitmap.width * 2 / 5, bitmap.height / 2)
+                val right = bitmap.getPixel(bitmap.width * 3 / 5, bitmap.height / 2)
+                fun like(c: Int, e: Int) = abs(Color.red(c) - Color.red(e)) < 5 && abs(Color.green(c) - Color.green(e)) < 5 && abs(Color.blue(c) - Color.blue(e)) < 5
+                for ((b, book) in case.shelf.withIndex()) for ((p, page) in book.pages.withIndex()) {
                     val e = color(b, p)
-                    if (abs(Color.red(c) - Color.red(e)) < 5 && abs(Color.green(c) - Color.green(e)) < 5 && abs(Color.blue(c) - Color.blue(e)) < 5) return Cell(b, p)
+                    if (like(left, e) && like(right, e)) return Cell(b, p, if (page.wide) Half.LEFT else Half.WHOLE)
+                    if (!page.wide) continue
+                    if (like(left, e) && like(right, rightTone(e))) return Cell(b, p)
+                    if (like(left, rightTone(e)) && like(right, rightTone(e))) return Cell(b, p, Half.RIGHT)
                 }
-                throw Wrong("a page of no book at $where: ${Integer.toHexString(c)}")
+                throw Wrong("a page of no book at $where: ${Integer.toHexString(left)}, ${Integer.toHexString(right)}")
             }
             else -> throw Wrong("no page at $where: $d")
         }
@@ -339,7 +352,7 @@ internal class RandomReader(private val context: Application, private val dir: F
                 continue
             }
             val pictured = pictured(image ?: throw Wrong("no slot $slot in item $item"), "item $item")
-            need(pictured.page == cell.page && pictured.book == cell.book) { "item $item shows $pictured for $cell" }
+            need(pictured == cell || image.drawable is ErrorPageDrawable && pictured.page == cell.page) { "item $item shows $pictured for $cell" }
         }
         // Pages split in two, or left out one page a screen: screens are numbered instead.
         val halved = items.any { cells -> cells.any { it.half != Half.WHOLE } }
@@ -383,7 +396,11 @@ internal class RandomReader(private val context: Application, private val dir: F
             } ?: throw Wrong("an error page out of place: $name")
         }
         for ((a, b) in cells.zipWithNext()) need(follows(a, b)) { "$b comes after $a: $cells" }
-        return Seen(book, false, false, true, shown.map { listOf(Cell(book, it)) }, number - 1, cells, shown[number - 1], true)
+        need(cells.all { it.half == Half.WHOLE }) { "half a page in the strip: $cells" }
+        return Seen(
+            book, false, false, true, shown.map { listOf(Cell(book, it)) }, number - 1, cells, shown[number - 1], true,
+            rows = rows.map { it.top..it.bottom }, height = strip.height, atEnd = !strip.canScrollVertically(1)
+        )
     }
 
     /** True when page [b] is the one read after [a]. */
@@ -432,7 +449,15 @@ internal class RandomReader(private val context: Application, private val dir: F
         val marks = library.bookmarksFor(ids[b]).map { model.counted(b)[it.page] }
         need(marks == model.marks[b].toList()) { "bookmarks on $marks, not ${model.marks[b]}" }
         val card = viewer.findViewById<View>(R.id.viewer_end).visibility == View.VISIBLE
-        need(!card || !model.advances() && !model.onePage() && (s.last || !s.paged)) { "an end card at $s" }
+        // Come back to from the next book, the last page shows none until it is come to again.
+        if (!s.last) model.asked = false
+        if (!s.last || !model.landed) model.cardWaits = false
+        val ends = !model.advances() && !model.onePage()
+        val end = if (s.paged) s.last else s.atEnd
+        val due = ends && (model.asked == true || end && !model.cardWaits)
+        // On its way to the end a strip may have been there; the card asked for goes as it moves.
+        val either = ends && (model.asked == null || !s.paged && (model.cardWaits || model.asked == true))
+        need(card == due || either) { "${if (card) "an" else "no"} end card at $s, ${if (end) "at" else "before"} the end" }
         crash?.let { throw Wrong("crashed: ${it.stackTraceToString()}") }
         seen = s
     }
@@ -550,7 +575,7 @@ internal class RandomReader(private val context: Application, private val dir: F
             model.lock = step.to
         }
         is Step.Rotate -> stay(loose = !seen.paged) { model.held = !model.held }
-        is Step.LeaveAndReturn -> stay {
+        is Step.LeaveAndReturn -> stay(still = true) {
             controller.pause().stop()
             checkSaved()
             controller.restart().start().resume()
@@ -561,21 +586,36 @@ internal class RandomReader(private val context: Application, private val dir: F
         is Step.Setting -> setting(step)
     }
 
-    /** Does [act], which goes to no page. [loose]: a strip whose pages change size keeps some page on screen, not always the one read. */
-    private fun stay(loose: Boolean = false, act: () -> Unit): Boolean {
+    /**
+     * Does [act], which goes to no page. [loose]: a strip whose pages change size keeps some page on screen, not always
+     * the one read. [still]: a strip does not move at all.
+     */
+    private fun stay(loose: Boolean = false, still: Boolean = false, act: () -> Unit): Boolean {
         val before = seen
         act()
         settle()
         val shown = model.shown()
         if (model.page !in shown) {
-            model.page = shown.firstOrNull { it > model.page } ?: shown.last()
+            // Of two on the screen, the other one stays; else the next one shows, from its start.
+            val beside = before.cells.firstOrNull { before.paged && it.page in shown }?.page
+            model.page = beside ?: shown.firstOrNull { it > model.page } ?: shown.last()
             model.half = Half.WHOLE
+            val now = observe()
+            val first = now.items.indexOfFirst { cells -> cells.any { it.page == model.page } }
+            need(!now.paged || now.item == first || now.cells.none { it.page == model.page }) { "page ${model.page} shows from its second half: $now" }
+        }
+        if (still && !before.paged) observe().let { now ->
+            need(now.cells == before.cells && now.rows == before.rows && now.read == before.read) { "$before at ${before.rows} moved to $now at ${now.rows}" }
         }
         if (!loose) return false
         val now = observe()
         need(now.cells.any { it in before.cells }) { "$before turned to $now" }
-        if (!now.paged) model.page = now.read
-        return !now.paged
+        if (now.paged) return false
+        // The page read stays the one read while it shows.
+        need(now.read == before.read || Cell(now.book, before.read) !in now.cells) { "$before turned to $now, though page ${before.read} still shows" }
+        need(now.read == before.read || Cell(now.book, now.read) in listOf(now.ruled(true), now.ruled(false))) { "$before turned to $now" }
+        model.page = now.read
+        return true
     }
 
     /** Turns pages with nothing shown in between; one tall page scrolls first, so may not all be gone past. */
@@ -673,6 +713,8 @@ internal class RandomReader(private val context: Application, private val dir: F
         model.page = if (atEnd) model.shown().last() else model.opensAt(book)
         model.half = Half.WHOLE
         model.landed = atEnd
+        model.cardWaits = atEnd
+        model.asked = false
         model.backs = 0
         aimed = model.page
     }
@@ -710,14 +752,15 @@ internal class RandomReader(private val context: Application, private val dir: F
             else need(s.read == model.page) { "turned from $before to $s" }
             return true
         }
-        return if (step.on) atEnd(pansFirst) else atStart(now, pansFirst || !before.paged, step.by == By.SWIPE)
+        return if (step.on) atEnd(pansFirst, step.by) else atStart(now, pansFirst || !before.paged, step.by == By.SWIPE)
     }
 
     private fun openBook() = files.indexOfFirst { it.absolutePath == viewer.intent.getStringExtra(ViewerActivity.EXTRA_PATH) }
 
     /** A turn past the last page was asked for. [maybe]: it may have moved the page only. */
-    private fun atEnd(maybe: Boolean): Boolean {
+    private fun atEnd(maybe: Boolean, by: By): Boolean {
         val next = model.advances()
+        if (!next && by != By.SWIPE && model.book + 1 in files.indices) model.asked = if (maybe) null else true
         if (!next || maybe && openBook() == model.book) return false
         need(openBook() == model.book + 1) { "the end of book ${model.book} opened book ${openBook()}" }
         opens(model.book + 1, on = true)
@@ -789,7 +832,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         val now = SystemClock.uptimeMillis()
         drag(strip, strip.width / 2f, strip.height * if (on) 0.8f else 0.2f, strip.width / 2f, strip.height * if (on) 0.2f else 0.8f)
         settle()
-        if (on && end) return atEnd(zoomed).also { if (!it) model.page = seen.read }
+        if (on && end) return atEnd(zoomed, By.SWIPE).also { if (!it) model.page = seen.read }
         if (!on && start && model.shown().first() == seen.cells.first { it.book == model.book }.page) return atStart(now, maybe = true, swiped = true)
         return scrolled(on)
     }
@@ -801,16 +844,58 @@ internal class RandomReader(private val context: Application, private val dir: F
         while (left > 0) {
             val step = minOf(left, 40)
             strip().scrollBy(0, if (by > 0) step else -step)
-            idle()
+            loading(::idle)
             left -= step
         }
-        settle()
+        loading(::settle)
         return scrolled(by > 0)
+    }
+
+    /** Lets pages of the strip at rest load, by [wait]: a page filling the screen stays where it is while it still does. */
+    private fun loading(wait: () -> Unit) {
+        val strip = strip()
+        val item = strip.getChildAt(0) ?: return wait()
+        val position = strip.getChildAdapterPosition(item)
+        val adapter = strip.adapter
+        val count = adapter?.itemCount
+        val top = item.top
+        val filled = top <= 0 && item.bottom >= strip.height
+        wait()
+        if (!filled || strip.adapter !== adapter || adapter?.itemCount != count) return
+        val now = strip.layoutManager!!.findViewByPosition(position) ?: throw Wrong("strip item $position left the screen as it loaded")
+        need(now.top == top || top + now.height < strip.height) { "strip item $position moved from $top to ${now.top} as it loaded, ${now.height} high" }
     }
 
     /** The strip moved [on] or back: the model follows it to the page read, or into the next book laid in behind. */
     private fun scrolled(on: Boolean): Boolean {
         val before = seen
+        rolled(on)
+        // Pages loaded since the last move may lie otherwise now: one more tells which is read.
+        if (!asRuled(observe(), before, on)) {
+            strip().scrollBy(0, if (on) 1 else -1)
+            settle()
+            rolled(on)
+            observe().let { need(asRuled(it, before, on)) { "scrolled ${if (on) "on" else "back"} from $before to $it at ${it.rows}" } }
+        }
+        val now = observe()
+        model.page = now.read
+        fun Cell.at() = book * 1000 + page
+        if (on) need(now.cells.first().at() >= before.cells.first().at() && now.cells.last().at() >= before.cells.last().at()) { "scrolled on from $before to $now" }
+        else need(now.cells.first().at() <= before.cells.first().at() && now.cells.last().at() <= before.cells.last().at()) { "scrolled back from $before to $now" }
+        if (now.read != before.read) model.backs = 0
+        model.asked = false
+        return true
+    }
+
+    /** True when [now], scrolled to [on] or back from [before], is read at the page it must be. */
+    private fun asRuled(now: Seen, before: Seen, on: Boolean): Boolean {
+        // Back on pages of the book read past, the open one's first page stays the one read.
+        val rule = now.ruled(on).let { if (it.book < now.book) model.shown().first() else it.page }
+        return now.read == rule || now.cells == before.cells && now.rows == before.rows && now.read == before.read
+    }
+
+    /** The model follows the strip scrolled [on] or back into the next book, and the ones after it. */
+    private fun rolled(on: Boolean) {
         if (openBook() > model.book) {
             model.carried = model.carried || model.wild() || case.shelf[openBook()].solid
             need(on && model.c.autoNext) { "scrolled ${if (on) "on" else "back"} into book ${openBook()}" }
@@ -828,15 +913,6 @@ internal class RandomReader(private val context: Application, private val dir: F
                 model.book++
             }
         }
-        val shown = model.shown()
-        val (number, _) = numbers(viewer.findViewById<TextView>(R.id.viewer_page_text).text.toString())
-        model.page = shown.getOrNull(number - 1) ?: throw Wrong("page $number of ${shown.size}")
-        val now = observe()
-        fun Cell.at() = book * 1000 + page
-        if (on) need(now.cells.first().at() >= before.cells.first().at() && now.cells.last().at() >= before.cells.last().at()) { "scrolled on from $before to $now" }
-        else need(now.cells.first().at() <= before.cells.first().at() && now.cells.last().at() <= before.cells.last().at()) { "scrolled back from $before to $now" }
-        if (now.read != before.read) model.backs = 0
-        return true
     }
 
     /** Goes to [item] by [act]: exactly that item shows. */
@@ -888,7 +964,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         return went(at(shown[index]))
     }
 
-    private fun bookmark(): Boolean = stay {
+    private fun bookmark(): Boolean = stay(still = true) {
         shadowOf(viewer).clickMenuItem(R.id.menu_bookmark)
         val marks = model.marks[model.book]
         if (!marks.add(seen.read)) marks.remove(seen.read)
@@ -965,8 +1041,6 @@ internal class RandomReader(private val context: Application, private val dir: F
         idle()
         if (on.size > 1) choose(which % on.size)
         if (shown.size == 1) return stay {}
-        // Of two on the screen, the other one stays.
-        if (seen.paged && page == model.page) seen.cells.firstOrNull { it.page != page }?.let { model.page = it.page }
         return stay { model.hide(page) }
     }
 
@@ -1033,7 +1107,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         val name = case.shelf[model.book].pages[page].name
         need(name in text) { "Page info of $name says $text" }
         info.dismiss()
-        return stay {}
+        return stay(still = true) {}
     }
 
     /** Taps [id] in the reader settings sheet; false where it is disabled. */
@@ -1156,5 +1230,8 @@ internal class RandomReader(private val context: Application, private val dir: F
         /** The pictures across the gutters, by seed, and how far one goes into a page. */
         private val pictures = HashMap<Long, IntArray>()
         private const val EDGE = 60
+
+        /** How much redder the right half of a wide page is. */
+        private const val TONE = 20
     }
 }

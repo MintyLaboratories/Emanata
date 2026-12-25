@@ -18,13 +18,19 @@ internal data class Cell(val book: Int, val page: Int, val half: Half = Half.WHO
 /**
  * The reader as it is seen: book [book], the [items] it is laid out in, which [item] shows and with it
  * the page [read], the one its indicator names, by its number or the one of its screen ([screens]). [cells] are the
- * pages drawn on the screen, in reading order; one that [pans] may move before the reader turns it.
+ * pages drawn on the screen, in reading order; one that [pans] may move before the reader turns it. A strip's [rows]
+ * tell where its cells lie, and it is [atEnd] when it goes no further down.
  */
 internal class Seen(
     val book: Int, val paged: Boolean, val rtl: Boolean, val upright: Boolean, val items: List<List<Cell>>, val item: Int,
-    val cells: List<Cell>, val read: Int, val pans: Boolean, val screens: Boolean = false
+    val cells: List<Cell>, val read: Int, val pans: Boolean, val screens: Boolean = false,
+    val rows: List<IntRange> = emptyList(), val height: Int = 0, val atEnd: Boolean = false
 ) {
     val last: Boolean get() = item == items.size - 1
+
+    /** What a strip scrolled [on] or back is read at: its first page whole on the screen, or the first there; the last one once at the very end. */
+    fun ruled(on: Boolean): Cell =
+        if (on && atEnd) cells.last() else cells[rows.indexOfFirst { it.first >= 0 && it.last <= height }.coerceAtLeast(0)]
 
     override fun toString() = "book $book ${if (!paged) "strip" else if (upright) "up" else if (rtl) "rtl" else "ltr"} item $item of $items shows $cells, reads $read"
 }
@@ -75,6 +81,12 @@ internal class ReadingModel(val case: ReadingCase) {
 
     /** Turned back to from the next book: its last page counts as read once come to again. */
     var landed = false
+
+    /** The end card waits, as the last page was turned back to, until it is turned past or come to again. */
+    var cardWaits = false
+
+    /** The last page was turned past with the next book not opening by itself, which shows the end card; null when it may have moved only. */
+    var asked: Boolean? = false
     var backs = 0
     var backAt = 0L
 

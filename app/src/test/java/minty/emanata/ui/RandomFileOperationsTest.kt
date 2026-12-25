@@ -1491,6 +1491,8 @@ internal class RandomFileOperationsTest {
                 val notes = library.bookmarksFor(id).flatMapTo(HashSet()) { it.note.lines() }
                 val hidden = library.hiddenPages(id).mapNotNull { pages[id]?.getOrNull(it) }
                 return listOfNotNull(
+                    // The lists leave out a book seen nowhere.
+                    "place".takeIf { library.pathOf(id) == null },
                     "hidden pages".takeIf { id in pages && !hidden.containsAll(mark.hidden) },
                     "history".takeIf { library.historyFor(id) == null && mark.notes.isNotEmpty() },
                     "bookmarks".takeIf { !notes.containsAll(mark.notes) },

@@ -1,7 +1,6 @@
 package minty.emanata.ui
 
 import android.Manifest
-import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.content.SharedPreferences
@@ -34,7 +33,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowEnvironment
 import java.io.File
@@ -119,11 +117,6 @@ class OddSettingsTest {
     )
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
-
-    private fun <T : Activity> ActivityController<T>.close() {
-        pause().stop().destroy()
-        idle()
-    }
 
     /** Opens the three screens one by one, with what is stored now. */
     private fun openAll(round: String) {

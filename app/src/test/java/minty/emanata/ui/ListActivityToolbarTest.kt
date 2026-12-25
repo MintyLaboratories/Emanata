@@ -1,6 +1,5 @@
 package minty.emanata.ui
 
-import minty.emanata.testing.bookId
 import android.Manifest
 import android.app.Application
 import android.os.Environment

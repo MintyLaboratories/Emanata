@@ -26,7 +26,6 @@
         android:layout_marginTop="24dp">
 
         <LinearLayout
-            android:id="@+id/calibration_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
@@ -98,7 +97,6 @@
                 android:visibility="gone" />
 
             <minty.emanata.ui.ButtonRow
-                android:id="@+id/calibration_buttons"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"

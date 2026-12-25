@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-/** The test vectors of the spread spec, on invented names. */
+/** [Spreads] on invented names. */
 class SpreadsTest {
 
     private val portrait = intArrayOf(1300, 2000)

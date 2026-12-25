@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -120,6 +121,7 @@ object SortDialog {
             render(sort)
         }
 
+        @SuppressLint("AccessibilityFocus") // Puts the focus back where it was: the rows are made anew.
         private fun render(sort: TabSort) {
             // The rows are made anew: a key or a screen reader goes on from the same one.
             val columns = listOf(byColumn, thenColumn)
@@ -168,6 +170,7 @@ object SortDialog {
         }
 
         /** An option row: its name, and its direction; the selected one is highlighted and flips when tapped. */
+        @SuppressLint("SetTextI18n") // A sign after a translated text.
         private fun row(
             key: SortKey?,
             level: SortLevel?,

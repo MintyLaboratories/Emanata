@@ -37,8 +37,6 @@ VISIBLE_R = 36.0         # 72 dp visible area half-size
 
 # Shard count kept per density bucket (None = all); fewer, larger details at low density.
 SHARDS_BY_DENSITY = {"ldpi": 0, "mdpi": 3, "hdpi": 4, "xhdpi": None, "xxhdpi": None, "xxxhdpi": None}
-# Launcher icon pixel size per density (48 dp).
-PX_BY_DENSITY = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
 
 
 @dataclass

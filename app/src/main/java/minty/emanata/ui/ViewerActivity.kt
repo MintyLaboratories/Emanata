@@ -49,7 +49,6 @@ import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
@@ -5006,6 +5005,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * reader ([syncSheet]) while it is open. With [section], it opens at full height instead,
      * scrolled to that section's heading, so the heading shows wherever it falls in the sheet.
      */
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     private fun showReaderSheet(section: Int? = null) {
         val view = layoutInflater.inflate(R.layout.sheet_reader, null)
         val dialog = BottomSheetDialog(this)
@@ -6140,6 +6140,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * opens. Opened from the toolbar or the menu, as an edge swipe would clash with the
      * system back gesture.
      */
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     private fun showChapterDrawer() {
         val read = library.readSet()
         // By path alone: no stat per chapter on the main thread.
@@ -6482,7 +6483,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** Leaves [page] out of the open book; the last page shown stays. */
     private fun hidePage(page: Int) {
-        val f = file ?: return
+        if (file == null) return
         val src = source ?: return
         if (page !in 0 until src.pageCount) return
         if (src.pageCount <= 1) {
@@ -6499,7 +6500,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * marks pages to show again.
      */
     private fun showHiddenPages() {
-        val f = file ?: return
+        if (file == null) return
         val src = source as? HidingSource ?: return
         val hidden = library.hiddenPages(bookId).filter { it < src.inner.pageCount }.sorted()
         if (hidden.isEmpty()) return

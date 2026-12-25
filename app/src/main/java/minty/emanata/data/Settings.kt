@@ -216,9 +216,6 @@ class SettingsRepository internal constructor(private val app: Context) {
     private val _reader = MutableStateFlow(ReaderSettings.from(prefs, saving))
     val reader: StateFlow<ReaderSettings> = _reader.asStateFlow()
 
-    /** What battery saver holds back now. */
-    val thrift: Thrift get() = _reader.value.thrift
-
     /** The library settings as stored now, whatever [list] last published. */
     fun listNow(): ListSettings = ListSettings.from(prefs, saving)
 

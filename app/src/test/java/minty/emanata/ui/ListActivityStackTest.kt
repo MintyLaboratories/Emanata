@@ -181,10 +181,8 @@ class ListActivityStackTest {
     private fun buttonClearsTheBar(): Boolean {
         val activity = launch()
         val recycler = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.recycler)
-        var row: View? = null
         idleUntil("the first row laid out") { recycler.findViewHolderForAdapterPosition(0) != null }
-        row = recycler.findViewHolderForAdapterPosition(0)!!.itemView
-        row!!.performLongClick()
+        recycler.findViewHolderForAdapterPosition(0)!!.itemView.performLongClick()
         idle()
         val fab = activity.findViewById<View>(R.id.fab)
         val bar = activity.findViewById<View>(R.id.selection_actions)

@@ -34,7 +34,6 @@ import minty.emanata.reader.NameCharset
 import minty.emanata.reader.ZipReader
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
-import minty.emanata.testing.close
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.whileOnItsWay

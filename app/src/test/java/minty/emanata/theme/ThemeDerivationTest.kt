@@ -86,7 +86,7 @@ class ThemeDerivationTest {
 
     @Test
     fun infinityKeepsUpstreamsLowContrastPairsAsTheyAre() {
-        // Upstream's light secondary and tertiary carry white text below 4.5:1, its amber tertiary and red error are faint as text on light containers, and its teal secondary (the archive icon) on the highest container; Infinity keeps them (F1023).
+        // Upstream's light secondary and tertiary carry white text below 4.5:1, its amber tertiary and red error are faint as text on light containers, and its teal secondary (the archive icon) on the highest container; Infinity keeps them.
         val found = shortfalls("infinity", ThemeResources.shipped(context))
         println("CONTRAST infinity: light ${lowest(ThemeResources.shipped(context), false)}; dark ${lowest(ThemeResources.shipped(context), true)}")
         found.forEach { println("CONTRAST $it") }

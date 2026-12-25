@@ -25,5 +25,6 @@
         android:layout_height="wrap_content"
         android:minWidth="96dp"
         android:paddingStart="8dp"
+        android:paddingEnd="0dp"
         android:textAppearance="?attr/textAppearanceBodyLarge" />
 </LinearLayout>

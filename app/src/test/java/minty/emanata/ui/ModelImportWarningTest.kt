@@ -24,7 +24,6 @@ import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.UserModels
 import minty.emanata.ai.fakeFiles
-import minty.emanata.testing.close
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals

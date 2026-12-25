@@ -2331,6 +2331,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /** The selection bar's X and Select all, and the floating bar's buttons in their fixed order. */
+    @SuppressLint("AlwaysShowAction") // Select all is the selection bar's only item.
     private fun setUpSelection() {
         selectionBar.setNavigationOnClickListener { endSelection() }
         selectionBar.menu.add(Menu.NONE, R.id.menu_select_all, 0, R.string.select_all)
@@ -2687,6 +2688,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * The sheet of [entry], missing from where it was last seen: Remove from this list, Show
      * in folder (what is left of it), Forget missing books (the scan that also finds books moved).
      */
+    @SuppressLint("InflateParams") // A sheet's content has no parent yet.
     private fun showMissing(entry: BookEntry) {
         missingSheet?.dismiss()
         val sheet = BottomSheetDialog(this)
@@ -3833,6 +3835,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (site != searchSite || (searchPicker?.visibility == View.VISIBLE) == prefs.searchSites.enabled.isEmpty()) searchIn(site)
     }
 
+    @SuppressLint("AlwaysShowAction") // The user picks the toolbar's buttons ([ToolbarRoom]).
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_list, menu)
         this.menu = menu
@@ -3881,6 +3884,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /** Adds [button] to the toolbar at [order] among the buttons; Search to the menu while [searchInMenu]. */
+    @SuppressLint("AlwaysShowAction") // The user picks the toolbar's buttons ([ToolbarRoom]).
     private fun addToolbarButton(menu: Menu, button: ToolbarButton, order: Int) {
         val (id, icon) = when (button) {
             ToolbarButton.SORT -> R.id.menu_bar_sort to R.drawable.ic_sort

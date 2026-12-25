@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
@@ -64,6 +65,7 @@ class FolderBrowser(
     private val forLocation: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
+    @SuppressLint("InflateParams") // A dialog's content has no parent yet.
     private val view: View = LayoutInflater.from(context).inflate(R.layout.dialog_folder_picker, null)
     private val crumbBar: CrumbBar = view.findViewById(R.id.picker_crumbs)
     private val home: ImageButton = view.findViewById(R.id.picker_home)

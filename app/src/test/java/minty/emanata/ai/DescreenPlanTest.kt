@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The pass plan of Emanata Quick Descreen against the prototype's numbers, and the plan against its shaders. */
+/** The pass plan of Emanata Quick Descreen against recorded numbers, and the plan against its shaders. */
 class DescreenPlanTest {
     private val p = 7.542472332656508
 
@@ -18,7 +18,7 @@ class DescreenPlanTest {
     }
 
     @Test
-    fun segmentsStepAsThePrototypes() {
+    fun segmentsStepByNearestTexels() {
         fun taps(deg: Double) = DescreenPlan.segment(0.65 * p, deg).map { it[0] to it[1] }.sortedWith(compareBy({ it.first }, { it.second }))
         assertEquals((-5..4).map { it to 0 }, taps(0.0))
         assertEquals(listOf(-5 to 2, -4 to 1, -3 to 1, -2 to 1, -1 to 0, 0 to 0, 1 to -1, 2 to -1, 3 to -1, 4 to -2), taps(22.5))
@@ -78,7 +78,7 @@ class DescreenPlanTest {
     }
 
     @Test
-    fun discsReachAsThePrototypesWithin1eMinus6() {
+    fun discsReachTheirRadiusWithin1eMinus6() {
         assertEquals(2 to 4.000001f, DescreenPlan.disc(2.0))
         assertEquals(6, DescreenPlan.disc(0.8 * p).first)
         assertEquals(15, DescreenPlan.disc(2.0 * p).first)

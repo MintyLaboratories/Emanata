@@ -1,4 +1,4 @@
-# Keep commons-compress reflection-free but generic
+# Kept whole: its archive code reaches classes by reflection
 -dontwarn org.apache.commons.compress.**
 -dontwarn org.tukaani.xz.**
 -keep class org.apache.commons.compress.** { *; }

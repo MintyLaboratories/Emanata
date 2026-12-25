@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Settings' toolbar: search, and one button that collapses or expands every section. -->
+<!-- Settings' toolbar, where both fit: search, and one button that collapses or expands every section. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools">
     <item
         android:id="@+id/settings_search"
         android:icon="@drawable/ic_search"
         android:title="@string/settings_search"
         app:actionViewClass="minty.emanata.ui.SettingsSearchView"
-        app:showAsAction="always|collapseActionView" />
+        app:showAsAction="always|collapseActionView"
+        tools:ignore="AlwaysShowAction" />
     <item
         android:id="@+id/settings_fold_all"
         android:icon="@drawable/ic_unfold_less"
         android:title="@string/settings_collapse_all"
-        app:showAsAction="always" />
+        app:showAsAction="always"
+        tools:ignore="AlwaysShowAction" />
 </menu>

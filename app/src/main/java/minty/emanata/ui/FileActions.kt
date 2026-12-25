@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.text.InputType
 import android.text.StaticLayout
@@ -886,6 +887,7 @@ internal class FileActions(
          * [skipHidden] Skip hidden pages (off each time); each with its note; and the Embed
          * metadata row, for [EmbedRow] to wire.
          */
+        @SuppressLint("InflateParams") // A dialog's content has no parent yet.
         fun compactOptions(activity: AppCompatActivity, prefs: Prefs, skipHidden: Boolean, inPlace: Boolean = true, message: CharSequence = ""): View {
             val view = activity.layoutInflater.inflate(R.layout.dialog_compact, null)
             view.findViewById<TextView>(R.id.dialog_message).text = message

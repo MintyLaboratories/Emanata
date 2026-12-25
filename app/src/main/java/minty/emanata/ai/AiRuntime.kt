@@ -97,7 +97,7 @@ data class ModelFiles(val param: File, val bin: File, val inScale: Float = 1f / 
  * A GPU run whose largest feature map took [bytes], past the [maxBytes] one shader addresses:
  * its output would be wrong, so none was written. A smaller tile may fit.
  */
-class BufferTooLarge(val bytes: Long, val maxBytes: Long) :
+class BufferTooLarge(bytes: Long, maxBytes: Long) :
     RuntimeException("A feature map of ${bytes shr 20} MB is past the GPU's largest buffer, ${maxBytes shr 20} MB")
 
 /**

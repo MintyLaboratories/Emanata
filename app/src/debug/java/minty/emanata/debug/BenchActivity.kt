@@ -1,5 +1,6 @@
 package minty.emanata.debug
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
@@ -28,6 +29,7 @@ import minty.emanata.data.Prefs
  * debuggable) timings are a release build's.
  */
 class BenchActivity : Activity() {
+    @SuppressLint("SetTextI18n") // Debug and bench builds only: English.
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

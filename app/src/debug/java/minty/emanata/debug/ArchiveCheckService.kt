@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
 
 /**
  * Debug and bench builds only: times the app's archive readers on real archives and checks they
- * return the same bytes whatever the route and order (RAR through libarchive, F119). Only the
+ * return the same bytes whatever the route and order (RAR through libarchive). Only the
  * shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.ArchiveCheckService

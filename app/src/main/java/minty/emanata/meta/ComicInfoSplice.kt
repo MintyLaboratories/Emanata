@@ -49,7 +49,7 @@ object ComicInfoSplice {
         val root = Scanner(text).scan() ?: return null
         if (!localName(root.qName).equals("ComicInfo", ignoreCase = true)) return null
         val info = ComicInfo.parse(text)
-        val edited = Splicer(text, root, info).apply {
+        val edited = Splicer(text, root).apply {
             set("PageCount", pages.size.toString())
             setPages(ComicInfoWriter.pages(pages, info.pages))
             if (embed != null) {
@@ -185,8 +185,8 @@ object ComicInfoSplice {
         }
     }
 
-    /** Collects the edits of [s] (root [root], read as [info]) and applies them. */
-    private class Splicer(private val s: String, private val root: Element, private val info: ComicInfo) {
+    /** Collects the edits of [s] (root [root]) and applies them. */
+    private class Splicer(private val s: String, private val root: Element) {
         private class Edit(val start: Int, val end: Int, val text: String)
 
         private val edits = ArrayList<Edit>()

@@ -32,7 +32,7 @@ class PanelPageTest {
     }
 
     @Test
-    fun cornersMatchThePrototype() {
+    fun cornersLieWhereTheGuttersMeet() {
         // Panel 1's top right corner at rest: the spine's left side x = 0.429 + 0.12 y meets the frame's top y = 0.035.
         val tr = page.quads()[0][1]
         close(0.505 - 0.12 * 0.5 - g + 0.12 * m, tr.x)

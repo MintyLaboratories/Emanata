@@ -121,7 +121,7 @@ internal object ScreenFinder {
         screens(votes(width, height, threads, canceled) { kotlinVoter(rowsOf(luma, width)) })
 
     /**
-     * [find] on a page of RGBA bytes ([rgba], [width] x [height]): luma as the prototype takes it,
+     * [find] on a page of RGBA bytes ([rgba], [width] x [height]): luma
      * (0.299 R + 0.587 G + 0.114 B) / 255. [native]: tiles vote in the app's native library
      * (`screen_find.c`, the same votes with single-precision FFTs, several times faster).
      */

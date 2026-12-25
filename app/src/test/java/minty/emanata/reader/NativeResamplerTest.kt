@@ -444,7 +444,7 @@ class NativeResamplerTest {
 
     @Test
     fun withoutNativeCodeBitmapsGoThroughKotlin() {
-        // No kernels on the JVM: BitmapUtils resamples through Resampler, as before.
+        // No kernels on the JVM: BitmapUtils resamples through Resampler.
         NativeResampler.kernels = null
         val src = noise(90, 60)
         val out = BitmapUtils.resample(src, Plan(30, 20, 0.0, 0.0, 90.0, 60.0), linear = false)

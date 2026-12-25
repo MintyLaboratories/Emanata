@@ -30,11 +30,6 @@ fun <T> withIoBusy(block: () -> T): T {
     }
 }
 
-/** Closes this screen, shown until now, for good. */
-fun ActivityController<*>.close() {
-    pause().stop().destroy()
-}
-
 /** Does [tap] with nothing yet able to start in the background, and closes this screen at once. */
 fun ActivityController<*>.closeRightAfter(tap: () -> Unit) = withIoBusy {
     tap()

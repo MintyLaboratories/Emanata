@@ -13,7 +13,6 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.bookId
-import minty.emanata.testing.close
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
 import minty.emanata.testing.withIoBusy

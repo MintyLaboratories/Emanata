@@ -590,7 +590,6 @@ class CalibrationTest {
 
     @Test
     fun anEarlierPickGetsNoAllowanceOutsideTheTolerance() {
-        // pick and tuning take no margin argument any more, so this pins the only path there is.
         // 4 large cores 24 % slower than 8 threads for two thirds of the CPU: just outside the tolerance.
         val t = listOf(Timing(pixels(2, true), 44.0, 79.0), Timing(pixels(4, true), 31.0, 105.0, 2.0), Timing(pixels(8, false), 25.0, 150.0, 1.0))
         assertEquals(pixels(8, false), Calibration.pick(t)!!.candidate)
@@ -1213,7 +1212,7 @@ class CalibrationTest {
             val t = CalibrationRun(probe, listOf(two, eight)).run()!!
             assertEquals("seed $seed", Tuning(PixelEngine.NATIVE, 2, true, 8, false), Calibration.tuning(t, before))
         }
-        // Timed straight after each idle check, as before: 8 threads look only 5 % faster, and 2 win on CPU.
+        // Timed cold, straight after each idle check: 8 threads look only 5 % faster, and 2 win on CPU.
         val coldOnly = CalibrationRun(ClockingProbe(steady, cold, ratio, 0, jitter = 0.0, outlierEvery = 0), listOf(two, eight), warmup = 1, burst = 1, warm = false).run()!!
         assertEquals(2, Calibration.tuning(coldOnly, before).jxlThreads)
     }

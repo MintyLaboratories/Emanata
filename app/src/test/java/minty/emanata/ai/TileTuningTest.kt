@@ -51,7 +51,7 @@ class TileTuningTest {
     @Test
     fun theScreenLetsThroughWhatAPageMayMeetAndDoesNotRank() {
         val g = Geometry(2, 0, 8)
-        // 8x32 in bench sessions: 384 px timed at 188-231 ms ran about 96 ms in pages; the timing no longer rules it out.
+        // 8x32 in bench sessions: 384 px timed at 188-231 ms ran about 96 ms in pages; such a timing does not rule it out.
         assertEquals(listOf(192, 256, 384, 512), TileTiming.screen(listOf(timing(512, 200), timing(384, 231), timing(256, 119), timing(192, 41)), g))
         assertEquals("at the spike bound", listOf(192, 512), TileTiming.screen(listOf(timing(192, 37), timing(512, 100, spike)), g))
         assertEquals("past it", listOf(192), TileTiming.screen(listOf(timing(192, 37), timing(512, 100, spike + 1)), g))
@@ -821,7 +821,7 @@ class TileTuningTest {
         file.writeText("0 511 0 2 order=192 page=192:49\n")
         assertEquals("a page without its time per tile: its tile pace", TileChoice(0, 511, 0, 2, order = listOf(192), pages = mapOf(192 to pp(49))), choices.get("a"))
         file.writeText("256 511 0 2 384:210 trial=384 tried=512 pace=384:94 struck=7000000000123\n")
-        assertEquals("written by an earlier rule: what it names unknown is left out", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
+        assertEquals("names not known are left out", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
     }
 
     @Test

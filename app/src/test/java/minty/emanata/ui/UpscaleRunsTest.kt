@@ -16,7 +16,6 @@ import minty.emanata.ai.Upscaled
 import minty.emanata.compact.Compactor
 import minty.emanata.compact.PageWork
 import minty.emanata.compact.UpscaleStopped
-import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks

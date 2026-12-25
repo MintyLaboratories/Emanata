@@ -267,5 +267,5 @@ object RemoteCache {
     }
 
     /** A file larger than the whole cache may hold. */
-    class TooLargeException(val size: Long, val limit: Long) : IOException("File of $size bytes exceeds the network cache ($limit bytes)")
+    class TooLargeException(val size: Long, limit: Long) : IOException("File of $size bytes exceeds the network cache ($limit bytes)")
 }

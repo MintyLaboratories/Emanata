@@ -143,6 +143,42 @@ class SmbFsReadTest {
         }
     }
 
+    @Test
+    fun aConnectionDroppedOnceAFileIsCopiedCostsNoCopyUnlessTheFileChanged() {
+        val before = Random(1).nextBytes(6_000_000)
+        val after = Random(2).nextBytes(before.size)
+        val share = Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret")
+        Remotes.serve(listOf(share)) { fs }
+        BookIds.reset()
+        BookIds.hasher = Xxh3Port
+        try {
+            for (changes in listOf(false, true)) {
+                put("a.cbz", before)
+                val file = Remotes.file("/net/s1/a.cbz") as RemoteFile
+                val copied = AtomicBoolean()
+                val dropped = AtomicBoolean()
+                val readAfter = AtomicInteger()
+                server.drop = {
+                    if (it == "stat a.cbz" && copied.get() && dropped.compareAndSet(false, true)) {
+                        if (changes) files.replace("a.cbz", after, TIME + 60_000)
+                        Drop.BEFORE
+                    } else {
+                        if (it.startsWith("read ") && dropped.get()) readAfter.incrementAndGet()
+                        Drop.NONE
+                    }
+                }
+                val copy = RemoteCache.fetch(file, tmp.newFolder("cache $changes")) { done, total -> if (done == total) copied.set(true) }
+                assertTrue("dropped", dropped.get())
+                assertTrue("other bytes", (if (changes) after else before).contentEquals(copy.readBytes()))
+                assertEquals("read again", changes, readAfter.get() > 0)
+            }
+        } finally {
+            server.drop = { Drop.NONE }
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+            BookIds.reset()
+        }
+    }
+
     private companion object {
         const val TIME = 1_600_000_000_000L
     }

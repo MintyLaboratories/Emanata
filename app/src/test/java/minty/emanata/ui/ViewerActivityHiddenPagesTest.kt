@@ -20,6 +20,7 @@ import minty.emanata.data.Bookmark
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.TwoPage
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
@@ -214,7 +215,26 @@ class ViewerActivityHiddenPagesTest {
     }
 
     @Test
+    fun pagesHiddenOrShownAgainLeaveTheHalfReadOnScreen() {
+        Prefs(context).spreads = SpreadDisplay.SPLIT
+        val pages = (1..6).map { Fixtures.entry("Book 06-%03d.png".format(it), TestImages.png(if (it == 4) 52 else 26, 40)) }
+        val book = Fixtures.zip(File(tmp.newFolder("halves"), "Book 06.cbz"), *pages.toTypedArray())
+        library.setHiddenPages(ref(book), setOf(1), 6)
+        val viewer = launch(book, 2)
+        idleUntil("the wide page split") { viewer.pager().adapter?.itemCount == 6 }
+        viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        idle()
+        assertEquals(3, viewer.pager().currentItem)
+        shadowOf(viewer).clickMenuItem(R.id.menu_unhide_pages)
+        idle()
+        (latestDialogOf(viewer) as AlertDialog).getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        idleUntil("every page back") { viewer.pager().adapter?.itemCount == 7 }
+        assertEquals(4, viewer.pager().currentItem)
+    }
+
+    @Test
     fun hiddenPagesStayOutOfHistoryCounts() {
+
         val book = book(6)
         library.setHiddenPages(ref(book), setOf(1, 5), 6)
         val intent = Intent(context, ViewerActivity::class.java)

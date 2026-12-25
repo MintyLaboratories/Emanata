@@ -970,16 +970,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun applyHidden(hidden: Set<Int>) {
         val ref = book() ?: return
         val src = source ?: return
-        val count = HiddenPages.bookCount(src)
-        val page = HiddenPages.bookIndex(src, pageRead().coerceIn(0, src.pageCount - 1))
+        val path = file?.absolutePath ?: return
+        val place = placeIn(src, path)
         stopAutoScroll()
         flushInPlace()
         saveHistory()
-        library.setHiddenPages(ref, hidden, count)
-        val now = library.hiddenPages(ref.id)
-        val shown = HiddenPages.shown(count, now).size
-        intent.putExtra(EXTRA_PAGE, HiddenPages.toShown(page, now).coerceIn(0, shown - 1))
+        library.setHiddenPages(ref, hidden, HiddenPages.bookCount(src))
+        // The page shown in a hidden one's place shows from its start.
+        carry = Carry(path, place.page, place.charset, place.second && place.page !in library.hiddenPages(ref.id))
         openJob?.cancel()
+
         closeSource()
         endDismissed = false
         hideEndCard()

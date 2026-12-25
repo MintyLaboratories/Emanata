@@ -386,8 +386,13 @@ class RemoteChannel(
                 return
             }
             val start = next
-            beforeAheadArray()
-            val bytes = ByteArray(length)
+            val bytes = try {
+                beforeAheadArray()
+                ByteArray(length)
+            } catch (e: OutOfMemoryError) {
+                BUDGET.addAndGet(-length.toLong())
+                return
+            }
             val a = Ahead(start, length) { self ->
                 val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !self.dropped } }
                 if (n == length) bytes else bytes.copyOf(n)
@@ -396,14 +401,15 @@ class RemoteChannel(
             counted(ahead = true)
             window = maxOf(window, length)
             next += length
-            try {
-                background.execute(a.task)
-            } catch (e: RuntimeException) {
+            if (!begin(a)) {
                 drop(a, unread = true)
                 return
             }
         }
     }
+
+    /** Starts fetching [a] in the background; false when that fails, as with no memory for a thread: nothing may wait for it then. */
+    private fun begin(a: Ahead): Boolean = runCatching { background.execute(a.task) }.isSuccess
 
     /**
      * The [length] bytes from [start] as a stream of their own, read at their place apart
@@ -563,11 +569,7 @@ class RemoteChannel(
             }
             coming = a
             counted(ahead = true)
-            try {
-                background.execute(a.task)
-            } catch (e: RuntimeException) {
-                letGo(a)
-            }
+            if (!begin(a)) letGo(a)
         }
 
         /** Lets go of [a], coming ahead unread: its fetch canceled and asking for nothing more, its budget freed once the fill stops ([Ahead.release]). */

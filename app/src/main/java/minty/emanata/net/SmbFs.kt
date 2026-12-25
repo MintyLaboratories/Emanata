@@ -89,7 +89,7 @@ class SmbFs(
     /** The second connection for long reads ([Lane]), made when one is wanted; none while battery saver holds back read-ahead. */
     private val lanes = Lanes(
         make = ::makeLane,
-        shut = { l: Lane -> shut(l.parts) },
+        shut = { l: Lane -> shut(l.parts, lost = true) },
         answerMsOf = { it.answerMs },
         run = checks,
         schedule = ::later,
@@ -449,7 +449,7 @@ class SmbFs(
         } catch (e: Exception) {
             val failure = translate(e)
             if (failure !is Dropped) throw failure.toRemote()
-            disconnect()
+            disconnect(d)
             val again = connected()
             try {
                 block(again)
@@ -466,7 +466,7 @@ class SmbFs(
             block(d)
         } catch (e: Exception) {
             val failure = translate(e)
-            if (failure is Dropped) disconnect()
+            if (failure is Dropped) disconnect(d)
             throw failure.toRemote()
         }
     }
@@ -708,9 +708,9 @@ class SmbFs(
         return kept
     }
 
-    /** Drops the connection, closing it outside [lock]. */
-    private fun disconnect() {
-        synchronized(lock) { take() }?.let(::shut)
+    /** Drops the connection, closing it outside [lock]; the one [broken] was on alone when given, not one made since. */
+    private fun disconnect(broken: DiskShare? = null) {
+        synchronized(lock) { if (broken == null || disk === broken) take() else null }?.let { shut(it, lost = true) }
     }
 
     /** A connection's parts, closed together, with the [lane] beside it. */
@@ -728,12 +728,15 @@ class SmbFs(
         }
     }
 
-    private fun shut(parts: Parts) {
-        runCatching { parts.disk?.close() }
-        runCatching { parts.session?.close() }
+    /** Closes [parts]; those of a connection [lost] without a word to the server, which may never answer. */
+    private fun shut(parts: Parts, lost: Boolean = false) {
+        if (!lost) {
+            runCatching { parts.disk?.close() }
+            runCatching { parts.session?.close() }
+        }
         runCatching { parts.connection?.close(true) }
         runCatching { parts.client?.close() }
-        parts.lane?.let { shut(it.parts) }
+        parts.lane?.let { shut(it.parts, lost = true) }
     }
 
     /**
@@ -833,7 +836,7 @@ class SmbFs(
             } else {
                 null
             }
-        }?.let(::shut)
+        }?.let { shut(it, lost = true) }
         return ok
     }
 
@@ -872,11 +875,12 @@ class SmbFs(
                     val failure = failureOf(e)
                     if (failure !is Dropped || retried) throw failure.toRemote()
                     retried = true
+                    disconnect(f.diskShare)
                     synchronized(this) {
                         runCatching { f.close() }
-                        file = null
+                        // Another thread reading it may have opened it again.
+                        if (file === f) file = null
                     }
-                    disconnect()
                 }
             }
         }

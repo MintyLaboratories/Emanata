@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
  * request down with the status it gives, by its label ([label]).
  */
 internal class FakeSmbFiles(private val dir: File) {
-    private class Open(var file: File, var deleteOnClose: Boolean, val asLink: Boolean) {
+    private class Open(var file: File, var deleteOnClose: Boolean, val asLink: Boolean, val session: Long) {
         var listed = false
     }
 
@@ -41,11 +41,39 @@ internal class FakeSmbFiles(private val dir: File) {
     /** Puts [bytes] at [path] as another file, modified at [time]: handles open on the one before go on reading that, as on a server renaming one over the other. */
     fun replace(path: String, bytes: ByteArray, time: Long) {
         val file = File(dir, path)
+        setAside(file)
+        file.writeBytes(bytes)
+        file.setLastModified(time)
+    }
+
+    /** Has the handles open on [file] go on reading what it holds now, whatever becomes of it. */
+    private fun setAside(file: File) {
         val old = File(dir.parentFile, "gone-${aside.incrementAndGet()}")
         file.copyTo(old)
         for (o in open.values) if (o.file == file) o.file = old
-        file.writeBytes(bytes)
-        file.setLastModified(time)
+    }
+
+    /** Deletes the file at [path]: handles open on it go on reading it. */
+    fun delete(path: String) {
+        val file = File(dir, path)
+        setAside(file)
+        check(file.delete()) { "Still read: $path" }
+    }
+
+    /** Renames the file or folder [from] to [to], where nothing is: handles open on it, or below it, follow. */
+    fun move(from: String, to: String) {
+        val old = File(dir, from)
+        val new = File(dir, to)
+        check(old.renameTo(new)) { "Still read: $from" }
+        for (o in open.values) if (o.file.startsWith(old)) o.file = if (o.file == old) new else File(new, o.file.relativeTo(old).path)
+    }
+
+    /** Files and folders open now. */
+    val handles: Int get() = open.size
+
+    /** Lets go of what was open over [sessions], their connection gone. */
+    fun ended(sessions: Set<Long>) {
+        open.values.removeAll { it.session in sessions }
     }
 
     /** Free and total bytes the share tells. */
@@ -117,7 +145,7 @@ internal class FakeSmbFiles(private val dir: File) {
             options and NON_DIRECTORY_FILE != 0 && file.isDirectory -> return Reply(IS_A_DIRECTORY)
         }
         val id = nextId.getAndIncrement()
-        open[id] = Open(file, options and DELETE_ON_CLOSE != 0, asLink = options and OPEN_REPARSE_POINT != 0 && name in links)
+        open[id] = Open(file, options and DELETE_ON_CLOSE != 0, asLink = options and OPEN_REPARSE_POINT != 0 && name in links, r.getLong(40))
         return Reply(0, body(88) {
             putShort(89).put(0).put(0).putInt(if (existed) 1 else 2)
             repeat(4) { putLong(time(file)) }

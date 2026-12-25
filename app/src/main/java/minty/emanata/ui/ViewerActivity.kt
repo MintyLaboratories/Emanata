@@ -1789,8 +1789,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             book()?.let { library.seen(it) }
             chapters = siblings
             val src = opened.getOrNull()
-            val other = if (src != null || !intent.hasExtra(EXTRA_FORWARD)) null
-            else withContext(AppDispatchers.io) { insteadOf(target, intent.getBooleanExtra(EXTRA_FORWARD, true)) }
+            val from = intent.getStringExtra(EXTRA_FROM)
+            val other = if (src != null || from == null) null else withContext(AppDispatchers.io) { insteadOf(target, File(from).name) }
             if (other != null) {
                 intent.putExtra(EXTRA_PATH, other.path)
                 open()
@@ -2355,16 +2355,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * What to open for chapter [gone], reached as it was renamed, converted or deleted: its new file where
-     * only the extension changed, else the book after its place, or before it when not going [forward]. Null
+     * What to open for chapter [gone], reached from the one named [from] as it was renamed, converted or
+     * deleted: its new file where only the extension changed, else the next book on the way from there. Null
      * when it is there or nothing is left that way, or opening that would ask first ([LargeBookWarning]). Blocking.
      */
-    private fun insteadOf(gone: File, forward: Boolean): File? {
+    private fun insteadOf(gone: File, from: String): File? {
         val left = listSiblings(gone) ?: return null
         if (left.any { it.absolutePath == gone.absolutePath }) return null
-        fun place(f: File) = NaturalOrder.compare(f.name, gone.name)
-        val other = left.firstOrNull { it.nameWithoutExtension == gone.nameWithoutExtension }
-            ?: if (forward) left.firstOrNull { place(it) > 0 } else left.lastOrNull { place(it) < 0 }
+        val order = if (NaturalOrder.compare(gone.name, from) >= 0) NaturalOrder else NaturalOrder.reversed()
+        val onward = left.filter { order.compare(it.name, from) > 0 }.sortedWith(compareBy(order) { it.name })
+        val other = onward.firstOrNull { it.nameWithoutExtension == gone.nameWithoutExtension }
+            ?: onward.firstOrNull { order.compare(it.name, gone.name) > 0 }
         return other?.takeUnless { LargeBookWarning.wouldHold(prefs, it) }
     }
 
@@ -2374,7 +2375,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val start = startOf(src.pageCount, bookId)
         // Used once: a later reopen sets it again, and anything else starts from history.
         intent.removeExtra(EXTRA_PAGE)
-        intent.removeExtra(EXTRA_FORWARD)
+        intent.removeExtra(EXTRA_FROM)
         currentIndex = start.page.coerceIn(0, src.pageCount - 1)
         // Come back to from the next chapter: the end card waits for a move past the end,
         // and the chapter counts as read only once its last page is reached again.
@@ -3997,7 +3998,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val intent = Intent(this, ViewerActivity::class.java)
             .putExtra(EXTRA_PATH, path)
             .putExtra(EXTRA_PAGE, page)
-            .putExtra(EXTRA_FORWARD, chapters.indexOfFirst { it.path == path } > siblingIndex())
+            .putExtra(EXTRA_FROM, file?.absolutePath)
         // singleTop + onNewIntent: the reader reloads in place, so the back stack
         // never grows one activity per chapter.
         startActivity(intent)
@@ -6501,8 +6502,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         const val EXTRA_PATH = "extra_path"
         const val EXTRA_PAGE = "extra_page"
 
-        /** Whether the chapter to open is reached from one before it, not one after it ([insteadOf]). */
-        private const val EXTRA_FORWARD = "extra_forward"
+        /** The path of the chapter the one to open is reached from ([insteadOf]). */
+        private const val EXTRA_FROM = "extra_from"
 
         private const val STATE_PATH = "state_path"
         private const val STATE_BOOK_PAGE = "state_book_page"

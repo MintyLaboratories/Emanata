@@ -106,6 +106,19 @@ class ViewerActivityNextChangedTest {
         })
     }
 
+    /** Taps the button [id], which opens [file], and lets the reader open it. */
+    private fun ViewerActivity.reach(file: File, id: Int = R.id.btn_next_chapter) {
+        findViewById<View>(id).performClick()
+        openStarted(file)
+    }
+
+    /** Lets the reader open [file], which it just asked for. */
+    private fun ViewerActivity.openStarted(file: File) {
+        val opened = shadowOf(this).nextStartedActivity
+        assertEquals(file.absolutePath, opened.getStringExtra(ViewerActivity.EXTRA_PATH))
+        controller.pause().newIntent(opened).resume()
+    }
+
     private fun ViewerActivity.openPath(): String? = intent.getStringExtra(ViewerActivity.EXTRA_PATH)
 
     /** Scrolls the strip down half a screen at a time until [done], named [what]. */
@@ -269,23 +282,56 @@ class ViewerActivityNextChangedTest {
         val third = book(first.parentFile!!, "c.cbz", seed = 3)
         val viewer = launch(first)
         idleUntil("all the open started done") { viewer.openSettled() }
-        fun reach(file: File) {
-            viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
-            val opened = shadowOf(viewer).nextStartedActivity
-            assertEquals(file.absolutePath, opened.getStringExtra(ViewerActivity.EXTRA_PATH))
-            controller.pause().newIntent(opened).resume()
-        }
         // Nothing the reader hears of ([OpenBooks]) before it goes on.
         val made = File(second.parentFile, "b.zip")
         idleUntil("the book let go of") { second.renameTo(made) }
-        reach(second)
+        viewer.reach(second)
         idleUntil("the repacked book open") { viewer.openSettled() && viewer.openPath() == made.absolutePath }
         assertFalse(viewer.isFinishing)
         assertEquals(made.absolutePath, library.pathOf(bookId(made)))
         // Deleted, the last book has none after it.
         idleUntil("the book let go of") { third.delete() }
-        reach(third)
+        viewer.reach(third)
         idleUntil("the reader closed") { viewer.isFinishing }
+    }
+
+    /** Kept after its conversion, the one read has the name of the one gone. */
+    @Test
+    fun aChapterGoneIsNeverReplacedByTheOneComeFrom() {
+        Prefs(context).pageMode = "paged"
+        val copy = book(first.parentFile!!, "a.cbz", seed = 1)
+        val rar = File(copy.parentFile, "a.cbr").apply { writeBytes(Fixtures.rar4Bytes(Fixtures.entry("p00.png", TestImages.png(12, 80)))) }
+        val viewer = launch(rar)
+        idleUntil("all the open started done") { viewer.openSettled() }
+        idleUntil("the copy let go of") { copy.delete() }
+        viewer.reach(copy)
+        idleUntil("the book after it open") { viewer.openSettled() && viewer.openPath() == second.absolutePath }
+        // Back over one gone.
+        val third = book(copy.parentFile!!, "a2.cbz", seed = 4)
+        controller.pause().newIntent(Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, second.absolutePath)).resume()
+        idleUntil("the second book open again") { viewer.openSettled() && viewer.findViewById<View>(R.id.btn_prev_chapter).isEnabled }
+        idleUntil("the new book let go of") { third.delete() }
+        viewer.reach(third, R.id.btn_prev_chapter)
+        idleUntil("the book before it open") { viewer.openSettled() && viewer.openPath() == rar.absolutePath }
+    }
+
+    /** As Open anyway does, once the books were listed again under the question. */
+    @Test
+    fun aChapterConfirmedOnceItsRenameIsKnownOpensByItsNewName() {
+        Prefs(context).pageMode = "paged"
+        val third = book(first.parentFile!!, "c.cbz", seed = 3)
+        val viewer = launch(second)
+        idleUntil("all the open started done") { viewer.openSettled() }
+        val renamed = File(third.parentFile, "c2.cbz")
+        val next = viewer.findViewById<View>(R.id.btn_next_chapter)
+        OpenBooks.unlessOpen(third.path) { idleUntil("the book let go of") { third.renameTo(renamed) } }
+        idleUntil("the renamed book next") {
+            next.performClick()
+            shadowOf(viewer).nextStartedActivity?.getStringExtra(ViewerActivity.EXTRA_PATH) == renamed.absolutePath
+        }
+        viewer.openConfirmed(third.absolutePath, ViewerActivity.KEPT_PAGE)
+        viewer.openStarted(third)
+        idleUntil("the renamed book open") { viewer.openSettled() && viewer.openPath() == renamed.absolutePath }
     }
 
     @Test

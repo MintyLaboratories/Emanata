@@ -3346,7 +3346,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val decoded = adapter?.decoded(src).orEmpty()
         val processed = adapter?.processedOf(decoded).orEmpty()
         val made = adapter?.madeOf(decoded).orEmpty()
-        val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() && shownCrop == cropOn() }?.shownOf(src)
+        // Cropped or not, a strip's pages are about as tall: until they load, they keep the place in it.
+        val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() }?.shownOf(src, places = shownCrop == cropOn())
         val place = stripPlace()
         val part = if (pager.adapter == null) null else layout.parts(currentItem, src.pageCount).filterNotNull().singleOrNull()
         if (pairedPage >= 0) currentIndex = pairedPage

@@ -681,19 +681,19 @@ class PageAdapter(
      */
     internal class Shown(val aspects: Map<Int, Float>, val places: Map<PageLayout.Part, ZoomImageView.Place>)
 
-    /** How the chapter read from [source] shows here ([Shown]). */
-    internal fun shownOf(source: PageSource): Shown {
+    /** How the chapter read from [source] shows here ([Shown]), with no [places] where its pages are to lie otherwise. */
+    internal fun shownOf(source: PageSource, places: Boolean = true): Shown {
         val chapter = strip.chapters.find { it.value.source === source }
         if (released || chapter == null) return Shown(emptyMap(), emptyMap())
         val pages = chapter.first until chapter.first + chapter.count
-        val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
-        for (image in images) {
+        val lying = HashMap<PageLayout.Part, ZoomImageView.Place>()
+        if (places) for (image in images) {
             if (!image.isAttachedToWindow) continue
             val part = (image.detailSource as? SlotDetail)?.key?.part?.takeIf { it.page in pages } ?: continue
-            image.place()?.let { places[part.copy(page = part.page - chapter.first)] = it }
+            image.place()?.let { lying[part.copy(page = part.page - chapter.first)] = it }
         }
         val shapes = if (mode == Mode.CONTINUOUS) aspects.filterKeys { it in pages }.mapKeys { it.key - chapter.first } else emptyMap()
-        return Shown(shapes, places)
+        return Shown(shapes, lying)
     }
 
     /** Shows its first chapter's pages as an adapter they showed in before did ([shownOf]); call before it shows any. */

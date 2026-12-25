@@ -434,6 +434,26 @@ class ViewerActivityKeepsPlaceTest {
     // ---------------------------------------------------------------- the reader rebuilt
 
     @Test
+    fun autoCropKeepsTheEndOfATallLastPageAboveTheNextBook() {
+        strips()
+        val first = book("a.cbz", listOf(150, 400))
+        book("b.cbz", listOf(150, 150, 150))
+        // Laid out as tall as the page before it, 480 px, the last page would lie above the screen.
+        val viewer = launch(first, page = 1)
+        idleUntil("the next book laid in", step = { pass(20) }) { viewer.strip().adapter!!.itemCount == 5 }
+        viewer.strip().scrollBy(0, 1_000)
+        viewer.settle()
+        assertEquals(-1000 to 1280, viewer.placed()[1])
+        val before = viewer.pageAdapter
+        prefs.autoCrop = true
+        idleUntil("the strip laid out anew") { viewer.pageAdapter !== before }
+        viewer.settle()
+        assertEquals(first.absolutePath, viewer.openPath())
+        assertEquals("2 / 2", viewer.indicator())
+        assertEquals(-1000 to 1280, viewer.placed()[1])
+    }
+
+    @Test
     fun batterySaverKeepsThePlaceInAStrip() {
         strips()
         val viewer = launch(book("a.cbz", listOf(100) + List(4) { 400 }), page = 2)

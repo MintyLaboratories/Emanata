@@ -805,7 +805,10 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
     private inner class Place {
         private val type = front.type
         private val dialog = title()
-        private val words = roots().flatMap(::all).filterIsInstance<EditText>().filter { idName(it) in typed }.associate { idName(it) to it.text.toString() }
+
+        /** True in the folder picker, which closes with its screen and all opened from it. */
+        private val picking = roots().any { it.findViewById<View>(R.id.picker_list) != null }
+        private val words = if (picking) emptyMap() else roots().flatMap(::all).filterIsInstance<EditText>().filter { idName(it) in typed }.associate { idName(it) to it.text.toString() }
         private val checks = roots().lastOrNull().takeIf { dialog != null }?.let(::all).orEmpty().filter { it is Checkable && it.id != View.NO_ID }.map { idName(it) + " " + spoken(it) to (it as Checkable).isChecked }.toMap()
 
         /** The sets of chips with all of them on, by their names: a filter that lets all through is none. */
@@ -814,7 +817,7 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
 
         /** The dialogs that come back by themselves, and the text naming one the app opens again. */
         private val held = dialogs((front.activity as? FragmentActivity)?.supportFragmentManager)
-        private val kept = KEPT.firstOrNull { front.activity!!.getString(it) == dialog && roots().none { r -> r.findViewById<View>(R.id.picker_list) != null } }
+        private val kept = KEPT.firstOrNull { !picking && front.activity!!.getString(it) == dialog }
         private val library = (front.activity as? ListActivity)?.let { a ->
             fun of(name: String) = ListActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(a)
             listOf(of("mode"), of("currentDir")?.toString(), a.selection.keys.toSet())
@@ -918,7 +921,7 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
         val english = TEXTS.getOrPut(LANGUAGES[0]) { Texts(LANGUAGES[0]) }
         val there = TEXTS.getOrPut(LANGUAGES[language]) { Texts(LANGUAGES[language]) }
         return (text.split('\n', '·').map(String::trim) + text).filter { it.length > 2 }.firstNotNullOfOrNull { part ->
-            english.keys(part).takeIf { keys -> keys.none { english.forms[it] == there.forms[it] } && there.keys(part).isEmpty() }?.firstOrNull()
+            english.keys(part).takeIf { keys -> keys.none { english.forms[it] == there.forms[it] } && there.keys(part).isEmpty() }?.firstOrNull { it != GIVEN }
         }
     }
 
@@ -1020,7 +1023,10 @@ internal class RandomScreens(private val world: ScreensWorld, private val seed: 
         val STATES = listOf("CPU = (\\d+)", "blocking = (\\d+)", "global CPU queue size = (\\d+)", "global blocking queue size = (\\d+)").map(::Regex)
 
         /** The titles of dialogs opened again with their screen as they were left. */
-        val KEPT = listOf(R.string.menu_rename, R.string.menu_new_folder, R.string.startup_resume_title, R.string.theme_save_as, R.string.theme_rename, R.string.pref_backup, R.string.search_site_edit, R.string.search_site_new)
+        val KEPT = listOf(R.string.menu_rename, R.string.menu_new_folder, R.string.startup_resume_title, R.string.theme_save_as, R.string.theme_rename, R.string.pref_backup, R.string.menu_jump, R.string.search_site_edit, R.string.search_site_new)
+
+        /** The name offered for a theme's copy: once given, it stays as it was. */
+        const val GIVEN = "theme_copy_name"
 
         /** What a text has put into it. */
         val FILLED = Regex("""%%|%(\d+\$)?[-,.\d]*[a-zA-Z]|\^[1-9]""")

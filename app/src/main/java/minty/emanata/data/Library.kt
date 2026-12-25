@@ -1296,8 +1296,8 @@ class Library(context: Context) {
      * settings, replacing what [to] kept of them; [from] keeps nothing after. Book page `i`
      * of [from] is page [moves]`[i]` of [to] (gone where -1), of [pageCount] pages; hidden
      * pages, history and bookmarks follow their pages ([movePages]). With [merge], [to] was read
-     * before this came over: marks, bookmarks and hidden pages of both stay, its history is at
-     * the page further on, and its own settings stay where [from] has none. The mark that [to]'s own
+     * before this came over: marks, bookmarks and hidden pages of both stay (those hidden in [from]
+     * alone where both would leave no page), its history is at the page further on, and its own settings stay where [from] has none. The mark that [to]'s own
      * embedded data was read in ([embedSeeded]) stays either way.
      */
     fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false) {
@@ -1308,7 +1308,9 @@ class Library(context: Context) {
             if (merge) {
                 // Both count pages alike before they are joined.
                 if (moved) movePages(from, moves, pageCount)
-                val hidden = hiddenPages(from) + hiddenPages(to.id)
+                val ours = hiddenPages(from)
+                val theirs = hiddenPages(to.id)
+                val hidden = listOf(ours + theirs, ours, theirs).firstOrNull { all -> (0 until pageCount).any { it !in all } }.orEmpty()
                 for (id in listOf(from, to.id)) leaveOut(id, hiddenPages(id), hidden, pageCount)
             }
             val fromHex = from.hex

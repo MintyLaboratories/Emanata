@@ -209,9 +209,11 @@ internal class LibraryModel(private val pagesOf: (BookId) -> List<String>) {
         val out = KeptBook()
         out.read = f.read || t.read
         out.dropped = f.dropped || t.dropped
-        out.hidden += f.hidden.mapNotNull(page) + t.hidden
-        for ((all, at) in listOf(t to { p: String -> p }, f to page)) for ((p, notes) in all.marks) out.join(at(p) ?: continue, notes)
         val pages = pagesOf(to)
+        val hidden = f.hidden.mapNotNull(page).toSet()
+        // A page is left to show.
+        out.hidden += listOf(hidden + t.hidden, hidden, t.hidden, emptySet()).first { all -> pages.any { it !in all } }
+        for ((all, at) in listOf(t to { p: String -> p }, f to page)) for ((p, notes) in all.marks) out.join(at(p) ?: continue, notes)
         val shown = out.shown(pages)
         val places = listOfNotNull(f.place?.let { p -> page(p.page)?.let { p.copy(page = it) } }, t.place).map { p -> KeptBook().also { it.hidden += out.hidden; it.place = p; it.settle(pages) }.place!! }
         out.place = places.maxByOrNull { shown.indexOf(it.page) }?.let { far -> if (places.size == 1) far else far.copy(again = far.page != shown.last() && places.any { it.again }) }

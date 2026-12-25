@@ -5,10 +5,7 @@ enum class CoverShape(val key: String, val ratio: Float) {
     STANDARD("2:3", 2f / 3f),
     MANGA("5:7", 5f / 7f),
     DIGITAL("3:4", 3f / 4f),
-    SQUARE("1:1", 1f),
-
-    /** The box in which next to no cover leaves room above or below it. */
-    AUTO("cell", 3f / 4f);
+    SQUARE("1:1", 1f);
 
     companion object {
         fun of(key: String?): CoverShape = entries.firstOrNull { it.key == key } ?: STANDARD

@@ -1241,7 +1241,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         CoverShape.MANGA -> getString(R.string.thumb_shape_manga, shape.key)
         CoverShape.DIGITAL -> getString(R.string.thumb_shape_digital, shape.key)
         CoverShape.SQUARE -> getString(R.string.thumb_shape_square, shape.key)
-        CoverShape.AUTO -> getString(R.string.thumb_shape_auto)
     }
 
     /** Names the choices that are sizes, times and page counts, as the language writes them. */

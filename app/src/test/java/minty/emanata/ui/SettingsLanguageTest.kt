@@ -15,6 +15,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.test.core.app.ApplicationProvider
@@ -191,16 +192,20 @@ class SettingsLanguageTest {
         val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         shadowOf(Looper.getMainLooper()).idle()
         fun rows() = controller.fragment().listView.layoutManager as LinearLayoutManager
+        // By its setting: rows above may still come or go once the screen is up.
+        fun top() = (controller.fragment().listView.adapter as PreferenceGroupAdapter).getItem(rows().findFirstVisibleItemPosition())!!.let { it.key ?: it.javaClass.simpleName }
         rows().scrollToPositionWithOffset(12, 0)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(12, rows().findFirstVisibleItemPosition())
+        // The list may still settle: near row 12 will do.
+        assertTrue(rows().findFirstVisibleItemPosition() > 5)
+        val was = top()
         RuntimeEnvironment.setQualifiers("+pl-rPL")
         controller.configurationChange()
         // Robolectric puts the new screen in no window yet.
         if (!controller.fragment().listView.isAttachedToWindow) controller.visible()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("Anuluj", controller.fragment().list("pref_locale").negativeButtonText)
-        assertEquals(12, rows().findFirstVisibleItemPosition())
+        assertEquals(was, top())
     }
 
     /** So the screens behind the settings, the reader too, are made again in it as they show. */

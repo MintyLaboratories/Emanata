@@ -253,7 +253,6 @@
     <string name="thumb_shape_manga">%1$s (Manga)</string>
     <string name="thumb_shape_digital">%1$s (digital)</string>
     <string name="thumb_shape_square">%1$s (quadratisch)</string>
-    <string name="thumb_shape_auto">Auto</string>
     <string name="pref_thumb_fit">Anpassung der Vorschaubilder</string>
     <string name="thumb_fit_fill">Füllen</string>
     <string name="thumb_fit_fit">Einpassen</string>

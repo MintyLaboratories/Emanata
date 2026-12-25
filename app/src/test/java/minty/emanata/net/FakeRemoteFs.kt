@@ -143,6 +143,15 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         at(path).listFiles()?.map { statOf(it) } ?: throw RemoteException(RemoteException.Reason.MISSING, "Not a folder: $path")
     }
 
+    /** Names listed without telling what they are, as a WebDAV server lists what it may not read. */
+    val untold = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
+        val (left, told) = list(path).partition { it.name in untold }
+        left.forEach { unread(it.name) }
+        return told
+    }
+
     override fun stat(path: String): RemoteStat? = stepped("stat $path") {
         check()
         stats++

@@ -90,8 +90,8 @@ class ShareFolder private constructor(val path: String, private val listed: List
     }
 
     companion object {
-        /** The folder at [path] as it is now. */
-        fun read(path: String): ShareFolder = ShareFolder(path, RemoteFile(path).entries())
+        /** The folder at [path] as it is now; fails when its share does not tell of all in it: the CBZ would lack it. */
+        fun read(path: String): ShareFolder = ShareFolder(path, ShareSpace.wholeOf(path))
 
         private fun wasOf(file: RemoteFile): Was = file.stat()?.let { Was(it.size, it.modified) } ?: throw IOException("Unknown: ${file.name}")
     }

@@ -694,8 +694,10 @@ internal class FileActions(
             )
             // Folders are replaced whole, never merged.
             if (clashes.any { there[it]?.isDirectory == true }) setMessage(R.string.clash_folder)
-            // Never replacing what holds an item: it would go with it.
-            if (clashes.none { clash -> clashes.any { Transfer.isWithin(it.path, Transfer.child(targetDir, clash.name), ignoreCase = true) } }) {
+            // Never replacing what holds an item: it would go with it. Only a folder there, holding an item from below this one, can.
+            val inside = clashes.filter { Transfer.isWithin(it.path, targetDir, ignoreCase = true) }
+            val over = if (inside.isEmpty()) emptyList() else clashes.filter { there[it]?.isDirectory == true }.map { Transfer.child(targetDir, it.name) }
+            if (inside.none { item -> over.any { Transfer.isWithin(item.path, it, ignoreCase = true) } }) {
                 setPositiveButton(R.string.clash_replace) { _, _ -> paste(plans + clashes.map { FileJobs.Plan(it, it.name, replace = true, over = there[it]) }) }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ -> paste(plans + clashes.map { FileJobs.Plan(it, keepBoth(it)) }) }

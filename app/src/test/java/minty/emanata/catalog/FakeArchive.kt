@@ -6,7 +6,6 @@ import okhttp3.HttpUrl
 import okhttp3.mockwebserver.MockResponse
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URLEncoder
 
 /**
  * The Internet Archive on [web], in the shapes its APIs answer with: search, item metadata,

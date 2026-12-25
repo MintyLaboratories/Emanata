@@ -17,7 +17,6 @@ import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
-import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.ShareUpload
 import minty.emanata.meta.BookMetadata

@@ -27,7 +27,6 @@ import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
 import minty.emanata.ai.PageTimes
-import minty.emanata.ai.RatingCategory
 import minty.emanata.ai.ShaderCatalog
 import minty.emanata.ai.UserModel
 import minty.emanata.ai.UserModels

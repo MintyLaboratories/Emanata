@@ -1,7 +1,6 @@
 package minty.emanata.ui
 
 import android.app.Application
-import android.content.DialogInterface
 import android.os.Looper
 import android.text.format.Formatter
 import android.widget.TextView

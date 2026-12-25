@@ -3,7 +3,6 @@ package minty.emanata.ui
 import android.app.Application
 import android.os.Environment
 import minty.emanata.compact.OutputMarks
-import minty.emanata.compact.PageWork
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.Png
 import minty.emanata.data.BookId
@@ -37,8 +36,6 @@ import minty.emanata.net.SharePath
 import minty.emanata.net.SmbFs
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.SyntheticArt
-import minty.emanata.testing.FakeImages
-import minty.emanata.testing.FakeJxl
 import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.junit.Assert.assertArrayEquals

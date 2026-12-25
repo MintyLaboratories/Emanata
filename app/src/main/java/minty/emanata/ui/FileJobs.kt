@@ -383,8 +383,8 @@ internal class FileJobs(
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
         val taken = lazy { FileSpaces.of(targetDir).list(targetDir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) } }
-        // As the first item to be replaced finds them; what is put there since is noted.
-        val names by lazy { namesIn(targetDir) }
+        // As the first item to be replaced finds them; what is put there since is noted. Null until the folder could be listed.
+        var names: MutableSet<String>? = null
         val covers = CoversAbove(app)
         var first: String? = null
         var sourceLeft = false
@@ -429,6 +429,7 @@ internal class FileJobs(
             if (first == null) first = Transfer.child(targetDir, plan.name)
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
+            if (plan.replace && names == null) names = namesIn(targetDir)
             val over = if (plan.replace) spellings(target, names) else emptySet()
             val taking = listOfNotNull(source.takeIf { move }) + over
             val result = try {
@@ -454,9 +455,9 @@ internal class FileJobs(
             val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
             attempt { if (plan.replace) over.forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
-            if (plan.replace) {
-                names -= over.map(Transfer::nameOf).toSet()
-                names += plan.name
+            names?.let {
+                it -= over.map(Transfer::nameOf).toSet()
+                it += plan.name
             }
             if (follows) followMove(source, target, covers) else result.gone.forEach { followMove(it, target + it.removePrefix(source), covers) }
             if (move && !result.sourceLeft) gone += source
@@ -466,17 +467,17 @@ internal class FileJobs(
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
     }
 
-    /** The names in folder [dir]; none where it cannot be listed. Blocking. */
-    private fun namesIn(dir: String): MutableSet<String> = runCatching { FileSpaces.of(dir).list(dir).mapTo(LinkedHashSet()) { it.name } }.getOrDefault(LinkedHashSet())
+    /** The names in folder [dir]; null where it cannot be listed. Blocking. */
+    private fun namesIn(dir: String): MutableSet<String>? = runCatching { FileSpaces.of(dir).list(dir).mapTo(LinkedHashSet()) { it.name } }.getOrNull()
 
     /**
      * The paths the item there at [path] may be known by: [path], and on storage that ignores case the one its folder
      * lists it by, among the [names] there, which the reader has it open under and all that is kept for it is under. Blocking.
      */
-    private fun spellings(path: String, names: Set<String> = namesIn(Transfer.parentOf(path))): Set<String> {
+    private fun spellings(path: String, names: Set<String>? = namesIn(Transfer.parentOf(path))): Set<String> {
         val dir = Transfer.parentOf(path)
         val name = Transfer.nameOf(path)
-        val listed = if (name in names) null else names.firstOrNull { it.equals(name, ignoreCase = true) }
+        val listed = if (names == null || name in names) null else names.firstOrNull { it.equals(name, ignoreCase = true) }
         return setOfNotNull(path, listed?.let { Transfer.child(dir, it) })
     }
 

@@ -62,6 +62,18 @@ class RemoteCacheTest {
     }
 
     @Test
+    fun aBookFetchedMeanwhileIsKeptOnceAndReadOn() {
+        var other: File? = null
+        var reading: java.io.InputStream? = null
+        val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir) { _, _ ->
+            other = RemoteCache.fetch(remote("2.cbr"), cacheDir).also { reading = it.inputStream() }
+        }
+        assertEquals(other, copy)
+        reading!!.use { assertArrayEquals(File(share, "2.cbr").readBytes(), it.readBytes()) }
+        assertEquals(listOf(copy.name), RemoteCache.dirIn(cacheDir).list()!!.toList())
+    }
+
+    @Test
     fun aFileReplacedSinceItWasListedIsNotFoundInTheCacheOnceAskedForAnew() {
         Remotes.list("/net/s1")
         val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir)

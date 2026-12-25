@@ -164,8 +164,8 @@ object RemoteCache {
                 }
             }
             val named = idNamed(file, stat, part, target)
-            if (named != target && whole(named, stat)) {
-                // The same book, copied before from elsewhere.
+            if (whole(named, stat)) {
+                // The same book, copied before from elsewhere, or meanwhile.
                 touch(named)
                 return named
             }

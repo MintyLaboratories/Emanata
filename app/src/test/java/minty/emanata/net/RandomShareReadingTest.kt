@@ -115,7 +115,7 @@ internal class RandomShareReadingTest {
                     2 -> listOf(step(Op.OPEN, Fault.REPLACE, r.nextInt(12), n), step(Op.RUN), step(Op.OPEN, n = n))
                     3 -> listOf(step(Op.FETCH, listOf(Fault.SHORT, Fault.AFTER, Fault.REPLACE).random(r), r.nextInt(4), n), step(Op.OPEN, n = n), step(Op.RUN))
                     4 -> listOf(step(Op.OPEN, n = n), step(Op.REPLACE), step(Op.RUN), step(Op.DROP), step(Op.RUN))
-                    5 -> listOf(step(Op.LIMIT), step(Op.FETCH), step(Op.FETCH), step(Op.TWO))
+                    5 -> List(MAX_OPEN) { step(Op.CLOSE) } + step(Op.LIMIT) + List(3) { step(Op.FETCH) }
                     6 -> listOf(step(Op.OPEN, n = n), step(Op.RULES, n = generateSequence { r.nextInt(100_000) }.first { Random(it).nextInt(5) == 1 }), step(Op.READ), step(Op.OPEN, n = n), step(Op.RULES))
                     else -> listOf(step(Op.TWO, n = n), step(Op.DROP), step(Op.TWO, FAULTS.random(r), r.nextInt(12), n), step(Op.BESIDE, n = n))
                 }
@@ -509,6 +509,9 @@ internal class RandomShareReadingTest {
         @Volatile
         private var ahead = 0L
 
+        /** True since a copy may have been trimmed as it was read, where that can't be deleted (Windows): it goes as it is trimmed again. */
+        private var pinned = false
+
         /** True while the rules let nothing reach the server. */
         private var blocked = false
 
@@ -735,6 +738,7 @@ internal class RandomShareReadingTest {
             fired.set(false)
             over = CountDownLatch(1)
             aim = null
+            if (File.separatorChar == '\\' && (sources.isNotEmpty() || s.op !in setOf(Op.LIST, Op.FETCH, Op.LIMIT, Op.TRIM))) pinned = true
             if (s.fault == Fault.HANG) Remotes.answerMs = HANG_MS
             step = s
         }
@@ -1049,9 +1053,11 @@ internal class RandomShareReadingTest {
                 if (f.name.endsWith(".part")) throw Broken("a part left", f.name)
                 if (!unsure && versions.none { v -> v.inner.any { it.contentEquals(f.readBytes()) } }) throw Broken("torn archive kept", f.name)
             }
-            // Where a file being read can't be deleted, one trimmed meanwhile goes as it is trimmed again.
-            if (sources.isEmpty() && File.separatorChar == '\\') RemoteCache.trim(copiesDir)
-            val total = if (sources.isNotEmpty() && File.separatorChar == '\\') 0L else (copies + kept).filter { it.path !in holding }.sumOf { f -> f.walk().filter { it.isFile }.sumOf { it.length() } }
+            if (pinned && sources.isEmpty()) {
+                RemoteCache.trim(copiesDir)
+                pinned = false
+            }
+            val total = if (pinned) 0L else (copies + kept).filter { it.path !in holding }.sumOf { f -> f.walk().filter { it.isFile }.sumOf { it.length() } }
             if (total > RemoteCache.limitBytes) throw Broken("over the limit", "$total of ${RemoteCache.limitBytes}: ${(copies + kept).map { "${it.name.take(8)} ${it.length()}" }}")
         }
 
@@ -1101,7 +1107,7 @@ internal class RandomShareReadingTest {
     }
 
     private companion object {
-        val SEEDS = listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L)
+        val SEEDS = listOf(6L, 8L, 11L, 12L, 16L, 18L, 24L, 30L, 40L, 49L, 56L, 57L, 65L, 69L)
         const val STEPS = 24
 
         /** A multiple of this and 1 more opens a book as it was listed, its ID not asked for ([Play.open]). */

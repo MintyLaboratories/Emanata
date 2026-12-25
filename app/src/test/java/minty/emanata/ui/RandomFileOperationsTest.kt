@@ -106,9 +106,11 @@ internal class RandomFileOperationsTest {
                 Op.EMBED to 5, Op.MARK to 9, Op.OTHER to 4, Op.LIST to 3, Op.OPEN to 3, Op.CLOSE to 2, Op.CANCEL to 2, Op.RESTART to 2
             ).flatMap { (op, times) -> List(times) { op } }
 
+            private val FAULTS = Fault.entries - Fault.NONE + Fault.KILL + Fault.OTHER
+
             fun random(r: Random): Step {
-                val fault = if (r.nextInt(100) < 45) Fault.NONE else Fault.entries.random(r)
-                return Step(OPS.random(r), r.nextInt(100_000), fault, r.nextInt(1 shl r.nextInt(8)), waits = r.nextInt(5) == 0, once = r.nextInt(6) == 0)
+                val fault = if (r.nextInt(100) < 45) Fault.NONE else FAULTS.random(r)
+                return Step(OPS.random(r), r.nextInt(100_000), fault, r.nextInt(1 shl r.nextInt(3, 8)), waits = r.nextInt(5) == 0, once = r.nextInt(6) == 0)
             }
 
             fun of(text: String): Step {
@@ -690,9 +692,10 @@ internal class RandomFileOperationsTest {
                 Op.PASTE -> FileClipboard.clips.value.lastOrNull()?.let { paste(step, r, it, folder(r, all), all) }
                 Op.RENAME -> choose(r, all).firstOrNull()?.let { rename(step, r, it, all) }
                 Op.DELETE -> {
-                    // Now and then the original of a copy still to be made.
+                    // Now and then the original of a copy still to be made, or one of two copies something is kept for.
                     val copied = asks.randomOrNull(r)?.items.orEmpty().filter { it in all }.map { FileClipboard.Item(it, all.getValue(it).dir) }
-                    (if (r.nextBoolean()) copied else emptyList()).ifEmpty { choose(r, all) }.takeIf { it.isNotEmpty() }?.let { delete(step, it, all) }
+                    val twice = all.filterValues { thing -> thing.id in marks && all.values.count { it.id == thing.id } > 1 }.keys.randomOrNull(r)?.let { FileClipboard.Item(it, false) }
+                    (if (r.nextBoolean()) copied.ifEmpty { listOfNotNull(twice) } else emptyList()).ifEmpty { choose(r, all) }.takeIf { it.isNotEmpty() }?.let { delete(step, it, all) }
                 }
                 Op.MKDIR -> folder(r, all).let { dir -> runCatching { FileSpaces.of(dir).mkdir(Transfer.child(dir, FOLDERS.random(r))) } }
                 Op.PACK -> pack(step, r, all)
@@ -1405,7 +1408,7 @@ internal class RandomFileOperationsTest {
                     val lacks = lacking(id, mark)
                     if (lacks.isNotEmpty()) broken("data lost", "$lacks of $id at $at, ${mark.notes}")
                     val path = library.pathOf(id)
-                    if (plain && path !in at && path in before) broken("kept where it is not", "$id at $path, not $at")
+                    if (plain && before[path]?.id == id && at.none { it.equals(path, ignoreCase = world.caseless) }) broken("kept where it is not", "$id at $path, not $at")
                 }
                 val favorites = library.favoriteFolders()
                 for (dir in folders.keys) if (favorites.none { it.equals(dir, ignoreCase = world.caseless) }) broken("favorite folder lost", dir)
@@ -1430,7 +1433,7 @@ internal class RandomFileOperationsTest {
         val FOLDER = FileWorld.FOLDER.raw
 
         /** Runs and steps of each in a full suite. */
-        const val RUNS = 6
+        const val RUNS = 8
         const val STEPS = 30
         const val SHRINK_MS = 90_000L
 

@@ -1096,6 +1096,10 @@
     </plurals>
     <string name="auto_speed_screens_part">%1$s 屏/分钟</string>
     <string name="auto_speed_value">%1$s · 每页 %2$s</string>
+    <string name="auto_play">播放</string>
+    <string name="auto_pause">暂停</string>
+    <string name="auto_slower">减速</string>
+    <string name="auto_faster">加速</string>
     <string name="duration_seconds">%1$s 秒</string>
     <string name="duration_minutes">%1$d 分钟</string>
     <string name="duration_minutes_seconds">%1$d 分 %2$d 秒</string>

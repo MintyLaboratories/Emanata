@@ -1297,6 +1297,10 @@
     </plurals>
     <string name="auto_speed_screens_part">%1$s pantallas/min</string>
     <string name="auto_speed_value">%1$s · %2$s por página</string>
+    <string name="auto_play">Reproducir</string>
+    <string name="auto_pause">Pausar</string>
+    <string name="auto_slower">Más lento</string>
+    <string name="auto_faster">Más rápido</string>
     <string name="duration_seconds">%1$s s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_minutes_seconds">%1$d min %2$d s</string>

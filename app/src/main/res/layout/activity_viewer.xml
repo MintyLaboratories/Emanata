@@ -189,6 +189,86 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Auto-scroll's speed and controls, placed just above the bottom bar; clickable, so no tap beside its buttons reaches the page. -->
+    <LinearLayout
+        android:id="@+id/auto_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="@dimen/space_2"
+        android:alpha="0"
+        android:background="@drawable/bg_reader_bottom"
+        android:clickable="true"
+        android:focusable="false"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/space_2"
+        android:paddingTop="@dimen/space_1"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/auto_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxWidth="@dimen/auto_speed_max_w"
+            android:paddingHorizontal="@dimen/space_1"
+            android:textColor="?attr/colorOnReader"
+            android:textSize="12sp"
+            tools:text="3 screens/min · 20 s a page" />
+
+        <LinearLayout
+            android:id="@+id/auto_buttons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/auto_slower"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/auto_slower"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_remove"
+                app:tint="@color/reader_button" />
+
+            <ImageButton
+                android:id="@+id/auto_play"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/auto_pause"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_pause"
+                app:tint="@color/reader_button" />
+
+            <ImageButton
+                android:id="@+id/auto_faster"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/auto_faster"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_add"
+                app:tint="@color/reader_button" />
+
+            <ImageButton
+                android:id="@+id/auto_stop"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/sharing_stop"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_stop"
+                app:tint="@color/reader_button" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- The seek bar's preview strip, placed just above the bottom bar. -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/seek_panel"

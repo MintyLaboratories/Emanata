@@ -382,8 +382,31 @@ class ViewerActivityKeepsPlaceTest {
         viewer.settle()
         // The page after it lies partly above the screen, the next one whole on it.
         assertEquals(listOf(page + 1, page + 2), viewer.placed().filterValues { (top, height) -> top + height > 0 && top < list.height }.keys.take(2))
-        assertEquals("${page + 3} / 13", viewer.indicator())
-        assertEquals(page + 2, viewer.findViewById<SeekBar>(R.id.viewer_seek).progress)
+        // Which of them depends on which loaded first.
+        val read = viewer.findViewById<SeekBar>(R.id.viewer_seek).progress
+        assertTrue("page $read is read, page $page left the screen", read in page + 1..page + 2)
+        assertEquals("${read + 1} / 13", viewer.indicator())
+    }
+
+    @Test
+    fun aStripEndingOnTheScreenAsItsLastPagesLoadShorterIsReadToItsEnd() {
+        strips()
+        prefs.preload = 0
+        val file = book("a.cbz", listOf(150, 150, 150, 70, 115))
+        val viewer = launch(file)
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val list = viewer.strip()
+        // The fourth page, laid out 480 px tall, starts above the screen, and is 224 px once loaded.
+        while (list.getChildAt(0).let { list.getChildAdapterPosition(it) < 3 || it.top > -130 }) list.scrollBy(0, 20)
+        assertEquals("4 / 5", viewer.indicator())
+        assertFalse(library.isRead(bookId(file)))
+        slow.release()
+        viewer.settle()
+        assertFalse(list.canScrollVertically(1))
+        assertTrue("page 4 still shows", list.getChildAt(0).let { list.getChildAdapterPosition(it) == 3 && it.bottom > 0 })
+        assertEquals("5 / 5", viewer.indicator())
+        assertTrue(library.isRead(bookId(file)))
     }
 
     @Test

@@ -682,6 +682,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** True while the end card shows before a strip's end, as its last page was turned past ([handleAdvance]). */
     private var endAsked = false
+
+    /** True once the strip was scrolled down last, and no page was gone to since: laid out to end there, it is read to its end. */
+    private var scrolledDown = false
     private var markedRead = false
 
     /** Whether the open comic and its folder are favorites, read once per file for the menu. */
@@ -822,6 +825,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (mode == MODE_PAGED) return
                 val lm = rv.layoutManager as? LinearLayoutManager ?: return
+                if (dy != 0) scrolledDown = dy > 0
                 followStrip(lm, dy)
             }
         })
@@ -3349,6 +3353,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Cropped or not, a strip's pages are about as tall: until they load, they keep the place in it.
         val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() }?.shownOf(src, places = shownCrop == cropOn())
         val place = stripPlace()
+        scrolledDown = false
         val part = if (pager.adapter == null) null else layout.parts(currentItem, src.pageCount).filterNotNull().singleOrNull()
         if (pairedPage >= 0) currentIndex = pairedPage
         else if (part != null && currentItem > pageToItem(currentIndex)) secondHalfOf = currentIndex
@@ -3792,7 +3797,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** Counts the page the strip shows as the one read once it scrolled by [dy], or was laid out anew (0): in the next book, that one is rolled into. */
     private fun followStrip(lm: LinearLayoutManager, dy: Int) {
-        val pos = if (dy == 0 && readShows(lm)) listItem() else itemRead(lm, down = dy > 0)
+        val ended = scrolledDown && !vertical.canScrollVertically(1)
+        val pos = if (dy == 0 && !ended && readShows(lm)) listItem() else itemRead(lm, down = dy > 0 || ended)
         // The chapter behind the reader was appended to this strip, so the
         // pages on screen already belong to it: rolling over is bookkeeping.
         // RecyclerView warns against trimming items from inside a scroll
@@ -3907,6 +3913,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * down to it would show its end; one in view no further than it takes to show it.
      */
     private fun showInStrip(position: Int) {
+        scrolledDown = false
         val lm = vertical.layoutManager as LinearLayoutManager
         val a = adapter ?: return
         if (lm.findViewByPosition(position) != null) return a.bringIn(position)

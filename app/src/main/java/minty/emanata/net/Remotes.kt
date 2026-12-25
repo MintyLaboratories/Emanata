@@ -10,6 +10,7 @@ import kotlinx.coroutines.asContextElement
 import minty.emanata.catalog.CatalogFs
 import minty.emanata.catalog.Catalogs
 import minty.emanata.data.BookId
+import minty.emanata.reader.BitmapUtils
 import minty.emanata.util.Timing
 import java.io.File
 import java.io.FilterInputStream
@@ -586,8 +587,12 @@ object Remotes {
     /** False when the file at [path] can be read only front to back ([RemoteFs.seekable]). */
     fun seekable(path: String): Boolean = call(path) { it.seekable(relOf(path)) }
 
-    /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. */
-    fun inputStream(path: String): InputStream = RemoteInputStream(open(path))
+    /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. One whose length is not told comes as [stream]. */
+    fun inputStream(path: String): InputStream = try {
+        RemoteInputStream(open(path))
+    } catch (e: LengthUnknown) {
+        stream(path)
+    }
 
     /**
      * Opens the file at [path] as a stream read to its end, as a copy reads it: in growing
@@ -617,8 +622,12 @@ object Remotes {
         }
     }
 
-    /** The whole file at [path], asked for at once ([RemoteInput.readFully]); for small files such as loose images. */
-    fun readBytes(path: String): ByteArray = open(path).use { input ->
+    /** The whole file at [path], asked for at once ([RemoteInput.readFully]), or as it comes ([stream]) when its length is not told; for small files such as loose images. */
+    fun readBytes(path: String): ByteArray = try {
+        open(path)
+    } catch (e: LengthUnknown) {
+        return stream(path).use { BitmapUtils.readCapped(it) }
+    }.use { input ->
         require(input.length <= Int.MAX_VALUE - 8) { "Too large: $path" }
         val bytes = ByteArray(input.length.toInt())
         var n = 0

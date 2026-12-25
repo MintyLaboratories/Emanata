@@ -250,6 +250,9 @@ class DocFsTest {
         val file = Remotes.file("/net/d1/Series/001.cbz") as RemoteFile
         assertFalse(Remotes.seekable(file.path))
         assertArrayEquals(book, RemoteCache.fetch(file, tmp.newFolder("cache")).readBytes())
+        // As loose images are read for their thumbnails and sizes.
+        assertArrayEquals(book, Remotes.readBytes(file.path))
+        assertArrayEquals(book.copyOf(10), Remotes.inputStream(file.path).use { it.readNBytes(10) })
         assertFalse(Remotes.unreachable("d1"))
     }
 

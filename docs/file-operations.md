@@ -296,7 +296,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 **Compact** (lossless compaction) rebuilds the selected books as flat `.cbz` files of stored entries in natural order, every page as small as it gets without changing a pixel.
 
-- It works on archives on the device.
+- It works on archives on the device and [on shares](#books-on-shares).
 - Several books are one operation, one book at a time.
 - A book holding other archives is left alone.
 
@@ -905,6 +905,8 @@ Each book opened keeps a likeness:
 | Otherwise | Its page names without extensions, page count and file name without extension |
 
 ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no value for, so the copy it moved into still matches.
+
+Kept of it are a hash, the page names and the file name.
 
 - A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over. It warns that the two may only share their name when the other book is still there, or when that can't be checked: without access to storage, or with its card or drive not there. Shares aren't asked.
 - What is kept by page follows the page of the same name, else of the same place.

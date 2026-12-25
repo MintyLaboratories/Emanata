@@ -59,7 +59,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
   - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.
   - A change applies at once. A book already open takes it when opened again.
-- **Language:** the system's, or one of [those the app is translated into](translating.md): English (Simplified, en-US, or Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. An asterisk marks a machine translation; a line under the setting and its list says so. From Android 13 the system's settings offer the same choice, Pirate aside.
+- **Language:** the system's, or one of [those the app is translated into](translating.md): English (Simplified, en-US, or Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. All but the English ones are machine translations; an asterisk, explained under the setting and its list, marks them, Polish aside. From Android 13 the system's settings offer the same choice, Pirate aside.
 - **[Keep it simple](#keep-it-simple)** (on).
 - **Archive filename charset** (advanced): Auto (default), UTF-8, CP437, Windows-1252, Windows-1251, CP949, Shift_JIS, GBK or Big5. An open book stays on its page when the new names reorder its pages.
 
@@ -499,7 +499,7 @@ Each asks first. All but Clear cache are advanced. Clear library data, Clear all
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Thumbnails, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
+| **Clear cache** | Thumbnails, page previews, processed pages, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. The books listed in online catalogs stay until the catalog is removed. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
 | **Clear all history** | History, with the page each book was left on | |

@@ -101,7 +101,7 @@ SMB with a blank user tries, in order: anonymous, then the user "Guest", then an
 
 WebDAV notes:
 
-- Tested with rclone; other servers are untested.
+- Tested with Apache (mod_dav), nginx (with its dav-ext module) and rclone; other servers are untested.
 - An answer with a document type (`<!DOCTYPE`) counts as unreadable.
 - Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. The form then warns that comics cross the network unencrypted or, with a password, that anyone on the same network can read it.
 

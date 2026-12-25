@@ -2,7 +2,7 @@
 
 Every text is in [`app/src/main/res/values/strings.xml`](../app/src/main/res/values/strings.xml) and [`strings_color_picker.xml`](../app/src/main/res/values/strings_color_picker.xml), in American English. A language is a folder beside it, `values-<language>`, with the same two files.
 
-Only finished languages are listed in the app: English, English (Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. An asterisk marks a machine translation: corrections are welcome.
+Only finished languages are listed in the app: English, English (Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. All but the two English ones were translated by machine; an asterisk marks these, Polish aside. Corrections are welcome.
 
 ## Correcting or adding texts
 

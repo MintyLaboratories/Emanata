@@ -24,7 +24,7 @@ Which picks a book goes by (`AiChain.forBook`):
 
 ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.
 
-Models are downloaded on demand or imported by the user. None is bundled; the built-in filters are code.
+Models are downloaded on demand or imported by the user. None is bundled; the built-in filters are code. The catalog's ncnn models and shader chains are neural networks, the built-in filters are not.
 
 ## In the reader
 

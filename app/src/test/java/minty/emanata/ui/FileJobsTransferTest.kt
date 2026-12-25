@@ -684,8 +684,35 @@ internal class FileJobsTransferTest : ShareJobsCase() {
             Remotes.retry("s1")
             val copy = shelf + (if (series) "/Series" else "") + "/01.cbz"
             assertKeptFor(id, copy)
-            assertEquals("read once the share tells of it", null, BookIds.known(Remotes.file(copy)))
+            if (forGood) assertEquals("read once the share tells of it", null, BookIds.known(Remotes.file(copy)))
             assertEquals(id, idOf(copy))
+        }
+    }
+
+    /** Its favorite would open the other book. */
+    @Test
+    fun aBookReplacedJustBeforeItsShareGoesIsForgotten() {
+        for (move in listOf(false, true)) for (forGood in listOf(false, true)) {
+            // Moved, its original is gone: nothing tells what came in the other's place.
+            if (move && forGood) continue
+            fresh()
+            BookIds.clear()
+            val old = keep(write(folder("Shelf", true), "01.cbz", 2))
+            val new = write(folder("Here", false), "01.cbz", 1)
+            val id = keep(new)
+            var left = false
+            fake.step = { what, done ->
+                if (done && what.startsWith("delete Shelf/.01.cbz")) left = true
+                else if (left && !done && what.startsWith("stat Shelf/")) {
+                    left = false
+                    fake.offline = forGood
+                    throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+                }
+            }
+            paste(new, "/net/s1/Shelf", move, replace = true)
+            assertFalse("the share told of the copy", left)
+            assertForgotten(old)
+            assertKeptFor(id, if (move) "/net/s1/Shelf/01.cbz" else new)
         }
     }
 

@@ -167,6 +167,10 @@ object BookIds {
     @Throws(IOException::class)
     fun peek(file: File): BookId = BookIdBytes.idOf(bytesOf(file, file.lastModified()), hash())
 
+    /** True when share file [file] is book [id], read now ([peek]); then remembered for it as it is now ([RemoteFile.stat]). Blocking. */
+    @Throws(IOException::class)
+    fun isNow(file: RemoteFile, id: BookId): Boolean = (peek(file) == id).also { same -> if (same) file.stat()?.let { kept(file.path, it.size, it.modified, id) } }
+
     /** The ID of catalog book [file] as its catalog tells it ([Remotes.identity]): its file's own once a copy told, else one standing for it; null when it tells none. */
     private fun byCatalog(file: RemoteFile): BookId? = Remotes.identity(file.path)?.let { parseKey(it) ?: ofIdentity(it) }
 

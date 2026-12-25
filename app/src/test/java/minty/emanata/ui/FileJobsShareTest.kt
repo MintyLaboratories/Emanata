@@ -46,6 +46,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -229,6 +230,32 @@ internal class FileJobsShareTest : ShareJobsCase() {
         val id = BookIds.of(File(output, "${OutputLocation.FOLDER}/Book.cbz"))
         assertTrue(library.isFavorite(id))
         assertEquals(1, library.historyFor(id)!!.page)
+    }
+
+    /** Its folder never listed since. */
+    @Test
+    fun aNewFileWhoseDataFollowsAfterAStopIsKnownOnceCopied() {
+        var at = 0
+        var placed = 0
+        do {
+            fresh()
+            BookIds.clear()
+            val path = book("Book.cbz")
+            keep(path)
+            val stopped = stoppedAt(at++, done = true) { run(path) }
+            listed()
+            if (!on("Book (compacted).cbz").exists()) continue
+            placed++
+            val id = BookIds.peek(on("Book (compacted).cbz"))
+            assertTrue("stopped at $at", library.isFavorite(id))
+            File(share, "Other").mkdirs()
+            val item = FileClipboard.Item("$SHELF/Book (compacted).cbz", false)
+            assertTrue(jobs.transfer(FileClipboard.Clip(listOf(item), move = false), "/net/s1/Other", listOf(FileJobs.Plan(item, "Copy.cbz")), Heard()) is FileWork.Outcome.Done)
+            assertTrue(jobs.delete(listOf(item), jobs.look(listOf(item.path)), Heard()) is FileWork.Outcome.Done)
+            assertTrue("stopped at $at", library.isFavorite(id))
+            assertEquals("/net/s1/Other/Copy.cbz", library.historyFor(id)!!.path)
+        } while (stopped)
+        assertTrue("in place at $placed stops", placed > 1)
     }
 
     /** The first new file is not known by its share's answer, lost just then. */

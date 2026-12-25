@@ -2155,6 +2155,7 @@ internal class FileJobs(
             val removed = e.removed && !(isThere(e.book) ?: return)
             if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, embedded = e.embedded)
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
+            known(e.target)
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
             putAt(e.target)
         }
@@ -2230,7 +2231,7 @@ internal class FileJobs(
             null
         } else {
             val file = Remotes.file(e.target) as RemoteFile
-            file.fresh() != null && BookIds.peek(file) == e.new
+            file.fresh() != null && BookIds.isNow(file, e.new)
         }
     } catch (x: IOException) {
         null

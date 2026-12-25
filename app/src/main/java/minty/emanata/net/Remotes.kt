@@ -325,18 +325,19 @@ object Remotes {
      * The entries of the folder at [path], their stats remembered; names no file can
      * have (empty, `.`, `..`, or holding `/`, `\` or NUL) are left out. Throws when
      * the share fails, or gives nothing of a folder it can't list whole. [unread] hears the names left out,
-     * and those of entries the server tells nothing of, the folder's own for one without a name and for a
+     * and those of entries the server tells nothing of, or the folder's own ([itself]) for one without a name and for a
      * folder that did not come whole: with any, the listing does not tell what is gone ([listedAt]). Of a
      * folder that did not come whole, what was listed before is kept beside what came ([cachedList]).
      */
-    fun list(path: String, unread: ((name: String) -> Unit)? = null): List<RemoteFile> {
+    fun list(path: String, unread: ((name: String, itself: Boolean) -> Unit)? = null): List<RemoteFile> {
         val base = path.trimEnd('/')
         var whole = true
         var cut = false
         val leftOut = { name: String ->
             whole = false
             if (name == RemoteFs.ITSELF) cut = true
-            unread?.invoke(if (name.isEmpty() || name == RemoteFs.ITSELF) shownName(base) else name)
+            val itself = name.isEmpty() || name == RemoteFs.ITSELF
+            unread?.invoke(if (itself) shownName(base) else name, itself)
             Unit
         }
         val all = Timing.span("share list") { call(path) { fs -> asked { fs.list(relOf(path), leftOut) } } }

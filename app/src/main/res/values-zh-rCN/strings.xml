@@ -654,7 +654,7 @@
     <string name="file_bad_name">此共享不支持名称“%1$s”</string>
     <string name="file_bad_name_any">此共享不支持该名称</string>
     <string name="file_broken">“%1$s”已损坏</string>
-    <string name="file_not_read">无法读取“%1$s”</string>
+    <string name="file_not_read">无法读取 %1$s</string>
     <string name="file_not_made">无法创建“%1$s”</string>
     <string name="file_not_renamed">无法重命名“%1$s”</string>
     <string name="file_not_deleted">无法删除“%1$s”</string>
@@ -1101,6 +1101,10 @@
     </plurals>
     <string name="auto_speed_screens_part">%1$s 屏/分钟</string>
     <string name="auto_speed_value">%1$s · 每页 %2$s</string>
+    <string name="auto_play">播放</string>
+    <string name="auto_pause">暂停</string>
+    <string name="auto_slower">减速</string>
+    <string name="auto_faster">加速</string>
     <string name="duration_seconds">%1$s 秒</string>
     <string name="duration_minutes">%1$d 分钟</string>
     <string name="duration_minutes_seconds">%1$d 分 %2$d 秒</string>

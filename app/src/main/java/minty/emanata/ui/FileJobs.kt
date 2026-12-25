@@ -420,6 +420,8 @@ internal class FileJobs(
      * what a move failed at or never reached is picked up again ([giveBack]). An item that may
      * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]), as does
      * one that would take away a book open in the reader; one opened only as it is copied is waited for.
+     * A folder copied without all it holds counts as done, what it lacks being told ([Transfer.Result.missing]),
+     * but its original is kept from a delete waiting behind the copy ([WaitingDeletes]).
      */
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
@@ -430,8 +432,9 @@ internal class FileJobs(
         var first: String? = null
         var sourceLeft = false
         val changed = ArrayList<String>()
+        val missing = ArrayList<String>()
         val gone = ArrayList<String>()
-        // Sources not pasted (yet).
+        // Sources not pasted (yet), or not whole.
         val unsettled = plans.map { it.item.path }.toHashSet()
         val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.pasting(plans.drop(first).map { it.item.path }, targetDir) }
         val down = Down()
@@ -447,9 +450,9 @@ internal class FileJobs(
                 }
             }
             return when (outcome) {
-                is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
-                is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
-                is FileWork.Outcome.Failed -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
+                is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed, missing = missing)
+                is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed, missing = missing)
+                is FileWork.Outcome.Failed -> outcome.copy(sourceLeft = sourceLeft, changed = changed, missing = missing)
             }
         }
         for ((i, planned) in plans.withIndex()) {
@@ -497,7 +500,8 @@ internal class FileJobs(
                 continue
             }
             done++
-            unsettled -= source
+            missing += result.missing
+            if (result.missing.isEmpty()) unsettled -= source
             // What is kept is for the files as they were copied: it goes along unless some of those are still at the source.
             val follows = move && !result.undeleted
             val left = source.takeIf { !follows }

@@ -2,6 +2,7 @@ package minty.emanata.reader
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -14,6 +15,30 @@ class AutoScrollTest {
         assertEquals(3, speeds.count { it < 1f })
         assertEquals(45f, speeds.last(), 0f)
         assertTrue(speeds.any { it == AutoScroll.DEFAULT })
+    }
+
+    @Test
+    fun aStepGoesToTheNextSpeedOfferedAndNoneIsPastTheEnds() {
+        assertEquals(4f, AutoScroll.step(3f, 1))
+        assertEquals(0.75f, AutoScroll.step(1f, -1))
+        assertNull(AutoScroll.step(AutoScroll.SPEEDS.first(), -1))
+        assertNull(AutoScroll.step(AutoScroll.SPEEDS.last(), 1))
+    }
+
+    @Test
+    fun timeStoodStillAddsUpOverPausesAndIsTakenOnce() {
+        val idle = AutoScrollIdle()
+        assertEquals(0L, idle.take(100))
+        idle.set(true, 100)
+        // Said again, as by a second hold: the pause goes on.
+        idle.set(true, 150)
+        idle.set(false, 300)
+        idle.set(false, 400)
+        idle.set(true, 500)
+        assertEquals(300L, idle.take(600))
+        idle.set(false, 1_000)
+        assertEquals(400L, idle.take(5_000))
+        assertEquals(0L, idle.take(6_000))
     }
 
     @Test

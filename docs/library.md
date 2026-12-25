@@ -11,6 +11,8 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 - There are tabs for **Browse**, **Favorites**, **History** and **Bookmarks**.
 - Each tab keeps its own view. Menu → View changes the current tab; Settings → Library has one entry per tab.
 - Browse and Favorites start as grids, History and Bookmarks as lists.
+- Each tab comes back where you left it, while the app runs. The row at the top stays there when the list changed meanwhile; a list left at its top opens at its top.
+- Another folder, and a list sorted, filtered or searched, starts at its top.
 
 ### Toolbar buttons
 
@@ -58,7 +60,7 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 - Items without a value sort last.
 - **Folders first** is on by default.
 - Browse and Favorites start by name, History and Bookmarks by last access (adding a bookmark counts).
-- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on), else the detected one, else the default. The filter reads it the same way.
+- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on; one kept Continuous reads top to bottom), else the detected one, else the default. The filter reads it the same way.
 
 Values found in the background:
 

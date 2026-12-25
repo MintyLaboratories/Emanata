@@ -144,6 +144,14 @@ internal class FileWorld(val base: File) {
     @Volatile
     var full = false
 
+    /** An item its share lists without telling what it is, by path. */
+    @Volatile
+    var untold: String? = null
+
+    /** Told the path of each file of a share once its first part was read; it is then read in two. */
+    @Volatile
+    var halfRead: ((path: String) -> Unit)? = null
+
     fun placeOf(path: String): Place? = places.firstOrNull { Transfer.isWithin(path, it.path) }
 
     fun fileAt(path: String): File = placeOf(path)!!.let { File(it.dir, path.substring(it.path.length).trim('/', File.separatorChar)) }
@@ -183,7 +191,7 @@ internal class FileWorld(val base: File) {
 
         override fun list(path: String): List<Node> = step("list $path") { DeviceSpace.list(path) }
 
-        override fun listWhole(path: String): List<Node> = list(path)
+        override fun listWhole(path: String, missing: ((name: String) -> Unit)?): List<Node> = list(path)
 
         override fun mkdir(path: String) = step("mkdir $path") { if (full) throw IOException(NO_ROOM) else DeviceSpace.mkdir(path) }
 
@@ -236,11 +244,19 @@ internal class FileWorld(val base: File) {
             }
         }
 
-        override fun list(path: String): List<RemoteStat> = step("list $path") { inner.list(path) }
+        private fun appPath(path: String) = "/net/$id/$path"
 
-        override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> = step("list $path") { inner.list(path, unread) }
+        private fun List<RemoteStat>.told(path: String, unread: (name: String) -> Unit = {}): List<RemoteStat> =
+            if (untold == null) this else filter { s -> (appPath(if (path.isEmpty()) s.name else "$path/${s.name}") != untold).also { if (!it) unread(s.name) } }
 
-        override fun stat(path: String): RemoteStat? = step("stat $path") { inner.stat(path) }
+        override fun list(path: String): List<RemoteStat> = step("list $path") { inner.list(path).told(path) }
+
+        override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> = step("list $path") { inner.list(path, unread).told(path, unread) }
+
+        override fun stat(path: String): RemoteStat? = step("stat $path") {
+            if (appPath(path) == untold) throw RemoteException(RemoteException.Reason.UNREACHABLE, "untold", oneFile = true)
+            inner.stat(path)
+        }
 
         override fun isLink(path: String): Boolean = step("stat $path") { inner.isLink(path) }
 
@@ -249,23 +265,26 @@ internal class FileWorld(val base: File) {
         override fun open(path: String): RemoteInput {
             var opened: RemoteInput? = null
             return try {
-                step("open $path") { inner.open(path).also { opened = it }.let(::heardAs) }
+                step("open $path") { inner.open(path).also { opened = it }.let { heardAs(it, appPath(path)) } }
             } catch (e: Throwable) {
                 opened?.close()
                 throw e
             }
         }
 
-        /** [input], failing once the share is lost. */
-        private fun heardAs(input: RemoteInput): RemoteInput = object : RemoteInput by input {
+        /** [input], open at [path], failing once the share is lost. */
+        private fun heardAs(input: RemoteInput, path: String): RemoteInput = object : RemoteInput by input {
             override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
                 reach()
-                return input.read(position, buffer, offset, count)
+                val told = halfRead?.takeIf { position == 0L && count > HALF } ?: return input.read(position, buffer, offset, count)
+                return input.read(position, buffer, offset, HALF).also { told(path) }
             }
 
             override fun readFully(position: Long, buffer: ByteArray, offset: Int, count: Int, heard: () -> Unit): Int {
                 reach()
-                return input.readFully(position, buffer, offset, count, heard)
+                if (halfRead == null || position != 0L || count <= HALF) return input.readFully(position, buffer, offset, count, heard)
+                val first = read(position, buffer, offset, count)
+                return if (first < 0) first else first + maxOf(0, input.readFully(first.toLong(), buffer, offset + first, count - first, heard))
             }
         }
 

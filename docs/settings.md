@@ -76,6 +76,8 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **Auto next chapter** (on): the next chapter opens when one ends.
 - **Previous chapter on repeated back** (advanced): 2 (default) or 3 backs on a first page open the previous chapter, or none do.
 - **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none; advanced), and **Page gap** (0).
+  - Direction and page flow change together: Continuous sets Top to bottom, Paged brings the direction from before back, and Left to right or Right to left sets Paged.
+  - With Continuous as the default, a book whose own data or detection says left or right still opens paged.
 - **Detect reading direction** (advanced, on): [how](reader.md#detect-reading-direction).
 - **Hide scanner tag pages** (advanced, off) at a book's end.
 - **Auto-crop margins** (off).
@@ -506,7 +508,7 @@ Each asks first. All but Clear cache are advanced. Clear library data, Clear all
 | **Clear all bookmarks** | Every bookmark in every book | |
 | **Reset all settings** | Settings | Books' own adjustments, reading progress and your own themes stay. |
 
-"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
+"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, tall-page answers, and which pages a downloaded copy lacks.
 
 ## About
 

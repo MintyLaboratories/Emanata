@@ -195,6 +195,13 @@ class DirectionOffersTest {
     }
 
     @Test
+    fun aDirectionOnlyContinuousTurnedIsNotOffered() {
+        val book = book("Book.cbz")
+        library.setBookLayout(book, FolderLayout.Direction("ltr").withMode("continuous"))
+        assertNull(due(book))
+    }
+
+    @Test
     fun severalBooksAreOfferedTogether() {
         val books = listOf("A.cbz", "B.cbz").map(::book)
         val list = launch()

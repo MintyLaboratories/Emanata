@@ -654,7 +654,7 @@
     <string name="file_bad_name">공유 폴더에서 사용할 수 없는 이름입니다: %1$s</string>
     <string name="file_bad_name_any">공유 폴더에서 사용할 수 없는 이름입니다</string>
     <string name="file_broken">“%1$s” 파일이 손상되었습니다</string>
-    <string name="file_not_read">“%1$s” 항목을 읽지 못했습니다</string>
+    <string name="file_not_read">%1$s 항목을 읽지 못했습니다</string>
     <string name="file_not_made">“%1$s” 항목을 만들지 못했습니다</string>
     <string name="file_not_renamed">“%1$s” 항목의 이름을 변경하지 못했습니다</string>
     <string name="file_not_deleted">“%1$s” 항목을 삭제하지 못했습니다</string>
@@ -1101,6 +1101,10 @@
     </plurals>
     <string name="auto_speed_screens_part">분당 %1$s화면</string>
     <string name="auto_speed_value">%1$s · 페이지당 %2$s</string>
+    <string name="auto_play">재생</string>
+    <string name="auto_pause">일시중지</string>
+    <string name="auto_slower">더 느리게</string>
+    <string name="auto_faster">더 빠르게</string>
     <string name="duration_seconds">%1$s초</string>
     <string name="duration_minutes">%1$d분</string>
     <string name="duration_minutes_seconds">%1$d분 %2$d초</string>

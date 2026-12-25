@@ -95,7 +95,7 @@ class ListActivityStartupResumeTest {
         answer(dialog, yes = true)
         val started = controller.opened()
         assertEquals(book.absolutePath, started.getStringExtra(ViewerActivity.EXTRA_PATH))
-        assertEquals(4, started.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+        assertEquals(ViewerActivity.LEFT_PAGE, started.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
         assertEquals(ResumeMode.ASK, prefs.startupResume)
     }
 
@@ -107,7 +107,7 @@ class ListActivityStartupResumeTest {
         val dialog = offered()!!
         assertEquals(book.name + "\n" + context.getString(R.string.resume_progress, 4, 7, 57), dialog.findViewById<TextView>(R.id.dialog_message)!!.text.toString())
         answer(dialog, yes = true)
-        assertEquals(3, controller.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+        assertEquals(ViewerActivity.LEFT_PAGE, controller.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
     }
 
     @Test
@@ -195,8 +195,8 @@ class ListActivityStartupResumeTest {
         val message = offered()!!.findViewById<TextView>(R.id.dialog_message)!!.text.toString()
         assertEquals(book.name + "\n" + context.getString(R.string.resume_progress, 1, 10, 10), message)
         answer(offered()!!, yes = true)
-        assertEquals(0, asked.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+        assertEquals(ViewerActivity.LEFT_PAGE, asked.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
         prefs.startupResume = ResumeMode.YES
-        assertEquals(0, start().opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+        assertEquals(ViewerActivity.LEFT_PAGE, start().opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
     }
 }

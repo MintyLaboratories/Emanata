@@ -953,7 +953,7 @@
     <string name="file_bad_name_any">The share can\'t hold that name</string>
     <!-- %1$s: a page or other file inside a book. -->
     <string name="file_broken">%1$s is damaged</string>
-    <!-- %1$s: a file or folder. No reason is known, here and in the three below. -->
+    <!-- %1$s: a file or folder; also several, as a list, for file_not_read, so without quotation marks there. No reason is known, here and in the three below. -->
     <string name="file_not_read">%1$s couldn\'t be read</string>
     <string name="file_not_made">%1$s couldn\'t be made</string>
     <string name="file_not_renamed">%1$s couldn\'t be renamed</string>
@@ -1633,6 +1633,11 @@
     <string name="auto_speed_screens_part">%1$s screens/min</string>
     <!-- %1$s: "3 screens/min"; %2$s: the time a page takes, as "20 s". -->
     <string name="auto_speed_value">%1$s · %2$s a page</string>
+    <!-- Buttons with icons alone, as a music player's, for auto-scroll: read out by a screen reader, and shown when held. -->
+    <string name="auto_play">Play</string>
+    <string name="auto_pause">Pause</string>
+    <string name="auto_slower">Slower</string>
+    <string name="auto_faster">Faster</string>
     <!-- %1$s s, %1$d min, and %1$d min %2$d s: seconds and minutes, shortened. -->
     <string name="duration_seconds">%1$s s</string>
     <string name="duration_minutes">%1$d min</string>

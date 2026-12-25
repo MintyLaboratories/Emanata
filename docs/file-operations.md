@@ -269,10 +269,13 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   2. It checks each file's size and reads it back to compare its CRC-32. A file that changed at its source while it was read fails the move; the original stays.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
 - A folder copied to the device keeps its date, as its files do.
-- A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
+- A plain copy checks each file's size, and fails when the file changed while it was copied, also when the server copies it itself. Files under 8 MB in a share's folder are checked together, by listing the folder once more after they are copied; other files one by one. Where a server tells no times, only a changed size tells. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. Files a Windows server deduplicated, compressed or moved to slower storage or a cloud are no links. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
-- A folder is not copied or moved off a WebDAV share when the server lists something in it but tells nothing of it, as of a file it can't read, or cuts the listing short. The same goes for a folder from another app that did not come whole, holds two items of one name, or one without a name. The message names it, and nothing is copied. Pack leaves such a folder alone too.
+- A WebDAV server may list something in a folder but tell nothing of it, as of a file it can't read. So may another app, or it gives two items one name.
+  - Copy copies the rest, and the message names what is missing: "Copied; the others failed: 002.cbz couldn't be read". A Delete queued behind the copy leaves the original.
+  - Move, Pack and a Copy that would replace another folder refuse the folder. The message names the item, and nothing is copied. So does a Copy with nothing else to copy.
+- A folder whose listing was cut short, or holds an item without a name, is refused by all of them: nobody can say what is missing.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
 - The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
@@ -657,7 +660,7 @@ What goes in, unreviewed:
 - Seam checks the file holds stay where the app knows none.
 
 **Review…** opens the Embed dialog on top, a book at a time:
-- The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
+- The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out. Where Continuous turned it to top to bottom, it is the one from before.
 - The thumbnail you chose and your spread choices, each with a switch.
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
 - **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).

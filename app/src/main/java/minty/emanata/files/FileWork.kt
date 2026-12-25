@@ -107,6 +107,9 @@ object FileWork {
         /** The names of files that changed at their source once a move copied them: their new versions were left there. */
         abstract val changed: List<String>
 
+        /** The names of items copied folders lack, as their share did not tell what they are. */
+        abstract val missing: List<String>
+
         /** What the books rebuilt came to, if any were. */
         val rebuilt: Summary?
             get() = when (this) {
@@ -124,7 +127,8 @@ object FileWork {
             override val gone: List<String> = emptyList(),
             val count: Int = 1,
             val summary: Summary? = null,
-            override val changed: List<String> = emptyList()
+            override val changed: List<String> = emptyList(),
+            override val missing: List<String> = emptyList()
         ) : Outcome()
 
         /**
@@ -138,7 +142,8 @@ object FileWork {
             val summary: Summary? = null,
             val givenBack: Int = 0,
             override val sourceLeft: Boolean = false,
-            override val changed: List<String> = emptyList()
+            override val changed: List<String> = emptyList(),
+            override val missing: List<String> = emptyList()
         ) : Outcome()
 
         /**
@@ -152,7 +157,8 @@ object FileWork {
             override val gone: List<String> = emptyList(),
             val summary: Summary? = null,
             override val sourceLeft: Boolean = false,
-            override val changed: List<String> = emptyList()
+            override val changed: List<String> = emptyList(),
+            override val missing: List<String> = emptyList()
         ) : Outcome()
 
         companion object {

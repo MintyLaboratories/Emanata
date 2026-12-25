@@ -201,11 +201,36 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** The Theme row shows the preset and appearance as left on the Theme screen; the Font row the font in effect. */
+    /**
+     * Continuous reads top to bottom, so the default page flow and direction change together, as
+     * in the reader ([Prefs.pageMode]): picking one shows what became of the other.
+     */
+    private fun setUpFlow(prefs: Prefs) {
+        val flow = findPreference<ListPreference>("pref_page_mode") ?: return
+        val direction = findPreference<ListPreference>("pref_reading_dir") ?: return
+        flow.setOnPreferenceChangeListener { _, value ->
+            prefs.pageMode = value as String
+            direction.value = prefs.readingDir
+            true
+        }
+        direction.setOnPreferenceChangeListener { _, value ->
+            prefs.readingDir = value as String
+            flow.value = prefs.pageMode
+            true
+        }
+    }
+
+    /**
+     * The Theme row shows the preset and appearance as left on the Theme screen; the Font row the
+     * font in effect; the default page flow and direction what the reader made them since.
+     */
     override fun onResume() {
         super.onResume()
         findPreference<ThemePreference>(Prefs.KEY_THEME)?.refresh()
         findPreference<ListPreference>(Prefs.KEY_UI_FONT)?.value = UiFont.of(requireContext()).key
+        val prefs = Prefs(requireContext())
+        findPreference<ListPreference>("pref_page_mode")?.value = prefs.pageMode
+        findPreference<ListPreference>("pref_reading_dir")?.value = prefs.readingDir
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -578,6 +603,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             entryValues = CoverShape.entries.map { it.key }.toTypedArray()
             if (findIndexOfValue(value) < 0) value = CoverShape.of(value).key
         }
+
+        setUpFlow(prefs)
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
         findPreference<ListPreference>(Prefs.KEY_OUTPUT_LOCATION)?.let { setUpOutputLocation(it, prefs) }

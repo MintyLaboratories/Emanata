@@ -23,6 +23,8 @@ import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileNotStored
+import minty.emanata.util.CacheFiles
 import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
 import org.junit.Assert.assertEquals
@@ -306,6 +308,24 @@ class FileJobsRebuildTest {
         assertTrue(library.isFavorite(new))
         assertFalse(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** What the library has on storage, as the app would find it had it stopped now. */
+    private fun onStorage() = File(context.dataDir, "shared_prefs/library.xml").takeIf { it.isFile }?.readText().orEmpty()
+
+    /** The app may stop right after: its new file is in place, and nothing else tells of the data. */
+    @Test
+    fun dataThatCannotBeStoredIsHandedOverAgain() {
+        val book = sevenZip("Book.cb7", 2)
+        library.setFavorite(ref(book), true)
+        whileNotStored(context, "library") { rebuild(book) }
+        val now = bookId(File(tmp.root, "Book.cbz"))
+        assertEquals(now, jobs.handovers.entries().single().new)
+        assertFalse(now.hex in onStorage())
+        jobs.recover()
+        assertTrue(library.isFavorite(now))
+        assertTrue(jobs.handovers.entries().isEmpty())
+        assertTrue(now.hex in onStorage())
     }
 
     /** The new file is in place by then, so its data follows as it is opened. */

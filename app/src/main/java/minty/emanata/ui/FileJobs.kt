@@ -1339,7 +1339,7 @@ internal class FileJobs(
                 before()
                 follow(path, id, newId, target, removed, moves, pageCount, same, namesKept, embedded = embedded)
                 after()
-                handover?.let(handovers::remove)
+                handover?.let(::handedOver)
             } catch (e: Exception) {
                 // The new file is in place: its data follows at the next recovery.
                 handover?.let(handovers::release)
@@ -1849,8 +1849,11 @@ internal class FileJobs(
             handover?.let(handovers::release)
             throw e
         }
-        handover?.let(handovers::remove)
+        handover?.let(::handedOver)
     }
+
+    /** Lets go of [e], its data handed over, once that is on storage; where it cannot be, it follows again after the app was stopped. */
+    private fun handedOver(e: Handovers.Entry) = if (library.stored()) handovers.remove(e) else handovers.release(e)
 
     /** What embedding what [reviewed] says for book [id] at [path] makes of [file], that book or a copy of it, and what it then holds. */
     private fun embedPlan(embedder: InPlaceEmbed, file: File, path: String, id: BookId?, reviewed: Map<String, BookMetadata>): Pair<InPlaceEmbed.Plan, Handovers.Embedded?> {
@@ -2038,7 +2041,7 @@ internal class FileJobs(
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
         }
-        handovers.remove(e)
+        handedOver(e)
     }
 
     /**

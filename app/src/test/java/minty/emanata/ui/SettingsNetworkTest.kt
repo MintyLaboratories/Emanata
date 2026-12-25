@@ -85,7 +85,7 @@ class SettingsNetworkTest {
         )) {
             assertEquals(key, section, fragment.findPreference<Preference>(key)!!.parent)
         }
-        // The metered choices sit together, in this order; the old large-book switch is gone.
+        // The metered choices sit together, in this order; pref_metered_warn is stored only, not shown.
         val group = section as PreferenceGroup
         val keys = (0 until group.preferenceCount).map { group.getPreference(it).key }
         val metered = listOf(Prefs.KEY_METERED_USE, Prefs.KEY_METERED_SKIP, Prefs.KEY_METERED_START, Prefs.KEY_METERED_WARN_MB)

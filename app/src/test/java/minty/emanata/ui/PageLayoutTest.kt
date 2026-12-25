@@ -48,7 +48,6 @@ class PageLayoutTest {
 
     @Test
     fun spreadShowsPagesFromSecondHalf() {
-        // Pages from ceil(N/2) on used to be checked against the item count and drop out.
         assertArrayEquals(intArrayOf(6, 7), ltr.slots(3, 10))
         assertArrayEquals(intArrayOf(8, 9), ltr.slots(4, 10))
     }

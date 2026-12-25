@@ -7,9 +7,8 @@ object Hashes {
     private const val HEX_DIGITS = "0123456789abcdef"
 
     /**
-     * Lowercase hex of the first [bytes] bytes of [value]'s SHA-256 (UTF-8). Only a
-     * collision-resistant file name is needed, but SHA-256 keeps clear of weak hashes
-     * (Sonar S4790); the hex is built without a locale-sensitive formatter.
+     * Lowercase hex of the first [bytes] bytes of [value]'s SHA-256 (UTF-8), built without a
+     * locale-sensitive formatter.
      */
     fun sha256Hex(value: String, bytes: Int = 32): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))

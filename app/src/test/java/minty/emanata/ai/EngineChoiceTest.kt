@@ -76,9 +76,9 @@ class EngineChoiceTest {
 
     /**
      * The reference tablet's figures, ms a page: the GPU's figure against the
-     * CPU's timing (s1, s2 on the earlier rule; s4, and s5 for the compact model) and, for the
-     * one CPU pick, its trial pages. At 1.2x the light upscaler went to the CPU on its pages
-     * (712 against 438: 1.63x), and the compact model at s1/s2 on its timing (1.49-1.51x).
+     * CPU's timing (sessions s1, s2, s4 and s5) and, for the one CPU pick, its trial pages. The
+     * closest to the bar: the light upscaler on its pages (712 against 438: 1.63x), and the
+     * compact model at s1/s2 on its timing (1.49-1.51x).
      */
     @Test
     fun theRecordedModelsStayOnTheGpu() {

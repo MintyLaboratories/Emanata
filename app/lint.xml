@@ -14,9 +14,9 @@
     <!-- Off: style, or version notices that change with the network and the day. -->
     <!-- core-ktx idioms: style only, the platform calls are equivalent. -->
     <issue id="UseKtx" severity="ignore" />
-    <!-- Guesses from layouts alone: 12 of 16 were list items taken for window roots, their ripple backgrounds clear until pressed. -->
+    <!-- Guesses from layouts alone: list items are taken for window roots, though their ripple backgrounds are clear until pressed. -->
     <issue id="Overdraw" severity="ignore" />
-    <!-- Dependency and Gradle versions are chosen and pinned by hand (toolchain lanes). -->
+    <!-- Dependency and Gradle versions are chosen and pinned by hand. -->
     <issue id="NewerVersionAvailable" severity="ignore" />
     <issue id="GradleDependency" severity="ignore" />
     <issue id="AndroidGradlePluginVersion" severity="ignore" />

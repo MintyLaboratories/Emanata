@@ -252,7 +252,7 @@ class ModelCatalogTest {
     @Test
     fun keepItSimpleHidesModelsOfSixteenSecondsAPageOrMore() {
         for (m in ModelCatalog.all) assertEquals(m.id, m.pageMs >= 16_000, m.slow)
-        // The catalog's times from 10 s (each model's catalog row): hidden at the old 10 s, all offered at 16 s.
+        // The catalog's times from 10 s (each model's catalog row): all below the bar, so all offered.
         val recorded = mapOf(
             "opencomic-ai-descreen-hard-fast-v3-256" to 15_400L, "realesr-animevideov3-x2" to 10_800L, "realesr-animevideov3-x3" to 11_100L,
             "realesr-animevideov3-x4" to 14_000L, "4x-lsdir-compact-c3" to 14_000L

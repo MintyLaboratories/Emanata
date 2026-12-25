@@ -6,6 +6,7 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -87,6 +88,16 @@ class LibraryHistoryTest {
         library.removeHistory(listOf(book(1).id))
         check("removed")
         assertEquals(listOf(5, 4, 3, 0).map { book(it).id }, library.history().map { it.id })
+    }
+
+    @Test
+    fun aBookAtTheFirstHalfOfItsLastPageIsNotAtItsEnd() {
+        library.addHistory(HistoryItem(book(1).path, "1.cbz", 19, 20, 1000, book(1).id, half = true))
+        assertEquals(library.history(), stored())
+        val item = library.historyFor(book(1).id)!!
+        assertFalse(item.atEnd)
+        assertEquals(19, item.place)
+        assertEquals(0, item.copy(half = false).place)
     }
 
     @Test

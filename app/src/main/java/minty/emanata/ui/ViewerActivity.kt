@@ -4123,10 +4123,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val atEnd = layout.isLastItem(shownItem(), src.pageCount)
         // Two pages shown together at the end count as its last ([HistoryItem.place]).
         val (page, count) = countedNow(src, book.id, if (atEnd) (src.pageCount - 1).coerceAtLeast(0) else currentIndex) ?: return
+        val half = !atEnd && layout.lastItemOf(currentIndex) > shownItem()
         // Left partway though marked read: it is being read again, and resumes there.
         val again = page > 0 && (!atEnd || page < count - 1) && library.isRead(book.id)
         library.addHistory(
-            HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again)
+            HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again, half)
         )
     }
 

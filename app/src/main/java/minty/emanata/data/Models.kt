@@ -62,7 +62,7 @@ data class BookRef(val id: BookId, val path: String)
 
 /**
  * Book [id], last seen at [path] (as [name]), read up to [page] of [total] at [time]; [again] when it
- * was marked read before and left partway since.
+ * was marked read before and left partway since, [half] when at the first half of [page], split in two.
  */
 data class HistoryItem(
     val path: String,
@@ -71,12 +71,13 @@ data class HistoryItem(
     val total: Int,
     val time: Long,
     val id: BookId,
-    val again: Boolean = false
+    val again: Boolean = false,
+    val half: Boolean = false
 ) {
     val ref: BookRef get() = BookRef(id, path)
 
-    /** True once its last page was reached. */
-    val atEnd: Boolean get() = total > 0 && page >= total - 1
+    /** True once its last page was reached, by its second half where split in two. */
+    val atEnd: Boolean get() = total > 0 && page >= total - 1 && !half
 
     /** The page to read on from: [page], or the first once the last was reached. */
     val place: Int get() = if (atEnd) 0 else page

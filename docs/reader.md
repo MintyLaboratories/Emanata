@@ -329,7 +329,7 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 
 - Ask offers *Resume* or *First page*, with the page number and percentage.
 - Ticking *Don't ask again* turns the answer into Yes or No.
-- Only a book with a saved position asks. A finished book opens at the first page, as does one left on its last page and marked unread to read again.
+- Only a book with a saved position asks. A finished book opens at the first page, as does one left on its last page and marked unread to read again. One left at the first half of a split last page opens there.
 - A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.
 - Chapters opened explicitly (history's Continue reading, bookmark, chapter drawer, next-chapter) never ask.
 - A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No.

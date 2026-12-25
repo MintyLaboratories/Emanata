@@ -393,7 +393,8 @@ class Library(context: Context) {
                     total = o.optInt("total"),
                     time = o.optLong("time"),
                     id = id,
-                    again = o.optBoolean("again")
+                    again = o.optBoolean("again"),
+                    half = o.optBoolean("half")
                 )
             )
         }
@@ -1353,7 +1354,8 @@ class Library(context: Context) {
         val rows = history.filter { it.id == id }
         if (rows.size > 1) {
             val page = rows.maxOf { it.page }
-            val one = rows[0].copy(page = page, time = rows.maxOf { it.time }, again = page < last && rows.any { it.again })
+            val half = rows.all { it.half || it.page < page }
+            val one = rows[0].copy(page = page, time = rows.maxOf { it.time }, again = (page < last || half) && rows.any { it.again }, half = half)
             writeHistory(history.mapNotNull { h -> if (h.id != id) h else one.takeIf { h === rows[0] } })
         }
         renumber(id, last, { it }) { true }
@@ -1672,6 +1674,7 @@ class Library(context: Context) {
                     .put("id", h.id.hex).put("name", h.name)
                     .put("page", h.page).put("total", h.total).put("time", h.time)
                     .apply { if (h.again) put("again", true) }
+                    .apply { if (h.half) put("half", true) }
             )
         }
         val text = arr.toString()

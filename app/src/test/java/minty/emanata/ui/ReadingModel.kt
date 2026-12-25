@@ -156,8 +156,7 @@ internal class ReadingModel(val case: ReadingCase) {
 
     /** Leaves the open book as [seen]. */
     fun leave(seen: Seen) {
-        // Its last page is its end, even left at the first half of it.
-        place[book] = if (seen.last || seen.read == shown().last()) END else seen.read
+        place[book] = if (seen.last) END else seen.read
         again[book] = !seen.last && finished[book] && seen.read != shown().first()
     }
 

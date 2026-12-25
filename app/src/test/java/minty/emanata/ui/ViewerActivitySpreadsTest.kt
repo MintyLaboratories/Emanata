@@ -148,6 +148,31 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun aBookLeftAtTheFirstHalfOfItsLastPageOpensThereAgain() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        prefs.resumeMode = ResumeMode.YES
+        val book = book(numbered(1, 6), setOf("Tale 001-006"))
+        fun open(turns: Int): String {
+            val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+            val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+            val viewer = controller.get()
+            idleUntil("the wide page split") { viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter?.itemCount == 7 }
+            viewer.sizesRead()
+            val opened = viewer.indicator()
+            repeat(turns) { viewer.next() }
+            controller.pause().stop().destroy()
+            return opened
+        }
+        assertEquals("1 / 7", open(5))
+        assertFalse(Library(context).isRead(bookId(book)))
+        assertEquals("6 / 7", open(1))
+        // Left at its second half, it starts over.
+        assertTrue(Library(context).isRead(bookId(book)))
+        assertEquals("1 / 7", open(0))
+    }
+
+    @Test
     fun theFirstPageStandsAloneEvenWhenWide() {
         prefs.twoPage = TwoPage.ON
         val names = (1..8).map { "Tale %02d".format(it) }

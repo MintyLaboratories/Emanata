@@ -933,7 +933,6 @@ class PageAdapter(
     }
 
     /** In paged reading, a [TurnFrame] holding [content] as the item; null otherwise. */
-
     private fun turnerOf(content: View): TurnFrame? {
         if (mode != Mode.PAGED) return null
         content.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -2506,17 +2505,17 @@ class PageAdapter(
     }
 
     /**
-     * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) that ends inside
-     * the list keeps its end where it is, so the pages below it, being read, stay put. One reached
-     * from the page before keeps its top, so none of it is skipped.
+     * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) keeps its end where
+     * it is, so the pages below it, being read, stay put; filling the list, it ends at the list's end, so it
+     * is still the one on screen. One reached from the page before keeps its top, so none of it is skipped.
      */
     private fun keepEnd(holder: PageHolder, height: Int) {
         val list = recycler ?: return
         val item = holder.itemView
         val position = holder.bindingAdapterPosition
         if (position == RecyclerView.NO_POSITION || !item.isAttachedToWindow || item.height == height) return
-        if (!holder.fromAbove || item.top >= 0 || item.bottom !in 1 until list.height) return
-        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom - height)
+        if (!holder.fromAbove || item.top >= 0 || item.bottom <= 0) return
+        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom.coerceAtMost(list.height) - height)
     }
 
     /** Gives [container] [height]; true when it had another. */

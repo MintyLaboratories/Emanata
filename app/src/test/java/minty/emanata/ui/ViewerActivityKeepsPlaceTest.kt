@@ -278,7 +278,6 @@ class ViewerActivityKeepsPlaceTest {
 
     // ---------------------------------------------------------------- pages loading, a new size
 
-
     /** Binds pages only as they come on screen, as when a scroll outruns the list's own prefetch. */
     private fun ViewerActivity.withoutPrefetch() = strip().run {
         setItemViewCacheSize(0)
@@ -335,6 +334,23 @@ class ViewerActivityKeepsPlaceTest {
         release()
         settle()
         assertEquals("page $page", top to 1280, placed()[page])
+    }
+
+    @Test
+    fun aPageScrolledUpIntoUntilItFillsTheScreenShowsItsEndOnceItLoadsShorter() {
+        strips()
+        // The first page is tall, so the others are laid out tall until they load.
+        val viewer = launch(book("a.cbz", listOf(400) + List(9) { 90 }), page = 8)
+        viewer.withoutPrefetch()
+        val slow = SlowPages(viewer.pageAdapter!!)
+        val strip = viewer.strip()
+        while (strip.childCount > 1 || strip.getChildAt(0).height < 1280) strip.scrollBy(0, -20)
+        val item = strip.getChildAt(0)
+        val page = strip.getChildAdapterPosition(item)
+        assertTrue("page $page fills the screen: ${item.top} to ${item.bottom}", item.top < 0 && item.bottom >= strip.height)
+        slow.release()
+        viewer.settle()
+        assertEquals("page $page", strip.height - 288 to 288, viewer.placed()[page])
     }
 
     @Test

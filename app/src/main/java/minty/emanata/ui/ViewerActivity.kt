@@ -1061,6 +1061,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return Triple(ignoreSeams, ownFirstAlone, spreadChoices) != was
     }
 
+    /** Turned to by its page or by a sheet or dialog over it, which takes the focus instead ([onWindowFocusChanged]). */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity) followLibrary()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Before, only the window turned to is resumed.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) followLibrary()
+    }
+
     override fun onStart() {
         super.onStart()
         sessionStart = SystemClock.elapsedRealtime()
@@ -5032,7 +5044,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             filterChips.firstOrNull { it.first == checked.firstOrNull() }?.let { setFilter(it.second) }
         }
         fun switch(id: Int, set: (Boolean) -> Unit) =
-            view.findViewById<MaterialSwitch>(id).setOnCheckedChangeListener { _, checked -> if (!syncingSheet) set(checked) }
+            view.findViewById<MaterialSwitch>(id).setOnCheckedChangeListener { _, checked ->
+                if (syncingSheet) return@setOnCheckedChangeListener
+                followLibrary()
+                set(checked)
+                syncSheet()
+            }
         switch(R.id.sheet_auto_crop) { setAutoCrop(it) }
         switch(R.id.sheet_first_alone) { setFirstAlone(it) }
         switch(R.id.sheet_ignore_seams) { setIgnoreSeams(it) }
@@ -5051,6 +5068,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         ) { value, done -> setBrightness(value, persist = done) }
         view.findViewById<Slider>(R.id.sheet_spacing).addOnChangeListener { _, value, fromUser ->
             if (!fromUser) return@addOnChangeListener
+            followLibrary()
             setSpacingDp(value.toInt())
             syncSheet()
         }
@@ -5068,6 +5086,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun <T> bindSegments(view: View, s: Segments<T>) {
         view.findViewById<MaterialButtonToggleGroup>(s.group).addOnButtonCheckedListener { _, id, checked ->
             if (!checked || syncingSheet) return@addOnButtonCheckedListener
+            // A tap may come before the window is told it was turned to: the choice adds to what is stored now.
+            followLibrary()
             s.buttons.firstOrNull { it.first == id }?.let { s.pick(it.second) }
             syncSheet()
         }

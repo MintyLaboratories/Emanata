@@ -6,6 +6,7 @@ import android.content.Intent
 import android.widget.SeekBar
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.button.MaterialButtonToggleGroup
 import minty.emanata.R
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
@@ -125,6 +126,26 @@ class ViewerActivityOtherWindowTest {
         first.turnTo()
         ReaderSheet(first.get()).tap(R.id.btn_dir_rtl)
         assertEquals(FolderLayout.Frozen(ReaderLayout(fit = "width", dir = "rtl"), dirChosen = true), library.folderLayout(book.parent!!))
+    }
+
+    @Test
+    fun aLayoutKeptElsewhereIsNotLostToAChoiceInASheetLeftOpen() {
+        val first = window()
+        val sheet = ReaderSheet(first.get())
+        library.setFolderLayout(book.parent!!, FolderLayout.Frozen(ReaderLayout(fit = "width")))
+        sheet.tap(R.id.btn_dir_rtl)
+        assertEquals(FolderLayout.Frozen(ReaderLayout(fit = "width", dir = "rtl"), dirChosen = true), library.folderLayout(book.parent!!))
+    }
+
+    @Test
+    fun aSheetLeftOpenShowsWhatAnotherWindowKeptOnceTurnedTo() {
+        val first = window()
+        val sheet = ReaderSheet(first.get())
+        library.setFolderLayout(book.parent!!, FolderLayout.Frozen(ReaderLayout(fit = "width")))
+        // The sheet's own window takes the focus, not the reader's.
+        first.topActivityResumed(false).topActivityResumed(true)
+        first.settle()
+        assertEquals(R.id.btn_fit_width, sheet.view<MaterialButtonToggleGroup>(R.id.sheet_fit).checkedButtonId)
     }
 
     @Test

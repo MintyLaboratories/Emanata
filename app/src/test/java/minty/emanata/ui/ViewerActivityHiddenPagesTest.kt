@@ -248,7 +248,6 @@ class ViewerActivityHiddenPagesTest {
 
     @Test
     fun hiddenPagesStayOutOfHistoryCounts() {
-
         val book = book(6)
         library.setHiddenPages(ref(book), setOf(1, 5), 6)
         val intent = Intent(context, ViewerActivity::class.java)

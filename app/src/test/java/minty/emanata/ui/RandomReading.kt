@@ -213,8 +213,7 @@ internal data class ReadingCase(val seed: Long, val shelf: List<MadeBook>, val c
                 }
             }
 
-        private fun step(r: Random): Step = when
- (r.nextInt(100)) {
+        private fun step(r: Random): Step = when (r.nextInt(100)) {
             in 0 until 30 -> Step.Turn(By.entries.random(r), r.nextInt(3) > 0)
             in 30 until 34 -> if (r.nextBoolean()) hasty(r) else listOf(Step.HideElsewhere(r.nextInt(100)), Step.Part(r.nextInt(100)), Step.Preview(r.nextInt(100)), Step.Zoom, Step.Scope(r.nextBoolean())).random(r)
             in 34 until 40 -> Step.Scroll(r.nextInt(-12, 25))
@@ -269,9 +268,8 @@ private fun without(pages: List<MadePage>, page: Int): List<MadePage> = pages.in
 }
 
 /**
- * The shortest sequence found
- that still fails as [fails] tells: leaves out ever smaller runs of steps, then
- * books and pages, until none can go.
+ * The shortest sequence found that still fails as [fails] tells: leaves out ever smaller runs of steps,
+ * then books and pages, until none can go.
  */
 internal fun shrink(case: ReadingCase, budget: Int, fails: (ReadingCase) -> Boolean): ReadingCase {
     var best = case

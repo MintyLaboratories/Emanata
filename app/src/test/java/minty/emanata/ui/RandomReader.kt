@@ -354,7 +354,6 @@ internal class RandomReader(private val context: Application, private val dir: F
     private fun pans(image: ZoomImageView, upright: Boolean, joined: Boolean): Boolean {
         val d = image.drawable?.takeIf { image.visibility == View.VISIBLE } ?: return false
         val w = image.width.toFloat() / d.intrinsicWidth / if (joined) 2 else 1
-
         val h = image.height.toFloat() / d.intrinsicHeight
         val along = image.fitMode == ZoomImageView.FitMode.WIDTH && w > h * 1.001f
         val across = image.fitMode == ZoomImageView.FitMode.HEIGHT && h > w * 1.001f
@@ -792,7 +791,6 @@ internal class RandomReader(private val context: Application, private val dir: F
         settle()
         if (on && end) return atEnd(zoomed).also { if (!it) model.page = seen.read }
         if (!on && start && model.shown().first() == seen.cells.first { it.book == model.book }.page) return atStart(now, maybe = true, swiped = true)
-
         return scrolled(on)
     }
 
@@ -997,7 +995,6 @@ internal class RandomReader(private val context: Application, private val dir: F
 
     /** Shows a page on screen alone, or with the next, by its menu; nothing where that is not offered. */
     private fun alone(which: Int): Boolean {
-
         val open = seen.cells.filter { it.book == model.book }.ifEmpty { return false }
         val page = open[which % open.size].page
         val action = pageAction(page, PageAction.SPREAD) ?: return false
@@ -1008,7 +1005,6 @@ internal class RandomReader(private val context: Application, private val dir: F
         // Asked meanwhile, a book of tall pages may have become a strip.
         if (!observe().paged) return false
         val item = observe().items.first { cells -> cells.any { it.page == page } }.map { it.page }
-
         val next = seen.items.flatten().firstOrNull { it.page > page }?.page
         need(!alone || next != null) { "the last page is offered to pair" }
         if (alone) need(item == listOf(page, next)) { "paired with the next, page $page shows as $item" }

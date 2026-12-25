@@ -70,7 +70,6 @@ class ViewerActivityRandomReadingTest {
             failure(case)?.let { (message, _) ->
                 val times = alike.merge(message.lineSequence().first().replace(Regex("\\d+"), "").take(40), 1, Int::plus)!!
                 found += if (times <= 3) told(case, message) else "$message (seed ${case.seed})"
-
                 out?.appendText(found.last() + "\n----------------\n")
             }
         }

@@ -1,0 +1,125 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.widget.SeekBar
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
+import minty.emanata.data.FolderLayout
+import minty.emanata.data.Library
+import minty.emanata.data.Prefs
+import minty.emanata.data.ReaderLayout
+import minty.emanata.data.ResumeMode
+import minty.emanata.data.TwoPage
+import minty.emanata.reader.Adjustments
+import minty.emanata.reader.Fixtures
+import minty.emanata.testing.idleUntil
+import minty.emanata.testing.ref
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** Two reader windows: what one changes for a book or its folder, the other goes by once it is turned to. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ViewerActivityOtherWindowTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var context: Application
+    private lateinit var prefs: Prefs
+    private lateinit var library: Library
+    private lateinit var book: File
+    private val open = ArrayList<ActivityController<ViewerActivity>>()
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        prefs = Prefs(context)
+        prefs.resumeMode = ResumeMode.NO
+        library = Library(context)
+        book = Fixtures.zip(File(tmp.newFolder("shelf"), "Book 01.cbz"), *(0 until 6).map { Fixtures.entry("p%02d.png".format(it), byteArrayOf(0)) }.toTypedArray())
+    }
+
+    @After
+    fun tearDown() = open.forEach { it.pause().stop().destroy() }
+
+    private fun window(page: Int = 0): ActivityController<ViewerActivity> {
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, page)
+        return Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().also {
+            open += it
+            it.settle()
+        }
+    }
+
+    private fun ActivityController<ViewerActivity>.settle() = idleUntil("the book open") { get().pageAdapter != null && get().openSettled() }
+
+    private fun ActivityController<ViewerActivity>.turnTo() {
+        windowFocusChanged(false).windowFocusChanged(true)
+        settle()
+    }
+
+    @Test
+    fun aPageHiddenInOneWindowLeavesTheOtherSoItsBookmarksLandOnThePageShown() {
+        val first = window(page = 4)
+        val second = window(page = 1)
+        shadowOf(second.get()).clickMenuItem(R.id.menu_hide_page)
+        second.settle()
+        first.turnTo()
+        assertEquals(5, first.get().pageAdapter!!.itemCount)
+        assertEquals("the same page", 3, first.get().findViewById<SeekBar>(R.id.viewer_seek).progress)
+        shadowOf(first.get()).clickMenuItem(R.id.menu_bookmark)
+        assertEquals(listOf(3), library.bookmarksFor(ref(book).id).map { it.page })
+    }
+
+    @Test
+    fun aLayoutOneWindowKeptForTheFolderIsNotLostToTheOther() {
+        val first = window()
+        val second = window()
+        ReaderSheet(second.get()).tap(R.id.btn_scope_folder).tap(R.id.btn_fit_width).dialog.dismiss()
+        first.turnTo()
+        ReaderSheet(first.get()).tap(R.id.btn_dir_rtl)
+        assertEquals(FolderLayout.Frozen(ReaderLayout(fit = "width", dir = "rtl"), dirChosen = true), library.folderLayout(book.parent!!))
+    }
+
+    @Test
+    fun aBooksSpreadsAndColorsChangedInOneWindowShowInTheOther() {
+        prefs.twoPage = TwoPage.ON
+        prefs.coverAlone = false
+        val first = window()
+        assertEquals("pairs", 3, first.get().pageAdapter!!.itemCount)
+        library.setFirstPageAlone(ref(book), true)
+        library.setAdjustments(ref(book), Adjustments(brightness = 20))
+        first.turnTo()
+        assertEquals("the first page alone", 4, first.get().pageAdapter!!.itemCount)
+        assertEquals(20, first.get().pageAdapter!!.adjustments.brightness)
+    }
+
+    @Test
+    fun turnedToWithNothingChangedTheReaderStaysAsItIs() {
+        library.setFolderLayout(book.parent!!, FolderLayout.Frozen(ReaderLayout(fit = "width", spacing = 7)))
+        library.setHiddenPages(ref(book), setOf(2), 6)
+        library.setFirstPageAlone(ref(book), true)
+        library.setAdjustments(ref(book), Adjustments(contrast = 12))
+        val first = window(page = 2)
+        val adapter = first.get().pageAdapter
+        first.turnTo()
+        assertSame(adapter, first.get().pageAdapter)
+    }
+}

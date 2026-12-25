@@ -662,6 +662,18 @@ class ViewerActivityLiveSettingsTest {
     }
 
     @Test
+    fun aBooksOwnNameCharsetChangedInAnotherWindowKeepsThePageShown() {
+        val book = japaneseBook()
+        val before = order(book, NameCharset.AUTO)
+        val after = order(book, "windows-1251")
+        val page = before.indices.first { before[it] != after[it] }
+        val c = launch(book, page = page)
+        c.away { NameCharsetDialog.switch(Library(context), null, book, prefs.charset, "windows-1251", context.cacheDir) }
+        idleUntil("the book open again") { c.get().openSettled() }
+        assertEquals(after.indexOf(before[page]), c.get().page())
+    }
+
+    @Test
     fun aNameCharsetChangedInSettingsKeepsThePageShown() {
         val book = japaneseBook()
         val before = order(book, NameCharset.AUTO)

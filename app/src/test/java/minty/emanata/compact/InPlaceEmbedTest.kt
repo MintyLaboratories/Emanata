@@ -385,6 +385,44 @@ class InPlaceEmbedTest {
         assertEquals(0, journals.listFiles()!!.size)
     }
 
+    /** By another app, say, before this one starts again. */
+    @Test
+    fun aBookRenamedWhileHalfWrittenIsPutBackAndItsCopiesStay() {
+        for (book in layouts()) for (at in stepsOf(book) - InPlaceEmbed.Step.SAVED) {
+            val original = book.readBytes()
+            val time = book.lastModified()
+            // Of the same pages: one as the book was, one embedded whole, and one with a tail of its own.
+            val copy = File(tmp.root, "A copy.cbz").apply { writeBytes(original) }
+            val done = File(tmp.root, "Another.cbz").apply { writeBytes(original) }
+            embed(done)
+            val embedded = done.readBytes()
+            val e = embedder { if (it == at) throw Crash() }
+            assertThrows(Crash::class.java) { embed(book, e) }
+            val renamed = File(tmp.root, "Renamed.cbz")
+            assertTrue(book.renameTo(renamed))
+            val half = renamed.readBytes()
+            val where = "${book.name} at $at"
+            val waits = InPlaceEmbed.recover(journals)
+            assertArrayEquals(where, original, copy.readBytes())
+            assertArrayEquals(where, embedded, done.readBytes())
+            if (half.contentEquals(embedded)) {
+                // Whole by then: it is the new book, as any copy embedded is.
+                assertEquals(where, setOf(book.absolutePath), waits)
+                assertArrayEquals(where, half, renamed.readBytes())
+                journals.listFiles()!!.forEach { assertTrue(it.delete()) }
+            } else {
+                assertEquals(where, emptySet<String>(), waits)
+                assertArrayEquals(where, original, renamed.readBytes())
+                assertEquals(where, time, renamed.lastModified())
+                assertEquals(where, 0, journals.listFiles()!!.size)
+            }
+            for (f in listOf(copy, done)) assertTrue(f.delete())
+            assertTrue(renamed.delete())
+            book.writeBytes(original)
+            book.setLastModified(time)
+        }
+    }
+
     @Test
     fun aBookWaitingToBePutBackIsNotWrittenAgain() {
         val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))

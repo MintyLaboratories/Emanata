@@ -86,26 +86,21 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     var dropWritesAfter = -1L
 
     /** Calls made, offline ones too. */
-    @Volatile
-    var tries = 0
-        private set
+    val tries: Int get() = triesMade.get()
+    private val triesMade = java.util.concurrent.atomic.AtomicInteger()
 
     /** Calls that reached the host, failed or not. */
-    @Volatile
-    var attempts = 0
-        private set
+    val attempts: Int get() = attemptsMade.get()
+    private val attemptsMade = java.util.concurrent.atomic.AtomicInteger()
 
-    @Volatile
-    var lists = 0
-        private set
+    val lists: Int get() = listsMade.get()
+    private val listsMade = java.util.concurrent.atomic.AtomicInteger()
 
-    @Volatile
-    var stats = 0
-        private set
+    val stats: Int get() = statsMade.get()
+    private val statsMade = java.util.concurrent.atomic.AtomicInteger()
 
-    @Volatile
-    var bytesRead = 0L
-        private set
+    val bytesRead: Long get() = bytesGiven.get()
+    private val bytesGiven = java.util.concurrent.atomic.AtomicLong()
 
     @Volatile
     var closed = false
@@ -125,9 +120,9 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
                 held.decrementAndGet()
             }
         }
-        tries++
+        triesMade.incrementAndGet()
         if (offline) throw RemoteException(RemoteException.Reason.UNREACHABLE)
-        attempts++
+        attemptsMade.incrementAndGet()
         refuse?.let { throw RemoteException(it, lasting = true) }
     }
 
@@ -139,7 +134,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun list(path: String): List<RemoteStat> = stepped("list $path") {
         check()
-        lists++
+        listsMade.incrementAndGet()
         at(path).listFiles()?.map { statOf(it) } ?: throw RemoteException(RemoteException.Reason.MISSING, "Not a folder: $path")
     }
 
@@ -154,7 +149,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun stat(path: String): RemoteStat? = stepped("stat $path") {
         check()
-        stats++
+        statsMade.incrementAndGet()
         at(path).takeIf { it.exists() }?.let { statOf(it) }
     }
 
@@ -177,7 +172,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
                 synchronized(raf) {
                     raf.seek(position)
                     val n = raf.read(buffer, offset, count)
-                    if (n > 0) bytesRead += n
+                    if (n > 0) bytesGiven.addAndGet(n.toLong())
                     return n
                 }
             }

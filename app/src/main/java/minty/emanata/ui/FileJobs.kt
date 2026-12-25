@@ -1378,9 +1378,9 @@ internal class FileJobs(
         }
     }
 
-    /** Remembers the Book ID of the new file at [target], when that is on a share, as [made], the same file here, has it. */
+    /** Remembers the Book ID of the new file at [target]: on a share as [made], the same file here, has it, on the device its own ([known]). */
     private fun remember(target: String, made: File) {
-        val file = Remotes.file(target) as? RemoteFile ?: return
+        val file = Remotes.file(target) as? RemoteFile ?: return known(target)
         runCatching { file.fresh()?.let { BookIds.ofCopy(file, it.size, it.modified, made) } }
     }
 

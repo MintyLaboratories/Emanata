@@ -14,6 +14,8 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.ai.AiStep
+import minty.emanata.ai.ChainKind
 import minty.emanata.data.Prefs
 import minty.emanata.net.MeteredUse
 import minty.emanata.util.Languages
@@ -22,11 +24,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
@@ -97,6 +101,29 @@ class SettingsLanguageTest {
         val pref = settings().list("pref_locale")
         assertEquals("Język", pref.dialogTitle)
         assertEquals("Anuluj", pref.negativeButtonText)
+    }
+
+    /** The language changed in the system's settings meanwhile: the choices, the title and the button follow. */
+    @Test
+    fun choicesOpenAsTheLanguageChangesAreInTheNewOne() {
+        for (key in listOf("pref_locale", "pref_reading_dir", Prefs.aiKey(AiStep.UPSCALE, ChainKind.MANGA))) {
+            RuntimeEnvironment.setQualifiers("+en-rUS")
+            val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+            fun settings() = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+            shadowOf(Looper.getMainLooper()).idle()
+            settings().onDisplayPreferenceDialog(settings().list(key))
+            shadowOf(Looper.getMainLooper()).idle()
+            RuntimeEnvironment.setQualifiers("+pl-rPL")
+            controller.configurationChange()
+            shadowOf(Looper.getMainLooper()).idle()
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertTrue(key, dialog.isShowing)
+            val title = dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString()
+            assertEquals(settings().list(key).dialogTitle.toString(), title)
+            assertTrue(key, dialog.getButton(AlertDialog.BUTTON_NEGATIVE).text.toString() in listOf("Anuluj", "Zamknij"))
+            if (key == "pref_reading_dir") assertEquals(settings().list(key).choices(), List(dialog.listView.count) { dialog.listView.getItemAtPosition(it).toString() })
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test

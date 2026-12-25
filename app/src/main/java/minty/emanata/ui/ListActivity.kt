@@ -1320,7 +1320,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         trail = ForwardCrumbs.next(trail, dir.absolutePath)
         deepJob?.cancel()
         if (!again) deepResults = null
-        prefs.lastPath = dir.absolutePath
+        // Only listed again, it stays forgotten once the library data is cleared.
+        if (!again) prefs.lastPath = dir.absolutePath
         adapter.highlightPath = highlight
         selectTab(TAB_BROWSE)
 

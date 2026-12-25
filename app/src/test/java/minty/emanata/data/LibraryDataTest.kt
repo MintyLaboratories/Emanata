@@ -52,6 +52,19 @@ class LibraryDataTest {
     }
 
     @Test
+    fun clearingForgetsTheLastFolderAndTheFavoritesKinds() {
+        val prefs = Prefs(context)
+        prefs.lastPath = "/storage/emulated/0/Comics"
+        prefs.volumeKeys = !prefs.volumeKeys
+        val settings = prefs.exportAll()
+        FavoriteKindCache(context).put("/storage/emulated/0/Comics", 5, FavoriteKind.SET)
+        LibraryData.clear(context, library)
+        assertNull(prefs.lastPath)
+        assertEquals(emptyMap<String, Any?>(), context.getSharedPreferences("favorite_kinds", Context.MODE_PRIVATE).all)
+        assertEquals("settings stay", settings, prefs.exportAll())
+    }
+
+    @Test
     fun clearingGoesOnThoughNoLikenessCanBeDeleted() {
         LikenessStore(context).put(book.id, like, "a.cbz")
         refuseRows(context, "likeness.db", "likeness")

@@ -160,7 +160,9 @@ When a screen is made again, dialogs held by a `DialogFragment`, those the walk 
 
 - `REPLACE@2` is what crosses a step, at its third request.
 - A search ends after 11 minutes unless `-Demanata.shares.minutes` says otherwise.
-- Not checked, as nothing tells the app: a file written over in place over SMB or in another app's folder while it is open, and one replaced by another of the same size and time.
+- Not checked, as nothing tells the app: a file written over in place over SMB or in another app's folder while it is open, one replaced by another of the same size and time, and one of a catalog that sends no Last-Modified.
+- A WebDAV file sent without Last-Modified is listed anew each time it is opened, to tell whether it was replaced.
+- A book that is a link on an SMB share is listed with the link's own time, so its Book ID is looked up anew only once the link itself changes.
 
 ### Test catalog
 

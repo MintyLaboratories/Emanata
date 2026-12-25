@@ -287,7 +287,7 @@ internal class RandomShareReadingTest {
         open fun busy(): String? = null
     }
 
-    private class Dav(private val dir: File, r: Random, id: String, private val server: FakeDavServer = FakeDavServer(dir)) : Served(server.share(id)) {
+    private class Dav(private val dir: File, r: Random, id: String, seed: Long, private val server: FakeDavServer = FakeDavServer(dir)) : Served(server.share(id)) {
         /** Whether the lengths of files sent whole are left out. */
         private val lengthless = r.nextInt(5) == 0
         override val ranges = r.nextInt(3) > 0
@@ -300,6 +300,11 @@ internal class RandomShareReadingTest {
             server.ranges = ranges
             server.sizes = sized
             server.freshFiles = r.nextInt(4) == 0
+            // Drawn apart: the worlds of the fixed seeds stay as they are.
+            when (Random(seed + 1).nextInt(6)) {
+                0 -> server.sentTime = { null }
+                1 -> server.sentTime = { it.lastModified() + 7_200_000 }
+            }
             server.around = { request, answer ->
                 val file = request.method == "GET"
                 when (asked("${request.method} ${request.path} ${request.getHeader("Range").orEmpty()}")) {
@@ -545,7 +550,7 @@ internal class RandomShareReadingTest {
             val id = "w${worlds++}"
             served = when (r.nextInt(8)) {
                 0, 1, 2 -> Smb(dir, r, id)
-                3, 4, 5 -> Dav(dir, r, id)
+                3, 4, 5 -> Dav(dir, r, id, seed)
                 6 -> Opds(base, r)
                 else -> Docs(dir, r, id)
             }
@@ -650,7 +655,8 @@ internal class RandomShareReadingTest {
                 Fault.REPLACE -> {
                     val same = r.nextInt(3) > 0
                     val new = version(v.kind, r, like = v.takeIf { same }, modified = v.modified.takeIf { r.nextInt(8) == 0 })
-                    val over = open || r.nextInt(4) == 0
+                    val read = served is Docs && (sources.any { it.path == path } || step.fault != Fault.NONE)
+                    val over = read || r.nextInt(4) == 0
                     served.put(path, new, over)
                     became(path, new)
                     if (over && !served.noticesOver) {

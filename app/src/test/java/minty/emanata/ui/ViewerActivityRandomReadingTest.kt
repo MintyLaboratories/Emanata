@@ -79,7 +79,7 @@ class ViewerActivityRandomReadingTest {
     }
 
     private companion object {
-        val SEEDS = listOf(2L, 56L, 91L, 159L, 184L)
+        val SEEDS = listOf(2L, 56L, 91L, 159L, 70005L)
         const val STEPS = 40
 
         /** How many shorter sequences are tried at most. */

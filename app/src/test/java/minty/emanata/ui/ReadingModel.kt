@@ -163,7 +163,14 @@ internal class ReadingModel(val case: ReadingCase) {
         hidden[book] += page
         val counted = counted(book)
         if (marks[book].remove(page)) marks[book] += counted.firstOrNull { it > page } ?: counted.last()
-        landed = false
+        anew()
+    }
+
+    /** The book opens, or opens again; [atEnd] when turned back to from the next one. */
+    fun anew(atEnd: Boolean = false) {
+        landed = atEnd
+        cardWaits = atEnd
+        asked = false
     }
 
     /** Leaves the open book as [seen]. */

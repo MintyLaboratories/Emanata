@@ -17,7 +17,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
-import kotlinx.coroutines.CoroutineDispatcher
 import minty.emanata.R
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -46,8 +45,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.Duration
-import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 /** The page on screen stays where the reader has it while pages load, the reader is rebuilt or resized, and the next book rolls in. */
 @RunWith(RobolectricTestRunner::class)
@@ -304,25 +301,6 @@ class ViewerActivityKeepsPlaceTest {
             assertTrue(viewer.placed().values.all { it.second == 1280 })
         }
         assertTrue("no page came in short", grown > 0)
-    }
-
-    /** Holds the decodes [adapter] asks for from now on until [release], as pages slow to load. */
-    private class SlowPages(adapter: PageAdapter) : CoroutineDispatcher() {
-        private val queue = adapter.decodeQueue
-        private var held: ArrayList<Runnable>? = ArrayList()
-
-        init {
-            adapter.decodeQueue = this
-        }
-
-        override fun dispatch(context: CoroutineContext, block: Runnable) {
-            if (synchronized(this) { held?.add(block) } == null) queue.dispatch(context, block)
-        }
-
-        fun release() {
-            val waiting = synchronized(this) { held.orEmpty().also { held = null } }
-            for (block in waiting) queue.dispatch(EmptyCoroutineContext, block)
-        }
     }
 
     /** Loads the strip's first page, laid out short and partly above the screen: it grows from its top. Pages held are let load by [release]. */

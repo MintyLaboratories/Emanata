@@ -176,7 +176,7 @@ internal data class ReadingCase(val seed: Long, val shelf: List<MadeBook>, val c
             val anew = r.nextBoolean()
             // Some books are all alike, others a mix, some a strip in slices.
             val mixed = r.nextInt(4) > 0
-            val slices = r.nextInt(10) == 0
+            val slices = r.nextInt(6) == 0
             val pages = List(count) { i ->
                 val number = from + if (part > 0 && anew) i % part else i
                 val name = (if (part > 0) "c${i / part}/" else "") + "p%03d.png".format(number)
@@ -216,7 +216,7 @@ internal data class ReadingCase(val seed: Long, val shelf: List<MadeBook>, val c
         private fun step(r: Random): Step = when (r.nextInt(100)) {
             in 0 until 30 -> Step.Turn(By.entries.random(r), r.nextInt(3) > 0)
             in 30 until 34 -> if (r.nextBoolean()) hasty(r) else listOf(Step.HideElsewhere(r.nextInt(100)), Step.Part(r.nextInt(100)), Step.Preview(r.nextInt(100)), Step.Zoom, Step.Scope(r.nextBoolean())).random(r)
-            in 34 until 40 -> Step.Scroll(r.nextInt(-12, 25))
+            in 34 until 40 -> Step.Scroll(r.nextInt(-30, 25))
             in 40 until 44 -> Step.Seek(r.nextInt(100))
             in 44 until 47 -> Step.GoTo(r.nextInt(100))
             in 47 until 50 -> Step.PickInGrid(r.nextInt(100))

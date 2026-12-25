@@ -192,7 +192,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, files[book].absolutePath)
         started = Intent(intent)
         controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
-        model.landed = false
+        model.anew()
         model.backs = 0
         model.carried = false
         // A lock is the open reader's alone.
@@ -451,7 +451,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         val card = viewer.findViewById<View>(R.id.viewer_end).visibility == View.VISIBLE
         // Come back to from the next book, the last page shows none until it is come to again.
         if (!s.last) model.asked = false
-        if (!s.last || !model.landed) model.cardWaits = false
+        if (if (s.paged) !s.last else !s.atEnd) model.cardWaits = false
         val ends = !model.advances() && !model.onePage()
         val end = if (s.paged) s.last else s.atEnd
         val due = ends && (model.asked == true || end && !model.cardWaits)
@@ -649,7 +649,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         model.book = target
         meanwhile(step.key, step.value)
         settle()
-        model.landed = false
+        model.anew()
         model.backs = 0
         model.page = model.opensAt(target)
         model.half = Half.WHOLE
@@ -699,7 +699,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         // The system keeps the orientation asked for.
         viewer.requestedOrientation = asked
         controller.setup(state)
-        model.landed = false
+        model.anew()
         model.backs = 0
     }
 
@@ -712,9 +712,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         model.book = book
         model.page = if (atEnd) model.shown().last() else model.opensAt(book)
         model.half = Half.WHOLE
-        model.landed = atEnd
-        model.cardWaits = atEnd
-        model.asked = false
+        model.anew(atEnd)
         model.backs = 0
         aimed = model.page
     }
@@ -841,12 +839,15 @@ internal class RandomReader(private val context: Application, private val dir: F
         if (seen.paged || tenths == 0) return false
         val by = tenths * strip().height / 10
         var left = abs(by)
+        // Now and then pages load only once the scroll is over.
+        val slow = if (tenths % 2 == 0) SlowPages(viewer.pageAdapter!!) else null
         while (left > 0) {
             val step = minOf(left, 40)
             strip().scrollBy(0, if (by > 0) step else -step)
             loading(::idle)
             left -= step
         }
+        slow?.release()
         loading(::settle)
         return scrolled(by > 0)
     }
@@ -904,7 +905,7 @@ internal class RandomReader(private val context: Application, private val dir: F
             model.again[model.book] = false
             model.book++
             model.half = Half.WHOLE
-            model.landed = false
+            model.anew()
             model.backs = 0
             // Short books roll by one after the other.
             while (openBook() > model.book) {
@@ -1063,7 +1064,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         (latestDialogOf(viewer) as AlertDialog).getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
         return stay {
             model.hidden[model.book].clear()
-            model.landed = false
+            model.anew()
         }
     }
 
@@ -1196,7 +1197,7 @@ internal class RandomReader(private val context: Application, private val dir: F
         idle()
         if (step.away) controller.restart().start().resume()
         // Opened again without its tag pages, or with them.
-        if (model.c.hideTags != before.hideTags) model.landed = false
+        if (model.c.hideTags != before.hideTags) model.anew()
     }
 
     /** Leaves the reader for good. */

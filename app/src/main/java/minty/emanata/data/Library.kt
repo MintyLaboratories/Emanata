@@ -267,15 +267,16 @@ class Library(context: Context) {
 
     fun setSpreadOverrides(book: BookRef, overrides: SpreadOverrides) {
         synchronized(LOCK) {
-            val all = readObject(KEY_SPREAD_PAGES)
-            if (overrides.isEmpty) {
-                if (all.remove(book.id.hex) == null) return@synchronized
-            } else {
-                all.put(book.id.hex, overrides.toJson())
-                keep(book)
-            }
-            sp.edit().putString(KEY_SPREAD_PAGES, all.toString()).apply()
+            putSpreads(book.id, overrides)
+            if (!overrides.isEmpty) keep(book)
         }
+    }
+
+    /** [setSpreadOverrides] for book [id]. Called under [LOCK]. */
+    private fun putSpreads(id: BookId, overrides: SpreadOverrides) {
+        val all = readObject(KEY_SPREAD_PAGES)
+        if (!overrides.isEmpty) all.put(id.hex, overrides.toJson()) else if (all.remove(id.hex) == null) return
+        sp.edit().putString(KEY_SPREAD_PAGES, all.toString()).apply()
     }
 
     // ---------------- solid archives ----------------
@@ -704,18 +705,23 @@ class Library(context: Context) {
             val cover = coverPage(id)
             val hiddenThere = hiddenIn(id, online = !toFile)
             val coverThere = coverIn(id, online = !toFile)
+            val spreads = spreadOverrides(id)
+            val spreadsThere = spreadsIn(id, online = !toFile)
             forgetOrigin(row)
             if (counts.out != null) {
                 // What is chosen for pages the file lacks comes back once the book is read online.
                 row.remove(HIDDEN_ONLINE)
                 row.remove(COVER_ONLINE)
+                row.remove(SPREADS_ONLINE)
                 if (toFile) {
                     row.put(HIDDEN_ONLINE, JSONArray(hidden.filter { it in counts.out }.sorted()))
                     if (cover != null && coverThere == null) row.put(COVER_ONLINE, cover)
+                    row.put(SPREADS_ONLINE, SpreadOverrides(spreads.alone.intersect(counts.out), spreads.paired.intersect(counts.out)).toJson())
                 }
                 movePages(id, counts.moves(toFile), count, onward = true)
                 leaveOut(id, hiddenPages(id), hiddenThere, count)
                 putCover(id, coverThere)
+                putSpreads(id, spreadsThere)
             } else if (was != null && placed != null && !was.atEnd) {
                 row.put(CAME_FROM, HiddenPages.toBook(was.page, hidden)).put(CAME_TO, HiddenPages.toBook(placed.page, hidden))
             }
@@ -767,7 +773,8 @@ class Library(context: Context) {
         val counted = countsOf(id) ?: return stored
         val counts = counted.counts
         if (counted.inFile != online || counts.out == null) return stored
-        return stored.moved(counts.moves(toFile = !online), if (online) counts.online else counts.file)
+        val moved = stored.moved(counts.moves(toFile = !online), if (online) counts.online else counts.file)
+        return if (online) moved.joined(SpreadOverrides.of(counted.row.optJSONObject(SPREADS_ONLINE))) else moved
     }
 
     /** The version of a book whose page counts [row] notes that its pages [hidden] and its [cover] do not go by, as it has them; null when [row] notes none. */
@@ -1793,11 +1800,12 @@ class Library(context: Context) {
         /** Between the notes of bookmarks joined on one page. */
         private const val NOTE_JOIN = "\n"
 
-        /** Books whose file leaves out pages read online ([setPageCounts]): a [PageCounts], whether what is kept goes by the file's ([IN_FILE]), the pages hidden online that the file lacks ([HIDDEN_ONLINE]), the cover given online that the file has not or first ([COVER_ONLINE]), and while it is not known which pages are left out, the book page its place [CAME_FROM] and the one it [CAME_TO]. */
+        /** Books whose file leaves out pages read online ([setPageCounts]): a [PageCounts], whether what is kept goes by the file's ([IN_FILE]), the pages hidden online that the file lacks ([HIDDEN_ONLINE]), the cover given online that the file has not or first ([COVER_ONLINE]), the spread choices for pages online that the file lacks ([SPREADS_ONLINE]), and while it is not known which pages are left out, the book page its place [CAME_FROM] and the one it [CAME_TO]. */
         private const val KEY_PAGE_COUNTS = "page_counts"
         private const val IN_FILE = "in_file"
         private const val HIDDEN_ONLINE = "hidden_online"
         private const val COVER_ONLINE = "cover_online"
+        private const val SPREADS_ONLINE = "spreads_online"
         private const val CAME_FROM = "came_from"
         private const val CAME_TO = "came_to"
 

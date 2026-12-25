@@ -584,7 +584,53 @@ class ViewerActivityAutoScrollTest {
         }
     }
 
+    /** Waits until the chip is laid out for the window it shows in, its speed above or beside its buttons. */
+    private fun awaitChipLaidOut(viewer: ViewerActivity) {
+        val chip = viewer.findViewById<View>(R.id.auto_chip)
+        val root = viewer.findViewById<View>(R.id.viewer_root)
+        idleUntil("the chip laid out") { chip.height > 0 && !root.isLayoutRequested }
+        // What its place asked to change.
+        shadowOf(Looper.getMainLooper()).idle()
+        idleUntil("the chip laid out anew") { !root.isLayoutRequested }
+    }
+
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theEndCardNeverCoversTheChip() {
+        val wrong = ArrayList<String>()
+        for ((screen, scale, both) in listOf(
+            Triple("w740dp-h360dp-land-xhdpi", 1f, false), Triple("w740dp-h360dp-land-xhdpi", 2f, false), Triple("w360dp-h360dp-xhdpi", 1f, false),
+            Triple("w360dp-h740dp-xhdpi", 1f, true), Triple("w360dp-h740dp-xhdpi", 2f, true)
+        )) {
+            RuntimeEnvironment.setQualifiers(screen)
+            RuntimeEnvironment.setFontScale(scale)
+            val viewer = launch()
+            viewer.scrollWithoutBars()
+            viewer.tapPage()
+            repeat(2) { viewer.tap(R.id.btn_next_page) }
+            val chip = viewer.findViewById<View>(R.id.auto_chip)
+            val card = viewer.findViewById<View>(R.id.viewer_end)
+            idleUntil("the end card") { card.visibility == View.VISIBLE && card.height > 0 }
+            awaitChipLaidOut(viewer)
+            val at = "$screen at $scale"
+            if (viewer.chipShown() != both) wrong += "$at: chip ${viewer.chipShown()}"
+            if (viewer.chipShown() && card.bottom + card.translationY > chip.top + chip.translationY) wrong += "$at: card over the chip"
+            // Shown again with the UI, it is still out of the way.
+            repeat(2) { shown ->
+                viewer.tapPage()
+                idleUntil("the bars there or gone") { barsShown(viewer) == List(2) { shown == 1 } }
+            }
+            awaitChipLaidOut(viewer)
+            if (viewer.chipShown() != both) wrong += "$at: chip ${viewer.chipShown()} with the bars back"
+            viewer.tap(R.id.end_close)
+            idleUntil("$at: the chip back") { viewer.chipShown() }
+            viewer.finish()
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theChipStandsClearOfTheBarsOnEveryScreen() {
         val wrong = ArrayList<String>()
         for ((screen, scale) in listOf("w360dp-h740dp-xhdpi" to 1f, "w360dp-h740dp-xhdpi" to 2f, "w910dp-h1435dp-xhdpi" to 1f, "w910dp-h1435dp-xhdpi" to 2f, "w360dp-h360dp-xhdpi" to 1f, "w360dp-h230dp-xhdpi" to 1f)) {
@@ -595,7 +641,7 @@ class ViewerActivityAutoScrollTest {
             viewer.tapPage()
             val chip = viewer.findViewById<LinearLayout>(R.id.auto_chip)
             val root = viewer.findViewById<View>(R.id.viewer_root)
-            idleUntil("the chip laid out") { chip.height > 0 && !root.isLayoutRequested }
+            awaitChipLaidOut(viewer)
             fun top(id: Int) = viewer.findViewById<View>(id).let { it.top + it.translationY }
             fun bottom(id: Int) = viewer.findViewById<View>(id).let { it.bottom + it.translationY }
             val at = "$screen at $scale"

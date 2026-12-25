@@ -1404,6 +1404,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         endCard.translationY = (EndCard.top(rootHeight, endCard.height, margin, floorOver(rootHeight)) - endCard.top).toFloat()
     }
 
+    /** True when the end card, if it shows, has its place above [limit], with [note]'s bar between them while that shows. */
+    private fun endCardFits(limit: Int): Boolean {
+        if (endCard.visibility != View.VISIBLE) return true
+        val noteRoom = if (noteView.visibility == View.VISIBLE) noteView.height + resources.getDimensionPixelSize(R.dimen.reader_hint_gap) else 0
+        return endCard.height + 2 * resources.getDimensionPixelSize(R.dimen.end_card_margin) <= limit - noteRoom
+    }
+
     /** Puts the hint just above what shows at the bottom of a root [rootHeight] tall ([floorOver]). */
     private fun placeHint(rootHeight: Int) {
         if (hint.visibility != View.VISIBLE) return
@@ -6209,13 +6216,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (show == autoChipShown) return
         autoChipShown = show
         animateBar(autoChip, show)
+        // The end card may need its place ([placeAutoChip]).
+        if (show) autoChip.requestLayout()
     }
 
     /** Puts the chip just above the bottom bar: its speed over its buttons, or beside them in a window too low for that. */
     private fun placeAutoChip() {
-        if (autoChip.visibility != View.VISIBLE) return
+        if (autoChip.visibility == View.GONE) return
         val gap = resources.getDimensionPixelSize(R.dimen.space_2)
         autoChip.translationY = (bottomBar.top - gap - autoChip.bottom).toFloat()
+        // Not gone: still laid out, it is back as soon as there is room.
+        autoChip.visibility = if (endCardFits(bottomBar.top - gap - autoChip.height)) View.VISIBLE else View.INVISIBLE
         val buttons = findViewById<View>(R.id.auto_buttons)
         val low = bottomBar.top - toolbar.bottom - 2 * gap < buttons.height + 3 * autoSpeedText.lineHeight
         if (low == (autoChip.orientation == LinearLayout.HORIZONTAL)) return

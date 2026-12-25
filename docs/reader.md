@@ -323,6 +323,7 @@ A tap that shows the UI pauses it and brings a small chip above the bottom bar, 
 - A swipe, a volume key or a jump pauses it. The chip stays.
 - Slower and faster take the steps of **Auto-scroll speed**.
 - A tap that hides the UI goes on.
+- In a low window, the card at the end of a chapter takes the chip's place until it is closed.
 
 While paused or held, the screen may turn off as usual, and the time doesn't count as reading.
 

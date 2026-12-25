@@ -372,6 +372,8 @@
     <string name="missing_skipped">연결하지 못한 위치: %1$s. 그곳에서 마지막으로 확인된 책의 정보는 유지됩니다.</string>
     <string name="missing_maybe_moved">선택 안 됨: 연결하지 못한 위치로 옮겨졌을 수 있습니다</string>
     <string name="missing_changed">선택 안 됨: 지금 이 경로에 다른 파일이 있습니다. 이 책을 편집한 파일일 수 있습니다.</string>
+    <string name="missing_unread">선택 안 됨: 이 경로에 있는 파일을 읽지 못했습니다</string>
+    <string name="missing_linked">선택 안 됨: 마지막으로 있던 곳이 링크된 폴더이며, 이런 폴더는 검색하지 않습니다</string>
     <string name="missing_bare">선택 안 됨: 지금 이 위치에 책이 하나도 없습니다. 드라이브가 연결되지 않았을 수 있습니다.</string>
     <string name="missing_unknown_title">알 수 없는 책 %1$s</string>
     <string name="missing_unknown_place">선택 안 됨: 어디에 있었는지 알 수 없습니다</string>

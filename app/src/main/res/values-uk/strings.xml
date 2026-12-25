@@ -390,6 +390,8 @@
     <string name="missing_skipped">Не вдалося перевірити: %1$s. Книги, які востаннє були там, залишено.</string>
     <string name="missing_maybe_moved">Не вибрано: можливо, її переміщено туди, куди зараз немає доступу</string>
     <string name="missing_changed">Не вибрано: за цим шляхом тепер інший файл, можливо, ця сама книга після змін</string>
+    <string name="missing_unread">Не вибрано: не вдалося прочитати файл за її шляхом</string>
+    <string name="missing_linked">Не вибрано: востаннє вона була в папці-посиланні, а такі папки не переглядаються</string>
     <string name="missing_bare">Не вибрано: у її розташуванні зараз немає жодної книги, можливо, не підключено диск</string>
     <string name="missing_unknown_title">Невідома книга %1$s</string>
     <string name="missing_unknown_place">Не вибрано: невідомо, де вона була</string>

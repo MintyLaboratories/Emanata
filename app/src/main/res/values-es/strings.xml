@@ -383,6 +383,8 @@
     <string name="missing_skipped">Sin acceso a: %1$s. Se conservan los libros vistos allí por última vez.</string>
     <string name="missing_maybe_moved">Sin seleccionar: puede haberse movido a una ubicación sin acceso</string>
     <string name="missing_changed">Sin seleccionar: ahora hay otro archivo en esa ruta, quizá este mismo libro editado</string>
+    <string name="missing_unread">Sin seleccionar: no se pudo leer el archivo que hay en su ruta</string>
+    <string name="missing_linked">Sin seleccionar: se vio por última vez en una carpeta enlazada, que no se explora</string>
     <string name="missing_bare">Sin seleccionar: ahora no hay libros en su ubicación, quizá falte una unidad</string>
     <string name="missing_unknown_title">Libro desconocido %1$s</string>
     <string name="missing_unknown_place">Sin seleccionar: no se sabe dónde estaba</string>

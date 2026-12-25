@@ -389,6 +389,8 @@
     <string name="missing_skipped">Bez dostępu: %1$s. Komiksy ostatnio tam widziane zostaną zachowane.</string>
     <string name="missing_maybe_moved">Nie zaznaczono: mógł trafić do lokalizacji, do której nie ma dostępu</string>
     <string name="missing_changed">Nie zaznaczono: pod tą ścieżką jest teraz inny plik, być może ten komiks po zmianach</string>
+    <string name="missing_unread">Nie zaznaczono: nie udało się odczytać pliku pod jego ścieżką</string>
+    <string name="missing_linked">Nie zaznaczono: ostatnio był w folderze będącym linkiem, a takich się nie przeszukuje</string>
     <string name="missing_bare">Nie zaznaczono: w tej lokalizacji nie ma teraz żadnych komiksów, być może brakuje dysku</string>
     <string name="missing_unknown_title">Nieznany komiks %1$s</string>
     <string name="missing_unknown_place">Nie zaznaczono: nie wiadomo, gdzie był</string>

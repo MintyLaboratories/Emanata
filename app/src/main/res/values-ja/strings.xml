@@ -371,6 +371,8 @@
     <string name="missing_skipped">接続できなかった場所: %1$s。最後にそこで見つかった本の記録は残します。</string>
     <string name="missing_maybe_moved">選択していません: 接続できなかった場所に移動した可能性があります</string>
     <string name="missing_changed">選択していません: 現在このパスには別のファイルがあります。この本が編集された可能性があります</string>
+    <string name="missing_unread">選択していません: このパスにあるファイルを読み取れませんでした</string>
+    <string name="missing_linked">選択していません: 最後にあった場所はリンクされたフォルダで、検索の対象外です</string>
     <string name="missing_bare">選択していません: この場所には現在1冊も本がありません。ドライブが接続されていない可能性があります</string>
     <string name="missing_unknown_title">不明な本 %1$s</string>
     <string name="missing_unknown_place">選択していません: 元の場所がわかりません</string>

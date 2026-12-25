@@ -378,6 +378,8 @@
     <string name="missing_skipped">Nicht erreicht: %1$s. Bücher, die zuletzt dort waren, werden behalten.</string>
     <string name="missing_maybe_moved">Nicht ausgewählt: Es könnte an einen nicht erreichten Speicherort verschoben worden sein</string>
     <string name="missing_changed">Nicht ausgewählt: Unter diesem Pfad liegt jetzt eine andere Datei, vielleicht dieses Buch nach einer Bearbeitung</string>
+    <string name="missing_unread">Nicht ausgewählt: Die Datei unter seinem Pfad konnte nicht gelesen werden</string>
+    <string name="missing_linked">Nicht ausgewählt: Es lag zuletzt in einem verknüpften Ordner, der nicht durchsucht wird</string>
     <string name="missing_bare">Nicht ausgewählt: Am Speicherort sind derzeit keine Bücher, vielleicht fehlt ein Laufwerk</string>
     <string name="missing_unknown_title">Unbekanntes Buch %1$s</string>
     <string name="missing_unknown_place">Nicht ausgewählt: Wo es war, ist nicht bekannt</string>

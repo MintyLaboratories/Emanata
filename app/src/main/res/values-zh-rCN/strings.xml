@@ -372,6 +372,8 @@
     <string name="missing_skipped">未能访问：%1$s。上次出现在这些位置的书籍会保留。</string>
     <string name="missing_maybe_moved">未选择：可能已移到未能访问的位置</string>
     <string name="missing_changed">未选择：此路径现在是另一个文件，可能是此书修改后的版本</string>
+    <string name="missing_unread">未选择：无法读取其路径上的文件</string>
+    <string name="missing_linked">未选择：上次位于链接的文件夹中，此类文件夹不会被搜索</string>
     <string name="missing_bare">未选择：其所在位置现在没有任何书籍，可能有驱动器未挂载</string>
     <string name="missing_unknown_title">未知书籍 %1$s</string>
     <string name="missing_unknown_place">未选择：不清楚原来的位置</string>

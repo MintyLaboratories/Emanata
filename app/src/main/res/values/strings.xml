@@ -540,6 +540,9 @@
     <string name="missing_skipped">Not reached: %1$s. Books last seen there are kept.</string>
     <string name="missing_maybe_moved">Not selected: it may have moved to a location not reached</string>
     <string name="missing_changed">Not selected: another file is at this path now, maybe this book edited</string>
+    <string name="missing_unread">Not selected: the file at its path couldn\'t be read</string>
+    <!-- A linked folder: one on a network share that its server lists as a link. -->
+    <string name="missing_linked">Not selected: it was last in a linked folder, which isn\'t searched</string>
     <!-- The location (a network share or memory card) could be listed, but holds no book at all; a server lists a drive it has not mounted as empty. -->
     <string name="missing_bare">Not selected: no books at its location now, maybe a drive is missing</string>
     <!-- %1$s: a code that tells the book apart. -->

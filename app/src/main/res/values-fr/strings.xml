@@ -383,6 +383,8 @@
     <string name="missing_skipped">Injoignables : %1$s. Les livres vus en dernier à ces emplacements sont conservés.</string>
     <string name="missing_maybe_moved">Non sélectionné : il a peut-être été déplacé vers un emplacement injoignable</string>
     <string name="missing_changed">Non sélectionné : un autre fichier occupe désormais ce chemin, peut-être ce livre modifié</string>
+    <string name="missing_unread">Non sélectionné : impossible de lire le fichier qui occupe son chemin</string>
+    <string name="missing_linked">Non sélectionné : vu pour la dernière fois dans un dossier lié, qui n\'est pas parcouru</string>
     <string name="missing_bare">Non sélectionné : son emplacement ne contient plus aucun livre ; il manque peut-être un disque</string>
     <string name="missing_unknown_title">Livre inconnu %1$s</string>
     <string name="missing_unknown_place">Non sélectionné : on ne sait pas où il se trouvait</string>

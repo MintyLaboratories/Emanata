@@ -173,13 +173,16 @@ class MissingBooksActivity : ThemedActivity() {
             val note = when {
                 book.why == MissingBooks.Why.UNKNOWN -> R.string.missing_unknown_place
                 book.why == MissingBooks.Why.CHANGED -> R.string.missing_changed
+                book.why == MissingBooks.Why.UNREAD -> R.string.missing_unread
+                book.why == MissingBooks.Why.LINKED -> R.string.missing_linked
                 found.inBare(book) -> R.string.missing_bare
-                !found.complete || book.why == MissingBooks.Why.UNREAD -> R.string.missing_maybe_moved
+                !found.complete || book.why == MissingBooks.Why.ELSEWHERE -> R.string.missing_maybe_moved
                 else -> null
             }
             val lines = listOfNotNull(folder, keptText(book), note?.let { getString(it) })
             v.findViewById<TextView>(R.id.subtitle).apply {
-                maxLines = lines.size
+                // Why it is not ticked shows whole.
+                maxLines = if (note == null) lines.size else Int.MAX_VALUE
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 text = lines.joinToString("\n")
             }

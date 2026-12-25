@@ -357,7 +357,7 @@ internal class FileJobs(
             val space = FileSpaces.of(path)
             val error = attempt { OpenBooks.unlessOpenUnder(listOf(path)) { space.delete(path) } }
             // Even a partial failure may have removed it, or only its answer was lost.
-            val removed = runCatching { space.insisting().stat(path) == null }.getOrDefault(false)
+            val removed = runCatching { space.insisting().stat(path) == null }.getOrDefault(error == null)
             if (removed) {
                 forget(path)
                 gone += path

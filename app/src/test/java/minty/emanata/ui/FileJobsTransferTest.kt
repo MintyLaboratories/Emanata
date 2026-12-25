@@ -497,6 +497,17 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertForgotten(id)
     }
 
+    @Test
+    fun aBookDeletedJustBeforeItsShareGoesIsForgotten() {
+        val id = keep(write(folder("Far", true), "Book.cbz", 1))
+        val item = FileClipboard.Item("/net/s1/Far/Book.cbz", false)
+        fake.step = { what, done -> if (done && what.startsWith("delete")) fake.offline = true }
+        val outcome = jobs.delete(listOf(item), jobs.look(listOf(item.path)), Heard())
+        assertEquals(listOf(item.path), outcome.gone)
+        assertTrue("$outcome", outcome is FileWork.Outcome.Done)
+        assertForgotten(id)
+    }
+
     /** One file refuses to go, and the folder stays with it. */
     @Test
     fun aFolderDeletedInPartForgetsTheBooksThatWent() {

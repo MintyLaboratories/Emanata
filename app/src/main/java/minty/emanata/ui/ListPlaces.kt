@@ -22,14 +22,15 @@ class ListPlaces : ViewModel() {
         /**
          * The position now of what this is the place of, as [find] tells of items by their keys (-1 for one gone), the first being at [first]:
          * its item's; the next one's when that is gone, or the one before that when it alone went to the front, as a book just read does in History;
-         * the same position without either.
+         * the same position without either. A header stays the row before the next item while one [isHeader] there.
          */
-        fun positionNow(first: Int, find: (key: String) -> Int): Int {
+        fun positionNow(first: Int, isHeader: (position: Int) -> Boolean, find: (key: String) -> Int): Int {
             val now = key?.let(find) ?: -1
             val after = next?.let(find) ?: -1
             return when {
                 now >= 0 && (now != first || position <= first || after <= now + 1) -> now
                 now >= 0 -> after - 1
+                key == null && after > 0 && isHeader(after - 1) -> after - 1
                 after >= 0 -> after
                 else -> position
             }

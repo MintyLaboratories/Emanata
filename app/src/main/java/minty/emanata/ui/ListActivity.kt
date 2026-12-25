@@ -2292,7 +2292,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun placedNow(place: ListPlaces.Place): ListPlaces.Place = when {
         place.isTop -> place
         place.order != orderNow() -> ListPlaces.TOP
-        else -> place.copy(position = place.positionNow(adapter.itemOffset, adapter::positionOfKey).coerceIn(0, maxOf(0, adapter.itemCount - 1)))
+        else -> place.copy(position = place.positionNow(adapter.itemOffset, adapter::isFullWidth, adapter::positionOfKey).coerceIn(0, maxOf(0, adapter.itemCount - 1)))
     }
 
     /** Starts the list at [place]: at its item wherever that is now, else at the same position. */

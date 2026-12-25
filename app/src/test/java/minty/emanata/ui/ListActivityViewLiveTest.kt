@@ -432,6 +432,41 @@ class ListActivityViewLiveTest {
         }
     }
 
+    /** The Recent row or a section's header partly scrolled off, the same rows shown again. */
+    @Test
+    fun aHeaderPartlyScrolledOffStaysAsTheRowsAreShownAgain() {
+        read(1, 1)
+        val library = Library(context)
+        for (i in 1..12) library.toggleFavoriteFolder(File(dir, "Series/Series %02d".format(i)).path)
+        for (i in 1..40) library.toggleFavoriteFolder(File(dir, "Book %02d.cbz".format(i)).path)
+        for (grid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            fun quiet() = settleUntil("the screen quiet") {
+                screen.get().run { listJob?.isCompleted == true && listOf(classifyJob, factsJob, presenceJob, moreLook).none { it?.isCompleted == false } }
+            }
+            for (tab in listOf(0, 1)) {
+                screen.get().select(tab)
+                quiet()
+                val adapter = screen.get().recycler().adapter as BookAdapter
+                val headers = (0 until adapter.itemCount).filter(adapter::isFullWidth)
+                val header = if (tab == 0) headers.single() else headers.first { it > 0 }
+                (screen.get().recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(header, -10)
+                settle()
+                fun shown() = quiet().let { screen.get().firstRow().run { first to second } }
+                val case = "grid $grid, tab $tab"
+                assertEquals(case, header to -10, shown())
+                screen.pause().resume()
+                assertEquals("$case, back from a book", header to -10, shown())
+                screen.get().select(2)
+                screen.get().select(tab)
+                assertEquals("$case, back from another tab", header to -10, shown())
+                screen.recreate()
+                assertEquals("$case, turned", header to -10, shown())
+            }
+            screen.pause().stop().destroy()
+        }
+    }
+
     @Test
     fun aListSortedFilteredOrSearchedStartsAtItsTop() {
         for (grid in listOf(true, false)) {

@@ -63,7 +63,7 @@ class ListPlacesTest {
     @Test
     fun aPlaceFollowsItsItem() {
         val place = Place("c", "d", 2, 0, null)
-        fun now(vararg keys: String) = place.positionNow(0) { keys.indexOf(it) }
+        fun now(vararg keys: String) = place.positionNow(0, { false }) { keys.indexOf(it) }
         assertEquals(2, now("a", "b", "c", "d"))
         assertEquals(4, now("x", "y", "a", "b", "c", "d"))
         assertEquals("those before it went", 0, now("c", "d"))
@@ -73,6 +73,21 @@ class ListPlacesTest {
         assertEquals("it went", 3, now("x", "a", "b", "d"))
         assertEquals("both went", 2, now("a", "b", "e"))
         // Below the Recent row.
-        assertEquals(3, Place("b", "c", 3, 0, null).positionNow(1) { listOf("-", "b", "x", "a", "c").indexOf(it) })
+        assertEquals(3, Place("b", "c", 3, 0, null).positionNow(1, { it == 0 }) { listOf("-", "b", "x", "a", "c").indexOf(it) })
+    }
+
+    /** Rows named "-" are headers. */
+    @Test
+    fun aHeaderStaysBeforeItsItems() {
+        fun now(place: Place, vararg keys: String) = place.positionNow(if (keys[0] == "-") 1 else 0, { keys[it] == "-" }) { keys.indexOf(it) }
+        val recent = Place(null, "a", 0, -20, null)
+        assertEquals(0, now(recent, "-", "a", "b"))
+        assertEquals("the header went", 0, now(recent, "a", "b"))
+        assertEquals("its first item went", 0, now(recent, "-", "b"))
+        val section = Place(null, "c", 3, -10, null)
+        assertEquals(3, now(section, "-", "a", "b", "-", "c", "d"))
+        assertEquals("another came above", 4, now(section, "-", "x", "a", "b", "-", "c", "d"))
+        assertEquals("sections went", 2, now(section, "a", "b", "c", "d"))
+        assertEquals("it was closed", 3, now(section, "-", "a", "b", "-", "-", "e"))
     }
 }

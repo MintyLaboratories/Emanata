@@ -408,7 +408,11 @@ internal class FileJobs(
             }
             val plan = try {
                 turn.check(i, planned.item.name, planned.item.path, targetDir)
-                settle(planned, targetDir, taken)
+                settle(planned, targetDir, taken).also { plan ->
+                    // An item still to be pasted would go with the folder it replaces.
+                    val over = Transfer.child(targetDir, plan.name)
+                    if (plan.replace && unsettled.any { it != plan.item.path && Transfer.isWithin(it, over, ignoreCase = true) }) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, plan.name)
+                }
             } catch (e: Exception) {
                 if (failure == null) failure = e
                 down.heard(e, planned.item.path, targetDir)

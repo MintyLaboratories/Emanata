@@ -539,6 +539,26 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertForgotten(id)
     }
 
+    /** As a folder and a book of the one it would replace, picked in the favorites. */
+    @Test
+    fun aFolderHoldingAnotherItemOfThePasteIsNotReplaced() = places { from, to ->
+        for (move in listOf(false, true)) {
+            val shelf = folder("Shelf $move", to)
+            val inside = write(Transfer.child(shelf, "Loose"), "Book.cbz", 1)
+            write(shelf, "Book.cbz", 2)
+            val loose = Transfer.child(folder("Other $move", from), "Loose")
+            write(loose, "01.cbz", 3)
+            val items = listOf(FileClipboard.Item(loose, true), FileClipboard.Item(inside, false))
+            val plans = items.map { FileJobs.Plan(it, it.name, replace = true, over = FileSpaces.of(shelf).stat(Transfer.child(shelf, it.name))) }
+            val failed = jobs.transfer(FileClipboard.Clip(items, move), shelf, plans, Heard()) as FileWork.Outcome.Failed
+            assertEquals(FileProblem.Kind.HOLDS_SOURCE to "Loose", (failed.error as FileProblem).let { it.kind to it.name })
+            assertEquals(1, failed.done)
+            assertArrayEquals(bytes(1), at(Transfer.child(shelf, "Book.cbz")).readBytes())
+            assertArrayEquals(bytes(3), at(Transfer.child(loose, "01.cbz")).readBytes())
+            FileClipboard.clear()
+        }
+    }
+
     /** One file refuses to go, and the folder stays with it. */
     @Test
     fun aFolderDeletedInPartForgetsTheBooksThatWent() {

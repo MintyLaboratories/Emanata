@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,6 +98,16 @@ class PageCountsTest {
         assertEquals(4 to 7, place())
         library.countPages(book.id, 10)
         assertEquals(6 to 10, place())
+    }
+
+    @Test
+    fun aPlaceIsNeverTheEndOfAShorterVersion() {
+        fun item(page: Int, total: Int, half: Boolean = false) = HistoryItem("a", "a", page, total, 1, book.id, half = half)
+        assertEquals((0..5).toList() + listOf(4, 5, 5, 0), (0..9).map { item(it, 10).placeOf(8) })
+        assertEquals("the same version", (0..8) + 0, (0..9).map { item(it, 10).placeOf(10) })
+        assertEquals("a longer one", (0..6) + 0, (0..7).map { item(it, 8).placeOf(10) })
+        assertEquals("its last page's first half", 9 to 5, item(9, 10, half = true).run { placeOf(10) to placeOf(8) })
+        for (total in 2..6) for (page in 0 until total) for (count in 1 until total) assertTrue(item(page, total).placeOf(count) in 0..maxOf(0, count - 3))
     }
 
     @Test

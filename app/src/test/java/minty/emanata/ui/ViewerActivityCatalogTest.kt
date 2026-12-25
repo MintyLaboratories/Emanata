@@ -23,6 +23,7 @@ import minty.emanata.catalog.FakeOpds
 import minty.emanata.catalog.FeedPage
 import minty.emanata.catalog.Follows
 import minty.emanata.catalog.OpdsCatalog
+import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
@@ -163,6 +164,9 @@ class ViewerActivityCatalogTest {
     fun aScanAndItsCopyOpenAtTheSamePage() {
         val (online, copy) = scanAndCopy { assertEquals(6 to 10, read(it, page = 6)) }
         assertEquals("the same page of eight", 4 to 8, read(copy))
+        Prefs(context).resumeMode = ResumeMode.NO
+        assertEquals("read on, as Continue reading does", 4 to 8, read(copy, page = ViewerActivity.LEFT_PAGE))
+        Prefs(context).resumeMode = ResumeMode.YES
         assertEquals("a page asked for is the copy's own", 5 to 8, read(copy, page = 5))
         assertEquals(7 to 10, read(online))
         assertEquals(BookIds.of(File(copy)), history()!!.id)
@@ -176,9 +180,22 @@ class ViewerActivityCatalogTest {
         Library(context).clearLibraryData()
         assertEquals("nothing kept", 0 to 8, read(copy))
         assertEquals(8 to 10, read(online, page = 8))
-        assertEquals("a place past its last page, two pages back", 6 to 8, read(copy))
-        assertEquals(6 to 10, read(online))
+        assertEquals("a place past its last page", 5 to 8, read(copy))
+        assertEquals(5 to 10, read(online))
         assertEquals(1, Library(context).history().size)
+    }
+
+    /** Wherever it was left online, and however it is opened; in two pages side by side, its last two are its end. */
+    @Test
+    fun aCopyOpenedOnceTheLibraryIsClearedIsNotReadToItsEnd() {
+        val (online, copy) = scanAndCopy()
+        for ((page, there) in mapOf(5 to 5, 6 to 4, 7 to 5, 8 to 5)) for (how in listOf(-1, ViewerActivity.LEFT_PAGE)) {
+            Library(context).clearLibraryData()
+            assertEquals(page to 10, read(online, page = page))
+            assertEquals("page $page, $how", there to 8, read(copy, page = how))
+            assertEquals("nothing is marked read", emptySet<BookId>(), Library(context).readSet())
+            assertEquals(there to 10, read(online, page = how))
+        }
     }
 
     @Test

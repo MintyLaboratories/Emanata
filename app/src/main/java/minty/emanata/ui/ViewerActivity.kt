@@ -2550,16 +2550,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked
      * for (0 or more), else as its history says, one left at its end starting over
-     * ([HistoryItem.placeOf]). For [KEPT_PAGE] it never asks.
+     * ([HistoryItem.placeOf]). For [KEPT_PAGE] it never asks, for [LEFT_PAGE] it resumes whatever the setting says.
      */
     private fun startOf(count: Int, id: BookId?, requested: Int = intent.getIntExtra(EXTRA_PAGE, -1)): ResumeMode.Start {
         val saved = id?.let { library.historyFor(it) }?.placeOf(count) ?: 0
-        val start = prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
+        val mode = if (requested == LEFT_PAGE) ResumeMode.YES else prefs.resumeMode
+        val start = mode.start(requested, saved, count, finished = id != null && library.isFinished(id))
         return if (requested == KEPT_PAGE) start.copy(ask = false) else start
     }
 
     /** True when book [id], reached from another chapter, opens past its first page. */
-    private fun resumes(id: BookId?): Boolean = id != null && startOf(library.pageFor(id) + 1, id, KEPT_PAGE).page > 0
+    private fun resumes(id: BookId?): Boolean = id != null && startOf(library.historyFor(id)?.total ?: 0, id, KEPT_PAGE).page > 0
 
     /** Page [page] of a book opened again, by its [second] half where split in two. */
     private class Landing(val page: Int, val second: Boolean)
@@ -6923,6 +6924,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
         /** As a start page: where the book was left, as "Resume where I left off" says, but without asking; the first page when that was its end. */
         internal const val KEPT_PAGE = -2
+
+        /** As a start page: where the book was left, whatever "Resume where I left off" says, and without asking; the first page when that was its end. */
+        internal const val LEFT_PAGE = -3
 
         /** A start page past any book's end: opens it at its last page. */
         private const val LAST_PAGE = Int.MAX_VALUE

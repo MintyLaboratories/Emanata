@@ -1009,7 +1009,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val there = library.placeIn(last, online = Remotes.isCatalog(last.path))
         val page = if (last.atEnd) 0 else there.page.coerceAtLeast(0)
         if (mode == ResumeMode.YES) {
-            openViewer(file, page)
+            openViewer(file, ViewerActivity.LEFT_PAGE)
             return
         }
         val extra = layoutInflater.inflate(R.layout.dialog_resume, null)
@@ -1017,7 +1017,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         dontAsk.isChecked = offerTicked
         fun answer(resume: Boolean) {
             prefs.startupResume = prefs.startupResume.afterAnswer(resume, dontAsk.isChecked)
-            if (resume) openViewer(file, page)
+            if (resume) openViewer(file, ViewerActivity.LEFT_PAGE)
         }
         extra.findViewById<TextView>(R.id.dialog_message).text = if (there.total > 0) {
             val percent = ((page + 1) * 100f / there.total).toInt().coerceIn(1, 100)
@@ -3746,7 +3746,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             } catch (e: IOException) {
                 return@launch toast(failureText(dir, e))
             }
-            if (target == null) toast(R.string.continue_none) else openViewer(target.first, target.second)
+            if (target == null) toast(R.string.continue_none) else openViewer(target, ViewerActivity.LEFT_PAGE)
         }
     }
 
@@ -3755,12 +3755,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (dir is RemoteFile) dir.entries() else dir.listFiles()?.toList() ?: throw IOException("Cannot list $dir")
 
     /**
-     * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
+     * What to read next in [dir], from where it was left ([ViewerActivity.LEFT_PAGE]): the most
      * recently read book if it is unfinished, else the first unread book after it, else the
      * first unread book. One left on its last page is passed over, though marked unread since;
      * a dropped book counts as read. Throws when [dir] cannot be listed.
      */
-    private fun pickContinue(dir: File): Pair<File, Int>? {
+    private fun pickContinue(dir: File): File? {
         val books = itemsIn(dir)
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
@@ -3770,16 +3770,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
         fun isRead(f: File) = ids[f]?.let { it in done } == true
-        fun pageOf(f: File) = ids[f]?.let { history[it] }?.let { if (it.atEnd) 0 else library.placeIn(it, online = Remotes.isCatalog(f.path)).page } ?: 0
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
             // Left on its first page too, as one just rolled on to.
-            if (!isRead(last) && !history.getValue(ids.getValue(last)!!).atEnd) return last to pageOf(last)
-            books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }
-                ?.let { return it to pageOf(it) }
+            if (!isRead(last) && !history.getValue(ids.getValue(last)!!).atEnd) return last
+            books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }?.let { return it }
         }
-        return books.firstOrNull { !isRead(it) }?.let { it to pageOf(it) }
+        return books.firstOrNull { !isRead(it) }
     }
 
     /** Marks the books directly in [dir] read or unread once confirmed; either replaces their read marks. */

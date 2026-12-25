@@ -4151,7 +4151,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return super.onPrepareOptionsMenu(menu)
     }
 
-    /** The menu's grid/list item, and Grid dimensions or List density, as the tab's view is. */
+    /** The menu's grid/list item, and Grid columns or List density, as the tab's view is. */
     private fun updateViewItems(menu: Menu) {
         val grid = view.grid
         menu.findItem(R.id.menu_grid)?.title = getString(if (grid) R.string.menu_list_view else R.string.menu_grid)

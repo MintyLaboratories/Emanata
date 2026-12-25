@@ -1,6 +1,6 @@
 package minty.emanata.data
 
-/** The box a book's thumbnail is drawn in: [ratio] is width / height, 0 for the cell's own shape. [key] names it in Settings where it is a ratio. */
+/** The box a book's thumbnail is drawn in: [ratio] is width / height. [key] names it in Settings where it is a ratio. */
 enum class CoverShape(val key: String, val ratio: Float) {
     STANDARD("2:3", 2f / 3f),
     MANGA("5:7", 5f / 7f),

@@ -88,6 +88,35 @@ class ViewerActivityOtherWindowTest {
         assertEquals(listOf(3), library.bookmarksFor(ref(book).id).map { it.page })
     }
 
+    /** Closes the window without turning to it first. */
+    private fun ActivityController<ViewerActivity>.leave() {
+        open -= this
+        get().finish()
+        pause().stop().destroy()
+    }
+
+    @Test
+    fun aWindowClosedAfterAPageWasHiddenInAnotherKeepsItsPlaceCountedWithoutIt() {
+        val first = window(page = 4)
+        val second = window(page = 1)
+        shadowOf(second.get()).clickMenuItem(R.id.menu_hide_page)
+        second.settle()
+        second.leave()
+        first.leave()
+        assertEquals(3 to 5, library.historyFor(ref(book).id)!!.let { it.page to it.total })
+    }
+
+    @Test
+    fun aWindowClosedAfterItsBookWasPutInAnotherOrderLeavesThePlaceAlone() {
+        val first = window(page = 4)
+        val second = window(page = 1)
+        library.setNameCharset(ref(book), "Shift_JIS")
+        second.turnTo()
+        second.leave()
+        first.leave()
+        assertEquals(1, library.historyFor(ref(book).id)!!.page)
+    }
+
     @Test
     fun aLayoutOneWindowKeptForTheFolderIsNotLostToTheOther() {
         val first = window()

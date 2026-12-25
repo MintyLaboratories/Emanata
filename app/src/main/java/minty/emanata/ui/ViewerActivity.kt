@@ -4010,17 +4010,29 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun saveHistory() {
         val book = book() ?: return
         val src = source ?: return
-        val count = src.pageCount
-        // Its other version, with other pages, may have been read meanwhile ([Library.countPages]).
-        library.countPages(book.id, HiddenPages.bookCount(src))
-        val atEnd = layout.isLastItem(shownItem(), count)
-        // Left partway though marked read: it is being read again, and resumes there.
-        val again = currentIndex > 0 && !atEnd && library.isRead(book.id)
+        val atEnd = layout.isLastItem(shownItem(), src.pageCount)
         // Two pages shown together at the end count as its last ([HistoryItem.place]).
-        val page = if (atEnd) (count - 1).coerceAtLeast(0) else currentIndex
+        val (page, count) = countedNow(src, book.id, if (atEnd) (src.pageCount - 1).coerceAtLeast(0) else currentIndex) ?: return
+        // Left partway though marked read: it is being read again, and resumes there.
+        val again = page > 0 && (!atEnd || page < count - 1) && library.isRead(book.id)
         library.addHistory(
             HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again)
         )
+    }
+
+    /**
+     * Page [page] of [src], the open book [id], as the library counts it now, and how many pages it counts:
+     * another window may have hidden or shown pages since the book opened here. Null while the book is
+     * read in another order now.
+     */
+    private fun countedNow(src: PageSource, id: BookId, page: Int): Pair<Int, Int>? {
+        // Its other version, with other pages, may have been read meanwhile ([Library.countPages]).
+        library.countPages(id, HiddenPages.bookCount(src))
+        val order = orderOf(id)
+        if (order == openedOrder) return page to src.pageCount
+        if (order.second != openedOrder?.second) return null
+        val now = hiding(id, (src as? HidingSource)?.inner ?: src)
+        return HiddenPages.shownIndex(now, HiddenPages.bookIndex(src, page)).coerceIn(0, (now.pageCount - 1).coerceAtLeast(0)) to now.pageCount
     }
 
     // ------------------------------------------------------------------ chapters

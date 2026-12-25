@@ -100,7 +100,7 @@ class Transfer(
         if (existing != null && isWithin(source, target, ignoreCase = true)) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
         if (move && from.sameAs(to)) {
             stoppable(false)
-            placing { renamed(from, source, targetDir, name, existing != null) }?.let { return it }
+            placing { renamed(from, source, targetDir, name, existing != null, over) }?.let { return it }
             stoppable(true)
         }
 
@@ -218,11 +218,12 @@ class Transfer(
     private fun differs(now: Node, was: Node): Boolean =
         now.isDirectory || now.isLink || now.size >= 0 && now.size != was.size || now.modified != was.modified
 
-    /** Moves by renaming, setting aside what it replaces until it is in place; null when the space cannot. */
-    private fun renamed(space: FileSpace, source: String, targetDir: String, name: String, replace: Boolean): Result? {
+    /** Moves by renaming, setting aside what it replaces, still [over] where that is given, until it is in place; null when the space cannot. */
+    private fun renamed(space: FileSpace, source: String, targetDir: String, name: String, replace: Boolean, over: Node?): Result? {
         val target = child(targetDir, name)
         if (!replace) return if (space.renameSurely(source, target)) Result(target) else null
         val old = sideName(space, targetDir, name, OLD)
+        if (over != null) checkOver(space.stat(target), over, name)
         if (!space.renameSurely(target, old)) return null
         val moved = try {
             space.renameSurely(source, target)

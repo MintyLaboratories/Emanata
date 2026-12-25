@@ -322,6 +322,23 @@ class TransferTest {
         }
     }
 
+    /** A move within one place looks for a free name to set it aside under, a request to a share. */
+    @Test
+    fun whatCameInPlaceOfTheItemToReplaceStaysAsAMoveSetsItAside() {
+        val book = write(File(shareDir, "A/book.cbz"), 500)
+        val there = File(shareDir, "book.cbz")
+        write(there, 99)
+        val over = FileSpaces.of("/net/s1").stat("/net/s1/book.cbz")
+        var new = ByteArray(0)
+        fake.step = { what, done -> if (done && new.isEmpty() && what.startsWith("stat .book.cbz.")) new = write(there, 98) }
+        val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/s1/A/book.cbz", "/net/s1", "book.cbz", move = true, replace = true, over) }
+        assertEquals(FileProblem.Kind.ALTERED to "book.cbz", e.kind to e.name)
+        assertEquals(98, new.size)
+        assertArrayEquals(new, there.readBytes())
+        assertArrayEquals(book, File(shareDir, "A/book.cbz").readBytes())
+        assertEquals(listOf("A", "book.cbz"), names(shareDir))
+    }
+
     /** The device's storage as several drives: a move copies. */
     private fun copying(path: String): FileSpace {
         val space = FileSpaces.of(path)

@@ -171,8 +171,11 @@ class ExtractingReaderTest {
         val dir = tmp.newFolder("pages")
         val other = ExtractingReader(Solid(2), dir)
         val solid = Solid(2)
-        solid.reading = { if (it == 0) assertEquals("p1.jpg", other.text(1)) }
+        // Thrown in the first one's read, a failure would count as an entry that cannot be read.
+        var beside: Result<String>? = null
+        solid.reading = { if (beside == null) beside = runCatching { other.text(1) } }
         assertEquals("p1.jpg", ExtractingReader(solid, dir).text(1))
+        assertEquals("p1.jpg", beside!!.getOrThrow())
         assertEquals("p0.jpg", other.text(0))
         assertEquals(listOf("0", "1"), dir.list()!!.sorted())
     }

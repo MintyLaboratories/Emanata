@@ -860,7 +860,7 @@ class SmbFs(
         /** The file open now, opened again when it was let go; throws once closed. Under this input's monitor. */
         private fun fileNow(): SmbFile = synchronized(this) {
             if (closed) throw IOException("Closed")
-            file ?: (sameAsFirst(call { d -> opened(d, path) }) ?: throw Changed("Changed on ${share.name}: $path")).also { file = it }
+            file ?: (sameAsFirst(call { d -> opened(d, path) }) ?: throw FileReplaced("Changed on ${share.name}: $path")).also { file = it }
         }
 
         /** Runs [block] on the file open now; once more on a new connection, opened there again ([fileNow]), when the old one dropped. */
@@ -904,7 +904,7 @@ class SmbFs(
                     val now = f.getFileInformation()
                     now.standardInformation.endOfFile == first.length && millis(now.basicInformation.lastWriteTime) == first.written
                 }
-            } catch (e: Changed) {
+            } catch (e: FileReplaced) {
                 false
             }
         }
@@ -999,9 +999,6 @@ class SmbFs(
             }
         }
     }
-
-    /** Thrown on opening a file again where another version of it is by now. */
-    private class Changed(message: String) : IOException(message)
 
     /** Reads of [file] sent as they are asked for, their answers awaited later; none once [closed] says so. */
     private class Reads(private val file: SmbFile, private val closed: () -> Boolean) : Pipelined.Source {

@@ -128,7 +128,10 @@ sealed interface RemotePages {
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
 /** A server's answer that it failed, telling nothing more; the share itself stays reachable. */
-class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+open class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+
+/** What reading a file throws once another is in its place on the server: that tells nothing of the book. */
+class FileReplaced(message: String) : ServerFailure(message)
 
 /** A change the share turned down, by [why], for the item [name] where that matters; the share itself stays reachable. */
 class ChangeRefused(val why: Why, message: String? = null, val name: String? = null) : IOException(message ?: why.name) {

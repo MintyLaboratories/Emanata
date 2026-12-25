@@ -201,10 +201,10 @@ class HttpFile(
         try {
             get(position, end, version.strong).use { answer ->
                 val response = answer.response
-                if (response.code == 200 && version.strong != null) throw IOException("Changed on ${server.name}: $path")
+                if (response.code == 200 && version.strong != null) throw FileReplaced("Changed on ${server.name}: $path")
                 if (response.code != 206) throw server.failure(response)
                 val range = contentRange(response)
-                if (!version.holds(versionOf(response)) || range != null && range.third >= 0 && range.third != length) throw IOException("Changed on ${server.name}: $path")
+                if (!version.holds(versionOf(response)) || range != null && range.third >= 0 && range.third != length) throw FileReplaced("Changed on ${server.name}: $path")
                 if (range == null || range.first != position || range.second > end) throw IOException("Unasked range from ${server.name}")
                 run = readBody(response, (range.second - range.first + 1).toInt())
                 runStart = position
@@ -227,7 +227,7 @@ class HttpFile(
             val size = answer.response.body?.contentLength() ?: -1
             if (!version.holds(versionOf(answer.response)) || size >= 0 && size != length) {
                 answer.close()
-                throw IOException("Changed on ${server.name}: $path")
+                throw FileReplaced("Changed on ${server.name}: $path")
             }
             stream = answer
             answer.kept()

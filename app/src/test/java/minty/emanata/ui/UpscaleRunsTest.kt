@@ -33,6 +33,7 @@ import minty.emanata.testing.FakeUpscaler
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileNotStored
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -371,6 +372,18 @@ class UpscaleRunsTest {
         assertEquals(FileProblem.Kind.NOT_DELETED to "More", (told.error as FileProblem).let { it.kind to it.name })
         assertEquals(1 to 1, told.done to told.count)
         assertEquals(5, dir.list()!!.size)
+        assertTookOver(dir)
+    }
+
+    @Test
+    fun aFolderWhoseDataCannotBeStoredStaysAndIsSaid() {
+        val dir = stoppedAsPlaced("Full")
+        val told = whileNotStored(context, "library") {
+            resume()
+            outcome() as FileWork.Outcome.Failed
+        }
+        assertEquals(FileProblem.Kind.NOT_DELETED to "Full", (told.error as FileProblem).let { it.kind to it.name })
+        assertEquals(4, dir.list()!!.size)
         assertTookOver(dir)
     }
 

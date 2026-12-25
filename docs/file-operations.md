@@ -456,7 +456,7 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 
 1. Every entry is read back and checked against its CRC-32.
 2. The new file takes its name.
-3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter.
+3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter. Where that data can't be stored, as with no space left, the folder stays, and the message says so.
 
 ### Folders on shares
 

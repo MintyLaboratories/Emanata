@@ -33,6 +33,7 @@ import minty.emanata.net.SharePath
 import minty.emanata.net.SmbFs
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.whileNotStored
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -487,6 +488,20 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
             assertHolds(there)
             assertFalse(library.isFavorite(old.id))
         }
+    }
+
+    /** The app may stop right after: the folder then still has all that is kept for it. */
+    @Test
+    fun aFolderStaysWhileItsDataCannotBeStored() {
+        val folder = folder()
+        keepFolder(folder)
+        val outcome = whileNotStored(context, "library") { pack(folder) } as FileWork.Outcome.Done
+        assertEquals(listOf("Loose"), outcome.summary!!.originalsKept)
+        assertEquals(emptyList<String>(), outcome.gone)
+        assertEquals(listOf("Loose", "Loose.cbz"), names())
+        assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), on("Loose").list()!!.sorted())
+        assertHolds(on("Loose.cbz"))
+        assertHasFoldersData(BookIds.peek(on("Loose.cbz")), "$SHELF/Loose.cbz")
     }
 
     /** The CBZ is told by its bytes where a rename changes its time. */

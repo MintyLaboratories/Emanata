@@ -21,6 +21,7 @@ import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
+import minty.emanata.testing.whileNotStored
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -241,6 +242,20 @@ class FileJobsPackTest {
         assertEquals(listOf("1.jpg"), names(old))
         assertFalse(dir.exists())
         assertFalse(library.isFavorite(oldRef.id))
+    }
+
+    /** The app may stop right after: the folder then still has all that is kept for it. */
+    @Test
+    fun aFolderStaysWhileItsDataCannotBeStored() {
+        val dir = folder("Loose", 2)
+        library.toggleFavoriteFolder(dir.absolutePath)
+        val outcome = whileNotStored(context, "library") { pack(plan(dir)) } as FileWork.Outcome.Failed
+        assertEquals(FileProblem.Kind.NOT_DELETED to "Loose", (outcome.error as FileProblem).let { it.kind to it.name })
+        assertEquals(emptyList<String>(), outcome.gone)
+        assertEquals(listOf("1.jpg", "2.jpg"), dir.list()!!.sorted())
+        val cbz = File(tmp.root, "Loose.cbz")
+        assertEquals(listOf("1.jpg", "2.jpg"), names(cbz))
+        assertTrue(library.isFavorite(bookId(cbz)))
     }
 
     /** The folder is there again, as from a backup, and makes the same book. */

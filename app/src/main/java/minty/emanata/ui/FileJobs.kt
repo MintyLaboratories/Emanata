@@ -1386,7 +1386,7 @@ internal class FileJobs(
      * into a stored `.cbz` beside it of its images as they are, or with [compacted] made
      * smaller losslessly ([PageWork.compact]). Once the new file is written and checked, it
      * takes what was kept for the folder and its images ([Library.carryFolder]), and the
-     * folder goes. Goes on past one that fails; one no longer what was [chosen] ([look]), or
+     * folder goes once that is on storage. Goes on past one that fails; one no longer what was [chosen] ([look]), or
      * holding more than images now, is left alone. One on a share is fetched first; where
      * its share's id is not in [writeBack], its file goes to the device's Output location and
      * the folder stays ([SharePacker]). [largeOk] as in [rebuild].
@@ -1546,8 +1546,8 @@ internal class FileJobs(
                         // Neither an image nor the file replaced open meanwhile: the reader waits.
                         if (upscaling == null) OpenBooks.unlessOpenIn(plan.folder, ::put)
                         else upscaling.whenClosed({ OpenBooks.isOpenIn(plan.folder) }, { OpenBooks.unlessOpenIn(plan.folder, it) }, ::put)
-                        // Past the reader's wait: the folder holds nothing the library still needs.
-                        if (!keep) removed = removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        // Past the reader's wait: the folder holds nothing the library still needs, once what it kept for it is on storage.
+                        if (!keep) removed = library.stored() && removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
                     }
                     val meter = if (upscaling == null) BookMeter(rates, op, ConvertRates.location(plan.folder), Container.FOLDER) else null
                     val request = Compactor.Request(
@@ -1639,7 +1639,7 @@ internal class FileJobs(
      * Packs one folder of loose images on a share after another for one [pack]: its files
      * fetched into [scratch], packed there by [run], and the CBZ written back beside the folder
      * where the share is among [writeBack], else put on the device. Written back and read back
-     * whole, it takes the folder's data along and the folder goes ([ShareFolder.remove]); else
+     * whole, it takes the folder's data along and, that on storage, the folder goes ([ShareFolder.remove]); else
      * the folder stays, with its data, the CBZ having a copy of that.
      */
     private inner class SharePacker(
@@ -1727,8 +1727,9 @@ internal class FileJobs(
             return ShareUpload.Original(there.size, there.modified)
         }
 
-        /** Deletes [folder], its CBZ in place at [path]; what cannot go stays. */
+        /** Deletes [folder], its CBZ in place at [path], once its data is on storage; what cannot go stays. */
         private fun remove(folder: ShareFolder, result: Compactor.Result.Rebuilt, path: String): Packed {
+            if (!library.stored()) return Packed(result, path)
             p.stoppable(false)
             return try {
                 Packed(result, path, removed = folder.remove())
@@ -2090,7 +2091,7 @@ internal class FileJobs(
     /**
      * Does what was left to do for the folder of loose images [item] names, its new file in
      * place ([upscaledAt]) as the app stopped: hands over what is kept for it, again where that
-     * was done (both are joined), then removes what is left of it unless it was to stay. Gives why
+     * was done (both are joined), then, that on storage, removes what is left of it unless it was to stay. Gives why
      * the folder is still there when it should not be; null when all is done, or for a book. One
      * open in the reader stays with all it had. Blocking.
      */
@@ -2111,7 +2112,7 @@ internal class FileJobs(
         // Those gone went before the app stopped.
         val left = packed.files.filter { File(dir, it.path).exists() }
         val unusual = item.folder?.unusual.orEmpty().mapTo(HashSet()) { File(dir, it) }
-        val gone = !dir.exists() || removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
+        val gone = !dir.exists() || library.stored() && removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
         if (!gone) return FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
         forget(item.path)
         return null

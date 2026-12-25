@@ -314,19 +314,26 @@ object Remotes {
     /**
      * The entries of the folder at [path], their stats remembered; names no file can
      * have (empty, `.`, `..`, or holding `/`, `\` or NUL) are left out. Throws when
-     * the share fails. [unread] hears the names left out, and those of entries the server tells nothing of.
+     * the share fails. [unread] hears the names left out, and those of entries the server tells nothing of:
+     * with any, the listing does not tell what is gone ([listedAt]).
      */
     fun list(path: String, unread: ((name: String) -> Unit)? = null): List<RemoteFile> {
         val base = path.trimEnd('/')
-        val all = Timing.span("share list") { call(path) { fs -> asked { if (unread == null) fs.list(relOf(path)) else fs.list(relOf(path), unread) } } }
+        var whole = true
+        val leftOut = { name: String ->
+            whole = false
+            unread?.invoke(name)
+            Unit
+        }
+        val all = Timing.span("share list") { call(path) { fs -> asked { fs.list(relOf(path), leftOut) } } }
         val (found, unnamed) = all.partition { isName(it.name) }
-        if (unread != null) for (e in unnamed) if (e.name.isNotEmpty() && e.name != "." && e.name != "..") unread(e.name)
+        for (e in unnamed) if (e.name.isNotEmpty() && e.name != "." && e.name != "..") leftOut(e.name)
         listings.put(base, found)
-        synchronized(this) { listedAt[base] = clock() }
+        synchronized(this) { if (whole) listedAt[base] = clock() else listedAt -= base }
         return filesOf(base, found, fresh = true)
     }
 
-    /** When the folder at [path] was last listed from its share in this run, by [clock]; null when it was not. */
+    /** When the folder at [path] was last listed from its share in this run, by [clock]; null when it was not, or left anything out. */
     @Synchronized
     fun listedAt(path: String): Long? = listedAt[path.trimEnd('/')]
 

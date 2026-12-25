@@ -123,6 +123,7 @@ internal class LiveShareJobsTest(private val server: LiveServer) {
     /** [fs], each call told to [step] before it is made. */
     private inner class Told(private val fs: RemoteFs) : RemoteFs by fs {
         override fun list(path: String) = step("list").let { fs.list(path) }
+        override fun list(path: String, unread: (name: String) -> Unit) = step("list").let { fs.list(path, unread) }
         override fun stat(path: String) = step("stat").let { fs.stat(path) }
         override fun isLink(path: String) = step("link").let { fs.isLink(path) }
         override fun open(path: String): RemoteInput = step("open").let { fs.open(path) }

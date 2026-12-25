@@ -62,6 +62,8 @@ class RebuildTargetsTest {
                 if (path.endsWith("Locked")) throw RemoteException(RemoteException.Reason.DENIED)
                 return there.list(path).map { if (it.name == "Linked") it.copy(isLink = true) else it }
             }
+
+            override fun list(path: String, unread: (name: String) -> Unit) = list(path)
         }
         Remotes.serve(listOf(FakeRemoteFs.share())) { linked }
         try {

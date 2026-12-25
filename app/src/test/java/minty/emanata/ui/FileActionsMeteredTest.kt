@@ -196,6 +196,7 @@ class FileActionsMeteredTest {
             object : RemoteFs by fake {
                 override fun stat(path: String) = fake.stat(path)?.unsized()
                 override fun list(path: String) = fake.list(path).map { it.unsized() }
+                override fun list(path: String, unread: (name: String) -> Unit) = list(path)
             }
         }
         val folder = File(shared, "Series").apply { mkdir() }

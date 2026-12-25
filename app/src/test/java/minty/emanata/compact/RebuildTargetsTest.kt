@@ -76,6 +76,24 @@ class RebuildTargetsTest {
         }
     }
 
+    /** The rest would be missed without a word. */
+    @Test
+    fun aFolderItsShareDoesNotListWholeIsNamedAndLeftOut() {
+        file("Shelf/One.cbz")
+        file("Shelf/Part/Two.cbz")
+        file("Shelf/Part/Three.cbz")
+        val fake = FakeRemoteFs(tmp.root)
+        fake.untold += "Three.cbz"
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            val unread = ArrayList<String>()
+            assertEquals(listOf("/net/s1/Shelf/One.cbz"), RebuildTargets.of(emptyList(), listOf(Remotes.file("/net/s1/Shelf")), { unread += it.name }))
+            assertEquals(listOf("Part"), unread)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
     /** As Samba lists links to folders. */
     @Test
     fun aFolderAShareCallsALinkOnlyWhenAskedIsLeftOut() {

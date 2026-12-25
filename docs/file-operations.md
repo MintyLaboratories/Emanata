@@ -65,7 +65,7 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 | **Repack as CBZ** | CBR, CB7 and CBT books, likewise | Where nothing selected on the device can be written |
 | **Embed metadata** | Books on the device and [on shares](#embed-metadata-in-place) | Where nothing selected can be written |
 
-- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
+- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list, or not whole, is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
 - A share's marks are read for at most 2 seconds, and only where reading books on shares to find duplicates is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - None of them waits for a charger.

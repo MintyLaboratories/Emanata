@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.files.ShareSpace
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
@@ -14,7 +15,7 @@ object RebuildTargets {
     /**
      * The paths of [books], then of every archive inside [folders] and their subfolders,
      * each folder's in natural order, hidden files and folders (`.name`) and links left out;
-     * each once; [unread] hears each folder its share did not list. Blocking I/O; throws
+     * each once; [unread] hears each folder its share did not list whole, left out. Blocking I/O; throws
      * [CancellationException] once [stopped].
      */
     fun of(books: List<File>, folders: List<File>, unread: (File) -> Unit = {}, stopped: () -> Boolean = { false }): List<String> {
@@ -30,7 +31,7 @@ object RebuildTargets {
         if (!seen.add(runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath))) return
         val found = if (dir is RemoteFile) {
             try {
-                dir.entries()
+                ShareSpace.wholeOf(dir.path)
             } catch (e: IOException) {
                 return unread(dir)
             }

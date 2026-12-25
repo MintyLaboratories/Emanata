@@ -1140,8 +1140,10 @@ internal class RandomFileOperationsTest {
 
             private fun nothingHalfMade() {
                 for ((path, thing) in new) {
-                    if (thing.raw in whole || before[path]?.let { !it.dir && it.holds == null } == true || strange.any { within(path, it.path) }) continue
+                    if (thing.raw in whole || thing.raw in halves || before[path]?.let { !it.dir && it.holds == null } == true || strange.any { within(path, it.path) }) continue
                     if (copiedUnlooked()) continue
+                    // Made of what was half made before.
+                    if (!transfers && before.any { (at, was) -> was.raw in halves && ask.items.any { within(at, it) } }) continue
                     val holds = thing.holds ?: broken("half made", path)
                     val told = when {
                         ask.op == Op.PACK -> holds.isNotEmpty() && ask.items.any { item -> (held(before, listOf(item)) + strange.filter { within(it.path, item) }.flatMap { it.new }).containsAll(holds) }
@@ -1150,6 +1152,9 @@ internal class RandomFileOperationsTest {
                     if (!told) broken("strange file", "$path $thing")
                 }
             }
+
+            /** The files of before that were neither whole nor known, as [copiedUnlooked] leaves, by their bytes. */
+            val halves: Set<String> = before.values.filter { !it.dir && it.holds == null }.mapTo(HashSet()) { it.raw }
 
             /** Whether it copied a file of a share another program wrote over: a small one is not looked at again. */
             private fun copiedUnlooked() = transfers && !ask.move && strange.any { Remotes.isRemote(it.path) && ask.items.any { item -> within(it.path, item) } }
@@ -1192,7 +1197,7 @@ internal class RandomFileOperationsTest {
                 fun fail(rule: String, what: String): Nothing = throw Broken("AT ONCE: $rule", "$what\n  " + heaped.joinToString("\n  ") { it.told() })
                 now.keys.firstOrNull { side(it) }?.let { fail("side file left", it) }
                 leftInOwn()?.let { (where, what) -> fail("$where left", what) }
-                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> h.copiedUnlooked() || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
+                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> thing.raw in h.halves || h.copiedUnlooked() || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
                 val had = first.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
                 val may = HashSet<String>()
                 for (h in heaped) {

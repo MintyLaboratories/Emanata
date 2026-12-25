@@ -1445,6 +1445,7 @@
     <string name="page_info_ai_held">Czeka na Twoją zgodę na pobranie: %1$s</string>
     <string name="page_info_ai_allow">Zezwól</string>
     <string name="page_info_ai_done">Przetworzono</string>
+    <string name="page_info_ai_failed">Nie powiodło się na tej stronie: %1$s</string>
     <string name="ai_plain_timeout">trwałoby to zbyt długo</string>
     <string name="ai_plain_too_large">jest za duża (wynik może mieć najwyżej %1$d MP)</string>
     <string name="ai_plain_translucent">zawiera przezroczystość</string>

@@ -1244,6 +1244,7 @@
     <string name="page_info_ai_held">Wartet auf deine Zustimmung zum Download: %1$s</string>
     <string name="page_info_ai_allow">Zulassen</string>
     <string name="page_info_ai_done">Verarbeitet</string>
+    <string name="page_info_ai_failed">Auf dieser Seite fehlgeschlagen: %1$s</string>
     <string name="ai_plain_timeout">würde zu lange dauern</string>
     <string name="ai_plain_too_large">zu groß (Ergebnisse sind auf %1$d MP begrenzt)</string>
     <string name="ai_plain_translucent">enthält Transparenz</string>

@@ -1344,6 +1344,7 @@
     <string name="page_info_ai_held">Esperando tu permiso para descargar: %1$s</string>
     <string name="page_info_ai_allow">Permitir</string>
     <string name="page_info_ai_done">Procesada</string>
+    <string name="page_info_ai_failed">Falló en esta página: %1$s</string>
     <string name="ai_plain_timeout">tardaría demasiado</string>
     <string name="ai_plain_too_large">demasiado grande (los resultados se limitan a %1$d MP)</string>
     <string name="ai_plain_translucent">tiene transparencia</string>

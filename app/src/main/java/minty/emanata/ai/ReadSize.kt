@@ -208,10 +208,11 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
  * models of its chain not run at that size; [why] it kept its plain rendering (null: processed).
  * Models whose output would pass the output cap ([ChainStep]): [half] ran as their 2x choice; [skipped] were left out, the
  * fallback setting saying so; [fallback] had the fallback 2x model, [fallbackModel], run in their place; [shrunk] had
- * their output (or the fallback's) reduced to the cap as it was made.
+ * their output (or the fallback's) reduced to the cap as it was made. [failed] names the filters that failed on a page
+ * processed by the rest of its chain.
  */
 data class AiNote(
     val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<AiModel>, val why: Fallback?,
     val half: List<AiModel> = emptyList(), val skipped: List<AiModel> = emptyList(), val fallback: List<AiModel> = emptyList(),
-    val fallbackModel: AiModel? = null, val shrunk: List<AiModel> = emptyList()
+    val fallbackModel: AiModel? = null, val shrunk: List<AiModel> = emptyList(), val failed: List<AiModel> = emptyList()
 )

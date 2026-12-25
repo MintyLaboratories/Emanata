@@ -226,6 +226,7 @@
     <string name="hide_which_page">Hide which page below deck?</string>
     <string name="hide_last_page">The only page shown can\'t be hidden: someone must stay on deck</string>
     <string name="page_info_ai_held">Waiting for yer OK to download: %1$s</string>
+    <string name="page_info_ai_failed">Ran aground on this page: %1$s</string>
     <string name="ai_plain_paused">becalmed by heat or battery saver</string>
     <string name="ai_plain_failed">a model ran aground</string>
     <string name="bookmark_saved">X marks the spot: bookmark saved</string>

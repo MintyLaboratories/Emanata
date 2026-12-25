@@ -1446,6 +1446,7 @@
     <string name="page_info_ai_held">Чекає на ваш дозвіл завантажити: %1$s</string>
     <string name="page_info_ai_allow">Дозволити</string>
     <string name="page_info_ai_done">Оброблено</string>
+    <string name="page_info_ai_failed">Не вдалося на цій сторінці: %1$s</string>
     <string name="ai_plain_timeout">це тривало б надто довго</string>
     <string name="ai_plain_too_large">завелика (межа результату — %1$d Мп)</string>
     <string name="ai_plain_translucent">має прозорі ділянки</string>

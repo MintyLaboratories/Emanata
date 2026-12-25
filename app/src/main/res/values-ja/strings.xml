@@ -1142,6 +1142,7 @@
     <string name="page_info_ai_held">ダウンロードの許可待ち: %1$s</string>
     <string name="page_info_ai_allow">許可</string>
     <string name="page_info_ai_done">処理済み</string>
+    <string name="page_info_ai_failed">このページで失敗: %1$s</string>
     <string name="ai_plain_timeout">処理に時間がかかりすぎるため</string>
     <string name="ai_plain_too_large">大きすぎるため（処理結果の上限は%1$d MP）</string>
     <string name="ai_plain_translucent">透明部分があるため</string>

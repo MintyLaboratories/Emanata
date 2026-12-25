@@ -1692,6 +1692,8 @@
     <string name="page_info_ai_allow">Allow</string>
     <!-- Models ran on the page, and there is no more to say. -->
     <string name="page_info_ai_done">Processed</string>
+    <!-- The rest of the page's models ran. %1$s: models by name, as a list. -->
+    <string name="page_info_ai_failed">Failed on this page: %1$s</string>
     <!-- Here to ai_plain_unopened: why a page shows as it is, after "Shown unprocessed: ". "It" and what is too large: the page. %1$d MP: megapixels. -->
     <string name="ai_plain_timeout">it would take too long</string>
     <string name="ai_plain_too_large">too large (results stop at %1$d MP)</string>

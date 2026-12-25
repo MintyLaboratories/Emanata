@@ -1143,6 +1143,7 @@
     <string name="page_info_ai_held">다운로드 승인 대기 중: %1$s</string>
     <string name="page_info_ai_allow">허용</string>
     <string name="page_info_ai_done">처리됨</string>
+    <string name="page_info_ai_failed">이 페이지에서 실패함: %1$s</string>
     <string name="ai_plain_timeout">시간이 너무 오래 걸림</string>
     <string name="ai_plain_too_large">너무 큼(결과는 최대 %1$dMP)</string>
     <string name="ai_plain_translucent">투명한 부분이 있음</string>

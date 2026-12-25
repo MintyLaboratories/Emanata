@@ -1346,6 +1346,7 @@
     <string name="page_info_ai_held">En attente de votre accord pour télécharger : %1$s</string>
     <string name="page_info_ai_allow">Autoriser</string>
     <string name="page_info_ai_done">Traitée</string>
+    <string name="page_info_ai_failed">Échec sur cette page : %1$s</string>
     <string name="ai_plain_timeout">cela prendrait trop de temps</string>
     <string name="ai_plain_too_large">trop grande (résultats limités à %1$d Mpx)</string>
     <string name="ai_plain_translucent">elle est en partie transparente</string>

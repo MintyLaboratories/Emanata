@@ -1919,15 +1919,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val answers = HashMap<String, PresenceCheck.Found>()
             var shownAt = SystemClock.uptimeMillis()
             var told = false
-            val batches = check.questions(asking).chunked(PresenceCheck.LANES)
-            for ((i, batch) in batches.withIndex()) {
+            val waiting = ArrayDeque(withContext(AppDispatchers.io) { check.questions(asking) })
+            while (waiting.isNotEmpty()) {
+                val batch = List(minOf(PresenceCheck.LANES, waiting.size)) { waiting.removeFirst() }
                 withStarted {}
                 awaitScans()
-                withContext(AppDispatchers.io) {
+                val given = withContext(AppDispatchers.io) {
                     batch.map { question -> async { check.ask(question) } }.awaitAll()
-                }.forEach(answers::putAll)
+                }
+                given.forEach(answers::putAll)
+                // What a folder's listing did not tell is asked for next.
+                waiting.addAll(0, batch.zip(given).flatMap { (question, found) -> question - found.keys }.map(::listOf))
                 val now = SystemClock.uptimeMillis()
-                if (i < batches.lastIndex && now - shownAt < PRESENCE_PUBLISH_MS) continue
+                if (waiting.isNotEmpty() && now - shownAt < PRESENCE_PUBLISH_MS) continue
                 shownAt = now
                 if (showPresence(answers)) told = true
                 answers.clear()

@@ -24,7 +24,8 @@ enum class Presence {
  * by whether it exists, one not seen on a volume not mounted or without access to files as unreachable, one on a share removed
  * from the app as missing at once, one on a share failing now as unreachable, else from
  * what was last found there (a check made since nothing changed, its folder listed from
- * the share within [MEMO_MS], the stat kept, the listing of its folder kept). What
+ * the share within [MEMO_MS], the stat kept, the listing of its folder kept). An item its folder does not
+ * list is missing for sure only once its share says so ([World.listingTells]). What
  * [quick] cannot settle, [ask] asks the share for, off the main thread, a folder holding many
  * of the items once for all of them; its answer
  * stands until the app changes a share, its folder is listed again or [MEMO_MS] pass.
@@ -56,6 +57,9 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         /** True when a listing of folder [path] tells what is gone. */
         fun lists(path: String): Boolean = false
+
+        /** True when what a listing of folder [path] leaves out is gone; else the user may only not be let read it. */
+        fun listingTells(path: String): Boolean = false
 
         /** Lists folder [path] on its share, asking it, for [listedAt] and [namesKept] to tell of; throws when the share fails. */
         fun list(path: String) = Unit
@@ -127,22 +131,30 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         if (world.shareUnreachable(id)) return Found(Presence.UNREACHABLE, settled = true)
         val name = path.substringAfterLast('/')
         fun names() = if (seen != null) seen.names.getOrPut(folder) { world.namesKept(folder) } else world.namesKept(folder)
-        // Its folder just listed from the share tells as much as asking it would.
-        val listed = world.listedAt(folder)
-        if (listed != null && world.now() - listed in 0 until MEMO_MS) {
-            names()?.let { return Found(if (name in it) Presence.PRESENT else Presence.MISSING, settled = true) }
+        // Its folder just listed from the share tells what is there as asking it would.
+        if (justListed(folder)) {
+            names()?.let { return if (name in it) Found(Presence.PRESENT, settled = true) else Found(Presence.MISSING, settled = world.listingTells(folder)) }
         }
         if (world.statKept(path)) return Found(Presence.PRESENT, settled = false)
         val names = names() ?: return Found(Presence.UNKNOWN, settled = false)
         return Found(if (name in names) Presence.PRESENT else Presence.MISSING, settled = false)
     }
 
+    private fun justListed(folder: String): Boolean = world.listedAt(folder)?.let { world.now() - it in 0 until MEMO_MS } == true
+
     /** True when [found] for [path] is to be asked of its share ([stat]). */
     fun asks(path: String, found: Found): Boolean = !found.settled && world.shareOf(path) != null
 
-    /** What to ask shares ([ask]) for the presence of [paths], in their order: many items of one folder are one question. */
+    /**
+     * What to ask shares ([ask]) for the presence of [paths], in their order: many items of one folder are one
+     * question, unless the folder was just listed. Blocking: listings kept may be read.
+     */
     fun questions(paths: List<String>): List<List<String>> {
-        val listed = paths.groupBy(::folderOf).filter { (folder, inside) -> inside.size >= LIST_FROM && world.lists(folder) }
+        val listed = paths.groupBy(::folderOf).filter { (folder, inside) ->
+            // Where a listing tells all, asking for one item costs the share a listing too.
+            world.lists(folder) && !justListed(folder) && if (world.listingTells(folder)) inside.size > 1
+            else inside.size >= LIST_FROM
+        }
         val asked = HashSet<String>()
         return paths.mapNotNull { path ->
             val inside = listed[folderOf(path)] ?: return@mapNotNull listOf(path)
@@ -151,26 +163,28 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
     }
 
     /**
-     * The presence of the items of [question], one of [questions], asked of their share: several as their
-     * folder lists them now, each alone where that does not tell. Blocking.
+     * The presence of the items of [question], one of [questions], asked of their share: one by itself, several as
+     * their folder lists them now. Those it does not tell of are left out, to be asked for one by one. Blocking.
      */
     fun ask(question: List<String>): Map<String, Found> {
-        if (question.size < LIST_FROM) return question.associateWith(::stat)
+        question.singleOrNull()?.let { return mapOf(it to stat(it)) }
         val folder = folderOf(question.first())
         val changes = world.changes()
+        var gone = world.listingTells(folder)
         val names = try {
             world.list(folder)
             // Null for a listing that left anything out.
             world.listedAt(folder)?.let { world.namesKept(folder) }
         } catch (e: IOException) {
             // Nothing is in a folder not there.
+            gone = true
             emptySet<String>().takeIf { e is RemoteException && e.reason == RemoteException.Reason.MISSING }
-        } ?: return question.associateWith(::stat)
-        val listed = ListedNames(names)
-        return question.associateWith { path ->
-            val there = listed.has(path.substringAfterLast('/')) ?: return@associateWith stat(path)
-            Found(if (there) Presence.PRESENT else Presence.MISSING, settled = true).also { memo.put(path, Memo.Answer(it, changes, world.now())) }
-        }
+        } ?: return emptyMap()
+        val (there, not) = question.partition { it.substringAfterLast('/') in names }
+        val told = there.associateWith { Found(Presence.PRESENT, settled = true) } +
+            (if (gone) not else emptyList()).associateWith { Found(Presence.MISSING, settled = true) }
+        for ((path, found) in told) memo.put(path, Memo.Answer(found, changes, world.now()))
+        return told
     }
 
     private fun folderOf(path: String): String = path.substringBeforeLast('/')
@@ -234,6 +248,8 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         override fun stat(path: String): Boolean = Remotes.stat(path) != null
 
         override fun lists(path: String): Boolean = !Remotes.isCatalog(path)
+
+        override fun listingTells(path: String): Boolean = Remotes.listingTells(path)
 
         override fun list(path: String) {
             Remotes.list(path)

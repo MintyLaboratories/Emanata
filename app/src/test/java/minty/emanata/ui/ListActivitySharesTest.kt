@@ -31,6 +31,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
 import minty.emanata.data.ShareRemoval
 import minty.emanata.data.SortKey
@@ -972,12 +973,31 @@ class ListActivitySharesTest {
         }
     }
 
+    @Test
+    fun historyAsksASharesFolderOnceThenForEachBookNotListedThere() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        for (i in 1..30) File(tmp.root, "share/Series/$i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        val library = Library(context)
+        for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get().also { shown = it }
+        idle()
+        val (lists, stats) = fake.lists to fake.stats
+        activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        assertEquals(1 to 10, fake.lists - lists to fake.stats - stats)
+        val entries = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+        assertEquals((31..40).map { "$it.cbz" }.toSet(), entries.filter { it.presence == Presence.MISSING }.map { it.name }.toSet())
+        assertEquals(30, entries.count { it.presence == Presence.PRESENT })
+    }
+
     /** Every return lists the tab again. */
     @Test
     fun returningToATabAsksItsSharesNothingWhileTheirAnswersStand() {
         ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
         Remotes.init(context)
         for (i in 1..5) File(tmp.root, "share/Set $i").mkdirs()
+        for (i in 1..40) File(tmp.root, "share/Series/$i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
         val library = Library(context)
         for (i in 1..5) library.toggleFavoriteFolder("/net/s1/Set $i")
         for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))

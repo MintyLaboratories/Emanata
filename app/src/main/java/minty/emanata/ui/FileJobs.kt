@@ -28,6 +28,7 @@ import minty.emanata.data.BookCaches
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
+import minty.emanata.data.CoversAbove
 import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.data.LikenessStore
@@ -334,13 +335,15 @@ internal class FileJobs(
         val seen = settled(chosen)
         val gone = ArrayList<String>()
         val down = Down()
+        val covers = CoversAbove(app)
         var done = 0
         var failure: Exception? = null
+        fun ended(outcome: FileWork.Outcome) = outcome.also { attempt { covers.ended() } }
         for ((i, item) in items.withIndex()) {
             val path = item.path
             if (down.blocks(path)) continue
             if (items.size > 1) {
-                if (!p.alive) return FileWork.Outcome.Canceled(done, items.size, gone)
+                if (!p.alive) return ended(FileWork.Outcome.Canceled(done, items.size, gone))
                 p.item(item.name, i, items.size)
             }
             val now = changed(path, seen?.getOrNull(i))
@@ -359,16 +362,16 @@ internal class FileJobs(
             // Even a partial failure may have removed it.
             val removed = runCatching { space.stat(path) == null }.getOrDefault(false)
             if (removed) {
-                forget(path)
+                forget(path, covers)
                 gone += path
             } else if (item.isDir) {
                 attempt { forgetGone(path) }
             }
-            if (error is CancellationException) return FileWork.Outcome.Canceled(done + (if (removed) 1 else 0), items.size, gone)
+            if (error is CancellationException) return ended(FileWork.Outcome.Canceled(done + (if (removed) 1 else 0), items.size, gone))
             if (error == null || removed) done++ else if (failure == null) failure = error
             down.heard(error, path)
         }
-        return failure?.let { FileWork.Outcome.Failed(it, done, items.size, gone) } ?: FileWork.Outcome.Done(null, gone = gone, count = done)
+        return ended(failure?.let { FileWork.Outcome.Failed(it, done, items.size, gone) } ?: FileWork.Outcome.Done(null, gone = gone, count = done))
     }
 
     /**
@@ -380,6 +383,9 @@ internal class FileJobs(
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
         val taken = lazy { FileSpaces.of(targetDir).list(targetDir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) } }
+        // As the first item to be replaced finds them; what is put there since is noted.
+        val names by lazy { namesIn(targetDir) }
+        val covers = CoversAbove(app)
         var first: String? = null
         var sourceLeft = false
         val changed = ArrayList<String>()
@@ -393,7 +399,12 @@ internal class FileJobs(
         fun ended(outcome: FileWork.Outcome): FileWork.Outcome {
             val back = giveBack(clip, plans.map { it.item }.filter { it.path in unsettled })
             // All of it went to one folder.
-            plans.firstOrNull()?.let { putAt(Transfer.child(targetDir, it.name)) }
+            plans.firstOrNull()?.let {
+                attempt {
+                    covers.changed(Transfer.child(targetDir, it.name))
+                    covers.ended()
+                }
+            }
             return when (outcome) {
                 is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
                 is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
@@ -418,7 +429,7 @@ internal class FileJobs(
             if (first == null) first = Transfer.child(targetDir, plan.name)
             val source = plan.item.path
             val target = Transfer.child(targetDir, plan.name)
-            val over = if (plan.replace) spellings(target) else emptySet()
+            val over = if (plan.replace) spellings(target, names) else emptySet()
             val taking = listOfNotNull(source.takeIf { move }) + over
             val result = try {
                 // Before all of it is copied, and again as it goes.
@@ -443,7 +454,11 @@ internal class FileJobs(
             val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
             attempt { if (plan.replace) over.forEach { replaced(it, target, left, result.copied, p) } else if (left != null) index(target, left, result.copied, p) }
-            if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
+            if (plan.replace) {
+                names -= over.map(Transfer::nameOf).toSet()
+                names += plan.name
+            }
+            if (follows) followMove(source, target, covers) else result.gone.forEach { followMove(it, target + it.removePrefix(source), covers) }
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
             if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
@@ -451,14 +466,16 @@ internal class FileJobs(
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
     }
 
+    /** The names in folder [dir]; none where it cannot be listed. Blocking. */
+    private fun namesIn(dir: String): MutableSet<String> = runCatching { FileSpaces.of(dir).list(dir).mapTo(LinkedHashSet()) { it.name } }.getOrDefault(LinkedHashSet())
+
     /**
      * The paths the item there at [path] may be known by: [path], and on storage that ignores case the one its folder
-     * lists it by, which the reader has it open under and all that is kept for it is under. Blocking.
+     * lists it by, among the [names] there, which the reader has it open under and all that is kept for it is under. Blocking.
      */
-    private fun spellings(path: String): Set<String> {
+    private fun spellings(path: String, names: Set<String> = namesIn(Transfer.parentOf(path))): Set<String> {
         val dir = Transfer.parentOf(path)
         val name = Transfer.nameOf(path)
-        val names = runCatching { FileSpaces.of(dir).list(dir).map { it.name } }.getOrDefault(emptyList())
         val listed = if (name in names) null else names.firstOrNull { it.equals(name, ignoreCase = true) }
         return setOfNotNull(path, listed?.let { Transfer.child(dir, it) })
     }
@@ -2205,20 +2222,20 @@ internal class FileJobs(
         attempt { Thumbs.forgetAbove(app, path) }
     }
 
-    /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */
-    private fun followMove(old: String, new: String) {
+    /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting; one of an operation's several moves with its [covers]. */
+    private fun followMove(old: String, new: String, covers: CoversAbove = CoversAbove(app)) {
         library.replacePath(old, new)
         prefs.followPath(old, new)
         FileClipboard.edit { items -> items.map { if (Transfer.isWithin(it.path, old)) it.copy(path = new + it.path.removePrefix(old)) else it } }
-        Thumbs.forgetAbove(app, old, new)
+        covers.changed(old, new)
     }
 
     /**
      * Forgets everything kept for the deleted [path] and inside it, the picks' items too;
      * what is cached for the books there goes with them, unless a copy elsewhere keeps it ([BookCaches.deleted]).
      */
-    private fun forget(path: String) {
-        BookCaches.deleted(app, library, path)
+    private fun forget(path: String, covers: CoversAbove = CoversAbove(app)) {
+        BookCaches.deleted(app, library, path, covers = covers)
         FileClipboard.edit { items -> items.filterNot { Transfer.isWithin(it.path, path) } }
     }
 

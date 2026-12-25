@@ -96,6 +96,20 @@ internal class FileJobsTransferTest : ShareJobsCase() {
     }
 
     @Test
+    fun aFolderIsListedOnceForAllTheBooksReplacedInIt() {
+        val shelf = folder("Shelf", remote = true)
+        val from = folder("From", remote = true)
+        val names = (1..30).map { "$it.cbz" }
+        val old = names.mapIndexed { i, name -> keep(write(shelf, name, i)) }
+        val items = names.mapIndexed { i, name -> FileClipboard.Item(write(from, name, 100 + i), false) }
+        val plans = items.map { FileJobs.Plan(it, it.name, true, FileSpaces.of(shelf).stat(Transfer.child(shelf, it.name))) }
+        val lists = fake.lists
+        assertEquals(30, (jobs.transfer(FileClipboard.Clip(items, false), shelf, plans, Heard()) as FileWork.Outcome.Done).count)
+        assertEquals(1, fake.lists - lists)
+        old.forEach(::assertForgotten)
+    }
+
+    @Test
     fun aBookMovedOverItsCopyKeepsItsData() = places { from, to ->
         val here = write(folder("Here", to), "Book.cbz", 1)
         val id = keep(here)

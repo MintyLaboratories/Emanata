@@ -361,6 +361,8 @@ internal class FileJobs(
             if (removed) {
                 forget(path)
                 gone += path
+            } else if (item.isDir) {
+                attempt { forgetGone(path) }
             }
             if (error is CancellationException) return FileWork.Outcome.Canceled(done + (if (removed) 1 else 0), items.size, gone)
             if (error == null || removed) done++ else if (failure == null) failure = error
@@ -2201,6 +2203,20 @@ internal class FileJobs(
     private fun forget(path: String) {
         BookCaches.deleted(app, library, path)
         FileClipboard.edit { items -> items.filterNot { Transfer.isWithin(it.path, path) } }
+    }
+
+    /** Forgets what is kept for the books, and the folders of books, that went from folder [path] though it stays, as where one file in it could not be deleted. */
+    private fun forgetGone(path: String) {
+        val space = FileSpaces.of(path)
+        fun isGone(at: String) = runCatching { space.stat(at) == null }.getOrDefault(false)
+        val gone = HashSet<String>()
+        for (book in library.seenAt().values.map { it.path }) {
+            if (!Transfer.isWithin(book, path) || gone.any { Transfer.isWithin(book, it) } || !isGone(book)) continue
+            // The folder it went with, when that is gone too.
+            val top = generateSequence(book) { Transfer.parentOf(it) }.takeWhile { it != path && isGone(it) }.last()
+            gone += top
+            forget(top)
+        }
     }
 
     private companion object {

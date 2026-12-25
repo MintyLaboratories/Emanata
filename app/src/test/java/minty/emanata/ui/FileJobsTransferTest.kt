@@ -439,4 +439,24 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertArrayEquals(bytes(1), File(at(shelf), "Series/01.cbz").readBytes())
         assertFalse(at(series).exists())
     }
+
+    /** One file refuses to go, and the folder stays with it. */
+    @Test
+    fun aFolderDeletedInPartForgetsTheBooksThatWent() {
+        val series = Transfer.child(folder("Library", true), "Series")
+        val kept = write(series, "01.cbz", 1)
+        val gone = listOf(write(series, "02.cbz", 2), write(Transfer.child(series, "Extras"), "03.cbz", 3))
+        val ids = (listOf(kept) + gone).map(::keep)
+        library.toggleFavoriteFolder(Transfer.child(series, "Extras"))
+        fake.step = { what, done -> if (!done && what == "delete Library/Series") {
+            for (n in listOf("02.cbz", "Extras")) assertTrue(File(at(series), n).deleteRecursively())
+            throw ChangeRefused(ChangeRefused.Why.READ_ONLY)
+        } }
+        val failed = jobs.delete(listOf(FileClipboard.Item(series, true)), jobs.look(listOf(series)), Heard())
+        fake.step = { _, _ -> }
+        assertTrue("$failed", failed is FileWork.Outcome.Failed)
+        assertKeptFor(ids[0], kept)
+        ids.drop(1).forEach(::assertForgotten)
+        assertFalse(library.isFavoriteFolder(Transfer.child(series, "Extras")))
+    }
 }

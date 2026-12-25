@@ -28,6 +28,7 @@ import minty.emanata.data.CoverShape
 import minty.emanata.data.DetailDisplay
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.LibraryFilter
 import minty.emanata.data.ListDensity
 import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
@@ -335,25 +336,127 @@ class ListActivityViewLiveTest {
         }
     }
 
+    /** The user reads book [i] of forty at the time [at]. */
+    private fun read(i: Int, at: Long) {
+        val book = File(dir, "Book %02d.cbz".format(i))
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 1, 10, at, BookId(0x2000L + i)))
+    }
+
+    private fun ListActivity.firstEntry() = (recycler().adapter as BookAdapter).entryAt(firstRow().first)!!
+
     @Test
-    fun anotherTabOpensAtItsTopAndBrowseWhereItWasLeft() {
-        val library = Library(context)
-        for (i in 1..40) {
-            val book = File(dir, "Book %02d.cbz".format(i))
-            library.addHistory(HistoryItem(book.absolutePath, book.name, 1, 10, i.toLong(), BookId(0x2000L + i)))
-        }
+    fun eachTabOpensAtItsTopFirstAndThenWhereItWasLeft() {
+        for (i in 1..40) read(i, i.toLong())
         for (grid in listOf(true, false)) for (historyGrid in listOf(true, false)) {
             val screen = launchAtSeries(grid)
             prefs.setGrid(Prefs.TAB_HISTORY, historyGrid)
             val list = screen.get()
+            var left: Triple<Int, Int, Int>? = null
             for (position in listOf(6, 16)) {
                 val before = list.scrollTo(position)
                 list.select(2)
-                atTop("grid $grid to $historyGrid", list)
-                list.scrollTo(12)
+                if (left == null) atTop("grid $grid to $historyGrid", list) else assertEquals("grid $grid to $historyGrid", left, list.firstRow())
+                left = list.scrollTo(position + 6)
+                // Left before it showed: its place stays.
+                withIoBusy {
+                    list.findViewById<TabLayout>(R.id.tabs).run {
+                        getTabAt(3)!!.select()
+                        getTabAt(2)!!.select()
+                    }
+                }
+                list.awaitShown()
+                assertEquals("grid $historyGrid", left, list.firstRow())
                 list.select(0)
                 assertEquals("grid $historyGrid to $grid", before, list.firstRow())
             }
+            // A screen turned keeps those of all tabs.
+            screen.recreate()
+            screen.get().awaitShown()
+            screen.get().select(2)
+            assertEquals("grid $historyGrid", left, screen.get().firstRow())
+            // Left at its top, it opens there, whatever came.
+            screen.get().recycler().scrollBy(0, -100_000)
+            settle()
+            screen.get().select(0)
+            read(5, 100)
+            screen.get().select(2)
+            atTop("grid $historyGrid", screen.get())
+            read(5, 5)
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** Back from a book, now the first of History, or with another list to show; the screen made anew meanwhile or not. */
+    @Test
+    fun aListThatChangedKeepsItsFirstRow() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        val library = Library(context)
+        for (grid in listOf(true, false)) for (anew in listOf(false, true)) {
+            val case = "grid $grid, made anew $anew"
+            for (tab in Prefs.TABS) {
+                prefs.setGrid(tab, grid)
+                prefs.setGridColumns(tab, 4)
+            }
+            library.clearHistory()
+            for (i in 1..40) read(i, i.toLong())
+            for (i in 1..40) library.addBookmark(Bookmark("$dir/One.cbz", "One.cbz", i, "", i.toLong(), BookId(0x3000L)))
+            val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+            screen.get().awaitListing()
+            fun reopen(change: () -> Unit) {
+                if (!anew) screen.pause()
+                change()
+                if (anew) screen.recreate() else screen.resume()
+                screen.get().awaitShown()
+            }
+            screen.get().select(2)
+            val before = screen.get().scrollTo(12)
+            val first = screen.get().firstEntry()
+            // Four read below it: a row of the grid.
+            reopen { for (n in 1..4) read(n, 100L + n) }
+            assertEquals(case, first.name to before.copy(first = 16), screen.get().run { firstEntry().name to firstRow() })
+            // It alone is read: the rows after it stay.
+            fun next() = (screen.get().recycler().adapter as BookAdapter).entryAt(17)!!.name
+            val next = next()
+            reopen { read(first.name.filter(Char::isDigit).toInt(), 200) }
+            assertEquals(case, next to before.copy(first = 16), next() to screen.get().firstRow())
+            // Of one book's bookmarks, the one shown first.
+            screen.get().select(3)
+            screen.get().scrollTo(12)
+            val page = screen.get().firstEntry().bookmarkPage
+            screen.get().select(2)
+            for (n in 1..4) library.addBookmark(Bookmark("$dir/One.cbz", "One.cbz", 50 + n, "", 100L + n, BookId(0x3000L)))
+            screen.get().select(3)
+            assertEquals(case, page, screen.get().firstEntry().bookmarkPage)
+            library.clearBookmarks()
+            screen.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun aListSortedFilteredOrSearchedStartsAtItsTop() {
+        for (grid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            val list = screen.get()
+            list.scrollTo(20)
+            prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.NAME, flipped = true)))
+            settle()
+            atTop("grid $grid, sorted", list)
+            list.scrollTo(20)
+            prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter(hideDropped = true))
+            settle()
+            atTop("grid $grid, filtered", list)
+            prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter.NONE)
+            list.scrollTo(20)
+            list.menuItem(R.id.menu_search).expandActionView()
+            list.searchView!!.setQuery("Series", false)
+            settle()
+            atTop("grid $grid, searched", list)
+            // Listed again while it is searched, it stays.
+            val found = list.scrollTo(12)
+            screen.pause().resume()
+            list.awaitShown()
+            assertEquals("grid $grid", found, list.firstRow())
+            prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.NAME)))
             screen.pause().stop().destroy()
         }
     }

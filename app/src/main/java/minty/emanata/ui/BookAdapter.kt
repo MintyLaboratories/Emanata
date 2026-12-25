@@ -377,6 +377,12 @@ class BookAdapter(
         return if (i < 0) -1 else i + itemOffset
     }
 
+    /** Adapter position of the entry with key [key] ([RowChanges.keyOf]), or -1. */
+    fun positionOfKey(key: String): Int {
+        val i = items.indexOfFirst { it is BookEntry && RowChanges.keyOf(it) == key }
+        return if (i < 0) -1 else i + itemOffset
+    }
+
     /** The cover drawn in [recycler]'s row of the book at [path], when that row is on screen with one; null otherwise. */
     fun shownCover(recycler: RecyclerView, path: String): Bitmap? {
         for (i in 0 until recycler.childCount) {

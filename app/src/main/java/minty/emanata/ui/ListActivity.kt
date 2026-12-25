@@ -291,6 +291,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Where the list starts once another tab or folder shows. */
     private val places: ListPlaces by viewModels()
 
+    /** Whether the rows, or their place, changed since the list was laid out last; it is then to be at [held], null where that is not known. */
+    private var unlaid = false
+    private var held: ListPlaces.Place? = null
+
+    /** The text the rows shown were searched by last; null before. */
+    private var foundBy: String? = null
+
     /** A row shown first: its first item, where the row starts ([offset], negative above the list's top) and its height. */
     private data class Place(val position: Int, val offset: Int, val height: Int)
 
@@ -599,6 +606,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         applyView()
         setUpPeek()
         recycler.setHasFixedSize(false)
+        recycler.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> unlaid = false }
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 // Scrolled by the reader: switching goes on from where the list is now.
@@ -801,6 +809,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     override fun onStop() {
+        if (listing > 0) places.stop(shownList(), placeNow())
         viewRing.close(animate = false)
         adapter.stopped = true
         storageWatcher.stop()
@@ -1576,7 +1585,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun switchingTo(tab: Int, dir: File? = null) {
         val switched = mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)
         // The first list shown is at the place given back to it, if any.
-        if (switched && listing > 0) places.switch(currentDir?.absolutePath?.takeIf { mode == TAB_BROWSE }, dir?.absolutePath, placeNow())
+        if (switched && listing > 0) places.switch(shownList(), ListPlaces.Shown(tab, dir?.absolutePath), placeNow())
         searchedAt?.let { (searched, folder) ->
             if (searched != tab || (folder != null && folder != dir?.absolutePath)) closeSearch()
             else searchedAt = searchPlace(tab, dir?.absolutePath)
@@ -1911,7 +1920,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         allEntries.clear()
         allEntries.addAll(list)
         applyFilterAndSort()
-        places.take()?.let(::scrollToPlace)
+        val start = places.take()
+        if (start != null) scrollToPlace(start)
+        // Made anew, the screen gives the list its position back; the items may have moved since.
+        else if (listing == 1) places.back(shownList())?.let(::follow)
         if (query.isNotBlank()) scheduleDeepSearch()
         updateClearItems()
         checkPresence()
@@ -2006,6 +2018,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * the values the list was last sorted by, so values found since fill in without moving rows.
      */
     private fun applyFilterAndSort(resort: Boolean = true) {
+        val at = rowNow()
+        val before = sortedWith
         val match = NameMatch.Query(query).takeIf { query.isNotBlank() }
         val ranks = HashMap<String, Int>()
         val searched = if (match == null) allEntries else (deepResults ?: allEntries).filter { e ->
@@ -2044,6 +2058,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             adapter.submit(shown)
         }
         updateRecentHeader()
+        val reordered = before != null && (before.sort != sort || before.filter != filter)
+        val searchedAnew = searchToReopen == null && foundBy != null && foundBy != query
+        // A search about to open again finds what it found before.
+        if (searchToReopen == null) foundBy = query
+        if (listing > 0 && !places.waits) {
+            held = null
+            if (reordered || searchedAnew) scrollToPlace(ListPlaces.TOP) else if (at != null) follow(at)
+            unlaid = unlaid || recycler.hasPendingAdapterUpdates()
+        }
         updateEmptyState()
         if (selecting || selection.active) updateSelection() else updateFab()
     }
@@ -2248,24 +2271,52 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         loadDirectory(dir)
     }
 
-    /** Where the list is; null when it shows what a search found, or nothing. */
-    private fun placeNow(): ListPlaces.Place? {
-        if (query.isNotBlank()) return null
+    /** The list shown, or about to be. */
+    private fun shownList() = ListPlaces.Shown(mode, currentDir?.absolutePath?.takeIf { mode == TAB_BROWSE })
+
+    /** Where the list is, to come back to; null at its top, when it shows what a search found, or nothing. */
+    private fun placeNow(): ListPlaces.Place? = if (query.isNotBlank()) null else rowNow()?.takeUnless { it.isTop }
+
+    /** The row the list shows first, or will once laid out; null when it shows none, or that is not known. */
+    private fun rowNow(): ListPlaces.Place? {
+        if (unlaid) return held
         val row = (recycler.layoutManager as? LinearLayoutManager)?.let { placeOf(it) } ?: return null
-        return ListPlaces.Place(adapter.entryAt(row.position)?.path, row.position, row.offset)
+        fun key(position: Int) = adapter.entryAt(position)?.let(RowChanges::keyOf)
+        return ListPlaces.Place(key(row.position), key(row.position + 1), row.position, row.offset, orderNow())
+    }
+
+    /** What the rows shown are ordered and filtered by. */
+    private fun orderNow() = sortedWith?.let { it.sort to it.filter }
+
+    /** Where [place] is among the rows shown now; the top when they were ordered or filtered anew since. */
+    private fun placedNow(place: ListPlaces.Place): ListPlaces.Place = when {
+        place.isTop -> place
+        place.order != orderNow() -> ListPlaces.TOP
+        else -> place.copy(position = place.positionNow(adapter.itemOffset, adapter::positionOfKey).coerceIn(0, maxOf(0, adapter.itemCount - 1)))
     }
 
     /** Starts the list at [place]: at its item wherever that is now, else at the same position. */
     private fun scrollToPlace(place: ListPlaces.Place) {
         // The place a new layout was to keep is of the list before.
         placing = null
-        val position = place.path?.let(adapter::positionOf)?.takeIf { it >= 0 } ?: place.position.coerceAtMost(adapter.itemCount - 1)
-        if (position >= 0) (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, place.offset)
+        val now = placedNow(place)
+        held = now
+        unlaid = true
+        if (adapter.itemCount > 0) (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(now.position, now.offset)
+    }
+
+    /** Keeps the list at [place], where it was before its rows changed: by itself it keeps the position alone. */
+    private fun follow(place: ListPlaces.Place) {
+        val now = placedNow(place)
+        if (now.position != place.position) scrollToPlace(place) else held = now
     }
 
     private fun scrollToHighlight(path: String) {
         val position = adapter.positionOf(path)
-        if (position >= 0) recycler.scrollToPosition(position)
+        if (position < 0) return
+        held = null
+        unlaid = true
+        recycler.scrollToPosition(position)
     }
 
     private fun showProgress(visible: Boolean) {

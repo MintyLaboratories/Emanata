@@ -35,7 +35,9 @@ class Transfer(
     /** Waits between tries to delete what a failure left ([discard]). */
     private val pause: (Long) -> Unit = { Thread.sleep(it) },
     /** Runs the step that puts the item in place and takes its source away; throws to have both left as they are. */
-    private val placing: (() -> Result?) -> Result? = { it() }
+    private val placing: (() -> Result?) -> Result? = { it() },
+    /** [placing] once all is copied. */
+    private val placingCopy: (() -> Result?) -> Result? = placing
 ) {
     /**
      * Where the item ended up; [sourceLeft] when a move copied it but any of the source is still
@@ -118,7 +120,7 @@ class Transfer(
         }
         var placed = false
         try {
-            return placing {
+            return placingCopy {
                 placed = true
                 commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
                 if (move) removeCopied(from, target) else Result(target, copied = copied)

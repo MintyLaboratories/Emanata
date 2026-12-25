@@ -373,7 +373,7 @@ internal class FileJobs(
      * Pastes [plans] of [clip] into [targetDir] one at a time, going on past one that fails;
      * what a move failed at or never reached is picked up again ([giveBack]). An item that may
      * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]), as does
-     * one that would take away a book open in the reader.
+     * one that would take away a book open in the reader; one opened only as it is copied is waited for.
      */
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
@@ -420,7 +420,11 @@ internal class FileJobs(
             val result = try {
                 // Before all of it is copied, and again as it goes.
                 OpenBooks.unlessOpenUnder(taking) {}
-                Transfer(alive = { p.alive }, progress = p::report, stoppable = p::stoppable, placing = { OpenBooks.unlessOpenUnder(taking, it) })
+                Transfer(
+                    alive = { p.alive }, progress = p::report, stoppable = p::stoppable, placing = { OpenBooks.unlessOpenUnder(taking, it) },
+                    // Opened meanwhile, the reader is waited for: all of it is copied by then.
+                    placingCopy = { put -> whenClosed(p, { OpenBooks.isOpenUnder(taking) }, { OpenBooks.unlessOpenUnder(taking, it) }, p::paused, put) }
+                )
                     .run(source, targetDir, plan.name, move, plan.replace)
             } catch (e: CancellationException) {
                 return ended(FileWork.Outcome.Canceled(done, plans.size, gone))
@@ -1089,28 +1093,35 @@ internal class FileJobs(
         fun whenClosed(isOpen: () -> Boolean, claim: (() -> Unit) -> Unit, place: () -> Unit) {
             // The models are done with: a wait for the reader holds none.
             ai.letGo()
-            while (true) {
-                if (isOpen()) paused(FileWork.Pause.BOOK_OPEN)
+            whenClosed(p, isOpen, claim, ::paused, place)
+        }
+
+        override fun close() = ai.close()
+    }
+
+    /** Runs [place] through [claim], which keeps the reader from opening what it takes away and refuses while that [isOpen], once it is not; [paused] hears of the wait, which ends once [p] is canceled. */
+    private fun <T> whenClosed(p: FileWork.Progress, isOpen: () -> Boolean, claim: (() -> T) -> T, paused: (FileWork.Pause?) -> Unit, place: () -> T): T {
+        while (true) {
+            if (isOpen()) {
+                paused(FileWork.Pause.BOOK_OPEN)
                 // Asked outside the lock that closing the book takes.
                 while (isOpen()) {
                     if (!p.alive) throw CancellationException("Canceled")
                     Thread.sleep(UpscaleWork.POLL_MS)
                 }
-                paused(null)
-                var began = false
-                try {
-                    return claim {
-                        began = true
-                        place()
-                    }
-                } catch (e: ChangeRefused) {
-                    // Opened again just then.
-                    if (began) throw e
+            }
+            paused(null)
+            var began = false
+            try {
+                return claim {
+                    began = true
+                    place()
                 }
+            } catch (e: ChangeRefused) {
+                // Opened again just then.
+                if (began) throw e
             }
         }
-
-        override fun close() = ai.close()
     }
 
     /** Rebuilds one book after another for one [rebuild]: on the device where it is, on a share through a copy fetched into [scratch] ([BookDelivery]). */

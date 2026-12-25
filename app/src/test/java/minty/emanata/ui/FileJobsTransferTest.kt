@@ -384,15 +384,59 @@ internal class FileJobsTransferTest : ShareJobsCase() {
             refused(jobs.delete(listOf(FileClipboard.Item(series, true)), jobs.look(listOf(series)), Heard()))
         }
         open(there) { refused(move(book, over = true)) }
-        // Opened only as it is copied.
-        if (!from && to) {
-            fake.step = { what, done -> if (done && what.startsWith("create")) OpenBooks.opened(Remotes.file(book).absolutePath) }
-            refused(move(series))
-            fake.step = { _, _ -> }
-            OpenBooks.closed(Remotes.file(book).absolutePath)
-        }
         assertTrue(move(series) is FileWork.Outcome.Done)
         assertArrayEquals(bytes(1), inside.readBytes())
         FileClipboard.clear()
+    }
+
+    /** All of it is copied by then, maybe for hours. */
+    @Test
+    fun aBookOpenedOnlyWhileItIsCopiedIsWaitedFor() {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val book = write(series, "01.cbz", 1)
+        val shelf = folder("Shelf", true)
+        val clip = FileClipboard.Clip(listOf(FileClipboard.Item(series, true)), move = true)
+        var copies = 0
+        fun move(p: Heard): FileWork.Outcome {
+            var opened = false
+            fake.step = { what, done ->
+                if (done && what.startsWith("create")) {
+                    copies++
+                    if (!opened) OpenBooks.opened(book)
+                    opened = true
+                }
+            }
+            return try {
+                jobs.transfer(clip, shelf, clip.items.map { FileJobs.Plan(it, it.name) }, p)
+            } finally {
+                fake.step = { _, _ -> }
+                if (OpenBooks.isOpen(book)) OpenBooks.closed(book)
+            }
+        }
+        val waits = ArrayList<FileWork.Pause?>()
+        val given = move(object : Heard() {
+            override fun paused(why: FileWork.Pause?) {
+                waits += why
+                if (why != null) on = false
+            }
+        })
+        assertEquals("$given", 1, (given as FileWork.Outcome.Canceled).givenBack)
+        assertArrayEquals(bytes(1), at(book).readBytes())
+        assertEquals("nothing half made", emptyList<String>(), at(shelf).list()!!.toList())
+        FileClipboard.clear()
+        copies = 0
+        val done = move(object : Heard() {
+            override fun paused(why: FileWork.Pause?) {
+                waits += why
+                if (why == null) return
+                assertFalse("not before it is closed", File(at(shelf), "Series").exists())
+                OpenBooks.closed(book)
+            }
+        })
+        assertTrue("$done", done is FileWork.Outcome.Done)
+        assertEquals("copied once", 1, copies)
+        assertEquals(listOf(FileWork.Pause.BOOK_OPEN, FileWork.Pause.BOOK_OPEN, null), waits)
+        assertArrayEquals(bytes(1), File(at(shelf), "Series/01.cbz").readBytes())
+        assertFalse(at(series).exists())
     }
 }

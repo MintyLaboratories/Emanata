@@ -253,6 +253,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so. A folder is renamed whatever it holds by then, and deleted when it only lost some of its files and folders by then: moved out or deleted by an operation before, say.
 - A queued Delete also leaves alone what an operation before it failed to copy, move, convert or pack, or was canceled at: the original may be all there is. The message says that the operation before it didn't finish. Asked again after that, it deletes.
 - A book open in the reader, or a folder holding one, is not moved, renamed, deleted or replaced: "Open in the reader; close it first". A move comes back as a Paste.
+- One opened only while it is copied is waited for once all is copied: "Waiting for the book to close".
 - An item picked up and gone by the time it is pasted fails alone; the rest are pasted.
 
 ### How items are moved and copied

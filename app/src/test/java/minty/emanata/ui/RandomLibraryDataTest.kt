@@ -98,7 +98,7 @@ internal class RandomLibraryDataTest {
     val tmp = TemporaryFolder()
 
     private enum class Op {
-        SET, TWO, READ, UNLIST, CLEAR_LIST, CLEAR_MISSING, CLEAR_ALL, CLEAR_STATS, CLEAR_CACHE, FORGET, ANSWER, RENAME, MOVE, COPY, DELETE, CONVERT, EMBED, PACK,
+        SET, TWO, DIE, READ, UNLIST, CLEAR_LIST, CLEAR_MISSING, CLEAR_ALL, CLEAR_STATS, CLEAR_CACHE, FORGET, ANSWER, RENAME, MOVE, COPY, DELETE, CONVERT, EMBED, PACK,
         OTHER, COPY_READ, LIST, OFFLINE, ACCESS, SHARE_REMOVED, SHARE_ADDED, EXPORT, RESTORE, INSTALL, FULL, RESTART
     }
 
@@ -108,7 +108,7 @@ internal class RandomLibraryDataTest {
 
         companion object {
             private val OPS = listOf(
-                Op.SET to 26, Op.TWO to 5, Op.READ to 14, Op.UNLIST to 3, Op.CLEAR_LIST to 1, Op.CLEAR_MISSING to 2, Op.CLEAR_ALL to 1, Op.CLEAR_STATS to 1, Op.CLEAR_CACHE to 1,
+                Op.SET to 26, Op.TWO to 5, Op.DIE to 5, Op.READ to 14, Op.UNLIST to 3, Op.CLEAR_LIST to 1, Op.CLEAR_MISSING to 2, Op.CLEAR_ALL to 1, Op.CLEAR_STATS to 1, Op.CLEAR_CACHE to 1,
                 Op.FORGET to 3, Op.ANSWER to 8, Op.RENAME to 5, Op.MOVE to 5, Op.COPY to 3, Op.DELETE to 3, Op.CONVERT to 4, Op.EMBED to 5, Op.PACK to 2, Op.COPY_READ to 6, Op.OTHER to 11, Op.LIST to 4,
                 Op.OFFLINE to 2, Op.ACCESS to 2, Op.SHARE_REMOVED to 1, Op.SHARE_ADDED to 1, Op.EXPORT to 3, Op.RESTORE to 3, Op.INSTALL to 2, Op.FULL to 2, Op.RESTART to 2
             ).flatMap { (op, times) -> List(times) { op } }
@@ -121,6 +121,9 @@ internal class RandomLibraryDataTest {
 
     /** A rule broken: [rule] alone tells one kind of failure from another. */
     private class Broken(val rule: String, what: String) : AssertionError("$rule: $what")
+
+    /** As the app stopping: nothing after it runs. */
+    private class Stopped : Error()
 
     private lateinit var app: Application
     private val box = ShareStore.defaultBox
@@ -419,6 +422,7 @@ internal class RandomLibraryDataTest {
                     write.model(model)
                 }
                 Op.TWO -> two(r, all)
+                Op.DIE -> if (!disk.full) die(r, all)
                 Op.READ -> books(all).randomOrNull(r)?.let { (path, _) -> read(path, r) }
                 Op.UNLIST -> unlist(r)
                 Op.CLEAR_LIST -> clearList(r)
@@ -501,6 +505,24 @@ internal class RandomLibraryDataTest {
             val before = model
             model = before.copy().also(first.model).also(second.model)
             if (differs() != null) model = before.copy().also(second.model).also(first.model)
+        }
+
+        /** The app ends while it makes a change: that is made whole or not at all. */
+        private fun die(r: Random, all: TreeMap<String, Found?>) {
+            val write = (if (r.nextInt(3) == 0) sweep(r) else change(r, all)) ?: return
+            did("died in ${write.what}")
+            val after = model.copy().also(write.model)
+            var left = r.nextInt(1 shl r.nextInt(8))
+            disk.heard = { if (left-- == 0) throw Stopped() }
+            try {
+                write.app(library)
+            } catch (e: Stopped) {
+                // Nothing after it runs.
+            } finally {
+                disk.heard = {}
+            }
+            restart()
+            if (differs() != null) model = after
         }
 
         /** A change that may reach every book: a list or all data cleared, a book's data carried over or forgotten, or a listing noting where books are; null when there is nothing to. */
@@ -1171,7 +1193,7 @@ internal class RandomLibraryDataTest {
         val FOLDER_DOCUMENTS = listOf(LAYOUTS, LibraryModel.TALLS, LibraryModel.READ, LibraryModel.KINDS, "drop_folders", "ai_folder_picks", "ai_declined_folders")
 
         /** What may leave a book elsewhere than last seen. */
-        val ELSEWHERE = setOf(Op.OTHER, Op.DELETE, Op.PACK, Op.OFFLINE, Op.ACCESS, Op.SHARE_REMOVED, Op.RESTORE, Op.INSTALL, Op.RESTART)
+        val ELSEWHERE = setOf(Op.OTHER, Op.DELETE, Op.PACK, Op.OFFLINE, Op.ACCESS, Op.SHARE_REMOVED, Op.RESTORE, Op.INSTALL, Op.RESTART, Op.DIE)
 
         /** Books are named by their kind: how many pages they have, and whether they have a title. */
         val NAMES = listOf("Book 1.cbz", "Book 2.cbz", "Book 3.cbz", "Copy 1.cbz", "Copy 2.cbz")

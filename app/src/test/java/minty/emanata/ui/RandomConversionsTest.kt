@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asExecutor
+import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
@@ -217,10 +218,10 @@ internal class RandomConversionsTest {
         val leaves: List<Leaf>, val others: List<ByteArray>, val info: ByteArray?, val comment: String, val fields: Map<String, String>, val said: Said?, val folder: Boolean = false
     )
 
-    /** What the library keeps for a book, pages told by their [Leaf.n]. */
+    /** What the library keeps for a book, pages told by their [Leaf.n]; [plain] when it is read without AI. */
     private data class Kept(
         val favorite: Boolean = false, val read: Boolean = false, val hidden: Set<Int> = emptySet(), val marks: Map<Int, String> = emptyMap(), val at: Int? = null, val cover: Int? = null,
-        val alone: Set<Int> = emptySet(), val paired: Set<Int> = emptySet(), val first: Boolean? = null, val layout: String? = null
+        val alone: Set<Int> = emptySet(), val paired: Set<Int> = emptySet(), val first: Boolean? = null, val layout: String? = null, val plain: Boolean = false
     ) {
         /** This once the pages [gone] are left out. */
         fun without(gone: Set<Int>) =
@@ -294,9 +295,12 @@ internal class RandomConversionsTest {
 
         private var fault = StandInJxl.Fault.NOTHING
 
+        /** The pages whose conversion broke off in this job. */
+        private var brokenOff = 0
+
         private fun fails(): StandInJxl.Fault? = synchronized(lock) {
             val odd = trouble == Trouble.ODD_PAGE && left-- == 0 || trouble == Trouble.ODD_PAGES && left-- <= 0
-            fault.takeIf { odd }
+            fault.takeIf { odd }.also { if (it == StandInJxl.Fault.THROWS || it == StandInJxl.Fault.MEMORY) brokenOff++ }
         }
 
         private val progress = object : FileWork.Progress {
@@ -550,7 +554,7 @@ internal class RandomConversionsTest {
             return Kept(
                 library.isFavorite(id), library.isRead(id), hidden.map(::page).toSet(), library.bookmarksFor(id).associate { shown(it.page) to it.note },
                 library.historyFor(id)?.let { shown(it.page) }, library.coverPage(id)?.let(::page), spreads.alone.map(::page).toSet(), spreads.paired.map(::page).toSet(),
-                library.firstPageAlone(id), (library.bookLayout(id) as? FolderLayout.Direction)?.dir
+                library.firstPageAlone(id), (library.bookLayout(id) as? FolderLayout.Direction)?.dir, library.aiPicks(id) == AiPicks.NONE
             )
         }
 
@@ -653,6 +657,7 @@ internal class RandomConversionsTest {
             }
             trouble = comes
             left = after
+            brokenOff = 0
             late = placing
             if (comes == Trouble.ENDS) disk.heard = ::moment
             val outcome = try {
@@ -721,6 +726,7 @@ internal class RandomConversionsTest {
             require("gone told", outcome.gone == before.gone()) { "$outcome, gone ${before.gone()}" }
             require("left behind", Compactor.scratchIn(disk).list().isNullOrEmpty() && shelf.list()!!.none { it.endsWith(".part") }) { "${shelf.list()?.toList()}" }
             val told = outcome.rebuilt ?: return
+            if (outcome is FileWork.Outcome.Done && (how.op == Op.COMPACT || how.op == Op.PACK)) require("pages not converted told", told.failed.values.sumOf { it.size } == brokenOff) { "${told.failed}, $brokenOff broke off" }
             if (made != null) {
                 if (how.op != Op.EMBED) require("bytes saved", told.saved == before.size - made.length()) { "told ${told.saved}, was ${before.size}, is ${made.length()}" }
                 require("pages of others", (told.failed.keys + told.reencoded.keys + told.broken.keys).all { it == made.name }) { "$told, made $made" }
@@ -810,9 +816,9 @@ internal class RandomConversionsTest {
                 val info = info(made, all, leaves, names, told)
                 val others = others(made, all, info)
                 val said = info?.let { said(it, made, leaves, names) }
-                embedded(said, leaves)
-                val comment = String(OutputMarks.commentOf(made), Charsets.ISO_8859_1)
                 val unread = info != null && "<!DOCTYPE" in text(info)
+                embedded(said, leaves, unread)
+                val comment = String(OutputMarks.commentOf(made), Charsets.ISO_8859_1)
                 if (book.fields.isEmpty() || !unread) require("comment", OutputMarks.withoutBlocks(comment) == book.comment) { "$comment, was ${book.comment}" }
                 marks(made)
                 if (time > 0 && outcome != null) require("time", made.lastModified() / 2000 - time / 2000 == if (how.op == Op.EMBED) 1L else 0L) { "${made.lastModified()}, was $time" }
@@ -957,8 +963,8 @@ internal class RandomConversionsTest {
                 return Said(data.direction?.dir?.key, data.cover?.let { page(it).n }, data.firstAlone, data.alone.map { page(it).n }.toSet(), data.pairs.map { page(it.first).n }.toSet())
             }
 
-            /** The element says what is kept for the book, or without "Embed metadata" what it said before. */
-            private fun embedded(said: Said?, leaves: List<Leaf>) {
+            /** The element says what is kept for the book, else what it said before; without "Embed metadata" only that. In a ComicInfo.xml left [unread] it says nothing. */
+            private fun embedded(said: Said?, leaves: List<Leaf>, unread: Boolean) {
                 val here = leaves.map { it.n }.toSet()
                 val old = book.said
                 val what = { "$said\n  was $old, kept $kept" }
@@ -969,12 +975,18 @@ internal class RandomConversionsTest {
                     val expected = old.copy(cover = old.cover.takeIf { it in here }, first = first, alone = old.alone.intersect(here), paired = said?.paired.orEmpty())
                     return require("embedded data carried", said == expected && old.paired.containsAll(said.paired) && (gone.isNotEmpty() || said.paired == old.paired), what)
                 }
-                if (said == null) return
-                if (kept.cover != null && kept.cover in here && kept.cover !in kept.hidden) require("thumbnail embedded", said.cover == kept.cover, what)
-                if (kept.cover == null) require("no thumbnail unasked", said.cover == null || said.cover == old?.cover, what)
-                if (kept.layout != null) require("direction embedded", said.direction == kept.layout, what)
-                if (kept.alone.isNotEmpty()) require("pages alone embedded", said.alone == kept.alone.intersect(here), what)
-                require("no page paired unasked", (kept.paired + old?.paired.orEmpty()).containsAll(said.paired), what)
+                if (unread) return require("nothing embedded unread", said == null, what)
+                if (said == null) throw Broken("something embedded", "${what()}\n  after $now")
+                require("thumbnail embedded", said.cover == (kept.cover ?: old?.cover?.takeIf { it != book.leaves[0].n }).takeIf { it in here }, what)
+                require("direction embedded", said.direction == (kept.layout ?: old?.direction), what)
+                val spreads = kept.alone.isNotEmpty() || kept.paired.isNotEmpty()
+                require("pages alone embedded", said.alone == (if (spreads) kept.alone else old?.alone.orEmpty()).intersect(here), what)
+                // The last page has none to be paired with.
+                require("pairs embedded", said.paired == (if (spreads) kept.paired else old?.paired.orEmpty()).intersect(here) - leaves.last().n, what)
+                // Set for the first page shown; an old one is taken only where the pages' CRCs tell that it still holds.
+                val starts = (book.leaves.firstOrNull { book.folder || it.n !in kept.hidden } ?: book.leaves[0]).n == leaves[0].n
+                val first = (kept.first ?: old?.first).takeIf { starts }
+                require("first page alone embedded", said.first == first || kept.first == null && !zipped && said.first == null, what)
             }
 
             private fun marks(made: File) {
@@ -995,7 +1007,9 @@ internal class RandomConversionsTest {
                 val new = BookIds.peek(made)
                 val now = kept(new, leaves)
                 // The first page is the thumbnail unasked.
-                val expected = kept.without(gone).let { k -> k.copy(cover = k.cover.takeIf { it != leaves[0].n }) }
+                val expected = kept.without(gone).let { k -> k.copy(cover = k.cover.takeIf { it != leaves[0].n }, plain = k.plain || how.op == Op.UPSCALE) }
+                // After the app ended, a folder's book is told so by [FileJobs.finishFolder], which is not played here.
+                if (how.op == Op.UPSCALE && !(book.folder && stopped)) require("read without AI", now.plain) { "$now" }
                 if (new in known && new != id) {
                     // Made before from the same pages, and with data of its own by now.
                     count("merged")
@@ -1004,8 +1018,9 @@ internal class RandomConversionsTest {
                     // The app ended with the book in place and nothing handed to it yet: the folder is there, and has it all, if anything.
                     require("kept for one of both", kept == Kept() || wholeFolder() && ofFolder() == kept) { "folder $path, was $kept" }
                 } else if (book.folder) {
-                    // A bookmark on a hidden page moves to the next one shown.
-                    require("kept for the folder", now.favorite == expected.favorite && now.hidden == expected.hidden && now.marks.keys.containsAll(expected.marks.keys - expected.hidden)) { "$now\n  was $kept" }
+                    require("kept for the folder", now.favorite == expected.favorite && now.hidden == expected.hidden) { "$now\n  was $kept" }
+                    // A bookmark on a hidden page moves to the next one shown, its note joined to that one's.
+                    require("bookmarks of the folder", expected.marks.all { (page, note) -> if (page in expected.hidden) now.marks.values.any { note in it } else note in now.marks[page].orEmpty() }) { "$now\n  was $kept" }
                 } else {
                     require("kept for the book", now == expected) { "$now\n  was $kept" }
                 }

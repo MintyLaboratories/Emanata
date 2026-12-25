@@ -26,7 +26,7 @@ class ReadingDaysTest {
         library = Library(context)
     }
 
-    private fun at(day: Int, hour: Int, minute: Int): ZonedDateTime = ZonedDateTime.of(2026, 3, day, hour, minute, 0, 0, ZoneId.of("Europe/Brussels"))
+    private fun at(day: Int, hour: Int, minute: Int): ZonedDateTime = ZonedDateTime.of(2026, 3, day, hour, minute, 0, 0, ZoneId.of("Europe/Paris"))
 
     private fun daysAndBest() = library.stats().let { it.daysRead to it.bestStreak }
 

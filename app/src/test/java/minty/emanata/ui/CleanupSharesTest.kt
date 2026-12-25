@@ -118,10 +118,10 @@ class CleanupSharesTest {
         fake.slow = java.util.concurrent.CountDownLatch(1)
     }
 
-    private fun launch(): Pair<CleanupActivity, RecyclerView> {
+    private fun launch(folder: String = ""): Pair<CleanupActivity, RecyclerView> {
         val intent = Intent(context, CleanupActivity::class.java)
             .putExtra(CleanupActivity.EXTRA_MODE, CleanupActivity.MODE_DUPES)
-            .putExtra(CleanupActivity.EXTRA_ROOT, Remotes.rootOf("s1"))
+            .putExtra(CleanupActivity.EXTRA_ROOT, listOf(Remotes.rootOf("s1"), folder).filter { it.isNotEmpty() }.joinToString("/"))
         val activity = Robolectric.buildActivity(CleanupActivity::class.java, intent).setup().get()
         settle(activity)
         val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
@@ -313,6 +313,50 @@ class CleanupSharesTest {
         settle(activity)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.similar_bar).visibility)
         assertEquals(4, list.adapter!!.itemCount)
+    }
+
+    private val CleanupActivity.said: String? get() = findViewById<TextView>(R.id.similar_text).takeIf { findViewById<View>(R.id.similar_bar).visibility == View.VISIBLE }?.text?.toString()
+
+    private val CleanupActivity.nothingFound: Boolean get() = findViewById<View>(R.id.cleanup_empty).visibility == View.VISIBLE
+
+    /** Searches [folder] with the share out of reach, then again by Compare with it back. */
+    private fun searchedAgain(folder: String): Pair<CleanupActivity, RecyclerView> {
+        fake.offline = true
+        val (activity, list) = launch(folder)
+        assertEquals(context.getString(R.string.share_unreachable_named, "Share A"), activity.said)
+        assertFalse(activity.nothingFound)
+        fake.offline = false
+        activity.findViewById<View>(R.id.similar_compare).performClick()
+        settle(activity)
+        assertNull(activity.said)
+        relayout(list)
+        return activity to list
+    }
+
+    @Test
+    fun aFolderOutOfReachIsSearchedOnceItsShareIsBack() {
+        File(dir, "first").copyRecursively(File(dir, "Shelf/one"))
+        File(dir, "first").copyRecursively(File(dir, "Shelf/two"))
+        val (activity, list) = searchedAgain("Shelf")
+        assertEquals(context.getString(R.string.dupes_identical), list.row(0).text(R.id.title))
+        assertEquals(2, list.row(1).findViewById<LinearLayout>(R.id.locations).childCount)
+        assertFalse(activity.nothingFound)
+    }
+
+    @Test
+    fun aFolderOutOfReachWithNothingInItSaysSoOnceItsShareIsBack() {
+        File(dir, "Empty").mkdirs()
+        assertTrue(searchedAgain("Empty").first.nothingFound)
+        // Nor is the page left blank for a folder gone.
+        assertTrue(launch("Gone").first.nothingFound)
+    }
+
+    @Test
+    fun aFolderOfAShareThatTurnsTheUserDownIsNotSaidToHoldNothing() {
+        fake.refuse = RemoteException.Reason.DENIED
+        val (activity, _) = launch("first")
+        assertEquals(context.getString(R.string.share_denied_named, "Share A"), activity.said)
+        assertFalse(activity.nothingFound)
     }
 
     @Test

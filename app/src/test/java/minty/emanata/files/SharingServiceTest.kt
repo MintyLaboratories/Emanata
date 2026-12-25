@@ -51,6 +51,7 @@ class SharingServiceTest {
         val controller = Robolectric.buildService(SharingService::class.java, Intent(context, SharingService::class.java)).create().startCommand(0, 1)
         controller.withIntent(Intent(context, SharingService::class.java).setAction(SharingService.ACTION_STOP)).startCommand(0, 2)
         assertTrue(shadowOf(controller.get()).isStoppedBySelf)
+        assertEquals("a newer start is still answered", 2, shadowOf(controller.get()).stopSelfId)
     }
 
     @Test

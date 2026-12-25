@@ -232,6 +232,21 @@ class FileWorkServiceTest {
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
 
+    /** Android ends an app that stops a service whose newest start is still to be answered: it is told which start was. */
+    @Test
+    fun itStopsOnlyForTheStartsItHeardOf() {
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "big.cbz") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val controller = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1)
+        controller.withIntent(Intent(context, FileWorkService::class.java)).startCommand(0, 7)
+        go.release()
+        idleUntil("the service to stop itself") { shadowOf(controller.get()).isStoppedBySelf }
+        assertEquals(7, shadowOf(controller.get()).stopSelfId)
+    }
+
     @Test
     fun tappingTheNotificationReturnsToTheLibraryOpen() {
         val go = Semaphore(0)

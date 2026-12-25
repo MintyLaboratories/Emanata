@@ -13,6 +13,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.Closeable
 import java.io.File
 import java.io.InterruptedIOException
 
@@ -146,6 +147,28 @@ class RemoteCacheTest {
         assertTrue(copy.exists())
         RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
         assertFalse(copy.exists())
+    }
+
+    /** A reader may take a copy into use while trimming still looks at others. */
+    @Test
+    fun aCopyTakenIntoUseWhileTrimmingStays() {
+        val one = RemoteCache.fetch(remote("1.cbr"), cacheDir)
+        val two = RemoteCache.fetch(remote("2.cbr"), cacheDir)
+        var held: Closeable? = null
+        val dir = object : File(RemoteCache.dirIn(cacheDir).path) {
+            override fun listFiles(): Array<File> = arrayOf(
+                object : File(one.path) {
+                    override fun lastModified(): Long = super.lastModified().also { if (held == null) held = RemoteCache.held(two) }
+                },
+                two
+            )
+        }
+        RemoteCache.trim(dir, maxBytes = 0)
+        assertFalse(one.exists())
+        assertTrue(two.exists())
+        held!!.close()
+        RemoteCache.trim(dir, maxBytes = 0)
+        assertFalse(two.exists())
     }
 
     @Test

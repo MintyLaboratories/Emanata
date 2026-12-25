@@ -207,7 +207,7 @@ object RemoteCache {
         var total = copies.sumOf { it.second } + pages.sumOf { it.second }
         for ((f, size) in (copies + pages).sortedBy { it.first.lastModified() }) {
             if (total <= maxBytes) break
-            if (f.deleteRecursively()) total -= size
+            if (deleteUnused(f)) total -= size
         }
     }
 
@@ -216,6 +216,9 @@ object RemoteCache {
      * ends when unknown and [read] says so; else of its path, size and time ([pathName]).
      */
     private fun nameOf(file: RemoteFile, stat: RemoteStat, read: Boolean): String {
+    /** Deletes [f], a copy or a folder of kept pages, unless it is in use by now ([writing]); whether it did. */
+    private fun deleteUnused(f: File): Boolean = synchronized(writing) { f.path !in writing && f.deleteRecursively() }
+
         BookIds.load()
         val id = BookIds.known(file.path, stat.size, stat.modified) ?: if (read) BookIds.find(file) else null
         return id?.let { nameOf(it) } ?: pathName(file.path, "${file.path}|${stat.size}|${stat.modified}")
@@ -247,11 +250,10 @@ object RemoteCache {
      */
     fun forget(ids: Set<BookId>, cacheDir: File, shareId: String? = null) {
         val names = ids.mapTo(HashSet(), ::nameOf)
-        val busy = synchronized(writing) { writing.keys.toSet() }
         for (dir in listOf(dirIn(cacheDir), pagesIn(cacheDir))) {
             for (f in dir.listFiles().orEmpty()) {
                 val name = f.name.substringBefore('.')
-                if ((name in names || shareId != null && CacheFiles.ofShare(name, shareId)) && f.path !in busy) f.deleteRecursively()
+                if (name in names || shareId != null && CacheFiles.ofShare(name, shareId)) deleteUnused(f)
             }
         }
     }

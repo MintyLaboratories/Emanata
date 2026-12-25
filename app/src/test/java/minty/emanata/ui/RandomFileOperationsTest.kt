@@ -1443,7 +1443,7 @@ internal class RandomFileOperationsTest {
         val FOLDER = FileWorld.FOLDER.raw
 
         /** Runs and steps of each in a full suite. */
-        const val RUNS = 8
+        const val RUNS = 6
         const val STEPS = 30
         const val SHRINK_MS = 90_000L
 

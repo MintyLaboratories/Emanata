@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Looper
 import android.view.View
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -14,11 +15,14 @@ import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.files.FileWork
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
+import minty.emanata.testing.withIoBusy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,9 +75,9 @@ class ViewerActivityNextChangedTest {
     @After
     fun tearDown() = FileWork.reset()
 
-    /** A book of three pages far taller than the screen in a strip; [seed] makes its bytes its own. */
-    private fun book(dir: File, name: String, seed: Int): File =
-        Fixtures.zip(File(dir, name), *Array(3) { Fixtures.entry("p%02d.png".format(it), TestImages.png(10 + seed, 80)) })
+    /** A book of [pages] pages far taller than the screen in a strip; [seed] makes its bytes its own. */
+    private fun book(dir: File, name: String, seed: Int, pages: Int = 3): File =
+        Fixtures.zip(File(dir, name), *Array(pages) { Fixtures.entry("p%02d.png".format(it), TestImages.png(10 + seed, 80)) })
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -86,6 +90,21 @@ class ViewerActivityNextChangedTest {
     }
 
     private fun ViewerActivity.strip(): RecyclerView = findViewById(R.id.viewer_vertical)
+
+    /** The first page on screen, counted from the strip's top. */
+    private fun ViewerActivity.firstShown(): Int = (strip().layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
+
+    /** Where the second book's first page starts on screen; null when it is on none. */
+    private fun ViewerActivity.secondTop(): Int? = strip().layoutManager!!.findViewByPosition(3)?.top?.takeIf { it in 1 until strip().height }
+
+    /** Hears of pages taken out of the strip from the second book on. */
+    private fun ViewerActivity.takenOut(): List<Int> = ArrayList<Int>().also { taken ->
+        strip().adapter!!.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) {
+                if (positionStart >= 3) taken += itemCount
+            }
+        })
+    }
 
     private fun ViewerActivity.openPath(): String? = intent.getStringExtra(ViewerActivity.EXTRA_PATH)
 
@@ -161,6 +180,86 @@ class ViewerActivityNextChangedTest {
             placing.join()
         }
         idleUntil("the second book laid in again") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+    }
+
+    /** Left as it was: converted to a new file, or an attempt that failed. */
+    @Test
+    fun aNextChapterLeftAsItWasStaysWhereItIsRead() {
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 && viewer.openSettled() }
+        viewer.scrollUntil("the second book's start on screen") { viewer.secondTop() != null }
+        val top = viewer.secondTop()
+        val taken = viewer.takenOut()
+        val previous = viewer.findViewById<View>(R.id.btn_prev_chapter)
+        assertFalse(previous.isEnabled)
+        OpenBooks.unlessOpen(second.path) { book(first.parentFile!!, "0.cbz", seed = 9) }
+        idleUntil("the books listed again") { previous.isEnabled }
+        assertEquals(emptyList<Int>(), taken)
+        assertEquals(top, viewer.secondTop())
+        viewer.scrollUntil("the second book open") { viewer.openPath() == second.absolutePath }
+    }
+
+    @Test
+    fun aNextChapterScrolledIntoBeforeItIsKnownLeftAsItWasOpensOnceItIs() {
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 && viewer.openSettled() }
+        val taken = viewer.takenOut()
+        withIoBusy {
+            OpenBooks.unlessOpen(second.path) { }
+            viewer.scrollUntil("the second book on screen") { viewer.firstShown() >= 3 }
+            assertEquals(first.absolutePath, viewer.openPath())
+        }
+        idleUntil("the second book open") { viewer.openPath() == second.absolutePath }
+        assertEquals(emptyList<Int>(), taken)
+    }
+
+    /** The books are still being listed for the third one as the second is renamed. */
+    @Test
+    fun aNextChapterRenamedWhileAnotherIsFollowedIsNotReadOnIntoByItsOldName() {
+        secondAsRar()
+        val id = bookId(second)
+        val third = book(first.parentFile!!, "c.cbz", seed = 3)
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 && viewer.openSettled() }
+        val renamed = File(second.parentFile, "b2.cbr")
+        withIoBusy {
+            OpenBooks.unlessOpen(third.path) { }
+            idle()
+            OpenBooks.unlessOpen(second.path) { assertTrue(second.renameTo(renamed)) }
+            viewer.scrollUntil("the second book on screen") { viewer.firstShown() >= 3 }
+            assertEquals(first.absolutePath, viewer.openPath())
+        }
+        viewer.scrollUntil("the next book open") { viewer.openPath() != first.absolutePath }
+        assertEquals(renamed.absolutePath, viewer.openPath())
+        controller.pause().stop()
+        assertEquals(renamed.absolutePath, library.historyFor(id)?.path)
+    }
+
+    /** Listed as it was just before, for the third one. */
+    @Test
+    fun aNextChapterReplacedOnItsShareWhileAnotherIsFollowedIsLaidInAsTheNewOne() {
+        book(first.parentFile!!, "c.cbz", seed = 3)
+        val fake = FakeRemoteFs(first.parentFile!!)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        val go = CountDownLatch(1)
+        try {
+            val viewer = launch(Remotes.file("/net/s1/a.cbz"))
+            idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 && viewer.openSettled() }
+            val listed = CountDownLatch(1)
+            fake.step = { what, done -> if (done && what.startsWith("list")) { listed.countDown(); go.await() } }
+            OpenBooks.unlessOpen("/net/s1/c.cbz") { }
+            idleUntil("the books listed for the third one") { listed.count == 0L }
+            OpenBooks.unlessOpen("/net/s1/b.cbz") { book(second.parentFile!!, second.name, seed = 7, pages = 4) }
+            viewer.scrollUntil("the second book on screen") { viewer.firstShown() >= 3 }
+            assertEquals("/net/s1/a.cbz", viewer.openPath())
+            go.countDown()
+            idleUntil("the new second book laid in") { viewer.strip().adapter?.itemCount == 7 }
+            assertEquals("/net/s1/a.cbz", viewer.openPath())
+        } finally {
+            go.countDown()
+            controller.pause().stop().destroy()
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     /** Reached just as its new file takes its place, or before the reader heard of that. */

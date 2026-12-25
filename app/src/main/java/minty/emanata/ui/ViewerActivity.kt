@@ -355,6 +355,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var stripAhead: PageSource? = null
     private var stripAheadFile: File? = null
 
+    /** Tells whether the file of the chapter opened or being opened ahead is still the one opened. */
+    private var stripAheadWatch: OpenBooks.Watch? = null
+
     /** [stripAheadFile]'s [BookId], found as it opened; null when unreadable. */
     private var stripAheadId: BookId? = null
     private var stripAheadJob: Job? = null
@@ -782,12 +785,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 if (mode == MODE_PAGED) return
                 val lm = rv.layoutManager as? LinearLayoutManager ?: return
-                val last = (rv.adapter?.itemCount ?: 0) - 1
-                // The page the reader counts as current: the first one fully on screen, or the last one once
-                // scrolled to the very end, where short pages before it still show whole.
-                val atEnd = !rv.canScrollVertically(1) && (dy > 0 || listItem() == last)
-                val pos = if (atEnd) last else lm.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 }
-                    ?: lm.findFirstVisibleItemPosition()
+                val pos = itemRead(lm, down = dy > 0)
                 // The chapter behind the reader was appended to this strip, so the
                 // pages on screen already belong to it: rolling over is bookkeeping.
                 // RecyclerView warns against trimming items from inside a scroll
@@ -1859,24 +1857,33 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Lists the books around the open one again after files were replaced or taken away ([OpenBooks.placed]),
-     * where one of them was [among] those: the next one is then opened by its new name, or anew.
+     * where one of them was [among] those: the next one is then opened by its new name, or anew where its
+     * file is another one; as it was, it stays laid in, and is rolled into if scrolled to meanwhile.
      */
     private suspend fun listAgain(among: (String) -> Boolean) {
         // A book opening may have listed them before.
         openJob?.join()
         val book = file ?: return
-        if (source == null || chapters.none { among(it.absolutePath) }) return
-        val next = nextChapter()
-        if (next != null && among(next.absolutePath)) dropStripAhead()
-        val found = withContext(AppDispatchers.io) { listSiblings(book) }?.with(book) ?: chapters
+        // An event may be lost among many, so the one laid in is asked about at each.
+        if (source == null || stripAheadWatch?.isUnsure != true && chapters.none { among(it.absolutePath) }) return
+        // What is still being opened may be of both files.
+        if (stripAhead == null && stripAheadWatch?.isUnsure == true) dropStripAhead()
+        val laid = stripAheadWatch?.takeIf { it.isUnsure }
+        val before = chapters
+        val (found, same) = withContext(AppDispatchers.io) { (listSiblings(book)?.with(book) ?: before) to (laid?.isSame() != false) }
         // Opened since, another book lists its own; one read on into is beside this one.
         if (source == null || file?.parent != book.parent) return
         chapters = found
-        if (nextChapter()?.absolutePath != next?.absolutePath) dropStripAhead()
+        val ahead = stripAheadWatch
+        if (ahead != null && (ahead.file.absolutePath != nextChapter()?.absolutePath || ahead === laid && !same)) dropStripAhead()
         updateChapterButtons()
         if (endCard.visibility == View.VISIBLE) updateEndCard()
         invalidateOptionsMenu()
         prepareStripAhead()
+        val lm = vertical.layoutManager as? LinearLayoutManager
+        if (mode != MODE_PAGED && lm != null && !stripRollPending && itemRead(lm, down = false) >= stripBase + chapterPages()) {
+            commitStripChapter(atEnd = !vertical.canScrollVertically(1))
+        }
     }
 
     /**
@@ -2235,6 +2242,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         runCatching { stripAhead?.close() }
         stripAhead = null
         stripAheadFile = null
+        stripAheadWatch = null
         stripAheadId = null
         stripAheadMarked = null
         stripAheadWay = null
@@ -3346,6 +3354,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val folder = layoutFolder()
         val siblings = chapters
         val strip = stripLook()
+        val watch = OpenBooks.watch(next)
+        stripAheadWatch = watch
         stripAheadJob = lifecycleScope.launch {
             // The reader's own: once reached, its pages show from what this opens.
             var id: BookId? = null
@@ -3356,7 +3366,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 // Nested archives are not copied ahead: a book needing new copies opens when reached.
                 whenReady(next)
                 // It may have been replaced since this book's folder was listed.
-                (next as? RemoteFile)?.refresh()
+                watch.look()
                 val job = coroutineContext.job
                 id = BookIds.find(next)
                 if (resumes(id)) return@withContext null to false
@@ -3430,15 +3440,21 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * trimmed away, and the chapter after that is opened for the next roll-on. Pages of
      * the chapter just read still on screen stay above it ([stripBase]) until they leave it.
      * Its page read is the first one showing, or its last when scrolled to the strip's very end ([atEnd]).
+     * False when it did not, the chapter's file being replaced or perhaps another by now.
      */
-    private fun commitStripChapter(atEnd: Boolean = false) {
-        val a = adapter ?: return
-        val finished = source ?: return
-        val next = stripAhead ?: return
-        val nextFile = stripAheadFile ?: return
-        val way = stripAheadWay ?: return
+    private fun commitStripChapter(atEnd: Boolean = false): Boolean {
+        val a = adapter ?: return false
+        val finished = source ?: return false
+        val next = stripAhead ?: return false
+        val nextFile = stripAheadFile ?: return false
+        val way = stripAheadWay ?: return false
         // It opens by itself once its new file is in place.
-        if (OpenBooks.isPlacing(nextFile.absolutePath)) return dropStripAhead()
+        if (OpenBooks.isPlacing(nextFile.absolutePath)) {
+            dropStripAhead()
+            return false
+        }
+        // Goes on once its file is looked at again ([listAgain]).
+        if (stripAheadWatch?.isUnsure == true) return false
         val strip = stripLook()
         val boundary = stripBase + finished.pageCount
 
@@ -3491,6 +3507,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         secondHalfOf = -1
         stripAhead = null
         stripAheadFile = null
+        stripAheadWatch = null
         stripAheadId = null
         stripAheadMarked = null
         stripAheadWay = null
@@ -3511,6 +3528,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         listOn(nextFile, next)
         suggestAi(nextFile, next)
         sayIncomplete(next)
+        return true
     }
 
     /** Lays out the book rolled into by its own [way]; what made the [strip] one goes on where nothing of the book's own says how it reads. */
@@ -3546,6 +3564,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun dropStripAhead() {
         stripAheadJob?.cancel()
         stripAheadJob = null
+        stripAheadWatch = null
         val ahead = stripAhead ?: return
         stripAhead = null
         stripAheadFile = null
@@ -3611,6 +3630,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** The item on screen: tracked in paged reading, where a page can span two; the page's otherwise. */
     private fun shownItem() = if (mode == MODE_PAGED) currentItem else pageToItem(currentIndex)
+
+    /**
+     * The strip's item the reader counts as current: the first one fully on screen, or the last one once
+     * scrolled [down] to the very end, where short pages before it still show whole.
+     */
+    private fun itemRead(lm: LinearLayoutManager, down: Boolean): Int {
+        val last = (vertical.adapter?.itemCount ?: 0) - 1
+        val atEnd = !vertical.canScrollVertically(1) && (down || listItem() == last)
+        return if (atEnd) last else lm.findFirstCompletelyVisibleItemPosition().takeIf { it >= 0 } ?: lm.findFirstVisibleItemPosition()
+    }
 
     /** Where the adapter has the item on screen: past what a strip still holds of the chapter read before ([stripBase]). */
     private fun listItem() = shownItem() + stripBase
@@ -3721,8 +3750,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         // A strip that already holds the next chapter needs no reload: rolling on
         // is pure bookkeeping, and the pages on screen keep rendering.
-        if (mode != MODE_PAGED && stripAhead != null && !OpenBooks.isPlacing(next.absolutePath)) {
-            commitStripChapter()
+        if (mode != MODE_PAGED && commitStripChapter()) {
             trimStrip(stripBase)
             adapter?.sendTo(0)
         } else {

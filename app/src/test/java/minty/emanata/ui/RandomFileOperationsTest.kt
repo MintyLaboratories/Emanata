@@ -1555,8 +1555,8 @@ internal class RandomFileOperationsTest {
         /** A folder among files' hashes. */
         val FOLDER = FileWorld.FOLDER.raw
 
-        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, or another book is taken for a copy. */
-        val SEEDS = listOf(1L, 3L, 5L, 18L, 36L, 38L)
+        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, or another book is taken for a copy; the odd ones where a copy is refused for one item, a move leaves one behind, or a file changed half read counts as copied. */
+        val SEEDS = listOf(1L, 3L, 5L, 18L, 19L, 36L, 38L, 44L, 144L)
         const val STEPS = 30
         const val SHRINK_MS = 90_000L
 

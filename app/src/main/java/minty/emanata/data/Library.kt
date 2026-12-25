@@ -36,7 +36,56 @@ enum class LibraryList { FAVORITES, HISTORY, BOOKMARKS }
  * the reader, the library and background scans each create their own instance.
  */
 class Library(context: Context) {
-    private val sp = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val sp = Documents(context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE))
+
+    /** The documents as stored in [stored]; those changed in [atOnce] are stored together. */
+    private class Documents(private val stored: SharedPreferences) : SharedPreferences by stored {
+        /** What [atOnce] changed so far, by key. */
+        private var changed: HashMap<String, String?>? = null
+
+        private fun mine() = if (Thread.holdsLock(LOCK)) changed else null
+
+        /** Runs [block], which reads what it writes, and stores all it wrote in one step, so that the app stopping leaves all of it or none; nothing where it fails. Called under [LOCK]. */
+        fun atOnce(block: () -> Unit) {
+            if (changed != null) return block()
+            val all = HashMap<String, String?>()
+            changed = all
+            try {
+                block()
+            } finally {
+                changed = null
+            }
+            val e = stored.edit()
+            for ((key, value) in all) e.putString(key, value)
+            e.apply()
+        }
+
+        override fun getString(key: String, default: String?): String? {
+            mine()?.let { if (key in it) return it[key] ?: default }
+            return stored.getString(key, default)
+        }
+
+        override fun edit(): SharedPreferences.Editor = mine()?.let { Gathering(stored.edit(), it) } ?: stored.edit()
+
+        /** Takes texts down in [into]; [e] takes nothing. */
+        private class Gathering(e: SharedPreferences.Editor, private val into: HashMap<String, String?>) : SharedPreferences.Editor by e {
+            private val put = HashMap<String, String?>()
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor {
+                put[key] = value
+                return this
+            }
+
+            override fun remove(key: String): SharedPreferences.Editor = putString(key, null)
+
+            override fun apply() = into.putAll(put)
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+        }
+    }
 
     init {
         BookIds.init(context)
@@ -1293,62 +1342,65 @@ class Library(context: Context) {
      * of [from] is page [moves]`[i]` of [to] (gone where -1), of [pageCount] pages; hidden
      * pages, history and bookmarks follow their pages ([movePages]). With [merge], [to] was read
      * before this came over: marks, bookmarks and hidden pages of both stay, its history is at
-     * the page further on, and its own settings stay where [from] has none.
+     * the page further on, and its own settings stay where [from] has none. Stored in one step.
      */
     fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false) {
         if (from == to.id) return
-        synchronized(LOCK) {
-            countPages(from, moves.size)
-            val moved = moves.indices.any { moves[it] != it } || moves.size != pageCount
-            if (merge) {
-                // Both count pages alike before they are joined.
-                if (moved) movePages(from, moves, pageCount)
-                val hidden = hiddenPages(from) + hiddenPages(to.id)
-                for (id in listOf(from, to.id)) leaveOut(id, hiddenPages(id), hidden, pageCount)
-            }
-            val fromHex = from.hex
-            val toHex = to.id.hex
-            val e = sp.edit()
-            val favorites = readStringList(KEY_FAVORITES)
-            if (tokenOf(from) in favorites) {
-                favorites.remove(tokenOf(to.id))
-                favorites[favorites.indexOf(tokenOf(from))] = tokenOf(to.id)
-                e.putString(KEY_FAVORITES, JSONArray(favorites).toString())
-            }
-            for (k in ID_LIST_KEYS) {
-                val ids = readIds(k)
-                if (ids.remove(from)) ids.add(to.id) else if (!merge) ids.remove(to.id)
-                e.putString(k, JSONArray(ids.map { it.hex }).toString())
-            }
-            for (k in listOf(KEY_HISTORY, KEY_BOOKMARKS)) {
-                val arr = readArray(k)
-                val out = JSONArray()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    when (o.optString("id")) {
-                        toHex -> if (merge) out.put(o)
-                        fromHex -> out.put(o.put("id", toHex).put("name", File(to.path).name))
-                        else -> out.put(o)
-                    }
-                }
-                e.putString(k, out.toString())
-            }
-            for (k in BOOK_OBJECT_KEYS - KEY_BOOKS - KEY_PAGE_COUNTS) {
-                val o = readObject(k)
-                if (!merge) o.remove(toHex)
-                o.opt(fromHex)?.let { o.put(toHex, it) }
-                o.remove(fromHex)
-                e.putString(k, o.toString())
-            }
-            val books = readObject(KEY_BOOKS)
-            books.remove(fromHex)
-            books.remove(toHex)
-            putSeen(books, to.id, to.path)
-            e.putString(KEY_BOOKS, books.toString())
-            e.apply()
-            if (merge) joinRows(to.id, pageCount) else if (moved) movePages(to.id, moves, pageCount)
-            publishNameCharsets()
+        synchronized(LOCK) { sp.atOnce { carry(from, to, moves, pageCount, merge) } }
+    }
+
+    /** [carryOver], what it writes stored by that. */
+    private fun carry(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean) {
+        countPages(from, moves.size)
+        val moved = moves.indices.any { moves[it] != it } || moves.size != pageCount
+        if (merge) {
+            // Both count pages alike before they are joined.
+            if (moved) movePages(from, moves, pageCount)
+            val hidden = hiddenPages(from) + hiddenPages(to.id)
+            for (id in listOf(from, to.id)) leaveOut(id, hiddenPages(id), hidden, pageCount)
         }
+        val fromHex = from.hex
+        val toHex = to.id.hex
+        val e = sp.edit()
+        val favorites = readStringList(KEY_FAVORITES)
+        if (tokenOf(from) in favorites) {
+            favorites.remove(tokenOf(to.id))
+            favorites[favorites.indexOf(tokenOf(from))] = tokenOf(to.id)
+            e.putString(KEY_FAVORITES, JSONArray(favorites).toString())
+        }
+        for (k in ID_LIST_KEYS) {
+            val ids = readIds(k)
+            if (ids.remove(from)) ids.add(to.id) else if (!merge) ids.remove(to.id)
+            e.putString(k, JSONArray(ids.map { it.hex }).toString())
+        }
+        for (k in listOf(KEY_HISTORY, KEY_BOOKMARKS)) {
+            val arr = readArray(k)
+            val out = JSONArray()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                when (o.optString("id")) {
+                    toHex -> if (merge) out.put(o)
+                    fromHex -> out.put(o.put("id", toHex).put("name", File(to.path).name))
+                    else -> out.put(o)
+                }
+            }
+            e.putString(k, out.toString())
+        }
+        for (k in BOOK_OBJECT_KEYS - KEY_BOOKS - KEY_PAGE_COUNTS) {
+            val o = readObject(k)
+            if (!merge) o.remove(toHex)
+            o.opt(fromHex)?.let { o.put(toHex, it) }
+            o.remove(fromHex)
+            e.putString(k, o.toString())
+        }
+        val books = readObject(KEY_BOOKS)
+        books.remove(fromHex)
+        books.remove(toHex)
+        putSeen(books, to.id, to.path)
+        e.putString(KEY_BOOKS, books.toString())
+        e.apply()
+        if (merge) joinRows(to.id, pageCount) else if (moved) movePages(to.id, moves, pageCount)
+        publishNameCharsets()
     }
 
     /** Makes the history rows of book [id], of [pageCount] pages, one at the page furthest on, and its bookmarks on one page one. Called under [LOCK]. */

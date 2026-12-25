@@ -74,19 +74,29 @@ class PageCountsTest {
     }
 
     @Test
-    fun theTwoVersionsStayKnownOnceTheLibraryIsCleared() {
+    fun clearingTheLibraryForgetsBothCounts() {
         read(5, 10)
         library.setHiddenPages(book, setOf(0, 2), 10)
         library.setPageCounts(book.id, counts)
         library.countPages(book.id, 7)
         library.clearLibraryData()
-        read(5, 10)
+        assertNull(library.pageCounts(book.id))
+        assertEquals("{}", library.exportAll().getJSONObject("page_counts").toString())
+        // A place made later stays as it was left, whichever version opens.
+        read(6, 10)
+        mark(9)
+        for (count in listOf(7, 10)) {
+            library.countPages(book.id, count)
+            assertEquals(6 to 10, place())
+            assertEquals(listOf(9), marks())
+        }
         assertEquals("nothing hidden comes back", emptySet<Int>(), library.hiddenIn(book.id, online = true))
+        // Downloaded again.
+        library.setPageCounts(book.id, counts)
         library.countPages(book.id, 7)
-        assertEquals(3 to 7, place())
+        assertEquals(4 to 7, place())
         library.countPages(book.id, 10)
-        assertEquals(5 to 10, place())
-        assertEquals(emptySet<Int>(), library.hiddenPages(book.id))
+        assertEquals(6 to 10, place())
     }
 
     @Test
@@ -258,31 +268,19 @@ class PageCountsTest {
     }
 
     @Test
-    fun theTwoVersionsStayKnownOnceAnOlderBackupIsRestored() {
+    fun aRestoreReplacesBothCounts() {
         read(5, 10)
         val older = library.exportAll()
         library.setPageCounts(book.id, counts)
         library.countPages(book.id, 7)
         val newer = library.exportAll()
         library.importAll(older)
+        assertNull("the backup knew of one version", library.pageCounts(book.id))
         library.countPages(book.id, 7)
-        assertEquals(3 to 7, place())
-        library.countPages(book.id, 10)
         assertEquals(5 to 10, place())
         library.importAll(newer)
         library.countPages(book.id, 7)
         assertEquals("the backup's own, going by the file", 3 to 7, place())
-    }
-
-    @Test
-    fun aBackupOfTheCopyReadGoesByItsPages() {
-        read(3, 7)
-        val older = library.exportAll()
-        library.setPageCounts(book.id, counts)
-        library.countPages(book.id, 10)
-        library.importAll(older)
-        library.countPages(book.id, 7)
-        assertEquals(3 to 7, place())
         library.countPages(book.id, 10)
         assertEquals(5 to 10, place())
     }

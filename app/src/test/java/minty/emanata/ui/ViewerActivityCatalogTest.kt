@@ -170,6 +170,18 @@ class ViewerActivityCatalogTest {
     }
 
     @Test
+    fun aScanAndItsCopyOpenNearbyOnceTheLibraryIsCleared() {
+        val (online, copy) = scanAndCopy()
+        read(copy, page = 3)
+        Library(context).clearLibraryData()
+        assertEquals("nothing kept", 0 to 8, read(copy))
+        assertEquals(8 to 10, read(online, page = 8))
+        assertEquals("a place past its last page, two pages back", 6 to 8, read(copy))
+        assertEquals(6 to 10, read(online))
+        assertEquals(1, Library(context).history().size)
+    }
+
+    @Test
     fun aScanLeftOpenBehindItsCopyKeepsItsOwnPages() {
         lateinit var behind: ActivityController<ViewerActivity>
         val (_, copy) = scanAndCopy { behind = opened(it, page = 6) }

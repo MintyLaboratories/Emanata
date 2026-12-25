@@ -2550,10 +2550,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked
      * for (0 or more), else as its history says, one left at its end starting over
-     * ([HistoryItem.place]). For [KEPT_PAGE] it never asks.
+     * ([HistoryItem.placeOf]). For [KEPT_PAGE] it never asks.
      */
     private fun startOf(count: Int, id: BookId?, requested: Int = intent.getIntExtra(EXTRA_PAGE, -1)): ResumeMode.Start {
-        val saved = id?.let { library.historyFor(it) }?.place ?: 0
+        val saved = id?.let { library.historyFor(it) }?.placeOf(count) ?: 0
         val start = prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
         return if (requested == KEPT_PAGE) start.copy(ask = false) else start
     }

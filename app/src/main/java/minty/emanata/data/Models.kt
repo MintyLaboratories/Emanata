@@ -79,6 +79,9 @@ data class HistoryItem(
 
     /** The page to read on from: [page], or the first once the last was reached. */
     val place: Int get() = if (atEnd) 0 else page
+
+    /** [place] in a version of the book of [count] pages: past its last, as many pages back as it has fewer. */
+    fun placeOf(count: Int): Int = if (place < count) place else (place - (total - count)).coerceAtLeast(0)
 }
 
 /** A bookmark on [page] of book [id], last seen at [path] (as [name]). */

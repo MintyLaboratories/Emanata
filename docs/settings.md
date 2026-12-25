@@ -506,7 +506,7 @@ Each asks first. All but Clear cache are advanced. Clear library data, Clear all
 | **Clear all bookmarks** | Every bookmark in every book | |
 | **Reset all settings** | Settings | Books' own adjustments, reading progress and your own themes stay. |
 
-"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
+"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, tall-page answers, and which pages a downloaded copy lacks.
 
 ## About
 

@@ -4,7 +4,6 @@ import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Bundle
 import android.util.Log
-import android.view.LayoutInflater
 import android.view.View
 import android.view.autofill.AutofillManager
 import android.widget.CompoundButton
@@ -54,7 +53,7 @@ class CatalogDialog : DialogFragment() {
         val store = ShareStore(context)
         val previous = previous(store)
         clearing = savedInstanceState?.getBoolean(STATE_CLEARING) == true
-        form = LayoutInflater.from(context).inflate(R.layout.dialog_catalog, null)
+        form = layoutInflater.inflate(R.layout.dialog_catalog, null)
         if (savedInstanceState == null && previous != null) {
             field(R.id.catalog_name).setText(previous.name)
             field(R.id.catalog_user).setText(previous.user)

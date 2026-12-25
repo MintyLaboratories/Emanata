@@ -6,7 +6,6 @@ import android.content.DialogInterface
 import android.os.Bundle
 import android.text.format.Formatter
 import android.util.Log
-import android.view.LayoutInflater
 import android.view.View
 import android.view.autofill.AutofillManager
 import android.widget.CompoundButton
@@ -67,7 +66,7 @@ class ShareDialog : DialogFragment() {
         clearing = savedInstanceState?.getBoolean(STATE_CLEARING) == true
         saved = previous != null && (previous.password.isNotEmpty() || previous.passwordLost)
         docs = previous?.kind == ShareKind.DOCUMENTS
-        form = LayoutInflater.from(context).inflate(R.layout.dialog_share, null)
+        form = layoutInflater.inflate(R.layout.dialog_share, null)
         if (docs) {
             for (id in intArrayOf(R.id.share_kind, R.id.share_path_layout, R.id.share_user_layout, R.id.share_password_layout, R.id.share_password_clear)) {
                 form.findViewById<View>(id).visibility = View.GONE

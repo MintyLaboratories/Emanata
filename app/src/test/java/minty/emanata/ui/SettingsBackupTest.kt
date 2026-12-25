@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Activity
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
@@ -16,6 +17,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.Preference
@@ -97,6 +99,7 @@ class SettingsBackupTest {
     @After
     fun tearDown() {
         ShareStore.defaultBox = before
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
     }
 
     /** The settings, opened. */
@@ -456,6 +459,50 @@ class SettingsBackupTest {
     private fun awaitRestored(told: Int = R.string.restore_done) {
         idleUntil("the backup told restored") { ShadowToast.getTextOfLatestToast() != null }
         assertEquals(context.getString(told), ShadowToast.getTextOfLatestToast())
+    }
+
+    private val locales get() = context.getSystemService(LocaleManager::class.java)
+
+    /** Restores a backup made with [settings] over the defaults: the app's language each time the screen was made again meanwhile, and at the end. */
+    private fun languagesOnRestoring(settings: Prefs.() -> Unit): List<String> {
+        val prefs = Prefs(context).apply(settings)
+        val backup = Backup.export(context, deviceId = "elsewhere", password = null)
+        prefs.reset()
+        restore(backup.byteInputStream())
+        val made = ArrayList<String>()
+        (context as Application).registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                made += locales.applicationLocales.toLanguageTags()
+            }
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        awaitRestored()
+        shadowOf(Looper.getMainLooper()).idle()
+        return made + locales.applicationLocales.toLanguageTags()
+    }
+
+    /** From Android 13 the system does, which Robolectric's does not; one recreated here beside that would keep the old language. */
+    @Test
+    fun aRestoredLanguageLeavesMakingTheScreenAgainToTheSystem() = assertEquals(listOf("pl"), languagesOnRestoring { localeTag = "pl" })
+
+    @Test
+    fun aRestoreInTheLanguageShownMakesTheScreenAgain() {
+        assertEquals(listOf("", ""), languagesOnRestoring { volumeKeys = true })
+        // The device's own, by name: the texts stay as they are.
+        assertEquals(listOf("en-US", "en-US"), languagesOnRestoring { localeTag = "en-US" })
+    }
+
+    @Test
+    fun aRestoredLanguageComesOnlyAfterDarkModeMadeTheScreenAgain() {
+        assertEquals(listOf("", "pl"), languagesOnRestoring {
+            theme = "dark"
+            localeTag = "pl"
+        })
     }
 
     @Test

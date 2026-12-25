@@ -151,7 +151,7 @@ class Transfer(
         }
         if (space.stat(target) != null) throw FileWork.NameTaken(name)
         space.checkName(target)
-        if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        if (!space.renameSurely(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         return target
     }
 
@@ -169,15 +169,15 @@ class Transfer(
         if (name in alike) throw FileWork.NameTaken(name)
         // Another beside it that differs in case only: this storage tells case apart, and the name is free.
         if (alike.isNotEmpty() && old in names) {
-            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameSurely(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
             return
         }
         val side = sideName(space, dir, old, KEPT)
-        if (!space.rename(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        if (!space.renameSurely(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
             if (!space.renameByListing(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
-            runCatching { space.renameByListing(side, path) }
+            runCatching { space.insisting().renameByListing(side, path) }
             throw e
         }
     }
@@ -187,6 +187,7 @@ class Transfer(
         val gone = LinkedHashSet<String>()
         val changed = ArrayList<String>()
         var undeleted = false
+        var asked = false
         for ((path, was) in copied.entries.reversed()) {
             try {
                 val now = if (was.isDirectory) was else space.stat(path)
@@ -201,7 +202,10 @@ class Transfer(
                     }
                 }
             } catch (e: IOException) {
-                if (!was.isDirectory) undeleted = true
+                // Only its answer may have been lost; those after it are not even sent for a while.
+                val lost = !asked && isLost(e)
+                if (lost) asked = true
+                if (lost && space.insisting().runCatching { stat(path) == null }.getOrDefault(false)) gone += path else if (!was.isDirectory) undeleted = true
             }
         }
         if (gone.size == copied.size) return Result(target, copied = copied)
@@ -215,13 +219,13 @@ class Transfer(
     /** Moves by renaming, setting aside what it replaces until it is in place; null when the space cannot. */
     private fun renamed(space: FileSpace, source: String, targetDir: String, name: String, replace: Boolean): Result? {
         val target = child(targetDir, name)
-        if (!replace) return if (space.rename(source, target)) Result(target) else null
+        if (!replace) return if (space.renameSurely(source, target)) Result(target) else null
         val old = sideName(space, targetDir, name, OLD)
-        if (!space.rename(target, old)) return null
+        if (!space.renameSurely(target, old)) return null
         val moved = try {
-            space.rename(source, target)
+            space.renameSurely(source, target)
         } catch (e: Throwable) {
-            runCatching { space.rename(old, target) }
+            runCatching { space.insisting().rename(old, target) }
             throw e
         }
         if (!moved) {
@@ -255,12 +259,12 @@ class Transfer(
         val target = child(targetDir, name)
         val old = if (replace) sideName(space, targetDir, name, OLD) else null
         try {
-            if (old != null) check(space.rename(target, old)) { "Could not set $target aside" }
+            if (old != null) check(space.renameSurely(target, old)) { "Could not set $target aside" }
             try {
                 if (old != null) whileAside()
-                check(space.rename(part, target)) { "Could not rename $part" }
+                check(space.renameSurely(part, target)) { "Could not rename $part" }
             } catch (e: Throwable) {
-                if (old != null) runCatching { space.rename(old, target) }
+                if (old != null) runCatching { space.insisting().rename(old, target) }
                 throw e
             }
         } catch (e: Throwable) {
@@ -524,6 +528,17 @@ class Transfer(
                 }
             }
             return changed
+        }
+
+        /** True when [e] leaves open whether a share did what it was asked. */
+        private fun isLost(e: IOException) = e is RemoteException && e.reason == RemoteException.Reason.UNREACHABLE
+
+        /** [FileSpace.rename], also done when only its answer was lost: nothing is at [from] then, and something at [to], where nothing was before. */
+        private fun FileSpace.renameSurely(from: String, to: String): Boolean = try {
+            rename(from, to)
+        } catch (e: RemoteException) {
+            if (!isLost(e) || !insisting().runCatching { stat(from) == null && stat(to) != null }.getOrDefault(false)) throw e
+            true
         }
 
         /** Gives [path], set aside in [dir], a free name beside [name] ([keepBothName]). */

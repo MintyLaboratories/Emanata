@@ -771,7 +771,7 @@
     <string name="file_bad_name">Мережева папка не приймає назву «%1$s»</string>
     <string name="file_bad_name_any">Мережева папка не приймає такої назви</string>
     <string name="file_broken">Пошкоджено: %1$s</string>
-    <string name="file_not_read">Не вдалося прочитати «%1$s»</string>
+    <string name="file_not_read">Не вдалося прочитати %1$s</string>
     <string name="file_not_made">Не вдалося створити «%1$s»</string>
     <string name="file_not_renamed">Не вдалося перейменувати «%1$s»</string>
     <string name="file_not_deleted">Не вдалося видалити «%1$s»</string>

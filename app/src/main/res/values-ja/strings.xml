@@ -653,7 +653,7 @@
     <string name="file_bad_name">共有フォルダでは「%1$s」という名前を使えません</string>
     <string name="file_bad_name_any">共有フォルダではその名前を使えません</string>
     <string name="file_broken">「%1$s」は破損しています</string>
-    <string name="file_not_read">「%1$s」を読み取れませんでした</string>
+    <string name="file_not_read">%1$sを読み取れませんでした</string>
     <string name="file_not_made">「%1$s」を作成できませんでした</string>
     <string name="file_not_renamed">「%1$s」の名前を変更できませんでした</string>
     <string name="file_not_deleted">「%1$s」を削除できませんでした</string>

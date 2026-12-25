@@ -843,7 +843,7 @@ internal class FileActions(
         val saved = outcome.rebuilt?.onDevice?.files?.lastOrNull()
         if (main.title != null) tellIn(main)
         else if (saved != null && onSaved != null) onSaved(named(main.text, about), saved)
-        else if (about != null || outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(main.text, about)
+        else if (about != null || outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.missing.isNotEmpty() || outcome.sourceLeft) tellWhole(main.text, about)
         else toast(main.text, long = main.text != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         notes.drop(1).forEach(::tellIn)
     }

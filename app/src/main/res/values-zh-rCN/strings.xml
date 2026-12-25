@@ -654,7 +654,7 @@
     <string name="file_bad_name">此共享不支持名称“%1$s”</string>
     <string name="file_bad_name_any">此共享不支持该名称</string>
     <string name="file_broken">“%1$s”已损坏</string>
-    <string name="file_not_read">无法读取“%1$s”</string>
+    <string name="file_not_read">无法读取 %1$s</string>
     <string name="file_not_made">无法创建“%1$s”</string>
     <string name="file_not_renamed">无法重命名“%1$s”</string>
     <string name="file_not_deleted">无法删除“%1$s”</string>

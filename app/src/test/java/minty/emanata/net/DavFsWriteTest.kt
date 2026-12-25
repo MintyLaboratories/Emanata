@@ -159,22 +159,34 @@ class DavFsWriteTest {
         assertFalse(File(dir, "Series").exists())
     }
 
-    /** The copy would lack it, and the original may be deleted for it. */
+    /** A copy lacks what the server does not tell of; a move would delete it, and a cut listing does not name it. */
     @Test
-    fun aFolderTheServerDoesNotListWholeIsNeitherCopiedNorMoved() {
+    fun aFolderTheServerDoesNotListWholeIsCopiedWithoutWhatItNamesButNotMoved() {
         for (name in listOf("001.cbz", "002.cbz")) File(dir, "Series/$name").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(5_000)) }
         val device = tmp.newFolder("device")
-        fun refused(move: Boolean): String {
-            val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/d1/Series", device.path, "Series", move, replace = false) }
+        fun refused(move: Boolean, replace: Boolean = false): String {
+            val there = device.list()!!.toList()
+            val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/d1/Series", device.path, "Series", move, replace) }
             assertEquals(FileProblem.Kind.NOT_READ, e.kind)
-            assertEquals(emptyList<String>(), device.list()!!.toList())
+            assertEquals(there, device.list()!!.toList())
             assertEquals(listOf("001.cbz", "002.cbz"), File(dir, "Series").list()!!.sorted())
             return e.name
         }
         Remotes.serve(listOf(server.share())) { fs }
         try {
             server.unread["002.cbz"] = 403
-            assertEquals(listOf("002.cbz", "002.cbz"), listOf(false, true).map(::refused))
+            assertEquals("002.cbz", refused(move = true))
+            val part = Transfer().run("/net/d1/Series", device.path, "Series", move = false, replace = false)
+            assertEquals(listOf("002.cbz"), part.missing)
+            assertEquals(listOf("001.cbz"), File(part.path).list()!!.toList())
+            // What it would replace may hold what the copy lacks.
+            File(part.path, "002.cbz").writeBytes(ByteArray(10))
+            assertEquals("002.cbz", refused(move = false, replace = true))
+            assertEquals(listOf("001.cbz", "002.cbz"), File(part.path).list()!!.sorted())
+            File(part.path).deleteRecursively()
+            // Nothing else is there to copy.
+            server.unread["001.cbz"] = 403
+            assertEquals("001.cbz", refused(move = false))
             server.unread.clear()
             server.cutsShort = true
             assertEquals("Series", refused(move = false))
@@ -185,6 +197,7 @@ class DavFsWriteTest {
             server.unread["003.cbz"] = 404
             val copied = Transfer().run("/net/d1/Series", device.path, "Series", move = false, replace = false)
             assertEquals(listOf("001.cbz", "002.cbz"), File(copied.path).list()!!.sorted())
+            assertEquals(emptyList<String>(), copied.missing)
         } finally {
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }

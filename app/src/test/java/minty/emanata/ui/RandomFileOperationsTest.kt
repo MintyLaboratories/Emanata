@@ -277,10 +277,13 @@ internal class RandomFileOperationsTest {
         var id = 0L
         var outcome: FileWork.Outcome? = null
 
+        /** What a share did not tell of meanwhile, in a folder among [items]. */
+        var untold: String? = null
+
         private fun named(name: String, replace: Boolean) = " as $name" + if (replace) " replacing" else ""
 
         override fun toString() =
-            "$step on $items" + (into?.let { " into $it" } ?: "") + plans.joinToString("") { named(it.name, it.replace) } + packs.joinToString("") { named(it.name, it.replace) } + (if (inPlace) " in place" else "") + (if (skipHidden) " without hidden pages" else "") + " $name"
+            "$step on $items" + (into?.let { " into $it" } ?: "") + plans.joinToString("") { named(it.name, it.replace) } + packs.joinToString("") { named(it.name, it.replace) } + (if (inPlace) " in place" else "") + (if (skipHidden) " without hidden pages" else "") + (untold?.let { " untold $it" } ?: "") + " $name"
     }
 
     /** A change another program made as the app was at [at]: what it took away, and what it put there. */
@@ -288,6 +291,9 @@ internal class RandomFileOperationsTest {
 
     /** One made-up world and all that happens in it. */
     private inner class Play(seed: Long, private val trace: Boolean = false) : AutoCloseable {
+        /** Whether shares now and then don't tell what an item is ([unsure]), or have a file written over as it is copied ([halfRead]). */
+        private val odd = seed % 5 == 4L
+
         private val world = FileWorld(tmp.newFolder())
         private val context = Stage()
         private val closing = ArrayList<AutoCloseable>()
@@ -342,9 +348,6 @@ internal class RandomFileOperationsTest {
         /** Every whole file there ever was, by its bytes; what each book shows, by its ID. */
         private val whole = HashSet<String>()
         private val pages = HashMap<BookId, List<String>>()
-
-        /** Copies of files of shares others wrote over meanwhile, small ones, that the app may take for what was there before. */
-        private val mistaken = world.byPath<Boolean>()
 
         private val open = world.byPath<Boolean>()
 
@@ -649,12 +652,8 @@ internal class RandomFileOperationsTest {
         private fun other(r: Random, paths: List<String>) {
             val path = paths.randomOrNull(r) ?: return
             val file = world.fileAt(path)
-            val was = heldAt(file)
-            val raws = rawsAt(file)
-            val ids = file.walkTopDown().filter { it.isFile }.map(BookIds::peek).toList()
             val existed = file.exists()
-            // It fails where the app has the file open, as storage may have it.
-            runCatching {
+            changedBy(path) {
                 when {
                     file.isDirectory && r.nextBoolean() -> file.deleteRecursively()
                     file.isDirectory -> File(file, "9.jpg").let { if (!it.exists()) it.writeBytes(MadeUp.page(next++)) }
@@ -663,6 +662,16 @@ internal class RandomFileOperationsTest {
                     file.parentFile?.isDirectory == true -> old(file, fresh(file.name))
                 }
             }
+        }
+
+        /** Another program does [change] at [path]. */
+        private fun changedBy(path: String, change: () -> Unit) {
+            val file = world.fileAt(path)
+            val was = heldAt(file)
+            val raws = rawsAt(file)
+            val ids = file.walkTopDown().filter { it.isFile }.map(BookIds::peek).toList()
+            // It fails where the app has the file open, as storage may have it.
+            runCatching(change)
             val now = heldAt(file)
             if (trace) println("    -> another program at $path: $was, now $now")
             if (rawsAt(file) == raws) return
@@ -670,6 +679,21 @@ internal class RandomFileOperationsTest {
             estranged += ids + library.seenUnder(path)
             if (Remotes.isRemote(path)) away += ids
             strange += Strange(path, was, now, step)
+        }
+
+        /** Every third copy has the first file it reads from a share written over in the middle. */
+        @Synchronized
+        private fun halfRead(path: String) {
+            val ask = under ?: return
+            if (fired || stopped || ask.plans.isEmpty() || ask.move || ask.step.n % 3 != 0 || ask.step.fault !in setOf(Fault.NONE, Fault.OTHER) || ask.items.none { Transfer.isWithin(path, it) }) return
+            fired = true
+            changedBy(path) { world.fileAt(path).let { old(it, fresh(it.name)) } }
+        }
+
+        /** What the shares don't tell of as [ask] is worked on: in two of three, something in a folder it copies, moves or packs; there is [all]. */
+        private fun unsure(ask: Ask, all: TreeMap<String, Thing>): String? {
+            if (!odd || ask.plans.isEmpty() && ask.packs.isEmpty() || ask.step.n % 3 == 0) return null
+            return all.keys.filter { path -> Remotes.isRemote(path) && !side(path) && ask.items.any { it != path && Transfer.isWithin(path, it) } }.randomOrNull(Random(ask.step.n))
         }
 
         /** The bytes of a file named [name] like none before. */
@@ -908,7 +932,6 @@ internal class RandomFileOperationsTest {
             (file as? RemoteFile)?.refresh()
             // A share sending books only whole has them fetched first.
             val ref = BookRef(BookIds.find(file) ?: return, item.path)
-            if (ref.id != thing.id && item.path in mistaken) return
             val mark = marks.getOrPut(ref.id) { Mark() }
             all.filterIndexed { i, page -> i !in library.hiddenPages(ref.id) && page !in mark.notes }.takeIf { it.size > 1 && r.nextInt(3) == 0 }?.random(r)?.let { page ->
                 library.setHiddenPages(ref, library.hiddenPages(ref.id) + all.indexOf(page), all.size)
@@ -991,11 +1014,16 @@ internal class RandomFileOperationsTest {
                 val thread = Thread.currentThread()
                 val handler = thread.uncaughtExceptionHandler
                 thread.setUncaughtExceptionHandler { _, e -> if (e !is Stopped) e.printStackTrace() }
+                ask.untold = if (fired) null else unsure(ask, before)
+                world.untold = ask.untold
+                if (odd) world.halfRead = ::halfRead
                 under = ask
                 try {
                     blocks.removeFirst().run()
                 } finally {
                     under = null
+                    world.untold = null
+                    world.halfRead = null
                     thread.uncaughtExceptionHandler = handler
                 }
                 world.full = false
@@ -1019,7 +1047,7 @@ internal class RandomFileOperationsTest {
                 if (File.separatorChar != '/') FileClipboard.edit { items -> items.map { it.copy(path = if (Remotes.isRemote(it.path)) it.path.replace(File.separatorChar, '/') else it.path.replace('/', File.separatorChar)) } }
                 if (trace) println("  ${if (killed) "KILLED" else outcome.toString()}")
                 if (killed) wasKilled = true
-                val came = if (killed) "stopped" else outcome!!.javaClass.simpleName + ((outcome as? FileWork.Outcome.Failed)?.error?.let { " " + ((it as? FileProblem)?.kind ?: (it as? ChangeRefused)?.why ?: (it as? RemoteException)?.reason ?: it.javaClass.simpleName) } ?: "")
+                val came = if (killed) "stopped" else outcome!!.javaClass.simpleName + ((outcome as? FileWork.Outcome.Failed)?.error?.let { " " + ((it as? FileProblem)?.kind ?: (it as? ChangeRefused)?.why ?: (it as? RemoteException)?.reason ?: it.javaClass.simpleName) } ?: "") + if (outcome.missing.isEmpty()) "" else ", lacking an item"
                 tally.merge("${ask.op}${if (fired) " crossed by ${ask.step.fault}" else ""}: $came", 1, Int::plus)
                 val rules = { after: TreeMap<String, Thing> -> Rules(ask, strange.toList(), hides, before, after, killed, outcome, wasOpen.filter { it in open }) }
                 if (ask.step.once || heap.isNotEmpty()) {
@@ -1203,7 +1231,6 @@ internal class RandomFileOperationsTest {
             private fun nothingHalfMade() {
                 for ((path, thing) in new) {
                     if (thing.raw in whole || thing.raw in halves || before[path]?.let { !it.dir && it.holds == null } == true || strange.any { within(path, it.path) }) continue
-                    if (copiedUnlooked()) continue
                     // Made of what was half made before.
                     if (!transfers && before.any { (at, was) -> was.raw in halves && ask.items.any { within(at, it) } }) continue
                     val holds = thing.holds ?: broken("half made", path)
@@ -1215,11 +1242,8 @@ internal class RandomFileOperationsTest {
                 }
             }
 
-            /** The files of before that were neither whole nor known, as [copiedUnlooked] leaves, by their bytes. */
+            /** The files of before that were neither whole nor known, by their bytes. */
             val halves: Set<String> = before.values.filter { !it.dir && it.holds == null }.mapTo(HashSet()) { it.raw }
-
-            /** Whether it copied a file of a share another program wrote over: a small one is not looked at again. */
-            private fun copiedUnlooked() = transfers && !ask.move && strange.any { Remotes.isRemote(it.path) && ask.items.any { item -> within(it.path, item) } }
 
             private fun nothingLost() {
                 val had = before.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
@@ -1259,7 +1283,7 @@ internal class RandomFileOperationsTest {
                 fun fail(rule: String, what: String): Nothing = throw Broken("AT ONCE: $rule", "$what\n  " + heaped.joinToString("\n  ") { it.told() })
                 now.keys.firstOrNull { side(it) }?.let { fail("side file left", it) }
                 leftInOwn()?.let { (where, what) -> fail("$where left", what) }
-                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> thing.raw in h.halves || h.copiedUnlooked() || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
+                now.entries.firstOrNull { (path, thing) -> thing.holds == null && first[path]?.raw != thing.raw && heaped.none { h -> thing.raw in h.halves || h.strange.any { within(path, it.path) } } }?.let { fail("half made", it.key) }
                 val had = first.values.flatMapTo(HashSet()) { it.holds.orEmpty() }
                 val may = HashSet<String>()
                 for (h in heaped) {
@@ -1290,13 +1314,19 @@ internal class RandomFileOperationsTest {
                 val into = ask.into!!
                 val tops = after.keys.filter { isIn(it, into) }
                 val trees = ask.items.associateWith { tree(before, it) }
+                // A copy goes without what its share does not tell of; one that replaces something is refused.
+                val untold = ask.untold
+                val lacking = untold?.let { ask.plans.firstOrNull { plan -> !ask.move && !plan.replace && within(it, plan.item.path) } }?.item?.path
+                val copies = trees.mapValues { (item, all) ->
+                    if (item != lacking) all else untold.substring(item.length).replace('\\', '/').let { gone -> all.filterKeys { it != gone && !it.startsWith("$gone/") } }
+                }
                 val same = ask.plans.count { it.replace && tree(before, Transfer.child(into, it.name)) == trees[it.item.path] }
                 for (top in tops) {
                     val now = tree(after, top)
                     if (now == tree(before, top) || isStrange(top)) continue
-                    val from = trees.entries.filter { it.value == now && it.key !in placed }.minWithOrNull(compareBy({ from -> ask.plans.none { it.item.path == from.key && it.name.equals(Transfer.nameOf(top), ignoreCase = true) } }, { (it.key !in after) != ask.move }))
+                    val from = copies.entries.filter { it.value == now && it.key !in placed }.minWithOrNull(compareBy({ from -> ask.plans.none { it.item.path == from.key && it.name.equals(Transfer.nameOf(top), ignoreCase = true) } }, { (it.key !in after) != ask.move }))
                     if (from != null) placed[from.key] = top
-                    else if (trees.values.none { it == now } && plain && !(ask.move && ask.items.any { within(it, top) })) broken("not whole", "$top $now")
+                    else if (copies.values.none { it == now } && plain && !(ask.move && ask.items.any { within(it, top) })) broken("not whole", "$top $now")
                 }
                 for (item in ask.items) {
                     if (item !in before || isStrange(item)) continue
@@ -1315,6 +1345,9 @@ internal class RandomFileOperationsTest {
                 for (path in over) if (path in before && path !in after && !isStrange(path)) broken("neither old nor new", path)
                 if (!heard) return
                 if (done() !in placed.size..placed.size + same) broken("told wrong", "${done()} done, ${placed.size} there")
+                if (outcome!!.missing != listOfNotNull(untold?.takeIf { lacking != null && lacking in placed }?.let(Transfer::nameOf))) broken("missing told wrong", "${outcome.missing} without $untold")
+                val refused = ((outcome as? FileWork.Outcome.Failed)?.error as? FileProblem)?.kind == FileProblem.Kind.NOT_READ
+                if (refused && lacking != null && lacking !in placed && copies.getValue(lacking).values.any { it != FOLDER }) broken("refused for one item", "$lacking for $untold")
                 if (ask.move && same == 0 && outcome !is FileWork.Outcome.Done) {
                     val back = FileClipboard.clips.value.filter { it.move }.flatMap { c -> c.items.map { it.path } }
                     ask.items.filter { it in before && it in after && it !in placed && it !in back }.takeIf { it.isNotEmpty() }?.let { broken("not given back", it.toString()) }
@@ -1353,6 +1386,7 @@ internal class RandomFileOperationsTest {
                         val how = earlier.outcome ?: continue
                         val none = how is FileWork.Outcome.Canceled && how.done == 0 || how is FileWork.Outcome.Failed && how.done == 0
                         if (none && item in earlier.items && !earlier.inPlace && earlier.op != Op.DELETE && earlier.op != Op.RENAME) broken("deleted though not copied", "$item after $earlier: $how")
+                        if (how.missing.isNotEmpty() && earlier.untold?.let { within(it, item) } == true) broken("deleted though copied in part", "$item after $earlier: $how")
                     }
                 }
             }
@@ -1379,6 +1413,7 @@ internal class RandomFileOperationsTest {
                     }
                     val at = mine.firstOrNull { it.equals(item, ignoreCase = true) } ?: mine.minWithOrNull(compareBy({ isIn(it, out) }, { it.length }))
                     if (at != null) {
+                        if (was.dir && ask.untold?.let { within(it, item) } == true) broken("packed without all", "$item without ${ask.untold}")
                         left -= at
                         placed[item] = at
                     } else if (!was.dir && was.holds != null && !isStrange(item) && after[item]?.raw != was.raw) {
@@ -1398,8 +1433,8 @@ internal class RandomFileOperationsTest {
             private fun explained() {
                 val e = (outcome as? FileWork.Outcome.Failed ?: return).error
                 if (ask.into != null && ask.into !in before) return
-                if (ask.step.fault != Fault.NONE || e is ChangeRefused || e is FileWork.NameTaken) return
-                if (e is FileProblem && e.kind in EXPLAINED) return
+                if (ask.step.fault != Fault.NONE || strange.isNotEmpty() || e is ChangeRefused || e is FileWork.NameTaken) return
+                if (e is FileProblem && (e.kind in EXPLAINED || ask.untold != null && e.kind == FileProblem.Kind.NOT_READ && e.name == Transfer.nameOf(ask.untold!!))) return
                 broken("fails for nothing", e.stackTraceToString().lines().take(12).joinToString("\n"))
             }
 
@@ -1410,7 +1445,6 @@ internal class RandomFileOperationsTest {
             /** Has what is known to be kept follow the books, as the app must have. */
             private fun follow() {
                 val renames = transfers || ask.op == Op.RENAME
-                if (copiedUnlooked()) for (path in new.keys) mistaken[path] = true
                 // What was kept for a folder replaced goes with it.
                 for (top in over) folders.keys.filter { within(it, top) }.forEach { folders.remove(it) }
                 if (renames) for ((item, now) in placed) {
@@ -1521,8 +1555,8 @@ internal class RandomFileOperationsTest {
         /** A folder among files' hashes. */
         val FOLDER = FileWorld.FOLDER.raw
 
-        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, or another book is taken for a copy. */
-        val SEEDS = listOf(1L, 3L, 5L, 18L, 36L, 38L)
+        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, or another book is taken for a copy; the odd ones where a copy is refused for one item, a move leaves one behind, or a file changed half read counts as copied. */
+        val SEEDS = listOf(1L, 3L, 5L, 18L, 19L, 36L, 38L, 44L, 144L)
         const val STEPS = 30
         const val SHRINK_MS = 90_000L
 

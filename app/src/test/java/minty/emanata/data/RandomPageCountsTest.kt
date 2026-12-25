@@ -21,7 +21,7 @@ import kotlin.random.Random
 @Config(sdk = [34], application = Application::class)
 class RandomPageCountsTest {
 
-    private enum class Op { SWITCH, READ, MARK, HIDE, SHOW, SHOW_ALL, COVER, ALONE, PAIR, PLAIN }
+    private enum class Op { SWITCH, READ, MARK, HIDE, SHOW, SHOW_ALL, COVER, ALONE, PAIR, PLAIN, CLEAR }
 
     private data class Step(val op: Op, val n: Int)
 
@@ -113,6 +113,19 @@ class RandomPageCountsTest {
                     turnSpreads()
                     // One read to its end still is.
                     if (last) place = shown().last()
+                }
+                Op.CLEAR -> {
+                    library.clearLibraryData()
+                    if (library.pageCounts(book.id) != null) return "page counts left by clearing"
+                    // Downloaded again.
+                    library.setPageCounts(book.id, PageCounts(online.size, copy.size, out))
+                    pages = online
+                    hidden.clear()
+                    marks.clear()
+                    place = null
+                    cover = null
+                    spreads = SpreadOverrides()
+                    away = SpreadOverrides()
                 }
                 Op.READ -> {
                     library.addHistory(HistoryItem(book.path, "a.pdf", spot, shown().size, i.toLong(), book.id))

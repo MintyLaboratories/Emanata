@@ -738,6 +738,23 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aCopyNamesWhatItsFoldersLack() {
+        fun said(outcome: FileWork.Outcome): String {
+            FileWork.start(FileWork.Kind.COPY, "Series", 3) { outcome }
+            settle()
+            return ShadowToast.getTextOfLatestToast()
+        }
+        val two = listOf("2.cbz", "4.cbz")
+        assertEquals("Copied; the others failed: 2.cbz couldn't be read", said(FileWork.Outcome.Done(null, missing = two.take(1))))
+        val lack = context.getString(R.string.file_not_read, "2.cbz, 4.cbz")
+        assertEquals(context.getString(R.string.file_failed_part, context.resources.getQuantityString(R.plurals.copied_count, 3, 3), lack), said(FileWork.Outcome.Done(null, count = 3, missing = two)))
+        val part = context.resources.getQuantityString(R.plurals.copied_part, 3, 2, 3)
+        assertEquals(context.getString(R.string.file_failed_part, context.getString(R.string.file_canceled_part, part), lack), said(FileWork.Outcome.Canceled(2, 3, missing = two)))
+        val denied = RemoteException(RemoteException.Reason.DENIED)
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_denied)) + ".\n" + lack, said(FileWork.Outcome.Failed(denied, 2, 3, missing = two)))
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aFailureTooLongForAToastStaysInADialog() {
         fun end(outcome: FileWork.Outcome) {

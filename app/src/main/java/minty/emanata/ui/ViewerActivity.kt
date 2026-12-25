@@ -4897,7 +4897,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         redetect()
     }
 
-    /** Detects the open book's direction again, as on open, and shows what it finds. */
+    /** Detects the open book's direction again, as on open, and shows what it finds; the next book in the strip is laid in anew, as it may now open by itself. */
     private fun redetect() {
         lateDetectionJob?.cancel()
         val src = source
@@ -4907,6 +4907,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             showDetection()
             return
         }
+        dropStripAhead()
+        prepareStripAhead()
         val choices = directionChoices
         val siblings = chapters
         // A folder that kept a left or right direction never checked its pages for slices.

@@ -449,7 +449,20 @@ class ViewerActivityRollOnTest {
     }
 
     @Test
+    fun aNextChapterLaidInForItsFoldersDirectionOpensByItselfOnceThatIsAutoAgain() {
+        next("<Manga>YesAndRightToLeft</Manga>")
+        library.setFolderLayout(first.parent!!, FolderLayout.Direction("ttb"))
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { viewer.strip().adapter?.itemCount == 6 }
+        ReaderSheet(viewer).tap(R.id.btn_dir_auto).dialog.dismiss()
+        idleUntil("the next book looked at again") { viewer.openSettled() }
+        assertTrue(viewer.continuous())
+        assertEquals(3, viewer.strip().adapter?.itemCount)
+    }
+
+    @Test
     fun aDirectionDetectedForTheNextChapterCountsOnlyWhileDetectionIsOn() {
+
         next("<Manga>YesAndRightToLeft</Manga>")
         Prefs(context).detectDirection = false
         rollOn()

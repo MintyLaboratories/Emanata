@@ -840,7 +840,7 @@ class SmbFs(
     /**
      * A file open for reading; it opens again on a new connection when the old one dropped, and
      * fails to read when another version of it is there by then. One replaced by another file goes on
-     * being read as it was; one written over in place is not noticed while it stays open.
+     * being read as it was; one written over in place is noticed only when asked about ([isUnchanged]).
      * Once closed it never opens again: reads still under way fail as closed, never as a
      * dropped connection, so they leave no handle behind and never drop the connection.
      */
@@ -855,7 +855,28 @@ class SmbFs(
         /** The file open now, opened again when it was let go; throws once closed. Under this input's monitor. */
         private fun fileNow(): SmbFile = synchronized(this) {
             if (closed) throw IOException("Closed")
-            file ?: (sameAsFirst(call { d -> opened(d, path) }) ?: throw IOException("Changed on ${share.name}: $path")).also { file = it }
+            file ?: (sameAsFirst(call { d -> opened(d, path) }) ?: throw Changed("Changed on ${share.name}: $path")).also { file = it }
+        }
+
+        /** Runs [block] on the file open now; once more on a new connection, opened there again ([fileNow]), when the old one dropped. */
+        private inline fun <T> onFile(block: (SmbFile) -> T): T {
+            var retried = false
+            while (true) {
+                val f = fileNow()
+                try {
+                    synchronized(lock) { lastUsed = System.currentTimeMillis() }
+                    return block(f)
+                } catch (e: Exception) {
+                    val failure = failureOf(e)
+                    if (failure !is Dropped || retried) throw failure.toRemote()
+                    retried = true
+                    synchronized(this) {
+                        runCatching { f.close() }
+                        file = null
+                    }
+                    disconnect()
+                }
+            }
         }
 
         /** [again]'s file when it is of the version opened first; null, closed, when it is not. */
@@ -871,26 +892,21 @@ class SmbFs(
         override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int =
             busy { readNow(position, buffer, offset, count) }
 
+        override fun isUnchanged(): Boolean = busy {
+            try {
+                onFile { f ->
+                    val now = f.getFileInformation()
+                    now.standardInformation.endOfFile == first.length && millis(now.basicInformation.lastWriteTime) == first.written
+                }
+            } catch (e: Changed) {
+                false
+            }
+        }
+
         private fun readNow(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
             if (position >= length) return -1
-            var retried = false
-            while (true) {
-                val f = fileNow()
-                try {
-                    synchronized(lock) { lastUsed = System.currentTimeMillis() }
-                    val n = f.read(buffer, position, offset, count)
-                    return if (n <= 0) -1 else n
-                } catch (e: Exception) {
-                    val failure = failureOf(e)
-                    if (failure !is Dropped || retried) throw failure.toRemote()
-                    retried = true
-                    synchronized(this) {
-                        runCatching { f.close() }
-                        file = null
-                    }
-                    disconnect()
-                }
-            }
+            val n = onFile { f -> f.read(buffer, position, offset, count) }
+            return if (n <= 0) -1 else n
         }
 
         /**
@@ -942,32 +958,18 @@ class SmbFs(
             if (position >= length) return -1
             val wanted = minOf(count.toLong(), length - position).toInt()
             if (wanted <= PIECE_BYTES) return super.readFully(position, buffer, offset, wanted, heard)
-            var retried = false
-            while (true) {
-                val f = fileNow()
-                try {
-                    synchronized(lock) { lastUsed = System.currentTimeMillis() }
-                    val first = Reads(f) { closed }
-                    val second = if (wanted >= STRIPE_FROM_BYTES) laneReads() else null
-                    if (second == null) {
-                        if (wanted >= STRIPE_FROM_BYTES) wantLane()
-                        return Pipelined.fill(first, position, buffer, offset, wanted, first.piece, DEPTH, Remotes.answerMs, heard)
-                    }
-                    val striped = Pipelined.Striped(listOf(first, second.second))
-                    val piece = minOf(first.piece, second.second.piece)
-                    val n = Pipelined.fill(striped, position, buffer, offset, wanted, piece, DEPTH, Remotes.answerMs, heard)
-                    if (striped.broken == 1 && !closed) dropLane(second.first, failed = true)
-                    return n
-                } catch (e: Exception) {
-                    val failure = failureOf(e)
-                    if (failure !is Dropped || retried) throw failure.toRemote()
-                    retried = true
-                    synchronized(this) {
-                        runCatching { f.close() }
-                        file = null
-                    }
-                    disconnect()
+            return onFile { f ->
+                val first = Reads(f) { closed }
+                val second = if (wanted >= STRIPE_FROM_BYTES) laneReads() else null
+                if (second == null) {
+                    if (wanted >= STRIPE_FROM_BYTES) wantLane()
+                    return Pipelined.fill(first, position, buffer, offset, wanted, first.piece, DEPTH, Remotes.answerMs, heard)
                 }
+                val striped = Pipelined.Striped(listOf(first, second.second))
+                val piece = minOf(first.piece, second.second.piece)
+                val n = Pipelined.fill(striped, position, buffer, offset, wanted, piece, DEPTH, Remotes.answerMs, heard)
+                if (striped.broken == 1 && !closed) dropLane(second.first, failed = true)
+                n
             }
         }
 
@@ -991,6 +993,9 @@ class SmbFs(
             }
         }
     }
+
+    /** Thrown on opening a file again where another version of it is by now. */
+    private class Changed(message: String) : IOException(message)
 
     /** Reads of [file] sent as they are asked for, their answers awaited later; none once [closed] says so. */
     private class Reads(private val file: SmbFile, private val closed: () -> Boolean) : Pipelined.Source {

@@ -13,6 +13,7 @@ import minty.emanata.data.Bookmark
 import android.Manifest
 import android.app.Application
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -30,6 +31,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
 import minty.emanata.data.ShareRemoval
 import minty.emanata.data.SortKey
@@ -970,6 +972,94 @@ class ListActivitySharesTest {
             awaitLeftoverWork()
             BookIds.reset()
         }
+    }
+
+    @Test
+    fun historyAsksASharesFolderOnceThenForEachBookNotListedThere() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        for (i in 1..30) File(tmp.root, "share/Series/$i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        val library = Library(context)
+        for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get().also { shown = it }
+        idle()
+        val (lists, stats) = fake.lists to fake.stats
+        activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        assertEquals(1 to 10, fake.lists - lists to fake.stats - stats)
+        val entries = (activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries()
+        assertEquals((31..40).map { "$it.cbz" }.toSet(), entries.filter { it.presence == Presence.MISSING }.map { it.name }.toSet())
+        assertEquals(30, entries.count { it.presence == Presence.PRESENT })
+    }
+
+    /** Every return lists the tab again. */
+    @Test
+    fun returningToATabAsksItsSharesNothingWhileTheirAnswersStand() {
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        for (i in 1..5) File(tmp.root, "share/Set $i").mkdirs()
+        for (i in 1..40) File(tmp.root, "share/Series/$i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        val library = Library(context)
+        for (i in 1..5) library.toggleFavoriteFolder("/net/s1/Set $i")
+        for (i in 1..40) library.addHistory(HistoryItem("/net/s1/Series/$i.cbz", "$i.cbz", 1, 9, i.toLong(), BookId(0x700L + i)))
+        Prefs(context).groupFavorites = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
+        idle()
+        for (tab in listOf(1, 2)) {
+            val (lists, stats) = fake.lists to fake.stats
+            activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(tab)!!.select()
+            idle()
+            if (tab == 2) assertEquals("one listing for the folder's books", 1 to 0, fake.lists - lists to fake.stats - stats)
+            val tries = fake.tries
+            controller.pause().stop().start().resume()
+            idle()
+            assertEquals("tab $tab", tries, fake.tries)
+        }
+        // Asked for by the user, they are looked into again.
+        activity.findViewById<com.google.android.material.tabs.TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        idle()
+        val tries = fake.tries
+        shadowOf(activity).clickMenuItem(R.id.menu_refresh)
+        idle()
+        assertTrue(fake.tries > tries)
+    }
+
+    @Test
+    fun aFolderCountedAsCleanUpOpensIsCountedAgain() {
+        val book = File(tmp.root, "share/A large/Set/1.cbz").apply { parentFile!!.mkdirs() }.apply { writeBytes(ByteArray(1_000)) }
+        File(tmp.root, "share/B small/1.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(100))
+        ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
+        Remotes.init(context)
+        Prefs(context).similarShares = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { shown = it }
+        idle()
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        val counting = java.util.concurrent.CountDownLatch(1)
+        val deleted = java.util.concurrent.CountDownLatch(1)
+        // Only a count looks into the folder's own folders.
+        fake.step = { what, done ->
+            if (done && what == "list A large/Set" && counting.count > 0) {
+                counting.countDown()
+                deleted.await()
+            }
+        }
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE).let { if (it.descending) it else it.flip() }))
+        controller.pause().stop().start().resume()
+        idleUntil("the folder being counted") { counting.count == 0L }
+        val counted = activity.factsJob!!
+        activity.invalidateOptionsMenu()
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(activity).clickMenuItem(R.id.menu_dupes)
+        assertTrue(book.delete())
+        deleted.countDown()
+        idleUntil("the count over") { counted.isCompleted }
+        controller.pause().stop().start().resume()
+        idle()
+        assertEquals(listOf("B small", "A large"), rows(activity.findViewById(R.id.recycler)).filter { it in setOf("A large", "B small") })
     }
 
     @Test

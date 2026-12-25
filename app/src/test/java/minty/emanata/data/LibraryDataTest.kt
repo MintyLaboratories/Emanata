@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.files.BookUris
+import minty.emanata.files.SharedKeys
 import minty.emanata.testing.refuseDatabase
 import minty.emanata.testing.refuseRows
 import org.junit.Assert.assertEquals
@@ -18,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** Library data is cleared and forgotten whole, also when the likenesses' database cannot be written. */
 @RunWith(RobolectricTestRunner::class)
@@ -72,6 +74,17 @@ class LibraryDataTest {
         LibraryData.clear(context, library)
         assertFalse(library.hasData(book.id))
         assertNull(BookUris.pathOf(context, link))
+    }
+
+    @Test
+    fun clearingForgetsLinksThoughNothingCanBeWritten() {
+        val link = BookUris.of(context, book.path)
+        val part = File(context.filesDir, SharedKeys.FILE + ".part")
+        assertTrue(File(part, "in-the-way").mkdirs())
+        LibraryData.clear(context, library)
+        assertFalse(library.hasData(book.id))
+        assertNull(BookUris.pathOf(context, link))
+        assertTrue(part.deleteRecursively())
     }
 
     @Test

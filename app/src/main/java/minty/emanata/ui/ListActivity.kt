@@ -177,6 +177,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
 
@@ -378,8 +379,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** A folder handed in by another app, browsed by the first [startUp] instead of the startup location. */
     private var incomingDir: File? = null
 
-    /** True while the file or folder another app handed in, by path or as this app shared it, waits to be seen, until there is access to storage. */
-    private var handedInWaits = false
+    /** The file or folder another app handed in, by path or as this app shared it, that waits to be seen, until there is access to storage; null when none does. */
+    private var handedInWaits: Uri? = null
     /** The options menu shown, so searching can hide the other toolbar buttons without rebuilding it. */
     private var menu: Menu? = null
 
@@ -489,6 +490,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The last of [AskedWrites.made] the list shown has, or is about to. */
     private var madeListed = AskedWrites.made.value
     private lateinit var kindCache: FavoriteKindCache
+
+    /** A look into a folder on a share [at] a time, by [Remotes.clock], with the app's changes to shares at [changes]. */
+    private class Look(val changes: Long, val at: Long)
+
+    /** The last such look into each favorite folder ([classify]), until the user refreshes. */
+    private val lookedInto = ConcurrentHashMap<String, Look>()
 
     /** Follows drives as they are plugged in and pulled out, while started. */
     private lateinit var storageWatcher: StorageWatcher
@@ -676,12 +683,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // recreate restores the screen instead of handling it again.
         savedInstanceState?.let(backdrop::restore) ?: backdrop.handle(intent)
         if (savedInstanceState == null) {
-            incomingDir = handleIncoming(intent)
+            incomingDir = handleIncoming(intent.data)
             if (intent.data != null) startTab = TAB_BROWSE
             appStart = intent.data == null && !intent.hasExtra(EXTRA_DROP_DELETE)
             handleDropDelete(intent)
         } else {
-            handedInWaits = savedInstanceState.getBoolean(STATE_HANDED_IN)
+            handedInWaits = savedInstanceState.getString(STATE_HANDED_IN)?.let(Uri::parse)
             openIncoming()
         }
 
@@ -727,7 +734,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         (trail ?: was?.getString(STATE_TRAIL))?.let { out.putString(STATE_TRAIL, it) }
         if (appStart || was?.getBoolean(STATE_OFFER) == true) out.putBoolean(STATE_OFFER, true)
         was?.getStringArrayList(STATE_SELECTED)?.let { out.putStringArrayList(STATE_SELECTED, it) }
-        out.putBoolean(STATE_HANDED_IN, handedInWaits)
+        handedInWaits?.let { out.putString(STATE_HANDED_IN, it.toString()) }
     }
 
     override fun onResume() {
@@ -932,7 +939,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val state = restored
         restored = null
         val waited = handedInWaits
-        if (waited) incomingDir = handleIncoming(intent)
+        if (waited != null) incomingDir = handleIncoming(waited)
         val handedIn = incomingDir
         incomingDir = null
         val savedDir = state?.getString(STATE_DIR)?.let { Remotes.file(it) }?.takeIf { it.isDirectory }
@@ -948,7 +955,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dir = handedIn ?: savedDir
         val offers = appStart || state?.getBoolean(STATE_OFFER) == true
         appStart = false
-        if (offers && !waited) offerResume()
+        if (offers && waited == null) offerResume()
         if (tab == TAB_BROWSE) {
             if (dir != null) loadDirectory(dir) else openStartDirectory()
             keepTryingBehind()
@@ -978,7 +985,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun offerResume() {
         val mode = prefs.startupResume
         if (mode == ResumeMode.NO) return
-        val last = library.history().firstOrNull { it.path.isNotEmpty() } ?: return
+        val last = library.lastRead() ?: return
         if (library.isFinished(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
@@ -1706,7 +1713,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun classifyPending(list: List<BookEntry>) {
         if (!prefs.groupFavorites) return
         // Folders on shares are checked too: their kind is shown as cached until their time is known.
-        val pending = list.filter { it.path !in favoriteKinds || (it.isDir && it.file is RemoteFile) }
+        val pending = list.filter { it.path !in favoriteKinds || (it.isDir && it.file is RemoteFile && !lookedIntoLately(it.path)) }
         if (pending.isEmpty()) return
         classifyJob?.cancel()
         classifyJob = lifecycleScope.launch {
@@ -1733,6 +1740,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * while the share cannot be reached.
      */
     private fun classify(e: BookEntry): FavoriteKind? {
+        val look = Look(Remotes.changes, Remotes.clock())
+        return kindNow(e)?.also { if (e.file is RemoteFile) lookedInto[e.path] = look }
+    }
+
+    /** True when the folder at [path], on a share, was looked into within the time a share's answer stands ([PresenceCheck.MEMO_MS]), the app having changed nothing on shares since. */
+    private fun lookedIntoLately(path: String): Boolean =
+        lookedInto[path]?.let { it.changes == Remotes.changes && Remotes.clock() - it.at in 0 until PresenceCheck.MEMO_MS } == true
+
+    /** [classify], looking into a folder on a share now. */
+    private fun kindNow(e: BookEntry): FavoriteKind? {
         val isRoot = roots.any { it.path == e.path }
         val file = e.file
         if (file !is RemoteFile) {
@@ -1893,8 +1910,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Asks shares, [PresenceCheck.LANES] at a time, whether the items listed whose presence
-     * could not be settled without the network are there, those nearest the rows in view
+     * Asks shares, [PresenceCheck.LANES] questions at a time ([PresenceCheck.questions]), whether the items
+     * listed whose presence could not be settled without the network are there, those nearest the rows in view
      * first; rows change as answers come, at most every [PRESENCE_PUBLISH_MS], and are
      * ordered again once all are in where that told files' sizes. Like
      * [scheduleFacts], it waits while the library is out of sight or battery saver pauses
@@ -1914,15 +1931,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val answers = HashMap<String, PresenceCheck.Found>()
             var shownAt = SystemClock.uptimeMillis()
             var told = false
-            val batches = asking.chunked(PresenceCheck.LANES)
-            for ((i, batch) in batches.withIndex()) {
+            val waiting = ArrayDeque(withContext(AppDispatchers.io) { check.questions(asking) })
+            while (waiting.isNotEmpty()) {
+                val batch = List(minOf(PresenceCheck.LANES, waiting.size)) { waiting.removeFirst() }
                 withStarted {}
                 awaitScans()
-                withContext(AppDispatchers.io) {
-                    batch.map { path -> async { path to check.stat(path) } }.awaitAll()
-                }.toMap(answers)
+                val given = withContext(AppDispatchers.io) {
+                    batch.map { question -> async { check.ask(question) } }.awaitAll()
+                }
+                given.forEach(answers::putAll)
+                // What a folder's listing did not tell is asked for next.
+                waiting.addAll(0, batch.zip(given).flatMap { (question, found) -> question - found.keys }.map(::listOf))
                 val now = SystemClock.uptimeMillis()
-                if (i < batches.lastIndex && now - shownAt < PRESENCE_PUBLISH_MS) continue
+                if (waiting.isNotEmpty() && now - shownAt < PRESENCE_PUBLISH_MS) continue
                 shownAt = now
                 if (showPresence(answers)) told = true
                 answers.clear()
@@ -3583,13 +3604,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Opens a book at [file] where its history says, as from the library; returns a folder
+     * Opens a book at [file], handed in as [uri], where its history says, as from the library; returns a folder
      * there for the caller to browse. Both by canonical path. Without access to storage it
      * waits ([handedInWaits]) for the screen to start up.
      */
-    private fun handleIncomingFile(file: File): File? {
-        handedInWaits = !hasStorageAccess()
-        if (handedInWaits) return null
+    private fun handleIncomingFile(file: File, uri: Uri): File? {
+        if (!hasStorageAccess()) {
+            handedInWaits = uri
+            return null
+        }
         val real = runCatching { file.canonicalFile }.getOrNull() ?: return null
         if (!isUnderStorage(real.path)) return null
         if (real.isFile && Formats.isOpenable(real.name)) openViewer(real, -1)
@@ -3600,18 +3623,18 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun isUnderStorage(canonical: String): Boolean =
         StorageRoot.of(canonical, roots) != null || canonical.startsWith("/storage/")
 
-    /** Opens a book handed in by another app; returns a folder handed in for the caller to browse. */
-    private fun handleIncoming(intent: Intent): File? {
+    /** Opens a book handed in by another app as [uri], if any; returns a folder handed in for the caller to browse. */
+    private fun handleIncoming(uri: Uri?): File? {
+        uri ?: return null
         // What waited before gives way.
-        handedInWaits = false
-        val uri = intent.data ?: return null
+        handedInWaits = null
         when (uri.scheme) {
-            "file" -> return uri.path?.let { handleIncomingFile(File(it)) }
+            "file" -> return uri.path?.let { handleIncomingFile(File(it), uri) }
             "content" -> {
                 // A book this app shared, handed back: opened where it is, as a path would be;
                 // a URI of ours it never issued opens nothing.
                 if (uri.authority == BookUris.authority(packageName)) {
-                    BookUris.pathOf(this, uri)?.let { return handleOwnBook(it) }
+                    BookUris.pathOf(this, uri)?.let { return handleOwnBook(it, uri) }
                     toast(R.string.error_open)
                     return null
                 }
@@ -3622,12 +3645,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Opens the book at [path], from a book URI this app issued: never read through its
+     * Opens the book at [path], from [uri], a book URI this app issued: never read through its
      * own provider, whose descriptors this process serves. Paths on the device follow the
      * rules of a file:// path; a share's book opens if it can be read.
      */
-    private fun handleOwnBook(path: String): File? {
-        if (!Remotes.isRemote(path)) return handleIncomingFile(File(path))
+    private fun handleOwnBook(path: String, uri: Uri): File? {
+        if (!Remotes.isRemote(path)) return handleIncomingFile(File(path), uri)
         if (!Remotes.isOrphan(path) && Formats.isOpenable(path)) openViewer(Remotes.file(path), -1) else toast(R.string.error_open)
         return null
     }
@@ -3774,7 +3797,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     private fun openCleanup(cleanupMode: String) {
-        // What it deletes changes them.
+        // What it deletes changes them, one being counted now too: the list made on return counts it again.
+        factsJob?.cancel()
         folderSizes.clear()
         val root = currentDir ?: Environment.getExternalStorageDirectory()
         startActivity(
@@ -3788,7 +3812,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         super.onNewIntent(intent)
         setIntent(intent)
         backdrop.handle(intent)
-        handleIncoming(intent)?.let {
+        handleIncoming(intent.data)?.let {
             closeSearch()
             loadDirectory(it, highlight = intent.getStringExtra(EXTRA_HIGHLIGHT))
         }
@@ -4274,6 +4298,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_refresh -> {
                 // Other apps change what is in folders without the folder's own time telling.
                 folderSizes.clear()
+                lookedInto.clear()
                 refreshCurrent()
             }
             R.id.menu_settings -> startActivity(Intent(this, SettingsActivity::class.java))

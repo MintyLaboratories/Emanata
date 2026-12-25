@@ -178,6 +178,7 @@ import minty.emanata.util.Traces
 import minty.emanata.util.listed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -1127,6 +1128,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (!isFinishing) return
         openJob?.cancel()
         persistAdjustments()
+        keepUnknownsAdjustments()
         saveHistory()
         flushStats()
         storeVisits()
@@ -1179,6 +1181,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         handler.removeCallbacks(followDownloads)
         stopAutoScroll()
         openJob?.cancel()
+        keepUnknownsAdjustments()
         closeSource(keepLock = true)
         note.release()
         // Made again, the reader may still have the crop screen over it.
@@ -1778,6 +1781,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val target = Remotes.file(path)
         ReadProbes.current?.opening(path)
         persistAdjustments()
+        keepUnknownsAdjustments()
         file = target
         // Found as the book opens, off the main thread.
         bookId = null
@@ -4428,9 +4432,33 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val changed = adjustments.takeIf { adjustmentsDirty }
         loadAdjustments()
         if (changed == null) return
-        val shown = prefs.defaultAdjustments
-        val kept = adjustSliders.filter { it.get(changed) != it.get(shown) }.fold(adjustments) { all, s -> s.with(all, s.get(changed)) }
+        val kept = withChanged(adjustments, changed)
         if (kept != adjustments) setAdjustments(kept)
+    }
+
+    /** [own], a book's adjustments, with each one [changed] while the defaults were shown for it. */
+    private fun withChanged(own: Adjustments, changed: Adjustments): Adjustments {
+        val shown = prefs.defaultAdjustments
+        return adjustSliders.filter { it.get(changed) != it.get(shown) }.fold(own) { all, s -> s.with(all, s.get(changed)) }
+    }
+
+    /**
+     * Stores what was changed for the book on screen when that is let go of before its ID is known ([takeAdjustments]):
+     * once that is found, even when the reader closes meanwhile.
+     */
+    private fun keepUnknownsAdjustments() {
+        val book = file ?: return
+        if (!adjustmentsDirty || bookId != null) return
+        adjustmentsDirty = false
+        val changed = adjustments
+        CoroutineScope(AppDispatchers.main).launch(start = CoroutineStart.UNDISPATCHED) {
+            AskedWrites.make(AskedWrites.Kind.ADJUSTMENTS.at(listOf(book.path)), read = { BookIds.find(book) }) { id ->
+                if (id == null) return@make
+                val own = library.adjustmentsFor(id) ?: prefs.defaultAdjustments
+                val kept = withChanged(own, changed)
+                if (kept != own) library.setAdjustments(BookRef(id, keptPath(id, book)), kept.coerced().takeIf { it.ownAgainst(prefs.defaultAdjustments) })
+            }
+        }
     }
 
     private fun showAdjustments(value: Adjustments) {
@@ -4449,7 +4477,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (persist) persistAdjustments()
     }
 
-    /** Stores the book's adjustments, or forgets them when it follows the defaults; while its ID is unknown they wait for it ([takeAdjustments]). */
+    /** Stores the book's adjustments, or forgets them when it follows the defaults; while its ID is unknown they wait for it ([takeAdjustments], [keepUnknownsAdjustments]). */
     private fun persistAdjustments() {
         if (!adjustmentsDirty) return
         val ref = book() ?: return

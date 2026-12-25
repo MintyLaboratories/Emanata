@@ -464,6 +464,23 @@ class ListActivityStartupTest {
         assertEquals("once", emptyList<Intent>(), library.get().opened())
     }
 
+    /** As from the launcher, or the theme's image to be adjusted. */
+    @Test
+    fun aBookThatWaitsForAccessOpensThoughTheLibraryIsBroughtForwardMeanwhile() {
+        val book = File(root, "a.cbz")
+        access(false)
+        val library = again(null, viewIntent(book.absolutePath))
+        library.newIntent(Intent(Intent.ACTION_MAIN))
+        val turned = again(library.saved(), Intent(Intent.ACTION_MAIN))
+        book.createNewFile()
+        access(true)
+        for (screen in listOf(library, turned)) {
+            screen.pause().resume()
+            screen.get().settle()
+            assertEquals(book.canonicalPath, screen.get().opened().single().getStringExtra(ViewerActivity.EXTRA_PATH))
+        }
+    }
+
     @Test
     fun aBookThisAppSharedOpensOnceAccessIsGiven() {
         val book = File(root, "b.cbz")

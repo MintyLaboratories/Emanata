@@ -1,8 +1,10 @@
 package minty.emanata.net
 
+import minty.emanata.data.BookIds
 import minty.emanata.net.FakeSmbServer.Answer
 import minty.emanata.net.FakeSmbServer.Drop
 import minty.emanata.testing.Waits
+import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -18,6 +20,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
 /** Files on SMB shares read by the real client against [FakeSmbServer] while they are replaced there. */
@@ -101,6 +104,78 @@ class SmbFsReadTest {
             assertTrue("other bytes", bytes.contentEquals(input.at(0, bytes.size)))
             // Found to be another once, it is not looked at again.
             assertEquals(2, server.events.count { it == "open a.cbz" })
+        }
+    }
+
+    /** Written over in place, the file keeps its size: only its time tells. */
+    @Test
+    fun aCopyOfAFileWrittenOverMeanwhileIsMadeAnew() {
+        val before = Random(1).nextBytes(6_000_000)
+        val after = Random(2).nextBytes(before.size)
+        put("a.cbz", before)
+        val share = Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret")
+        Remotes.serve(listOf(share)) { fs }
+        BookIds.reset()
+        BookIds.hasher = Xxh3Port
+        try {
+            val file = Remotes.file("/net/s1/a.cbz") as RemoteFile
+            BookIds.of(file)
+            val reads = AtomicInteger()
+            server.drop = {
+                if (it.startsWith("read ") && reads.incrementAndGet() == 3) File(dir, "a.cbz").run {
+                    writeBytes(after)
+                    setLastModified(TIME + 60_000)
+                }
+                Drop.NONE
+            }
+            assertTrue("bytes of both", after.contentEquals(RemoteCache.fetch(file, tmp.newFolder("cache")).readBytes()))
+            // One written over all the time is never taken for whole.
+            server.drop = {
+                if (it.startsWith("read ")) File(dir, "a.cbz").setLastModified(TIME + 60_000L * reads.incrementAndGet())
+                Drop.NONE
+            }
+            assertThrows(IOException::class.java) { RemoteCache.fetch(file, tmp.newFolder("other")) }
+            assertEquals(emptyList<String>(), RemoteCache.dirIn(File(tmp.root, "other")).list()!!.toList())
+        } finally {
+            server.drop = { Drop.NONE }
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+            BookIds.reset()
+        }
+    }
+
+    @Test
+    fun aConnectionDroppedOnceAFileIsCopiedCostsNoCopyUnlessTheFileChanged() {
+        val before = Random(1).nextBytes(6_000_000)
+        val after = Random(2).nextBytes(before.size)
+        val share = Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret")
+        Remotes.serve(listOf(share)) { fs }
+        BookIds.reset()
+        BookIds.hasher = Xxh3Port
+        try {
+            for (changes in listOf(false, true)) {
+                put("a.cbz", before)
+                val file = Remotes.file("/net/s1/a.cbz") as RemoteFile
+                val copied = AtomicBoolean()
+                val dropped = AtomicBoolean()
+                val readAfter = AtomicInteger()
+                server.drop = {
+                    if (it == "stat a.cbz" && copied.get() && dropped.compareAndSet(false, true)) {
+                        if (changes) files.replace("a.cbz", after, TIME + 60_000)
+                        Drop.BEFORE
+                    } else {
+                        if (it.startsWith("read ") && dropped.get()) readAfter.incrementAndGet()
+                        Drop.NONE
+                    }
+                }
+                val copy = RemoteCache.fetch(file, tmp.newFolder("cache $changes")) { done, total -> if (done == total) copied.set(true) }
+                assertTrue("dropped", dropped.get())
+                assertTrue("other bytes", (if (changes) after else before).contentEquals(copy.readBytes()))
+                assertEquals("read again", changes, readAfter.get() > 0)
+            }
+        } finally {
+            server.drop = { Drop.NONE }
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+            BookIds.reset()
         }
     }
 

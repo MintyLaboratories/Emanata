@@ -19,7 +19,7 @@ import minty.emanata.util.AppDispatchers
 object AskedWrites {
     /** What a write changes. */
     enum class Kind {
-        READ, FAVORITES, DROPPED, NAME_CHARSET;
+        READ, FAVORITES, DROPPED, NAME_CHARSET, ADJUSTMENTS;
 
         /**
          * What a write of this kind to the books and folders at [paths] is about: this kind on

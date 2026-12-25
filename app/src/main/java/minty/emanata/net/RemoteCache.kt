@@ -106,7 +106,8 @@ object RemoteCache {
      * The local copy of [file], fetched first when there is none: written aside and
      * renamed when whole. [progress] hears bytes done and the total; fetching stops,
      * throwing, once [canceled] turns true. A file found to be of another size as it opens, or of
-     * none told, as one replaced since its catalog listed it, is looked at anew, once. Blocking.
+     * none told, as one replaced since its catalog listed it, or written over while it was read, is
+     * looked at anew, once. Blocking.
      */
     fun fetch(
         file: RemoteFile,
@@ -156,6 +157,10 @@ object RemoteCache {
                         progress(done, size)
                     }
                     if (done != size) throw IOException("Short read: ${file.name}")
+                }
+                if (!opened.isUnchanged()) {
+                    if (again) return fetch(file, cacheDir, canceled, progress, again = false)
+                    throw IOException("Changed: ${file.name}")
                 }
             }
             val named = idNamed(file, stat, part, target)
@@ -207,9 +212,12 @@ object RemoteCache {
         var total = copies.sumOf { it.second } + pages.sumOf { it.second }
         for ((f, size) in (copies + pages).sortedBy { it.first.lastModified() }) {
             if (total <= maxBytes) break
-            if (f.deleteRecursively()) total -= size
+            if (deleteUnused(f)) total -= size
         }
     }
+
+    /** Deletes [f], a copy or a folder of kept pages, unless it is in use by now ([writing]); whether it did. */
+    private fun deleteUnused(f: File): Boolean = synchronized(writing) { f.path !in writing && f.deleteRecursively() }
 
     /**
      * The name [file]'s copy or kept pages go by: a hash of its Book ID, found by reading its
@@ -222,13 +230,14 @@ object RemoteCache {
     }
 
     /**
-     * Where [part], the whole copy of [file] just fetched, is kept: [target], unless that
-     * is named by path because the ID was unknown (a share sending files only whole is
-     * never read for it), in which case it is found from the copy and named by it.
+     * Where [part], the whole copy of [file] just fetched, is kept: [target], unless that is named by path as
+     * the ID was unknown (a share sending files only whole is never read for it), or the file was replaced after its
+     * ID was found: then the copy's own ID names it. A catalog may call its book by another ID than its file's.
      */
     private fun idNamed(file: RemoteFile, stat: RemoteStat, part: File, target: File): File {
-        val id = BookIds.known(file.path, stat.size, stat.modified) ?: try {
-            BookIds.ofCopy(file, stat.size, stat.modified, part)
+        val id = try {
+            BookIds.known(file.path, stat.size, stat.modified)?.takeIf { Remotes.isCatalog(file.path) || it == BookIds.peek(part) }
+                ?: BookIds.ofCopy(file, stat.size, stat.modified, part)
         } catch (e: IOException) {
             return target
         }
@@ -247,11 +256,10 @@ object RemoteCache {
      */
     fun forget(ids: Set<BookId>, cacheDir: File, shareId: String? = null) {
         val names = ids.mapTo(HashSet(), ::nameOf)
-        val busy = synchronized(writing) { writing.keys.toSet() }
         for (dir in listOf(dirIn(cacheDir), pagesIn(cacheDir))) {
             for (f in dir.listFiles().orEmpty()) {
                 val name = f.name.substringBefore('.')
-                if ((name in names || shareId != null && CacheFiles.ofShare(name, shareId)) && f.path !in busy) f.deleteRecursively()
+                if (name in names || shareId != null && CacheFiles.ofShare(name, shareId)) deleteUnused(f)
             }
         }
     }

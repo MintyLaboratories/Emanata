@@ -13,6 +13,7 @@ import minty.emanata.util.Formats
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 import java.time.LocalDate
 import java.time.ZonedDateTime
@@ -373,26 +374,38 @@ class Library(context: Context) {
     private fun historyRows(): List<HistoryItem> {
         val raw = sp.getString(KEY_HISTORY, "[]") ?: "[]"
         val seen = seenAt()
-        historyParsed?.let { if (it.text == raw && it.seen === seen) return it.rows }
+        historyParsed?.let { if (it.text == raw && it.seen === seen) return it.stored.rows }
         val arr = parseArray(raw)
         val out = ArrayList<HistoryItem>(arr.length())
-        for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
-            val id = BookId.parse(o.optString("id")) ?: continue
-            val path = seen[id]?.path ?: continue
-            out.add(
-                HistoryItem(
-                    path = path,
-                    name = File(path).name.ifEmpty { o.optString("name") },
-                    page = o.optInt("page"),
-                    total = o.optInt("total"),
-                    time = o.optLong("time"),
-                    id = id,
-                    again = o.optBoolean("again")
-                )
-            )
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { historyRow(it, seen) }?.let(out::add)
+        return out.also { historyParsed = ParsedHistory(raw, seen, StoredRows(it, ::historyText)) }
+    }
+
+    /** The history row [o] stores, its book where [seen]; null for one of a book seen nowhere, or malformed. */
+    private fun historyRow(o: JSONObject, seen: Map<BookId, Seen>): HistoryItem? {
+        val id = BookId.parse(o.optString("id")) ?: return null
+        val path = seen[id]?.path ?: return null
+        return HistoryItem(
+            path = path,
+            name = File(path).name.ifEmpty { o.optString("name") },
+            page = o.optInt("page"),
+            total = o.optInt("total"),
+            time = o.optLong("time"),
+            id = id,
+            again = o.optBoolean("again")
+        )
+    }
+
+    /** The first of [history], the book read last, found without reading the rows after it; null when there is none. */
+    fun lastRead(): HistoryItem? {
+        val seen = seenAt()
+        return try {
+            val rows = JSONTokener(sp.getString(KEY_HISTORY, "[]") ?: "[]")
+            if (rows.nextClean() != '[') return null
+            generateSequence { rows.nextValue() as? JSONObject }.firstNotNullOfOrNull { o -> historyRow(o, seen) ?: null.also { if (rows.nextClean() != ',') return null } }
+        } catch (e: JSONException) {
+            null
         }
-        return out.also { historyParsed = ParsedHistory(raw, seen, it) }
     }
 
     fun historyMap(): Map<BookId, HistoryItem> = historyRows().associateBy { it.id }
@@ -1660,20 +1673,19 @@ class Library(context: Context) {
 
     /** Stores [list], rows as [historyRows] gives them, latest first. Called under [LOCK]. */
     private fun writeHistory(list: List<HistoryItem>) {
-        val arr = JSONArray()
-        list.forEach { h ->
-            arr.put(
-                JSONObject()
-                    .put("id", h.id.hex).put("name", h.name)
-                    .put("page", h.page).put("total", h.total).put("time", h.time)
-                    .apply { if (h.again) put("again", true) }
-            )
-        }
-        val text = arr.toString()
+        val stored = historyParsed?.stored?.replacedBy(list) ?: StoredRows(list, ::historyText)
+        val text = stored.text
         // Before it is stored: [watchLists] tells of it at once, and what it calls reads the history.
-        historyParsed = ParsedHistory(text, seenAt(), list)
+        historyParsed = ParsedHistory(text, seenAt(), stored)
         sp.edit().putString(KEY_HISTORY, text).apply()
     }
+
+    /** History row [h] as stored. */
+    private fun historyText(h: HistoryItem): String = JSONObject()
+        .put("id", h.id.hex).put("name", h.name)
+        .put("page", h.page).put("total", h.total).put("time", h.time)
+        .apply { if (h.again) put("again", true) }
+        .toString()
 
     private fun writeBookmarks(list: List<Bookmark>) {
         val arr = JSONArray()
@@ -1689,8 +1701,8 @@ class Library(context: Context) {
     /** Where a book was last seen: its path and [BookLocation], and whether its size is noted ([sizes]). */
     data class Seen(val path: String, val location: String, val sized: Boolean = false)
 
-    /** The history's [rows] as parsed from [text], with books where [seen]. */
-    private class ParsedHistory(val text: String, val seen: Map<BookId, Seen>, val rows: List<HistoryItem>)
+    /** The history's rows as parsed from [text] or [stored] as that, with books where [seen]. */
+    private class ParsedHistory(val text: String, val seen: Map<BookId, Seen>, val stored: StoredRows<HistoryItem>)
 
     /** A favorite: a folder at [path], or book [id] last seen at [path]. */
     data class Favorite(val path: String, val id: BookId?)

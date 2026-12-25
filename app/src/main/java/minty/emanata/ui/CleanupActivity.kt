@@ -29,6 +29,7 @@ import minty.emanata.data.BookCaches
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookEntry
 import minty.emanata.data.BookIds
+import minty.emanata.data.CoversAbove
 import minty.emanata.data.Crumbs
 import minty.emanata.data.EntryType
 import minty.emanata.data.Library
@@ -687,7 +688,8 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
                     whyStays(path, alike[path].orEmpty(), going, sizes)?.let { throw it }
                     OpenBooks.unlessOpenUnder(listOf(path)) { DeviceSpace.remove(path) }
                 }.onFailure { failures[path] = it }
-                (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
+                val covers = CoversAbove(app)
+                (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it, covers = covers) }.also { covers.ended() }
             }
             if (failures.isNotEmpty()) {
                 val what = resources.getQuantityString(R.plurals.delete_selected_failed, failures.size, failures.size)

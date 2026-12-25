@@ -304,6 +304,7 @@ class DocFsTest {
     fun whatGoesOutsideLeavesTheRestReadable() {
         names("/net/d1/Series")
         assertTrue(File(dir, "Series/002.cbz").delete())
+        assertTrue("its folder's listing tells", Remotes.listingTells("/net/d1/Series"))
         assertEquals(RemoteException.Reason.MISSING, failureOf { Remotes.open("/net/d1/Series/002.cbz") }.reason)
         assertFalse(Remotes.unreachable("d1"))
         assertTrue(File(dir, "Series").renameTo(File(dir, "Renamed")))
@@ -354,6 +355,17 @@ class DocFsTest {
         val whole = scan()
         assertEquals(listOf(id) to emptyList<String>(), whole.missing.map { it.id } to whole.skipped)
         assertTrue(whole.ticked(whole.missing.single()))
+
+        // Asking for one lists its folder: many are asked for together.
+        for (i in 1..20) library.setRead(BookRef(BookId(0x900L + i), "/net/d1/Series/gone $i.cbz"), true)
+        var listings = provider.listings
+        val many = scan()
+        assertEquals(21, many.missing.size)
+        assertEquals("the top and one folder", 2, provider.listings - listings)
+        listings = provider.listings
+        val scan = MissingBooks(library, listOf(MissingBooks.Location(BookLocation.of("/net/d1"), "Comics", "/net/d1")))
+        assertEquals(21, scan.again(many.missing).missing.size)
+        assertEquals("one folder", 1, provider.listings - listings)
     }
 
     @Test

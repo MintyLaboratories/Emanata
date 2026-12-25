@@ -448,6 +448,51 @@ class MissingBooksTest {
     }
 
     @Test
+    fun aShareIsAskedForAFolderGoneOnceNotForEachOfItsBooks() = onShare { dir, fs, locations ->
+        for (folder in listOf("Series", "Gone")) for (i in 1..50) library.setRead(BookRef(BookId(folder.length * 1000L + i), "/net/s1/$folder/$i.cbz"), true)
+        File(dir, "Series").mkdirs()
+        val stats = fs.stats
+        val listed = MissingBooks(library, locations).run()!!.missing
+        assertEquals(100, listed.size)
+        assertEquals("the folder gone, and each book of the other", 51, fs.stats - stats)
+        assertEquals("the top and one folder", 2, fs.lists)
+
+        // Put back since, it is found though its folder was listed before.
+        val before = fs.stats
+        File(dir, "Series/7.cbz").writeBytes(ByteArray(900) { 1 })
+        val again = lookAgain(listed, locations).first.missing
+        assertEquals(MissingBooks.Why.CHANGED, again.single { it.seen!!.path == "/net/s1/Series/7.cbz" }.why)
+        assertEquals(99, again.count { it.why == MissingBooks.Why.GONE })
+        assertEquals("nothing listed again", 2, fs.lists)
+        assertTrue("${fs.stats - before} asked for", fs.stats - before in 52..54)
+    }
+
+    /** As Windows with access-based enumeration: what the user may not read is not listed, and refused when asked for. */
+    @Test
+    fun aBookItsShareLeavesOutOfListingsButWillNotTellOfIsNotMissing() = onShare { dir, fs, _ ->
+        val share = MissingBooks.Location(BookLocation.of("/net/s1"), "Share", "/net/s1")
+        val locked = { path: String -> path.startsWith("Private") || path.contains("locked") }
+        val hiding = object : RemoteFs by fs {
+            override fun list(path: String, unread: (name: String) -> Unit) =
+                fs.list(path, unread).filterNot { locked("$path/${it.name}".trimStart('/')) }
+            override fun stat(path: String) = if (locked(path)) throw RemoteException(RemoteException.Reason.DENIED) else fs.stat(path)
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { hiding }
+        File(dir, "Series").mkdirs()
+        File(dir, "Series/other.cbz").writeBytes(ByteArray(900) { 1 })
+        val paths = listOf("Private/1.cbz", "Series/locked.cbz") + (1..10).map { "Series/locked $it.cbz" } + (1..10).map { "Private/In/$it.cbz" }
+        for ((i, path) in paths.withIndex()) {
+            val book = BookId(0x900L + i)
+            library.setRead(BookRef(book, "/net/s1/$path"), true)
+            val found = MissingBooks(library, listOf(share)).run()!!
+            assertEquals(path, emptyList<BookId>() to listOf("Share"), found.missing.map { it.id } to found.skipped)
+        }
+        val listed = paths.indices.map { i -> MissingBooks.Missing(BookId(0x900L + i), library.seenAt()[BookId(0x900L + i)], Library.Kept(read = true)) }
+        val again = lookAgain(listed, listOf(share)).first
+        assertEquals(emptyList<BookId>() to listOf("Share"), again.missing.map { it.id } to again.skipped)
+    }
+
+    @Test
     fun aSecondLookAsksTheShareAnewAndNamesOneNotReached() = onShare { dir, fs, locations ->
         val bytes = ByteArray(900) { (it * 3).toByte() }
         File(dir, "Other").mkdirs()

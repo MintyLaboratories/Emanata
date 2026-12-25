@@ -1317,9 +1317,9 @@ class Library(context: Context) {
      * pages, history and bookmarks follow their pages ([movePages]). With [merge], [to] was read
      * before this came over: marks, bookmarks and hidden pages of both stay (those hidden in [from]
      * alone where both would leave no page), its history is at the page further on, and its own settings stay where [from] has none. The mark that [to]'s own
-     * embedded data was read in ([embedSeeded]) stays either way.
+     * embedded data was read in ([embedSeeded]) stays either way. With [inUtf8] [to] names its pages in UTF-8: it keeps no charset of its own.
      */
-    fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false) {
+    fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false, inUtf8: Boolean = false) {
         if (from == to.id) return
         change {
             countPages(from, moves.size)
@@ -1375,7 +1375,7 @@ class Library(context: Context) {
             e.putString(KEY_BOOKS, books.toString())
             e.apply()
             if (merge) joinRows(to.id, pageCount) else if (moved) movePages(to.id, moves, pageCount)
-            publishNameCharsets()
+            if (inUtf8) setNameCharset(to, null) else publishNameCharsets()
         }
     }
 

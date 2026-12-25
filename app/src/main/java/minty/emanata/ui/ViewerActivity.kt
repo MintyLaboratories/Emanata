@@ -6486,6 +6486,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val f = file ?: return
         // A second tap before the grid shows would open another over it.
         if (pagesOpen) return
+        // It could go on into the next book before the grid shows, whose page would then be meant.
+        stopAutoScroll()
         pagesOpen = true
         pagesLauncher.launch(
             Intent(this, PagesActivity::class.java)

@@ -117,6 +117,17 @@ class ViewerActivityAutoScrollTest {
     }
 
     @Test
+    fun askingForThePagesGridEndsTheRun() {
+        prefs.autoSpeed = 45f
+        val viewer = launch()
+        shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
+        // The grid counts the pages of the book it was asked in: the reader stays there until it shows.
+        viewer.findViewById<View>(R.id.btn_pages).performClick()
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(0, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+    }
+
+    @Test
     fun theLastPageGetsItsTimeBeforeTheRunEnds() {
         prefs.autoSpeed = 45f
         val viewer = launch()

@@ -45,7 +45,7 @@ internal class ReadingModel(val case: ReadingCase) {
     /** Books kept as strips for themselves, as continuous was picked for all while their contents say right to left. */
     val strip = BooleanArray(shelf.size)
 
-    /** Continuous was picked since the book opened, and nothing else since. */
+    /** Continuous was picked since the book opened, or Auto while it showed so, and nothing else since. */
     var picked = false
     val firstAlone = arrayOfNulls<Boolean>(shelf.size)
     val hidden = shelf.map { TreeSet<Int>() }
@@ -149,6 +149,7 @@ internal class ReadingModel(val case: ReadingCase) {
             picked = false
             if (layout !== c) frozen = frozen!!.copy(mode = ReaderModes.PAGED)
         }
+        if (to == null && kept()?.dir == "ttb" && layout.mode == ReaderModes.CONTINUOUS) picked = true
         if (own[book] != null) own[book] = to?.let { Kept(it) } else folderDir = to?.let { Kept(it) }
     }
 

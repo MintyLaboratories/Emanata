@@ -181,6 +181,26 @@ class ViewerActivityFlowTest {
     }
 
     @Test
+    fun autoTappedInContinuousStaysAStripInALaterSessionToo() {
+        val manga = book("Book 1.cbz", manga = true)
+        for (chosen in listOf("rtl", "ttb")) {
+            library.setFolderLayout(dir.absolutePath, FolderLayout.Direction(chosen))
+            ReaderSheet(launch(manga)).tap(R.id.btn_mode_continuous)
+            val later = launch(manga)
+            assertEquals(chosen, "strip", later.reads())
+            val sheet = ReaderSheet(later).tap(R.id.btn_dir_auto)
+            later.settle()
+            assertEquals(chosen, "strip", later.reads())
+            assertEquals(chosen, listOf(R.id.btn_mode_continuous, R.id.btn_dir_auto), listOf(sheet.flow(), sheet.direction()))
+            assertNull(chosen, folder())
+            assertEquals(chosen, "strip", launch(manga).reads())
+            sheet.tap(R.id.btn_mode_paged)
+            assertEquals(chosen, "rtl", later.reads())
+            assertEquals(chosen, R.id.btn_dir_auto, sheet.direction())
+        }
+    }
+
+    @Test
     fun continuousForAllBooksKeepsTheOpenOneAStripAgainstWhatItTells() {
         val manga = book("Book 1.cbz", manga = true)
         val viewer = launch(manga)

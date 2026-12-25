@@ -500,7 +500,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True once a layout is picked for the open book, so detected slices no longer make it continuous. */
     private var layoutPicked = false
 
-    /** True once continuous is picked for the open book, until paged or a left or right direction is: what its contents tell no longer turns it ([keepPickedStrip]). */
+    /** True once continuous is picked for the open book, or Auto while it shows so, until paged or a left or right direction is: what its contents tell no longer turns it ([keepPickedStrip]). */
     private var stripPicked = false
     private var twoPage = TwoPage.OFF
 
@@ -5033,12 +5033,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * "Auto": the folder gives its direction back, keeping a frozen layout's other options,
-     * so the book detects its direction again or reads the default.
+     * so the book detects its direction again or reads the default. Shown continuous as
+     * picked, it stays so, whether that was picked since it opened or before.
      */
     private fun setAutoDirection() {
         val folder = layoutFolder() ?: return
         val now = folderLayout ?: return
         if (!now.dirChosen) return
+        if (mode == MODE_CONTINUOUS && chosenMode == MODE_CONTINUOUS) stripPicked = true
         setFolder(folder, if (now is FolderLayout.Frozen) now.copy(dirChosen = false) else null)
         directionChoices++
         redetect()

@@ -25,20 +25,13 @@ internal object ViewRing {
     /** What the grid/list button's tap runs in [tab]: [chosen], or Layout where that does not apply. */
     fun tapAction(tab: String, chosen: RingOption): RingOption = if (chosen.appliesTo(tab)) chosen else RingOption.LAYOUT
 
-    /** [view] with larger covers or rows: one column fewer than the [columns] shown (and one row, when set), or the next density up; null at the end. */
-    fun larger(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns, -1) else density(view, +1)
+    /** [view] with larger covers or rows: one column fewer than the [columns] shown, or the next density up; null at the end. */
+    fun larger(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns - 1) else density(view, +1)
 
-    /** [view] with smaller covers or rows: one column more than the [columns] shown (and one row, when set), or the next density down; null at the end. */
-    fun smaller(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns, +1) else density(view, -1)
+    /** [view] with smaller covers or rows: one column more than the [columns] shown, or the next density down; null at the end. */
+    fun smaller(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns + 1) else density(view, -1)
 
-    /** Columns and set rows stepped together, keeping the grid's shape; null once either would leave 1..[TabView.MAX_CELLS]. */
-    private fun grid(view: TabView, columns: Int, step: Int): TabView? {
-        val cells = 1..TabView.MAX_CELLS
-        val c = columns + step
-        val r = if (view.rows > 0) view.rows + step else 0
-        if (c !in cells || (view.rows > 0 && r !in cells)) return null
-        return view.copy(columns = c, rows = r)
-    }
+    private fun grid(view: TabView, columns: Int): TabView? = if (columns in 1..TabView.MAX_COLUMNS) view.copy(columns = columns) else null
 
     private fun density(view: TabView, step: Int): TabView? {
         val d = ListDensity.ofStep(view.density.step + step)

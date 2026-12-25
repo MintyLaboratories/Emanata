@@ -239,7 +239,7 @@ class ListActivityViewRingTest {
 
     @Test
     fun gridSizeStepsAndGraysAtItsEnd() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 5)
         val list = launch()
         list.openRing()
         assertEquals("Smaller\n5→6 columns", list.hintOf(RingOption.SMALLER))
@@ -376,7 +376,7 @@ class ListActivityViewRingTest {
 
     @Test
     fun ofTwoFingersTheFirstRunsItsSectionAndTheOtherNothing() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 5)
         val list = launch()
         list.openRing()
         val first = 0 to list.viewRing.centerOf(RingOption.DETAIL)
@@ -493,7 +493,7 @@ class ListActivityViewRingTest {
 
     @Test
     fun aTapWhileTheRingStillGrowsRunsAtOnce() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 5)
         val list = launch()
         assertTrue(list.fab().performLongClick())
         settle()
@@ -567,7 +567,7 @@ class ListActivityViewRingTest {
     @Test
     fun theButtonsTapRunsTheChosenActionAndItsIconSaysSo() {
         prefs.fabTap = RingOption.SMALLER
-        prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 5)
         val list = launch()
         val fab = list.fab()
         assertTrue(fab.contentDescription.toString().startsWith("Smaller: 5 columns, tap for 6 columns"))
@@ -633,7 +633,7 @@ class ListActivityViewRingTest {
 
     @Test
     fun keysMoveAlongTheRingAndRunItsOptions() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 6, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 6)
         for (left in listOf(false, true)) {
             prefs.leftHanded = left
             prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.COMFORTABLE)
@@ -733,7 +733,7 @@ class ListActivityViewRingTest {
 
     @Test
     fun servicesFindEachSectionAsAButtonInOrder() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 6, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 6)
         val list = launch()
         list.openRing()
         val ring = list.viewRing.ring()!!
@@ -967,7 +967,7 @@ class ListActivityViewRingTest {
 
     @Test
     fun aGraySectionOnlySaysItsValue() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 6, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 6)
         val list = launch()
         val finger = list.pressAndHold()
         finger.moveTo(RingOption.SMALLER)

@@ -158,7 +158,7 @@ class BackupTest {
         val stored = PreferenceManager.getDefaultSharedPreferences(context).all.keys
         for (tab in listOf(Prefs.TAB_BROWSE, Prefs.TAB_FAVORITES)) {
             assertTrue(stored.containsAll(listOf("pref_sort_${tab}_by", "pref_view_${tab}_columns")))
-            assertFalse(tab, stored.any { it in setOf("pref_sort_${tab}_then", "pref_sort_${tab}_folders_first", "pref_view_${tab}_rows") })
+            assertFalse(tab, stored.any { it in setOf("pref_sort_${tab}_then", "pref_sort_${tab}_folders_first") })
             assertEquals(4, Prefs(context).view(tab).columns)
         }
     }

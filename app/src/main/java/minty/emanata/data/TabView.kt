@@ -36,19 +36,18 @@ enum class DetailDisplay(val key: String) {
 }
 
 /**
- * How one library tab shows its entries: as a [grid] of [columns] x [rows] cells
- * (0 = auto) or as a list of [density] rows, with [detail] where the details go.
+ * How one library tab shows its entries: as a [grid] of [columns] (0 = auto) or as a
+ * list of [density] rows, with [detail] where the details go.
  */
 data class TabView(
     val grid: Boolean,
     val columns: Int = 0,
-    val rows: Int = 0,
     val density: ListDensity = ListDensity.NORMAL,
     val detail: DetailDisplay = DetailDisplay.COMFORTABLE
 ) {
     companion object {
-        /** Largest column or row count; 0 is auto. */
-        const val MAX_CELLS = 6
+        /** Most columns; 0 is auto. */
+        const val MAX_COLUMNS = 6
 
         /** Browse and Favorites start as grids, History and Bookmarks as lists. */
         fun defaultFor(tab: String) = TabView(grid = tab == Prefs.TAB_BROWSE || tab == Prefs.TAB_FAVORITES)

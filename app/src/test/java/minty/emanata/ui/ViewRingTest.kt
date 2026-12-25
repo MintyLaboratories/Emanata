@@ -92,29 +92,24 @@ class ViewRingTest {
         // The shorter side's last form repeats.
         assertEquals(listOf(RingValue("Comfortable", "Dense"), RingValue("Comfy", "Dense")), ringForms(listOf("Comfortable", "Comfy"), listOf("Dense")))
         // At the end: the current value alone.
-        assertEquals(listOf(RingValue("6 × 4", null), RingValue("6×4", null)), ringForms(listOf("6 × 4", "6×4"), null))
+        assertEquals(listOf(RingValue("Extra large", null), RingValue("XL", null)), ringForms(listOf("Extra large", "XL"), null))
     }
 
     @Test
-    fun gridStepsFromTheColumnsShownAndRowsWhenSet() {
+    fun gridStepsFromTheColumnsShown() {
         val auto = TabView(grid = true)
         assertEquals(auto.copy(columns = 4), ViewRing.larger(auto, columns = 5))
         assertEquals(auto.copy(columns = 6), ViewRing.smaller(auto, columns = 5))
-        val set = TabView(grid = true, columns = 4, rows = 3)
-        assertEquals(set.copy(columns = 3, rows = 2), ViewRing.larger(set, 4))
-        assertEquals(set.copy(columns = 5, rows = 4), ViewRing.smaller(set, 4))
+        val set = TabView(grid = true, columns = 4)
+        assertEquals(set.copy(columns = 3), ViewRing.larger(set, 4))
+        assertEquals(set.copy(columns = 5), ViewRing.smaller(set, 4))
     }
 
     @Test
     fun gridStopsAtItsEnds() {
         assertNull(ViewRing.larger(TabView(grid = true, columns = 1), 1))
         assertNull(ViewRing.smaller(TabView(grid = true), 6))
-        assertNull(ViewRing.smaller(TabView(grid = true, columns = 6, rows = 6), 6))
-        // One side at its end stops both, keeping the shape.
-        assertNull(ViewRing.larger(TabView(grid = true, columns = 1, rows = 3), 1))
-        assertNull(ViewRing.smaller(TabView(grid = true, columns = 6, rows = 3), 6))
-        assertNull(ViewRing.larger(TabView(grid = true, columns = 3, rows = 1), 3))
-        assertEquals(TabView(grid = true, columns = 2, rows = 2), ViewRing.larger(TabView(grid = true, columns = 3, rows = 3), 3))
+        assertNull(ViewRing.smaller(TabView(grid = true, columns = 6), 6))
     }
 
     @Test

@@ -37,14 +37,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_3"
-            android:text="@string/grid_size"
+            android:text="@string/grid_columns"
             android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-        <minty.emanata.ui.GridPicker
-            android:id="@+id/grid_size"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_2" />
+        <include layout="@layout/view_columns" />
 
         <TextView
             android:layout_width="match_parent"

@@ -16,6 +16,7 @@ import minty.emanata.R
 import minty.emanata.data.BookEntry
 import minty.emanata.data.BookId
 import minty.emanata.data.CoverStyle
+import minty.emanata.data.DetailDisplay
 import minty.emanata.data.EntryType
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -35,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.CountDownLatch
 
@@ -112,6 +114,24 @@ class BookAdapterRefreshTest {
         assertSame(view, holder(1).itemView)
         assertSame(cover, holder(1).thumb.drawable)
         assertTrue(holder(1).subtitle.text.toString().contains("24"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aGridCellKeepsItsHeightAsItsDetailsComeIn() {
+        val folder = BookEntry(File("/books/Set"), "Set", true, EntryType.FOLDER, 0, 1L)
+        adapter.grid = true
+        for (detail in listOf(DetailDisplay.COMFORTABLE, DetailDisplay.DENSE)) {
+            adapter.options = adapter.options.copy(detail = detail)
+            adapter.submit(listOf(folder))
+            layout()
+            val height = holder(0).itemView.height
+            adapter.submit(listOf(folder.copy(childCount = 3)))
+            layout()
+            val shown = if (detail == DetailDisplay.DENSE) holder(0).title.detail else holder(0).subtitle.text
+            assertTrue("$detail: $shown", "3" in shown.toString())
+            assertEquals("$detail", height, holder(0).itemView.height)
+        }
     }
 
     @Test

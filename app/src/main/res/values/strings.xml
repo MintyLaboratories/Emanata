@@ -338,11 +338,9 @@
     <string name="brightness_indicator">Screen brightness %1$d%%</string>
     <string name="menu_show_hidden">Show hidden files</string>
     <string name="menu_hide_hidden">Hide hidden files</string>
-    <string name="grid_size">Grid dimensions</string>
-    <!-- Chosen by the app. Also in "Auto × 3", columns by rows. -->
-    <string name="grid_size_auto">Auto</string>
-    <!-- Stands for Auto in the small cells of the grid size picker: one letter. -->
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Grid columns</string>
+    <!-- The app chooses. The first of seven narrow buttons, "Auto" to "6". -->
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Details</string>
     <!-- A choice: no details. -->
     <string name="detail_hidden">Hidden</string>
@@ -363,7 +361,7 @@
     <string name="thumb_shape_manga">%1$s (manga)</string>
     <string name="thumb_shape_digital">%1$s (digital)</string>
     <string name="thumb_shape_square">%1$s (square)</string>
-    <!-- The shape follows the room a grid cell or list row has. -->
+    <!-- A shape that shows most thumbnails whole. -->
     <string name="thumb_shape_auto">Auto</string>
     <string name="pref_thumb_fit">Thumbnail fit</string>
     <!-- Actions: Fill crops a thumbnail to its shape, Fit shows it whole. -->
@@ -753,8 +751,7 @@
     <string name="view_ring_sort_more">More sort options</string>
     <!-- Said by accessibility services. %1$s: an action, as "Title display"; %2$s: its value now. -->
     <string name="view_ring_item">%1$s: %2$s</string>
-    <string name="view_ring_grid" translatable="false">%1$d × %2$d</string>
-    <!-- The size of the grid, under Smaller and Larger. Narrow. -->
+    <!-- The size of the grid: under Smaller and Larger, narrow, and in "Grid · 4 columns". -->
     <plurals name="view_ring_columns">
         <item quantity="one">%1$d column</item>
         <item quantity="other">%1$d columns</item>
@@ -763,7 +760,6 @@
     <string name="view_ring_item_next">%1$s: %2$s, tap for %3$s</string>
     <!-- TalkBack state of a ring action at its end, whose tap changes nothing. -->
     <string name="view_ring_at_end">At its end</string>
-    <string name="view_ring_grid_short" translatable="false">%1$d×%2$d</string>
     <string name="view_ring_title_lines">Title display</string>
     <!-- Short forms, used where a ring label's full value does not fit. -->
     <string name="density_extra_large_short">XL</string>
@@ -2445,7 +2441,7 @@
     <string name="view_favorites">Favorites view</string>
     <string name="view_history">History view</string>
     <string name="view_bookmarks">Bookmarks view</string>
-    <!-- %1$s: columns by rows, as "4 × Auto". -->
+    <!-- %1$s: "4 columns" or "Auto". -->
     <string name="view_grid_summary">Grid · %1$s</string>
     <!-- %1$s: the list's density, as "Normal". -->
     <string name="view_list_summary">List · %1$s</string>

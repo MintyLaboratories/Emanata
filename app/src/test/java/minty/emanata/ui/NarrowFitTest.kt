@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The arithmetic of the phone layouts: toolbar room, titles, path, selection bar, name breaks and rows under the floating button. */
+/** The arithmetic of the phone layouts: toolbar room, titles, path, selection bar and name breaks. */
 class NarrowFitTest {
     private val all = ToolbarButton.entries.toList()
 
@@ -122,34 +122,6 @@ class NarrowFitTest {
         assertEquals("Harbor\nLight", NameBreaks.spellOut("Harbor Light", 7) { true })
         assertEquals("Annual2013\n.cbz", NameBreaks.spellOut("Annual2013.cbz", 10) { true })
         assertEquals("Short", NameBreaks.spellOut("Short", 5) { true })
-    }
-
-    /** True when no row [height] high has its last [text] px between [from] and [to]. */
-    private fun clear(height: Int, text: Int, from: Int, to: Int, top: Int) =
-        (1..20).none { row -> val end = top + row * height; end > from && end - text < to }
-
-    @Test
-    fun rowsKeepTheirTextOutFromUnderTheButton() {
-        var moved = 0
-        for (from in 100..900 step 7) {
-            val height = GridSizing.clearHeight(250, 60, from, from + 64) { 20 }
-            if (height == 0) continue
-            moved++
-            assertFalse("only when needed, at $from", clear(250, 60, from, from + 64, 20))
-            assertTrue("$height at $from", clear(height, 60, from, from + 64, 20))
-            assertTrue("$height at $from", height in 188..312)
-            // The nearest one.
-            val change = kotlin.math.abs(height - 250)
-            for (d in 0 until change) assertFalse("$d nearer at $from", clear(250 - d, 60, from, from + 64, 20) || clear(250 + d, 60, from, from + 64, 20))
-        }
-        assertTrue("$moved", moved > 20)
-    }
-
-    @Test
-    fun rowsAlreadyClearOrPastHelpKeepTheirHeight() {
-        assertEquals(0, GridSizing.clearHeight(250, 60, 300, 340) { 0 })
-        assertEquals(0, GridSizing.clearHeight(100, 90, 50, 400) { 0 })
-        assertEquals(0, GridSizing.clearHeight(0, 60, 300, 340) { 0 })
     }
 
     @Test

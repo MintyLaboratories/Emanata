@@ -47,10 +47,10 @@ class SettingsRepositoryTest {
     @Test
     fun listChangesArePublished() {
         prefs.setGrid(Prefs.TAB_HISTORY, true)
-        prefs.setGridSize(Prefs.TAB_HISTORY, 4, 3)
+        prefs.setGridColumns(Prefs.TAB_HISTORY, 4)
         prefs.thumbnails = false
         val list = repo.list.value
-        assertEquals(TabView(grid = true, columns = 4, rows = 3), list.views[Prefs.TAB_HISTORY])
+        assertEquals(TabView(grid = true, columns = 4), list.views[Prefs.TAB_HISTORY])
         assertEquals(TabView.defaultFor(Prefs.TAB_BROWSE), list.views[Prefs.TAB_BROWSE])
         assertFalse(list.thumbnails)
     }

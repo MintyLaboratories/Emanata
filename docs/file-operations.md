@@ -104,7 +104,7 @@ A long press on the grid/list button opens a quarter ring of sections around it,
 
 | Option | A tap | Shown |
 | --- | --- | --- |
-| Smaller, Larger | Grid columns, and rows when set; list density. At the end it is gray, hints the size alone and does nothing | By default |
+| Smaller, Larger | Grid columns; list density. At the end it is gray, hints the size alone and does nothing | By default |
 | Details | Hidden, Comfortable, Dense in turn | By default |
 | Sort | Flips the first level's direction; holding it opens the Sort popup. Its arrow points up in the usual order, down when reversed | By default |
 | Folders first | On or off; filled when on, outlined when off | By default, Browse only |

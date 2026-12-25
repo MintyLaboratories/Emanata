@@ -5,10 +5,10 @@ enum class RingOption(val key: String) {
     /** Grid or list. */
     LAYOUT("layout"),
 
-    /** More grid columns (and rows, when set), or a smaller list density. */
+    /** More grid columns, or a smaller list density. */
     SMALLER("smaller"),
 
-    /** Fewer grid columns (and rows, when set), or a larger list density. */
+    /** Fewer grid columns, or a larger list density. */
     LARGER("larger"),
 
     /** Details: Hidden, Comfortable, Dense in turn. */

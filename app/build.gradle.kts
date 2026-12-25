@@ -177,6 +177,8 @@ android {
             it.jvmArgs("-XX:-UseThreadPriorities")
             // conscrypt and Robolectric's native runtime call System::load: allowed, not warned of (a later JDK blocks it).
             it.jvmArgs("--enable-native-access=ALL-UNNAMED")
+            // Longer searches of RandomScreensTest, as -Demanata.screens.minutes=13.
+            it.systemProperties(providers.systemPropertiesPrefixedBy("emanata.screens.").get())
         }
     }
 

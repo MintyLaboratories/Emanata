@@ -21,6 +21,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.MenuProvider
+import androidx.core.view.updateLayoutParams
 import android.text.TextUtils
 import android.text.format.Formatter
 import android.widget.TextView
@@ -789,7 +790,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         findPreference<Preference>("pref_recalibrate")?.apply {
-            summary = getString(R.string.pref_recalibrate_desc, CalibrationScreenActivity.control.estimateSeconds())
+            // The number and its unit stay on one line.
+            summary = getString(R.string.pref_recalibrate_desc, CalibrationScreenActivity.control.estimateSeconds()).replace(BEFORE_UNIT, NO_BREAK).replace(AT_UNIT, WORD_JOINER)
             setOnPreferenceClickListener {
                 startActivity(CalibrationScreenActivity.intent(requireContext()))
                 true
@@ -821,9 +823,14 @@ class SettingsFragment : PreferenceFragmentCompat() {
             })
         }
 
-    /** Lets a [row]'s summary run past the 10 lines a preference shows: a list of choices may, in a long language. */
+    /**
+     * Lets a [row]'s summary run past the 10 lines a preference shows: a list of choices may, in a long language.
+     * It takes the row's whole width: one just as wide as its longest line may wrap that line.
+     */
     internal fun showWhole(row: View) {
-        row.findViewById<TextView>(android.R.id.summary)?.maxLines = Int.MAX_VALUE
+        val summary = row.findViewById<TextView>(android.R.id.summary) ?: return
+        summary.maxLines = Int.MAX_VALUE
+        if (summary.layoutParams.width != ViewGroup.LayoutParams.MATCH_PARENT) summary.updateLayoutParams { width = ViewGroup.LayoutParams.MATCH_PARENT }
     }
 
     /** Keeps no room for an icon beside [pref] and every setting under it, and lets their titles wrap. */
@@ -1389,6 +1396,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     private companion object {
+        /** The space between a number and its unit, and the place between them where a language has none. */
+        val BEFORE_UNIT = Regex("(?<=\\d) (?=\\p{L})")
+        val AT_UNIT = Regex("(?<=\\d)(?=\\p{L})")
+        const val NO_BREAK = "\u00A0"
+        const val WORD_JOINER = "\u2060"
         const val BACKUP_NAME = "emanata-backup.json"
         const val STATE_PASSWORDS = "export_passwords"
         const val STATE_LOCKED = "export_locked"

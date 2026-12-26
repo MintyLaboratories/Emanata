@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.children
 import androidx.core.view.descendants
+import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.radiobutton.MaterialRadioButton
@@ -181,6 +182,39 @@ class WholeWordsFitTest {
             dialog.dismiss()
         }
         activity.finish()
+    }
+
+    /** The Settings rows [keys], laid out [width] px wide. */
+    private fun rows(activity: SettingsActivity, width: Int, vararg keys: String): List<TextView> {
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as SettingsFragment
+        val adapter = fragment.listView.adapter as PreferenceGroupAdapter
+        return keys.map { key ->
+            val i = (0 until adapter.itemCount).first { adapter.getItem(it)?.key == key }
+            val row = adapter.onCreateViewHolder(fragment.listView, adapter.getItemViewType(i)).also { adapter.onBindViewHolder(it, i) }.itemView
+            fragment.showWhole(row)
+            layOut(row, width)
+            row.findViewById(android.R.id.summary)
+        }
+    }
+
+    @Test
+    fun anAmountInASettingStaysOnOneLineAndANoteTakesTheRowsWidth() {
+        prefs.keepSimple = false
+        prefs.collapsedSettings = emptySet()
+        for (language in Languages.shipped) {
+            RuntimeEnvironment.setQualifiers("${if (language.tag == "en-Qaaa") "b+en+Qaaa" else language.tag.replace("-", "-r")}-${SCREENS[1]}-mdpi")
+            RuntimeEnvironment.setFontScale(1f)
+            val activity = open(SettingsActivity::class.java)
+            for (width in 300..1000 step 9) {
+                val (time, note) = rows(activity, width, "pref_recalibrate", LanguageDialog.KEY)
+                val ends = (0 until time.lineCount - 1).map { time.text.substring(0, time.layout.getLineEnd(it)).trimEnd().last() }
+                assertTrue("${language.tag} in $width: ${time.text}", ends.none(Char::isDigit))
+                assertEquals("${language.tag} in $width", (note.parent as View).width, note.width)
+                assertEquals("${language.tag} in $width: ${note.text}", note.text.lines().size, note.lineCount)
+            }
+            activity.finish()
+            idle()
+        }
     }
 
     /** A view beside a text goes under it, at the end, just where a word would break. */

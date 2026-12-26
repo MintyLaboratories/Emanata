@@ -489,7 +489,7 @@ Opening a model can take longer than a page is up: several seconds while its til
 - An opening whose page was turned past stops only when nobody can use the model any more: the reader closed or hid, or no open book runs the model (another chain, or image processing off). It stops before its next run, and nothing of the model stays open.
 - The same goes for every model of a chain, a 2x choice or fallback opened in the middle of a page, and shader chains.
 - In a [whole book](#whole-books), an opening stops with its page: canceled, or for a reader or a calibration that goes first. The job's models close then anyway, and it starts again only once the reader has been quiet for a while.
-- Its probe and checks run on while the reader moves. Its timings wait, so the GPU is left to the page turn and its clock is not misread; each wait lasts as long as the movement, and a size is settled again at most 3 times, so turns delay an opening but do not start it over.
+- Its probe and checks run on while the reader moves. Its timings wait, so the GPU is left to the page turn and its clock is not misread. So does a shader chain's seam check, whose runs are its timings. Each wait lasts as long as the movement, and a size is settled again at most 3 times, so turns delay an opening but do not start it over.
 - Everything else on the models' thread waits for it, pages kept on disk included: they show plain meanwhile.
 
 Opening again a model whose tile size and engine are settled costs the CPU probe, loading its weights on the GPU and one check of the chosen size: about 2.4 s for waifu2x art in 384 px tiles on the reference tablet (0.13, 0.75 and 1.5 s, added up from logged steps).

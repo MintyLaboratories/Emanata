@@ -1311,19 +1311,34 @@ class PageAdapter(
      * Gets [key]'s processed detail again, the zoom falling back to the plain page's meanwhile
      * (to the page as shown where [enlargesPage] says),
      * when its page shows processed but its processed detail was let go of (or it was read back
-     * from disk without one, or made at its reading size, which leaves none): read back from disk at once when kept there, off the AI thread,
+     * from disk without one, or made at its reading size, which leaves none, or one too small for
+     * a zoom that shows the page [width] px wide): read back from disk at once when kept there, off the AI thread,
      * else made again by the models ahead of the pages read ahead ([wantAi]); once per page
      * until it comes or the page leaves AI work's reach.
      */
-    private fun wantDetail(key: PageKey) {
+    private fun wantDetail(key: PageKey, width: Double = 0.0) {
         val e = enhancer ?: return
-        if (released || key !in processed || details.made(detailKey(key)) || key in remakes || key in readBacks) return
+        if (released || key !in processed || key in remakes || key in readBacks) return
+        if (details.made(detailKey(key))) {
+            val holds = readWidth(detailKey(key))
+            // A tile's sides are rounded to whole pixels.
+            if (holds == 0 || width <= holds + 1) return
+        }
         val page = aiPageOf(key)
         if (page != null && e.keepsDetail(page.source, page.index, key.target, page.width, page.height)) {
             readBack(e, key, page)
             return
         }
         remake(key)
+    }
+
+    /** How wide the processed detail held by [detailKey] is when made at its page's reading size ([ProcessedDetail.readWidth]); 0 for any other, or none. */
+    private fun readWidth(detailKey: PageKey): Int = (details.madeFor(detailKey) as? ProcessedDetail)?.readWidth ?: 0
+
+    /** Lets go of the processed detail held for [key]'s page if it was made at the reading size of another fit. */
+    private fun dropOtherReading(key: PageKey) {
+        val held = detailKey(key)
+        if (readWidth(held) > 0 && madeFrom[held]?.key != key) details.dropMade(listOf(held))
     }
 
     /**
@@ -1415,12 +1430,14 @@ class PageAdapter(
 
         override fun prepare() {
             if (released) return
+            dropOtherReading(key)
             if (enlargesPage(key)) details.zoom(detailKey, keptKeys(holder)) else details.prepare(detailKey, keptKeys(holder), loader())
             wantDetail(key)
         }
 
         override fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): (() -> Unit)? {
             if (released) return {}
+            dropOtherReading(key)
             val job = if (enlargesPage(key)) {
                 details.zoom(detailKey, keptKeys(holder))
                 null
@@ -1429,7 +1446,7 @@ class PageAdapter(
                     detailKey, keptKeys(holder), loader(), { frozen(it.render(region, width, height, linear, zoomScaling)) }, zoom = true, done = done
                 )
             }
-            wantDetail(key)
+            wantDetail(key, width / region.width)
             zoomedIn(key)
             return job?.let { { it.cancel() } }
         }
@@ -1511,6 +1528,8 @@ class PageAdapter(
             if (standIn != null) applyBitmap(holder, slot, standIn.key, standIn.value, exact = false) else clearImage(holder, slot)
         }
         if (holder.shown[slot] == code) timing.standIn(image)
+        // An output made at another fit's reading size may be too small for this one.
+        dropOtherReading(key)
         if (holder.shown[slot] == code && details.loaded(detailKey(key))) {
             renderFromDetail(holder, slot, key)
             return

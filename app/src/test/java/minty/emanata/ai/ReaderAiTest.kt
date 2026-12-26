@@ -1849,6 +1849,33 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aPageDescreenedAtItsPrintedSizeKeepsThatOutputForZoomsInMemoryOnly() {
+        // A US page, 16.8 cm wide, prints 60 px wide: twice the 30 it shows at.
+        ppi = 60 * 2.54 / 16.8
+        descreening()
+        val b = bookOf(90, 135)
+        val fit = Target(30, 45)
+        ai.zoomed(b, 0)
+        val told = ArrayList<Long>()
+        val made = ai.enhance(b, 0, fit, 30, 45, making = { told += it }, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        assertEquals(setOf(Dims(60, 90)), ranOn)
+        assertEquals(30, made.bitmap.width)
+        val detail = made.detail as ProcessedDetail
+        assertEquals(60, detail.readWidth)
+        assertEquals(60L * 90 * 4, detail.byteCount)
+        assertEquals(setOf(60L * 90 * 4), told.toSet())
+        detail.release()
+        assertTrue(ai.readsReduced(b, 0, fit, 30, 45))
+        assertFalse("a zoom past it needs the whole page", ai.keepsDetail(b, 0, fit, 30, 45))
+
+        val zoomed = ai.enhance(b, 0, fit, 30, 45, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done
+        assertEquals("the whole page", 0, (zoomed.detail as ProcessedDetail).readWidth)
+        assertEquals(90L * 135 * 4, zoomed.detail!!.byteCount)
+        zoomed.detail!!.release()
+        assertTrue(ai.keepsDetail(b, 0, fit, 30, 45))
+    }
+
+    @Test
     fun aDescreenModelRunsOnTheWholePageWhereItIsReadNoSmaller() {
         descreening()
         val made = ai.enhance(bookOf(60, 90), 0, Target(60, 90), 60, 90, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done

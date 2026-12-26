@@ -120,7 +120,8 @@ interface PageEnhancer {
      * made; never for a page that no model of its chain changes. With [detailBytes] above 0, a page made
      * keeps the models' output at full size, within [detailBytes], as its
      * [AiOutcome.Done.detail], also on disk, unless a model took the page at its reading size
-     * ([ChainStep.reading]): it has none. A page read back brings the detail kept with it, if
+     * ([ChainStep.reading]): it has none, or where that is its printed size, larger than it
+     * shows, that output, never on disk ([ProcessedDetail.readWidth]). A page read back brings the detail kept with it, if
      * any. [remake] makes the page even when it is kept on disk, for its detail, every model on
      * the whole page, unless that detail is kept too.
      */
@@ -137,7 +138,7 @@ interface PageEnhancer {
  * [MAX_INPUT_PIXELS], are skipped) and resampled to exactly the plain page's size, so it swaps in without
  * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
  * on disk beside the page ([ProcessedStore.putDetail]). A descreen model that runs last takes the
- * page at its reading size ([AiPages.atReading]), which leaves no detail: a zoom has the page made
+ * page at its reading size ([AiPages.atReading]), which leaves no detail past that size: a zoom has the page made
  * again whole. Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
  * model is still downloading ([download] starts those missing, unless its download failed: a pick
  * or Settings starts that again; a 2x choice whose download failed counts as none, [blocked]; one held for the user's OK is put off and listed in [started]); skips pages of vector books,
@@ -545,7 +546,7 @@ class ReaderAi internal constructor(
             detail?.release()
             return null
         }
-        return AiOutcome.Done(page, stored = true, ms = clock() - t0, detail = detail?.let(::ProcessedDetail))
+        return AiOutcome.Done(page, stored = true, ms = clock() - t0, detail = detail?.let { ProcessedDetail(it) })
     }
 
     /**
@@ -755,7 +756,10 @@ class ReaderAi internal constructor(
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { judged.failed += it }, paces = !forZoom, limits = ::limitsFor)
+                // The output of a page taken at its reading size holds more than the page shown only at its printed size.
+                val reduced = steps.any { it.reading != null }
+                val keepBytes = if (reduced && judged.sizes?.printed != true) 0 else detailBytes
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, keepBytes, making, { judged.failed += it }, paces = !forZoom, limits = ::limitsFor)
                 val failed = judged.failed.isNotEmpty()
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
@@ -767,9 +771,9 @@ class ReaderAi internal constructor(
                 // A page made again for its detail is on disk already, unless it was let go of since.
                 keep?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
                 val detail = run.detail?.let(::LeasedDetail)
-                if (keep != null && detail != null) keepDetail(source, index, keep, detail)
+                if (keep != null && detail != null && !reduced) keepDetail(source, index, keep, detail)
                 if (!forZoom) learnPage(chain, chainModels, steps, clock() - t0)
-                return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let(::ProcessedDetail))
+                return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let { ProcessedDetail(it, if (reduced) it.bitmap.width else 0) })
             } finally {
                 if (readable !== input) readable.recycle()
             }
@@ -838,16 +842,15 @@ class ReaderAi internal constructor(
      * resampled as [plan] and [target] say, or the last model's whole output with a null [plan].
      * [limits] gives its time from the models that run, the steps and each step's work in pixels.
      * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
-     * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made,
+     * its decode having taken [decodeMs]. The last output is kept as the page's detail within [keepBytes] (0: not);
+     * [making] hears about the bytes of that detail as an output is being made,
      * [filterFailed] about a filter that failed on the page, which went on without it. The page's
      * time tells the pace of pages read only when it [paces] them.
      */
     private fun runSteps(
-        ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
+        ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, keepBytes: Long,
         making: (Long) -> Unit, filterFailed: (AiModel) -> Unit, paces: Boolean = true, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
     ): ChainRun {
-        // The output of a page taken at its reading size is too small to zoom into.
-        val keepBytes = if (steps.any { it.reading != null }) 0 else detailBytes
         val runs = ready.runs
         val sessions = ready.sessions
         val jpeg = ready.tables

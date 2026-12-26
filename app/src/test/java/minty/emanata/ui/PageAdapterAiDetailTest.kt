@@ -117,6 +117,9 @@ class PageAdapterAiDetailTest {
         /** Pages made with no detail unless remade, as those a model takes at their reading size. */
         val small: MutableSet<Int> = Collections.synchronizedSet(HashSet())
 
+        /** Pages whose output, made at their printed size, is kept as their detail. */
+        val printed: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
         val slow = ConcurrentHashMap<Int, CountDownLatch>()
 
         @Volatile
@@ -151,8 +154,8 @@ class PageAdapterAiDetailTest {
             making(minOf(width.toLong() * times * height * times * 4, detailBytes))
             heldAsMade[index] = pagesHeld()
             slow[index]?.let { gate -> while (!gate.await(5, TimeUnit.MILLISECONDS)) if (canceled()) return AiOutcome.Later }
-            val output = if (detailBytes > 0 && (remake || index !in small)) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
-            return AiOutcome.Done(filled(width, height, color), detail = output?.let(::ProcessedDetail))
+            val output = if (detailBytes > 0 && (remake || index !in small || index in printed)) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
+            return AiOutcome.Done(filled(width, height, color), detail = output?.let { ProcessedDetail(it, if (index in printed && !remake) width * times else 0) })
         }
 
         override fun readKept(
@@ -577,6 +580,67 @@ class PageAdapterAiDetailTest {
         adapter.aiWake()
         idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, whole) } == true }
         assertEquals(0, source.detailLoads.get())
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsPrintedSizeZoomsFromThatOutputUpToItsSize() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed, remadeColor = whole).apply {
+            small += 0
+            printed += 0
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        val image = image(rv, 0)!!
+        for (zoom in listOf(1.5f, 2f)) {
+            image.detailSource!!.prepare()
+            image.zoomTo(zoom, 300f, 450f)
+            pass(1_000)
+            idleUntil("a tile at $zoom", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, processed) } == true }
+            assertTrue("sharp at $zoom, no model run", enhancer.asked.none { it.remake })
+        }
+        // Past it: enlarged until the page is made whole.
+        enhancer.later = true
+        image.zoomTo(3f, 300f, 450f)
+        pass(1_000)
+        assertTrue(near(middle(image.detailShown)!!, processed))
+        assertTrue(enhancer.asked.any { it.page == 0 && it.remake })
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, whole) } == true }
+        // Let go of, the page as it shows is enlarged.
+        enhancer.later = true
+        adapter.trimMemory()
+        image.zoomTo(3.5f, 100f, 100f)
+        pass(1_000)
+        assertEquals(null, image.detailShown)
+        assertEquals(0, source.detailLoads.get())
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsPrintedSizeIsMadeAnewAtANewFit() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply {
+            small += 0
+            printed += 0
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        enhancer.later = true
+        rv.layOut(900, 600)
+        idleUntil("page 0 plain at the turned screen's size", step = { rv.layOut(900, 600) }) { shownColor(rv, 0) == plain }
+        assertTrue("its output of the other fit let go of", enhancer.outputs.single { it.page == 0 }.released)
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("page 0 processed anew", step = { rv.layOut(900, 600) }) { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        assertTrue("for no zoom", enhancer.asked.none { it.remake })
+        assertEquals("its own output kept", 1, enhancer.outputs.count { it.page == 0 && !it.released })
         adapter.release()
     }
 

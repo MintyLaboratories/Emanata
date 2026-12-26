@@ -92,6 +92,9 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /** True when [key]'s detail is one made for it ([offer]). */
     fun made(key: K): Boolean = entries[key]?.made == true
 
+    /** The detail made for [key] ([offer]), while held. */
+    fun madeFor(key: K): PageDetail? = entries[key]?.takeIf { it.made }?.let { synchronized(it) { it.detail } }
+
     /** Starts loading [key], a page being zoomed, with [load] unless it is held, dropping every loaded page not in [keep]. */
     fun prepare(key: K, keep: Collection<K>, load: () -> PageDetail) {
         entry(key, keep, load)

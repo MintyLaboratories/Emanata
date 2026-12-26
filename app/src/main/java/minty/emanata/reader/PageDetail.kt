@@ -80,8 +80,12 @@ class LeasedDetail(bitmap: Bitmap) : PageDetail {
     }
 }
 
-/** Detail a model made, [inner]: never sharpened, whatever scaling a render asks for. */
-class ProcessedDetail(private val inner: PageDetail) : PageDetail by inner {
+/**
+ * Detail a model made, [inner]: never sharpened, whatever scaling a render asks for.
+ * [readWidth]: how wide it is when made from the page at its reading size, which serves zooms
+ * up to that width only; 0 when made from the whole page.
+ */
+class ProcessedDetail(private val inner: PageDetail, val readWidth: Int = 0) : PageDetail by inner {
     override fun render(region: Region, width: Int, height: Int, linear: Boolean, scaling: Scaling): Bitmap =
         inner.render(region, width, height, linear, scaling.unsharpened)
 }

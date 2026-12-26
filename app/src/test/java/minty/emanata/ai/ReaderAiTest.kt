@@ -300,6 +300,43 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aKeptPageIsReadBackOffTheModelsThreadWithItsDetailAndPageInfo() {
+        install(upscale)
+        val b = bookOf()
+        assertNull("not kept", ai.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false })
+        assertNull("nor said to be read back", ai.note(b, 0))
+        assertTrue("no model opened", runtime.opened.isEmpty())
+        val made = pixelsOf((ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).bitmap)
+        ai.zoomed(b, 1)
+        makeWithDetail(b, 1)
+        val opened = runtime.opened.size
+
+        val fresh = reader()
+        try {
+            assertTrue("a thread of its own", fresh.keptWorker !== fresh.worker)
+            fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { true }
+            assertNull("canceled: nothing said of it", fresh.note(b, 0))
+            val back = fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false }!!
+            assertTrue(back.stored)
+            assertTrue(made.contentEquals(pixelsOf(back.bitmap)))
+            assertNull("kept without its detail", back.detail)
+            assertEquals("Page info as when it was made", ai.note(b, 0), fresh.note(b, 0))
+            val zoomed = fresh.readKept(b, 1, target, 40, 60, Long.MAX_VALUE) { false }!!
+            assertEquals(30L * upscale.scale * 45 * upscale.scale * 4, zoomed.detail!!.byteCount)
+            zoomed.detail!!.release()
+            assertNull("no detail asked for", fresh.readKept(b, 1, target, 40, 60, 0) { false }!!.detail)
+            // Another chain keys other pages.
+            prefs.setAiModel(AiStep.UPSCALE, null)
+            fresh.refresh()
+            assertNull(fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false })
+            assertEquals("no model opened", opened, runtime.opened.size)
+            assertEquals("each page decoded once, to be made", 2, b.loads.get())
+        } finally {
+            fresh.close()
+        }
+    }
+
+    @Test
     fun aDetailThatDoesNotReadIsMadeAgainAtTheNextRemake() {
         install(upscale)
         val b = bookOf()

@@ -26,7 +26,12 @@ import com.awxkee.jxlcoder.JxlDecodingSpeed
 import com.awxkee.jxlcoder.JxlEffort
 import com.awxkee.jxlcoder.PreferredColorConfig
 import minty.emanata.R
+import minty.emanata.ai.DeJpeg
+import minty.emanata.ai.GrayPages
+import minty.emanata.ai.JpegTables
+import minty.emanata.ai.PageTables
 import minty.emanata.compact.LibJxl
+import minty.emanata.compact.PageWork
 import minty.emanata.debug.DecodeRuns.Engine
 import minty.emanata.debug.DecodeRuns.Setup
 import minty.emanata.debug.ResampleRuns.Cores
@@ -50,7 +55,7 @@ import kotlin.math.max
  * native JPEG XL page decodes against jxl-coder's. Only the shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.DecodeCheckService
- *  [--es do check,time,cancel,fixtures,cold,sustain|all] [--es dirs /path/a,/path/b] [--ei pages 16] [--ez synthetic true]
+ *  [--es do check,time,cancel,fixtures,cold,sustain,tables|all] [--es dirs /path/a,/path/b] [--ei pages 16] [--ez synthetic true]
  *  [--es setups coder,coder/big,page/4/big,page/8/any,platform,platform/prime] [--ei reps 5] [--ei gap 0] [--es fixtures /path]
  *  [--ei seconds 60] [--ei rounds 2] [--ei cooldown 30] [--ei idle 5]`
  *
@@ -88,6 +93,15 @@ import kotlin.math.max
  *   Refused on a charger or with the screen turned off; valid only with the cable out (adb
  *   over Wi-Fi) and the screen kept on (see ResampleCheckService). Compares platform JPEG
  *   pinned or not (`platform,platform/big`) and JPEG XL threads (`page/4/big,page/8/any`).
+ * - tables (not in all; alone it makes no other pages): what Emanata Quick costs on a JPEG
+ *   that Compact made a JPEG XL. Pages: synthetic ones of 1000x1500, 2000x3000 and 4000x5750
+ *   as JPEG at quality 75, and the JPEGs of `dirs`, each transcoded in memory. Per page and
+ *   thread priority (the caller's, and the background one the reader's models run at), 1
+ *   warm-up round and `reps` timed ones: the JPEG XL to pixels as the reader decodes it, its
+ *   JPEG's tables ([PageTables]: the rebuild), and the filter. Then whether the tables are the
+ *   JPEG's own, whether each page's grid was found, and how far the page cleaned from the JPEG
+ *   XL is from the one cleaned from the JPEG (`cleanedOff`), beside how far the filter itself
+ *   moves the page (`filterMoves`): mean differences of the channels, in levels of 255.
  *
  * Timings are valid only from a bench build with the app in front (see
  * ResampleCheckService). Results go to the log under "DecodeCheck", one JSON object per
@@ -132,8 +146,9 @@ class DecodeCheckService : Service() {
                 if (synthetic) sources += { syntheticGroups() }
                 for (dir in dirs) sources += { listOf(read(File(dir), most)) }
                 var coldDone = "cold" !in what
+                if ("tables" in what) tables(dirs, most, reps)
                 // Each source's pages are dropped before the next is read.
-                for (source in sources) coldDone = checkAndTime(source(), what, setups, reps, gap, threads, coldDone, energy)
+                if (what != setOf("tables")) for (source in sources) coldDone = checkAndTime(source(), what, setups, reps, gap, threads, coldDone, energy)
                 intent?.getStringExtra("fixtures")?.takeIf { "fixtures" in what }?.let { fixtures(File(it)) }
             } catch (t: Throwable) {
                 log(JSONObject().put("failed", "${t.javaClass.simpleName}: ${t.message}"))
@@ -333,6 +348,84 @@ class DecodeCheckService : Service() {
                 )
             }
         }
+    }
+
+    // ------------------------------------------------------------------ tables
+
+    private fun tables(dirs: List<String>, most: Int, reps: Int) {
+        for ((w, h) in listOf(1000 to 1500, 2000 to 3000, 4000 to 5750)) {
+            val page = SyntheticPage.draw(w, h)
+            val jpeg = ByteArrayOutputStream().also { page.compress(Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
+            page.recycle()
+            tables("synthetic-${w}x$h", jpeg, w, h, reps)
+        }
+        for (dir in dirs) {
+            for (p in read(File(dir), most).pages) if (ImageKind.sniff(p.bytes) == ImageKind.JPEG) tables(p.name, p.bytes, p.width, p.height, reps)
+        }
+    }
+
+    private fun tables(name: String, jpeg: ByteArray, width: Int, height: Int, reps: Int) {
+        val o = JSONObject().put("tables", name).put("width", width).put("height", height).put("jpegBytes", jpeg.size)
+        val jxl = LibJxl.transcode(jpeg, PageWork.EFFORT_TRANSCODE) ?: return log(o.put("failed", "not transcoded"))
+        val own = JpegTables.parse(jpeg) ?: return log(o.put("failed", "not a JPEG the filters take"))
+        val held = PageTables.of(jxl) ?: return log(o.put("failed", "no tables from the JPEG XL"))
+        o.put("jxlBytes", jxl.size).put("sameTables", held.luma.contentEquals(own.luma) && held.subsampled == own.subsampled && held.components == own.components)
+        val page = Page(name, jxl, width, height)
+        val pixels = decode(Setup(Engine.PAGE, JxlPages.threads, jxlCores), page)
+        val gray = GrayPages.isGray(pixels)
+        fun cleaned(from: Bitmap) = DeJpeg.filter(from, held, gray, NativeResampler.threads, variant = DeJpeg.Variant.HALF)
+        val before = conditions()
+        val heat = ResampleRuns.Heat().apply { see(thermal()) }
+        val was = Process.getThreadPriority(Process.myTid())
+        for ((label, priority) in listOf("caller" to was, "background" to Process.THREAD_PRIORITY_BACKGROUND)) {
+            val parts = linkedMapOf<String, () -> Unit>(
+                "pixels" to { decode(Setup(Engine.PAGE, JxlPages.threads, jxlCores), page).recycle() },
+                "rebuild" to { PageTables.of(jxl) },
+                "filter" to { cleaned(pixels)?.recycle() }
+            )
+            val ms = parts.mapValues { ArrayList<Double>() }
+            Process.setThreadPriority(priority)
+            try {
+                for (round in 0..reps) {
+                    for ((part, run) in parts) {
+                        val t0 = System.nanoTime()
+                        run()
+                        if (round > 0) ms.getValue(part) += (System.nanoTime() - t0) / 1e6
+                    }
+                    heat.see(thermal())
+                }
+            } finally {
+                Process.setThreadPriority(was)
+            }
+            o.put(label, JSONObject().also { for ((part, times) in ms) it.put(part + "Ms", summary(times)) })
+        }
+        val plain = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
+        val fromJpeg = plain?.let(::cleaned)
+        val fromJxl = cleaned(pixels)
+        o.put("gridInJpeg", fromJpeg != null).put("gridInJxl", fromJxl != null)
+        if (fromJpeg != null && fromJxl != null && fromJpeg.width == fromJxl.width && fromJpeg.height == fromJxl.height) {
+            o.put("cleanedOff", meanOff(fromJpeg, fromJxl)).put("filterMoves", meanOff(plain, fromJpeg)).put("pixelsOff", meanOff(plain, pixels))
+        }
+        for (b in listOf(pixels, plain, fromJpeg, fromJxl)) b?.recycle()
+        val after = conditions()
+        heat.see(thermal())
+        log(
+            o.put("reps", reps).put("before", before).put("after", after).put("thermalPeak", heat.peak)
+                .put("valid", before.getBoolean("valid") && after.getBoolean("valid") && heat.cool)
+        )
+    }
+
+    /** The mean difference of the color channels of [a] and [b], of one size, in levels of 255. */
+    private fun meanOff(a: Bitmap, b: Bitmap): Double {
+        val x = IntArray(a.width)
+        val y = IntArray(a.width)
+        var sum = 0L
+        for (row in 0 until a.height) {
+            a.getPixels(x, 0, a.width, 0, row, a.width, 1)
+            b.getPixels(y, 0, a.width, 0, row, a.width, 1)
+            for (i in x.indices) for (s in 0..16 step 8) sum += abs(((x[i] shr s) and 0xFF) - ((y[i] shr s) and 0xFF))
+        }
+        return Math.round(sum * 1000.0 / (3L * a.width * a.height)) / 1000.0
     }
 
     // ------------------------------------------------------------------ sustain

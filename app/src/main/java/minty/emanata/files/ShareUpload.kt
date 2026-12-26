@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.VisibleForTesting
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
+import minty.emanata.net.Remotes
 import minty.emanata.net.ServerFailure
 import minty.emanata.util.FileUtils
 import minty.emanata.util.HiddenNames
@@ -18,9 +19,10 @@ import java.util.concurrent.CancellationException
  * back and compared, then renamed into place ([Staged.commit]); what it replaces is set aside
  * until then and deleted last, so the old book or the new one is whole on the share at every
  * step. Each file made is in the [journal] first: what the app stopping, or the share going,
- * leaves behind is put right when its folder is next listed or written to ([recover]). Only
- * files the journal names and whose bytes match it are ever deleted. Blocking; [alive] going
- * false cancels an upload, never a commit; [progress] hears bytes written and read back.
+ * leaves behind is put right when its folder is next listed or written to ([recover]), or
+ * about to go elsewhere ([recoverUnder]). Only files the journal names and whose bytes match
+ * it are ever deleted. Blocking; [alive] going false cancels an upload, never a commit;
+ * [progress] hears bytes written and read back.
  */
 class ShareUpload(
     private val journal: UploadJournal,
@@ -372,6 +374,9 @@ class ShareUpload(
         /** Paths of the uploads at work in this process. */
         private val busy = HashSet<String>()
 
+        /** The ids of the entries [forgetElsewhere] asked about. */
+        private val asked = HashSet<String>()
+
         /** How uploads wait unless told otherwise; tests stand in their own. */
         @Volatile
         @set:VisibleForTesting
@@ -379,7 +384,10 @@ class ShareUpload(
 
         /** Forgets what is at work, as the app stopping does. */
         @VisibleForTesting
-        internal fun stopped() = synchronized(busy) { busy.clear() }
+        internal fun stopped() = synchronized(busy) {
+            busy.clear()
+            asked.clear()
+        }
 
         fun journalIn(context: Context) = UploadJournal(File(context.applicationContext.noBackupFilesDir, DIR))
 
@@ -387,11 +395,13 @@ class ShareUpload(
          * Puts right what uploads to folder [dir] that never finished left there, as the [journal]
          * tells: an upload is deleted, and a book set aside goes back under its name unless the new
          * one took it whole. With [names], the folder as just listed, entries of which nothing is
-         * there cost nothing. True when anything changed. Blocking; never fails: what cannot be
-         * put right now is left for later.
+         * there cost nothing. True when anything changed there. Old entries of other folders on that
+         * share go too once nothing is left of them, but for those with a book set aside: their
+         * folder may only be away. Blocking; never fails: what cannot be put right now is left for later.
          */
         fun recover(journal: UploadJournal, space: FileSpace, dir: String, names: Collection<String>? = null, now: Long = System.currentTimeMillis()): Boolean {
-            val here = journal.entries().filter { Transfer.parentOf(it.part) == dir.trimEnd('/') }
+            val (here, elsewhere) = journal.entries().partition { Transfer.parentOf(it.part) == dir.trimEnd('/') }
+            forgetElsewhere(journal, space, elsewhere.filter { it.aside == null && Remotes.idOf(it.part) == Remotes.idOf(dir) && now - it.made > FORGET_MS })
             if (here.isEmpty()) return false
             val there = names?.toHashSet()
             var changed = false
@@ -413,6 +423,37 @@ class ShareUpload(
                 }
             }
             return changed
+        }
+
+        /**
+         * [recover] for every folder at or below [path], about to be moved, renamed or copied:
+         * the [journal] tells of its files by where they are now. Asks nothing when it tells of
+         * none there.
+         */
+        fun recoverUnder(journal: UploadJournal, path: String) {
+            val dirs = journal.entries().map { Transfer.parentOf(it.part) }.filter { Transfer.isWithin(it, path) }.distinct()
+            for (dir in dirs) recover(journal, FileSpaces.of(path), dir)
+        }
+
+        /** Forgets what the [journal] tells of the folders at or below [path], just deleted, but for uploads at work. Asks the share nothing. */
+        fun forgetUnder(journal: UploadJournal, path: String) {
+            for (entry in journal.entries()) {
+                if (Transfer.isWithin(Transfer.parentOf(entry.part), path) && synchronized(busy) { entry.part !in busy }) journal.remove(entry)
+            }
+        }
+
+        /** Forgets those of [old] of which nothing is left, as when another program moved or deleted their folder; each is asked about once while the app runs, the others staying until their folder is listed. */
+        private fun forgetElsewhere(journal: UploadJournal, space: FileSpace, old: List<UploadJournal.Entry>) {
+            for (entry in old) {
+                if (!synchronized(busy) { asked.add(entry.id) && busy.add(entry.part) }) continue
+                try {
+                    if (!isLeft(space, entry)) journal.remove(entry)
+                } catch (e: Exception) {
+                    // Left for later.
+                } finally {
+                    synchronized(busy) { busy -= entry.part }
+                }
+            }
         }
 
         private fun isLeft(space: FileSpace, entry: UploadJournal.Entry): Boolean =

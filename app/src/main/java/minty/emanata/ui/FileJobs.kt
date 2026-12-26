@@ -353,6 +353,7 @@ internal class FileJobs(
         val target = Transfer.child(Transfer.parentOf(path), name)
         val was = settled(chosen)?.firstOrNull()
         changed(path, was, itself = true)?.let { throw it }
+        putRightUnder(path)
         val moving = if (was?.getOrNull()?.isDirectory != false) moves.add(path, target, replaces = false) else null
         try {
             OpenBooks.unlessOpenUnder(listOf(path)) { Transfer().rename(path, name) }
@@ -405,6 +406,7 @@ internal class FileJobs(
             val asked = runCatching { space.insisting().stat(path) == null }
             val removed = asked.getOrDefault(error == null)
             if (removed) {
+                if (Remotes.isRemote(path)) attempt { ShareUpload.forgetUnder(ShareUpload.journalIn(app), path) }
                 forget(path, covers)
                 gone += path
             } else if (item.isDir && asked.isSuccess) {
@@ -482,6 +484,7 @@ internal class FileJobs(
             if (plan.replace && names == null) names = namesIn(targetDir)
             val over = if (plan.replace) spellings(target, names) else emptySet()
             val taking = listOfNotNull(source.takeIf { move }) + over
+            putRightUnder(source)
             val moving = if (move && plan.item.isDir) moves.add(source, target, plan.replace) else null
             val result = try {
                 // Before all of it is copied, and again as it goes.
@@ -2167,6 +2170,35 @@ internal class FileJobs(
         synchronized(RECOVERY) {
             for (e in handovers.entries()) if (Remotes.idOf(e.target) == id && !handovers.busy(e)) handOver(e)
             followMoved { on -> id in on && on.none(Remotes::unreachable) }
+        }
+    }
+
+    /**
+     * Before the item at [path] on a share is moved, renamed or copied: puts right what uploads that never
+     * finished left at or below it, and hands the data still on its way to new files there over, as both
+     * are found by the paths of now. Data still waiting then is tried once more. A share lost at this
+     * is tried again once in all: one that is gone holds up what follows for one more answer. Never
+     * fails; asks the share nothing when there is neither, or while it counts as unreachable.
+     */
+    private fun putRightUnder(path: String) {
+        val id = Remotes.idOf(path) ?: return
+        if (Remotes.unreachable(id)) return
+        attempt {
+            var retried = false
+            fun answers(): Boolean {
+                if (!Remotes.unreachable(id)) return true
+                if (retried) return false
+                Remotes.retry(id)
+                retried = true
+                return true
+            }
+            fun waiting() = handovers.entries().filter { Transfer.isWithin(it.target, path) && !handovers.busy(it) }
+            ShareUpload.recoverUnder(ShareUpload.journalIn(app), path)
+            if (!answers() || !handovers.any()) return
+            synchronized(RECOVERY) {
+                waiting().forEach(::handOver)
+                if (waiting().isNotEmpty() && answers()) waiting().forEach(::handOver)
+            }
         }
     }
 

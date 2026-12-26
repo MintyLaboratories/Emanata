@@ -136,7 +136,8 @@ A folder browsed before shows at once as it was last listed:
 
 - A book is uploaded to a share as `~` and its name, read back and compared, then renamed. A book it replaces is set aside until the new one is in place, and deleted last.
 - Books on shares whose names start with `~` are left out of lists, searches, counts and next chapters unless **Show hidden files** is on.
-- What an upload cut off part way left behind is put right when its folder is next listed: the upload is deleted, and a book set aside goes back under its name. Only files this device uploaded are deleted.
+- What an upload cut off part way left behind is put right when its folder is next listed, or before Emanata moves, renames or copies that folder or one it is in: the upload is deleted, and a book set aside goes back under its name. Only files this device uploaded are deleted.
+- Where another program moved the folder first, the upload stays in it, hidden.
 
 ### Reading books from a share
 

@@ -346,6 +346,69 @@ class ShareUploadTest {
         assertTrue(journal.entries().isEmpty())
     }
 
+    /** Its folder was moved or deleted since, on a computer say: gone when another folder is listed, after a while. */
+    @Test
+    fun aLeftoverWhoseFolderWentIsForgottenAfterAWhile() {
+        File(share, "Gone").mkdirs()
+        File(share, "Quiet").mkdirs()
+        for (dir in listOf("/net/s1/Gone", "/net/s1/Quiet")) upload().stage(local, dir, "New.cbz")
+        val (gone, quiet) = journal.entries().sortedBy { it.part }
+        // Another share, without such a folder.
+        val second = FakeRemoteFs(tmp.newFolder())
+        Remotes.serve(listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2", "Share B"))) { if (it.id == "s2") second else fake }
+        val other = quiet.copy(id = "other", part = "/net/s2/Gone/~New.cbz").also(journal::put)
+        ShareUpload.stopped()
+        File(share, "Gone").deleteRecursively()
+        assertFalse(recover())
+        assertEquals("not old yet", 3, journal.entries().size)
+        clock += ShareUpload.FORGET_MS + 1
+        fake.offline = true
+        assertFalse(recover())
+        assertEquals("the share does not tell", 3, journal.entries().size)
+        // The app runs anew, its share back.
+        fake.offline = false
+        Remotes.retry("s1")
+        ShareUpload.stopped()
+        assertFalse(recover())
+        assertEquals(setOf(quiet.id, other.id), journal.entries().map { it.id }.toSet())
+        assertFalse(gone.id in journal.entries().map { it.id })
+        assertEquals("another share is not asked", 0, second.tries)
+        // What is there still waits for its own folder, and is asked about once.
+        val asked = ArrayList<String>()
+        fake.step = { what, _ -> asked += what }
+        assertFalse(recover())
+        assertEquals(emptyList<String>(), asked)
+        assertArrayEquals(new, File(share, "Quiet/~New.cbz").readBytes())
+        assertTrue(ShareUpload.recover(journal, ShareSpace("s1"), "/net/s1/Quiet", listOf("~New.cbz"), clock))
+        assertEquals(emptyList<String>(), File(share, "Quiet").list()!!.toList())
+        assertEquals(listOf("other"), journal.entries().map { it.id })
+    }
+
+    /** Its disk away for long, other folders listed meanwhile: a book set aside is put right once its folder is there again. */
+    @Test
+    fun aBookSetAsideInAFolderLongAwayIsPutRightOnceItIsBack() {
+        val away = File(share.parentFile, "away")
+        var at = 0
+        var aside = 0
+        while (true) {
+            fresh()
+            File(share, "Other").mkdirs()
+            val over = original()
+            if (!stoppedAt(at++, done = true) { upload().stage(local, SHELF, "Book.cbz").commit(over) }) break
+            if (journal.entries().none { it.aside != null }) continue
+            aside++
+            assertTrue(File(share, "Shelf").renameTo(away))
+            clock += 2 * ShareUpload.FORGET_MS
+            assertFalse(ShareUpload.recover(journal, ShareSpace("s1"), "/net/s1/Other", emptyList(), clock))
+            assertTrue(away.renameTo(File(share, "Shelf")))
+            recover()
+            Transfer.sweep(ShareSpace("s1"), SHELF, names(), clock)
+            assertEquals("step $at", listOf("Book.cbz", "~Own.cbz"), names())
+            assertTrue("step $at", journal.entries().isEmpty())
+        }
+        assertTrue("$aside", aside > 1)
+    }
+
     @Test
     fun aRefusalIsKnownBeforeAnythingIsUploaded() {
         for (change in listOf(Change.CREATE, Change.RENAME)) {

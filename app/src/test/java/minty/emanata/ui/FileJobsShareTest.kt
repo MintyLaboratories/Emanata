@@ -833,6 +833,33 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertTrue("$renamed, $failed", renamed > 0 && failed > 0)
     }
 
+    /** A new share with a book in a folder of the shelf, the app stopped once change [stop] of its conversion in place was made: the book's bytes before, null when it made fewer. */
+    private fun stoppedInDeep(stop: Int): ByteArray? {
+        fresh()
+        BookIds.clear()
+        on("Deep").mkdirs()
+        val path = book("Deep/Book.cbz")
+        val old = on("Deep/Book.cbz").readBytes()
+        keepAlike(path)
+        return old.takeIf { stoppedAt(stop, done = true) { run(path, inPlace = true) } }
+    }
+
+    /** The app stopping at any change of a conversion in place, the book's folder then deleted: nothing of it is remembered. */
+    @Test
+    fun aFolderDeletedAfterAStopIsForgotten() {
+        var stop = 0
+        while (true) {
+            stoppedInDeep(stop) ?: break
+            val item = listOf(FileClipboard.Item(SHELF, true))
+            assertTrue(jobs.delete(item, jobs.look(listOf(SHELF)), Heard()) is FileWork.Outcome.Done)
+            assertEquals("stop $stop", 0, ShareUpload.journalIn(context).entries().size)
+            jobs.recoverOn("s1")
+            assertFalse("stop $stop", jobs.handovers.any())
+            stop++
+        }
+        assertTrue("$stop", stop > 4)
+    }
+
     /** The server ends the connection at each delete, as it does nothing else: what an upload left stays, and the folder goes where it is told. */
     @Test
     fun aFolderWhoseLeftoverCannotGoIsMovedAllTheSame() {

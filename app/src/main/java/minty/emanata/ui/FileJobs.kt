@@ -406,6 +406,7 @@ internal class FileJobs(
             val asked = runCatching { space.insisting().stat(path) == null }
             val removed = asked.getOrDefault(error == null)
             if (removed) {
+                if (Remotes.isRemote(path)) attempt { ShareUpload.forgetUnder(ShareUpload.journalIn(app), path) }
                 forget(path, covers)
                 gone += path
             } else if (item.isDir && asked.isSuccess) {

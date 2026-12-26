@@ -438,7 +438,14 @@ class ShareUpload(
             if (Remotes.unreachable(id)) Remotes.retry(id)
         }
 
-        /** Forgets those of [old] of which nothing is left, as when their folder was moved or deleted; each is asked about once while the app runs, the others staying until their folder is listed. */
+        /** Forgets what the [journal] tells of the folders at or below [path], just deleted, but for uploads at work. Asks the share nothing. */
+        fun forgetUnder(journal: UploadJournal, path: String) {
+            for (entry in journal.entries()) {
+                if (Transfer.isWithin(Transfer.parentOf(entry.part), path) && synchronized(busy) { entry.part !in busy }) journal.remove(entry)
+            }
+        }
+
+        /** Forgets those of [old] of which nothing is left, as when another program moved or deleted their folder; each is asked about once while the app runs, the others staying until their folder is listed. */
         private fun forgetElsewhere(journal: UploadJournal, space: FileSpace, old: List<UploadJournal.Entry>) {
             for (entry in old) {
                 if (!synchronized(busy) { asked.add(entry.id) && busy.add(entry.part) }) continue

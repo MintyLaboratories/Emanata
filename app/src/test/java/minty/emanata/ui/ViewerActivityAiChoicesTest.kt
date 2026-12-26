@@ -528,7 +528,7 @@ class ViewerActivityAiChoicesTest {
         assertFalse("dimmed while image processing is off", bar.isEnabled)
         pickOpenComic(viewer, sheet)
         assertTrue(bar.isEnabled)
-        assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
+        assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.readingMs, bar.pageMs)
         // Manga's chain, still the default one.
         sheet.tap(R.id.btn_ai_manga)
         assertEquals(upscale.pageMs, bar.pageMs)

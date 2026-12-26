@@ -45,7 +45,7 @@ data class PickerRow(
      * device's, [minty.emanata.ai.PageTimes.estimate]), against the fastest one's [fastestMs]
      * ([ModelRatings.speed]); an imported model's too, its time being this device's.
      */
-    fun speed(level: Int, fastestMs: Long = ModelRatings.fastestMs(), pageMs: (AiModel) -> Long = AiModel::pageMs): Int? =
+    fun speed(level: Int, fastestMs: Long = ModelRatings.fastestMs(), pageMs: (AiModel) -> Long = AiModel::statedMs): Int? =
         ModelRatings.speed(pageMs(models[level]), fastestMs)
 }
 
@@ -69,7 +69,7 @@ object PickerRows {
      * [step]'s rows: none (named [noneName]), then the models it offers ([Models.offered]),
      * fastest first by [pageMs], each family on one row where its fastest offered level is.
      */
-    fun of(step: AiStep, keepSimple: Boolean, current: String?, noneName: String, pageMs: (AiModel) -> Long = AiModel::pageMs): List<PickerRow> {
+    fun of(step: AiStep, keepSimple: Boolean, current: String?, noneName: String, pageMs: (AiModel) -> Long = AiModel::statedMs): List<PickerRow> {
         val groups = LinkedHashMap<String, MutableList<AiModel>>()
         for (m in Models.offered(step, keepSimple, current, pageMs)) {
             val key = m.level?.let { "size:${it.family}" } ?: strengthsOf(m)?.let { "strength:${it.id}" } ?: "model:${m.id}"

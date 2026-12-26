@@ -219,6 +219,9 @@ class ModelCatalogTest {
     @Test
     fun everyModelTakesAPageWithinTheBudget() {
         for (m in ModelCatalog.all) assertTrue("${m.id}: ${m.pageMs} ms", m.pageMs in 1..ModelCatalog.MAX_PAGE_MS)
+        // While reading one is past it, yet within the time the reader gives its pages.
+        assertEquals(listOf("2x-nomosuni-compact-multijpg"), ModelCatalog.all.filter { it.statedMs > ModelCatalog.MAX_PAGE_MS }.map { it.id })
+        for (m in ModelCatalog.all) assertTrue(m.id, m.statedMs <= m.pageMs * ReaderAi.WARM)
     }
 
     @Test
@@ -237,9 +240,9 @@ class ModelCatalogTest {
             listOf(
                 "waifu2x-upconv7-2x", "waifu2x-upconv7-2x-denoise0", "waifu2x-upconv7-2x-denoise1", "waifu2x-upconv7-2x-denoise2",
                 "waifu2x-upconv7-2x-denoise3", "opencomic-ai-upscale-2x-compact-v2", "opencomic-ai-upscale-3x-compact-v2",
-                "opencomic-ai-upscale-4x-compact-v2", "2x-nomosuni-compact-multijpg", "artcnn-c4f16-ds", "artcnn-c4f32-ds", "cunny-faster-ds-rp", "cunny-fast-ds-rp",
+                "opencomic-ai-upscale-4x-compact-v2", "artcnn-c4f16-ds", "artcnn-c4f32-ds", "cunny-faster-ds-rp", "cunny-fast-ds-rp",
                 "cunny-4x12-ds-rp", "cunny-4x16-ds-rp", "cunny-4x24-ds-rp", "cunny-4x32-ds-rp", "cunny-8x32-ds-rp", "realesr-animevideov3-x2", "realesr-animevideov3-x3", "realesr-animevideov3-x4",
-                "4x-lsdir-compact-c3"
+                "4x-lsdir-compact-c3", "2x-nomosuni-compact-multijpg"
             ),
             ids
         )
@@ -251,15 +254,15 @@ class ModelCatalogTest {
 
     @Test
     fun keepItSimpleHidesModelsOfSixteenSecondsAPageOrMore() {
-        for (m in ModelCatalog.all) assertEquals(m.id, m.pageMs >= 16_000, m.slow)
-        // The catalog's times from 10 s (each model's catalog row): all below the bar, so all offered.
+        for (m in ModelCatalog.all) assertEquals(m.id, m.statedMs >= 16_000, m.slow)
+        // The catalog's times from 10 s (each model's catalog row), while reading where timed so: one reaches the bar.
         val recorded = mapOf(
             "opencomic-ai-descreen-hard-fast-v3-256" to 15_400L, "realesr-animevideov3-x2" to 10_800L, "realesr-animevideov3-x3" to 11_100L,
-            "realesr-animevideov3-x4" to 14_000L, "4x-lsdir-compact-c3" to 14_000L
+            "realesr-animevideov3-x4" to 14_000L, "4x-lsdir-compact-c3" to 14_000L,
+            "opencomic-ai-upscale-2x-compact-v2" to 15_700L, "2x-nomosuni-compact-multijpg" to 22_000L
         )
-        assertEquals(recorded, ModelCatalog.all.filter { it.pageMs >= 10_000 }.associate { it.id to it.pageMs })
-        assertEquals(emptyList<String>(), recorded.filterValues { it >= ModelCatalog.SIMPLE_HIDES_PAGE_MS }.keys.toList())
-        assertTrue(ModelCatalog.all.none { it.slow })
+        assertEquals(recorded, ModelCatalog.all.filter { it.statedMs >= 10_000 }.associate { it.id to it.statedMs })
+        assertEquals(listOf("2x-nomosuni-compact-multijpg"), ModelCatalog.all.filter { it.slow }.map { it.id })
         assertEquals(11L, ModelCatalog.byId("realesr-animevideov3-x2")!!.pageSeconds)
         assertEquals(15L, ModelCatalog.byId("opencomic-ai-descreen-hard-fast-v3-256")!!.pageSeconds)
         assertEquals(14L, ModelCatalog.byId("4x-lsdir-compact-c3")!!.pageSeconds)
@@ -283,12 +286,15 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun keepItSimpleOffersEveryCatalogModel() {
+    fun keepItSimpleOffersEveryCatalogModelButNomosUni() {
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
         for (step in AiStep.entries) {
             val all = ModelCatalog.forStep(step)
             assertEquals(all, ModelCatalog.offered(step, keepSimple = false, current = null))
-            assertEquals(all, ModelCatalog.offered(step, keepSimple = true, current = ModelCatalog.defaultFor(step)))
+            assertEquals(all - nomosUni, ModelCatalog.offered(step, keepSimple = true, current = ModelCatalog.defaultFor(step)))
         }
+        // Once chosen it stays offered.
+        assertTrue(nomosUni in ModelCatalog.offered(AiStep.UPSCALE, keepSimple = true, current = nomosUni.id))
         // Both descreens are offered without advanced settings, v3 too.
         val descreens = listOf("opencomic-ai-descreen-hard-compact-v2", "opencomic-ai-descreen-hard-fast-v3-256")
         assertEquals(descreens, ModelCatalog.offered(AiStep.DESCREEN, true, null).map { it.id })
@@ -303,11 +309,9 @@ class ModelCatalogTest {
         assertEquals(ModelSource.HELAMAN, m.source)
         assertEquals(ModelCatalog.HOSTED_BASE + "2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.bin", m.bin.url)
         assertEquals(1_205_752L + 3_940L, m.bytes)
-        // Estimated: OpenComic 2x's time, times 1.27 to 1.30 as on a PC's GPU, rounded to 100 ms.
-        val openComic = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs
-        assertTrue("${m.pageMs}", m.pageMs in openComic * 127 / 100..openComic * 130 / 100)
+        // Timed on the reference tablet, alone and while reading.
+        assertEquals(9_800L to 22_000L, m.pageMs to m.readingMs)
         assertFalse(ModelCatalog.isDefault(m.id))
-        assertTrue(m in ModelCatalog.offered(AiStep.UPSCALE, keepSimple = true, current = null))
         // Another network than LSDIR 4x: it does not run in its place by itself.
         assertNull(ModelCatalog.twoX(ModelCatalog.byId("4x-lsdir-compact-c3")!!))
     }

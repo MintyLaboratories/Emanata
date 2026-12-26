@@ -1721,6 +1721,17 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aModelTimedWhileReadingStartsFromThatTimeAndIsGivenEnough() {
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, nomosUni.id)
+        assertEquals(22_000L, ai.pageMs(bookOf()))
+        // Its limit goes by its time alone: 2.5 times 9.8 s a reference page, past the 44 s a page of twice that takes while reading.
+        assertEquals(49_000L, ai.limitsFor(listOf(nomosUni), listOf(ChainStep(0, 3_000_000L))).timeoutMs)
+        ai.learn(nomosUni, 1_500_000, RunStats(4, 4, longArrayOf(1_000, 1_000, 1_000, 1_000), 4_000))
+        assertEquals("as measured", 4_000L, ai.pageMs(bookOf()))
+    }
+
+    @Test
     fun aPagesTimeIsLearnedFromTheModelsRuns() {
         install(upscale)
         val b = bookOf(400, 600)
@@ -1886,6 +1897,25 @@ class ReaderAiTest {
             // Each page moves it a quarter of the way.
             reader.learn(upscale, 1_500_000, RunStats(3, 3, longArrayOf(3_000, 3_000, 3_000), 9_000))
             assertEquals(4_500L, times.pageMs(upscale))
+        } finally {
+            reader.close()
+        }
+    }
+
+    @Test
+    fun aNewReaderStartsFromTheTimesKnownOnThisDevice() {
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, nomosUni.id)
+        val times = PageTimes(File(tmp.newFolder(), "times"))
+        val reader = ReaderAi(prefs, { own[it] }, models, store, runtime, { stop }, { downloads += it.id }, threads = 2, times = times)
+        try {
+            assertEquals("none learned", 22_000L, reader.pageMs(bookOf()))
+            times.keep(upscale, upscale.pageMs / 2)
+            assertEquals("at another model's pace", 11_000L, reader.pageMs(bookOf()))
+            times.keep(nomosUni, 5_000)
+            assertEquals("its own", 5_000L, reader.pageMs(bookOf()))
+            reader.learn(nomosUni, 1_500_000, RunStats(4, 4, longArrayOf(1_000, 1_000, 1_000, 1_000), 4_000))
+            assertEquals("as this reader measured", 4_000L, reader.pageMs(bookOf()))
         } finally {
             reader.close()
         }

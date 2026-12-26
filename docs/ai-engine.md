@@ -244,6 +244,21 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - A page that times out or fails keeps its plain rendering.
 
+### Page times
+
+What a model takes for a 1000x1500 page, in the order `PageTimes.estimate` looks for it:
+
+1. The time the reader learned on this device.
+2. For an imported model, its time at import.
+3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it: on the reference tablet itself, single models ran at 0.7 to 2.3 times their catalog time, most above 1. Under a pace of 1 it is shortened. So a device slower than that tablet, or only a little faster, is told the tablet's time until it has run the model.
+4. The catalog's time alone (`pageMs`), times that pace: the median of learned over catalog time, of the models learned on the same engine.
+
+- The pickers, the load bar and the "Slow" line go by it. Keep it simple hides a model from 16 s by the catalog alone (`AiModel.slow`): 2xNomosUni.
+- The skip-ahead starts from the same estimate, until the reader has measured a page itself.
+- The [time limit](#time-limits) goes by the time alone.
+- The Upscale sheet and its estimates go by `PageTimes.estimate` too: a job opens models with the reader's tile choices, 200 ms bound and background priority. Upscaling books with waifu2x 2x took about 5 s a page in the models: its time while reading (5.2 s), not its time alone (3.4 s). No job was timed with 2xNomosUni or OpenComic 2x.
+- Only these two have a time while reading. Until this device has learned a pace, other models show their time alone, so one listed as faster can be slower in the reader: LSDIR shows 14 s and took 26 s.
+
 ### Heat, battery saver and downloads
 
 Heat or battery saver (`AiConditions`) or a model still downloading puts the queue off for 15 s, doubling to 2 min.

@@ -512,7 +512,7 @@ The same images packed again make the same book, which may have data of its own 
 
 - **Artifact removal**, **Descreen** and **Upscale**: the models the book is read with, its own, its folder's or its default chain's, also with image processing off. A model picked here counts for this run only; nothing kept for the book or in Settings changes.
 - Several books each keep their own models, shown as *Each book's own* where they differ. One picked here is used for that step of all of them.
-- The load bar shows the heaviest chain among them.
+- The load bar shows the heaviest chain among them. It and the pickers go by the same [page times](ai-engine.md#page-times) as the reader's.
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
 - It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
 - **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.

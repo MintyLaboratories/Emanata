@@ -89,14 +89,14 @@ class ModelPickerTest {
         assertEquals(
             listOf(
                 "None", "Anime4K Upscale 2×", "Anime4K Upscale + Denoise 2×", "Anime4K C (balanced) 2×", "Anime4K A (sharp) 2×", "Anime4K B (clean) 2×",
-                "xBRZ 2×", "CuNNy 2×", "xBRZ 4×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "NomosUni 2×", "OpenComic 3×", "OpenComic 4×",
-                "Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×"
+                "xBRZ 2×", "CuNNy 2×", "xBRZ 4×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 3×", "OpenComic 4×",
+                "Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×", "OpenComic 2×"
             ),
             upscale
         )
         assertTrue(upscale.none { it.contains(" AI ") || it.contains("AI Upscale") || it.contains("Fast v2") || it.contains("UpConv7") })
-        // Keep it simple hides no catalog model; the slowest last.
-        assertEquals(upscale, rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name))
+        // Keep it simple hides the slowest one, last otherwise.
+        assertEquals(upscale + "NomosUni 2×", rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name))
         // JPEG cleanups fastest first, then Anime4K's restores, though faster.
         assertEquals(
             listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "OpenComic Balanced", "waifu2x art", "OpenComic", "Anime4K Restore", "Anime4K Restore Soft"),
@@ -165,6 +165,8 @@ class ModelPickerTest {
         assertEquals(ModelRatings.speed(4_500), PickerRow("Mine", listOf(mine)).speed(0))
         val default = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
         assertEquals(ModelRatings.speed(default.pageMs), PickerRow("waifu2x", listOf(default)).speed(0))
+        // As while reading, where timed.
+        assertEquals(ModelRatings.SLOW_SPEED, PickerRow("waifu2x", listOf(default.copy(readingMs = 22_000))).speed(0))
         // A row's stars are of the time it is given.
         assertEquals(ModelRatings.SLOW_SPEED, PickerRow("waifu2x", listOf(default)).speed(0, pageMs = { 25_000 }))
     }
@@ -317,26 +319,26 @@ class ModelPickerTest {
 
     @Test
     fun nomosUniShowsItsFullNameStarsAndDescription() {
-        val row = rowOf(picker(AiStep.UPSCALE), "NomosUni 2×")
+        val row = rowOf(picker(AiStep.UPSCALE, keepSimple = false), "NomosUni 2×")
         info(row).performClick()
         val m = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
         assertEquals("NomosUni Compact Multijpg 2× · ${ModelText.size(context, m.bytes)}", row.findViewById<TextView>(R.id.ai_model_full_name).text.toString())
         assertEquals(
-            listOf("Speed" to ModelRatings.speed(m.pageMs)!!, "Crisp" to 7, "Color" to 10, "Detail" to 7, "Desharp" to 5, "Lines" to 5),
+            listOf("Speed" to ModelRatings.SLOW_SPEED, "Crisp" to 7, "Color" to 10, "Detail" to 7, "Desharp" to 5, "Lines" to 5),
             ratings(row)
         )
-        assertEquals(ModelText.description(context, m), row.findViewById<TextView>(R.id.ai_model_description).text.toString())
+        assertEquals(ModelText.description(context, m) + "\nSlow (~22 s per page)", row.findViewById<TextView>(R.id.ai_model_description).text.toString())
     }
 
     @Test
-    fun aTimeLearnedHereMovesNomosUniFromItsEstimatedPlace() {
+    fun aTimeLearnedHereMovesNomosUniFromTheEnd() {
         val m = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
         val openComic = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
-        PageTimes.of(app).keep(openComic, openComic.pageMs)
+        PageTimes.of(app).keep(openComic, 15_700)
+        fun names() = rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name)
+        assertEquals("NomosUni 2×", names().last())
         PageTimes.of(app).keep(m, 5_000)
-        assertEquals(5_000L, PageTimes.of(app).estimate(m))
-        val names = rows(picker(AiStep.UPSCALE)).map(::name)
-        assertEquals(names.indexOf("OpenComic 2×") - 1, names.indexOf("NomosUni 2×"))
+        assertTrue(names().indexOf("NomosUni 2×") < names().indexOf("OpenComic 3×"))
     }
 
     @Test

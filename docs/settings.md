@@ -165,10 +165,11 @@ Under each chain's pickers a load estimate bar sums its models' page times on a 
 Where a model's page time comes from:
 
 - **A model the reader has run:** this device's time as the reader measured it. Each page moves the model's time a quarter of the way.
-- **A model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's.
+- **NomosUni and OpenComic 2×, not run yet:** the reference tablet's time while reading, 22 and 15.7 s. It is shortened on a device that runs the measured models faster than the reference tablet's cool times outside the reader, never lengthened: a slower or slightly faster device shows these times until it has run the model.
+- **Any other model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's.
 - **An imported model not run yet:** its own time, measured on this device at import.
 
-Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary.
+Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary. The [Upscale](file-operations.md#the-sheet) sheet uses it too.
 
 ### Picking a model
 
@@ -220,7 +221,7 @@ Every other place names models by these short names too: Settings' summaries, th
 
 Models that take 10 s or more for a 1000×1500 page on this device are marked slow with that time, e.g. "Slow (~25 s per page)".
 
-Models that take 16 s or more on the reference tablet are offered only with Keep it simple off (or once chosen), in Settings, the reader's sheet and Models alike. No catalog model takes that long, so all are offered. This list does not change with this device's times.
+Models that take 16 s or more on the reference tablet are offered only with Keep it simple off (or once chosen, in Models once downloaded), in Settings, the reader's sheet, the Upscale sheet and Models alike. Of the catalog that is NomosUni alone (22 s while reading). This list does not change with this device's times.
 
 ### Downloads and the Models list
 

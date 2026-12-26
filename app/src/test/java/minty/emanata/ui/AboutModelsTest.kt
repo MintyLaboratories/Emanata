@@ -71,8 +71,8 @@ class AboutModelsTest {
         val vgg7 = Notices.models(activity).single { it.name == ModelSource.WAIFU2X_VGG7.title }.note!!
         assertTrue(vgg7, vgg7.contains("waifu2x vgg_7 art, noise level by JPEG quality"))
         val helaman = Notices.models(activity).single { it.name == ModelSource.HELAMAN.title }.note!!
-        assertTrue(helaman, helaman.startsWith("By Philip Hofmann (Helaman). Models: NomosUni Compact Multijpg 2×, LSDIR Compact C3 4×."))
-        assertTrue(helaman, helaman.contains("unchanged, from ${ModelCatalog.HOSTED_REPOSITORY} (NomosUni Compact Multijpg 2×), ${ModelCatalog.REPOSITORY} (LSDIR Compact C3 4×) and run"))
+        assertTrue(helaman, helaman.startsWith("By Philip Hofmann (Helaman). Models: LSDIR Compact C3 4×, NomosUni Compact Multijpg 2×."))
+        assertTrue(helaman, helaman.contains("unchanged, from ${ModelCatalog.REPOSITORY} (LSDIR Compact C3 4×), ${ModelCatalog.HOSTED_REPOSITORY} (NomosUni Compact Multijpg 2×) and run"))
         val waifu2x = Notices.models(activity).single { it.name == ModelSource.WAIFU2X.title }
         assertTrue(waifu2x.note!!.endsWith("from ${ModelCatalog.REPOSITORY} and run on this device only."))
     }

@@ -22,6 +22,16 @@ sealed interface AiModel {
      */
     val pageMs: Long
 
+    /**
+     * Its time for that page while reading on the reference tablet, where timed; null for others.
+     * The reader's smaller tiles and background priority are in it, so it never scales by a pace
+     * learned in the reader as [pageMs] does ([PageTimes.estimate]).
+     */
+    val readingMs: Long? get() = null
+
+    /** A page's time while reading as known before any is learned here: [readingMs], else [pageMs]. */
+    val statedMs: Long get() = readingMs ?: pageMs
+
     /** Bytes of its files. */
     val bytes: Long
 
@@ -31,8 +41,8 @@ sealed interface AiModel {
     /** True for a neural network, as every model is but the app's own filters. */
     val neural: Boolean get() = true
 
-    /** True when a page takes it [ModelCatalog.SIMPLE_HIDES_PAGE_MS] or longer: Keep it simple hides it. */
-    val slow: Boolean get() = pageMs >= ModelCatalog.SIMPLE_HIDES_PAGE_MS
+    /** True when a page takes it [ModelCatalog.SIMPLE_HIDES_PAGE_MS] or longer ([statedMs]): Keep it simple hides it. */
+    val slow: Boolean get() = statedMs >= ModelCatalog.SIMPLE_HIDES_PAGE_MS
 
     /** [pageMs] in whole seconds. */
     val pageSeconds: Long get() = (pageMs + 500) / 1000
@@ -156,7 +166,7 @@ object Models {
      * Artifact removal's shader chains (Anime4K Restore, not JPEG cleanups) form a group of their own, after the cleanups.
      * One this device can't run ([DeviceModels]) is among them, for the picker to say so.
      */
-    fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> {
+    fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::statedMs): List<AiModel> {
         val shaders = ShaderCatalog.forStep(step)
         val shadersApart = step == AiStep.ARTIFACTS
         return bySpeed(UserModels.all.filter { it.step == step }, pageMs) +

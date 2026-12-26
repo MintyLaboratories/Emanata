@@ -139,10 +139,10 @@ interface FileSet {
  * synthetic 1000 x 1500 page on the reference tablet's GPU, at its own scale, started cool, in
  * the tiles the reader's pages choose for it there ([tiles]; where two sessions' choices
  * differ, the slower); models not timed again since pages choose keep their earlier time or
- * an estimate. [blurb]: what it does, where known. [tiles]: the GPU tile sizes each device
- * chooses among for it, where they fit: screened by timing, chosen by pages ([TileTiming]);
- * empty: [TileSizing.DEFAULT_MAX] at most, or for an [untiled] model the largest of
- * [TileSizing.SIZES] that fits.
+ * an estimate. [readingMs]: that page's time while reading there, where timed. [blurb]: what it
+ * does, where known. [tiles]: the GPU tile sizes each device chooses among for it, where they
+ * fit: screened by timing, chosen by pages ([TileTiming]); empty: [TileSizing.DEFAULT_MAX] at
+ * most, or for an [untiled] model the largest of [TileSizing.SIZES] that fits.
  * [level]: its size in a family of one network's sizes; null for a model in one size.
  * [untiled]: run untiled where a page fits; null for tiles always. [repository]: where its
  * files download from.
@@ -156,6 +156,7 @@ data class CatalogModel(
     val param: ModelFile,
     val bin: ModelFile,
     override val pageMs: Long = 0,
+    override val readingMs: Long? = null,
     val blurb: ModelBlurb? = null,
     val tiles: List<Int> = TileSizing.CANDIDATES,
     override val level: ModelLevel? = null,
@@ -183,13 +184,13 @@ data class ToolModel(override val id: String, val name: String, val param: Model
  * ([Sessions]) and, started cool (thermal headroom below 0.7), take a synthetic 1000 x 1500
  * page through in at most [MAX_PAGE_MS] on the reference tablet's GPU ([CatalogModel.pageMs];
  * warm, up to about 1.5 times as long, within [PageLimits.DEFAULT_TIMEOUT_MS]; in the reader, at
- * background priority, a page may take [ReaderAi.WARM] times as long), under licenses
- * that let a free app download and run them (with attribution in About). All are fetched unchanged from
- * a pinned revision ([CatalogModel.repository]): OpenComic AI's model repository, or, for
- * conversions made for the app and models that one lacks, [HOSTED_REPOSITORY]; so their
- * checksums hold. Pickers list models fastest first ([Models.bySpeed]); models of equal time
- * keep this order: the default first, the faithful before the enhancing, the slow
- * ([CatalogModel.slow]) last.
+ * background priority, a page may take [ReaderAi.WARM] times as long, so 2xNomosUni stays at
+ * 22 s a page while reading), under licenses that let a free app download and run them (with
+ * attribution in About). All are fetched unchanged from a pinned revision
+ * ([CatalogModel.repository]): OpenComic AI's model repository, or, for conversions made for the
+ * app and models that one lacks, [HOSTED_REPOSITORY]; so their checksums hold. Pickers list
+ * models fastest first ([Models.bySpeed]); models of equal time keep this order: the default
+ * first, the faithful before the enhancing, the slow ([CatalogModel.slow]) last.
  */
 object ModelCatalog {
     /** The repository the files come from, and the commit they are fetched at. */
@@ -349,7 +350,8 @@ object ModelCatalog {
             "opencomic-ai-upscale-2x-compact-v2", "OpenComic AI Upscale Fast v2 2×", AiStep.UPSCALE, 2, ModelSource.OPENCOMIC,
             file("upscale/models/opencomic-ai-upscale-2x-compact-v2.param", 2974, "7f14c50fc5a5ca3bd2c46aad97cd0cb0ca5d56e7774b12fbd7d90988fbfdd6c9"),
             file("upscale/models/opencomic-ai-upscale-2x-compact-v2.bin", 1205752, "f6266cfb0582a60e537bf157bd5a46d8aa022b7e72b098edffe589b7b6e322c0"),
-            pageMs = 5_500,
+            pageMs = 10_000,
+            readingMs = 15_700,
             blurb = ModelBlurb.OPENCOMIC_UPSCALE
         ),
         CatalogModel(
@@ -365,15 +367,6 @@ object ModelCatalog {
             file("upscale/models/opencomic-ai-upscale-4x-compact-v2.bin", 1247368, "43c7baba3229c34e101e95e4d46c577a90ab4aba00287291f1e16f63edc57f23"),
             pageMs = 8_500,
             blurb = ModelBlurb.OPENCOMIC_UPSCALE
-        ),
-        // pageMs estimated until timed on the reference tablet: within the 6.1 to 7.5 s its 77 to 96 tiles (margins of 22 to 30 px) would take at the pace of OpenComic AI's 2x, a network of the same size (5.5 s, 70 tiles).
-        CatalogModel(
-            "2x-nomosuni-compact-multijpg", "NomosUni Compact Multijpg 2×", AiStep.UPSCALE, 2, ModelSource.HELAMAN,
-            hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.param", 3940, "c9b75cf63a91cc29d4f374924d450705d11194eee948b4d846e1ed66d4c844d6"),
-            hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.bin", 1205752, "ef613b0ed1b9d003e7f8ac46df75fbc97e5b118d5771b1bfd85e2f45ff29268b"),
-            pageMs = 7_100,
-            blurb = ModelBlurb.NOMOSUNI,
-            repository = HOSTED_REPOSITORY
         ),
         artcnn(
             "C4F16",
@@ -457,6 +450,16 @@ object ModelCatalog {
             pageMs = 14_000,
             blurb = ModelBlurb.LSDIR
         ),
+        // Alone a page takes 48 tiles of 256 px; the reader, whose tiles stay under 200 ms, takes 99 of 192 px.
+        CatalogModel(
+            "2x-nomosuni-compact-multijpg", "NomosUni Compact Multijpg 2×", AiStep.UPSCALE, 2, ModelSource.HELAMAN,
+            hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.param", 3940, "c9b75cf63a91cc29d4f374924d450705d11194eee948b4d846e1ed66d4c844d6"),
+            hosted("2xnomosuni-compact-multijpg/2xNomosUni_compact_multijpg_fp16.bin", 1205752, "ef613b0ed1b9d003e7f8ac46df75fbc97e5b118d5771b1bfd85e2f45ff29268b"),
+            pageMs = 9_800,
+            readingMs = 22_000,
+            blurb = ModelBlurb.NOMOSUNI,
+            repository = HOSTED_REPOSITORY
+        ),
     )
 
     /** The covers' text detector's project, its authors and its license. */
@@ -495,8 +498,8 @@ object ModelCatalog {
     const val SLOW_PAGE_MS = 10_000L
 
     /**
-     * The [CatalogModel.pageMs] from which Keep it simple hides a model ([AiModel.slow]): offered only with
-     * advanced settings shown. Just above Descreen Hard Fast v3's 15.4 s, so every catalog model is offered.
+     * The [CatalogModel.statedMs] from which Keep it simple hides a model ([AiModel.slow]): offered only with
+     * advanced settings shown. Just above OpenComic AI's 2x (15.7 s) and Descreen Hard Fast v3 (15.4 s), so only 2xNomosUni is hidden.
      */
     const val SIMPLE_HIDES_PAGE_MS = 16_000L
 

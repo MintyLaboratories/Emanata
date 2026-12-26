@@ -6,8 +6,8 @@
 # arm64) or the GPU (OpenGL ES 3.1 compute) (resample*.c), then optionally sharpened by
 # RCAS (rcas*.c); AI page processing: ncnn
 # with Vulkan, built from its pinned release, in a library of its own loaded only when
-# used (ai_ncnn.cpp), and mpv-style hook shaders on OpenGL ES 3 (shader_gles.c); PNG pages, off
-# by default: libspng and libdeflate (png_page.c, Png.cmake); archive
+# used (ai_ncnn.cpp), and mpv-style hook shaders on OpenGL ES 3 (shader_gles.c); PNG pages:
+# libspng and libdeflate (png_page.c, Png.cmake); archive
 # reading: libarchive, in a library of its own (archive_jni.c, Libarchive.cmake).
 cmake_minimum_required(VERSION 3.22)
 

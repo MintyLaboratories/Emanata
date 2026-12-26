@@ -14,12 +14,14 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<!-- AppCompat's row of a dialog's list of several choices, but with its words whole. AppCompat's dialogs name it, no code here. -->
+<!-- AppCompat's row of a dialog's list of several choices, but with its words whole. AppCompat's dialogs name it, no code here.
+     drawableLeft counts where a list measures a row for its own height: the row has no start side yet. -->
 <minty.emanata.ui.WholeWordsChoice xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/text1"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:drawableLeft="?android:attr/listChoiceIndicatorMultiple"
     android:drawableStart="?android:attr/listChoiceIndicatorMultiple"
     android:drawablePadding="20dp"
     android:ellipsize="marquee"
@@ -29,5 +31,5 @@
     android:paddingEnd="?attr/dialogPreferredPadding"
     android:textAppearance="?android:attr/textAppearanceMedium"
     android:textColor="?attr/textColorAlertDialogListItem"
-    tools:ignore="UnusedResources"
+    tools:ignore="RtlHardcoded,UnusedResources"
     tools:override="true" />

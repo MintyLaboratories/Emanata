@@ -1903,6 +1903,25 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aNewReaderStartsFromTheTimesKnownOnThisDevice() {
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, nomosUni.id)
+        val times = PageTimes(File(tmp.newFolder(), "times"))
+        val reader = ReaderAi(prefs, { own[it] }, models, store, runtime, { stop }, { downloads += it.id }, threads = 2, times = times)
+        try {
+            assertEquals("none learned", 22_000L, reader.pageMs(bookOf()))
+            times.keep(upscale, upscale.pageMs / 2)
+            assertEquals("at another model's pace", 11_000L, reader.pageMs(bookOf()))
+            times.keep(nomosUni, 5_000)
+            assertEquals("its own", 5_000L, reader.pageMs(bookOf()))
+            reader.learn(nomosUni, 1_500_000, RunStats(4, 4, longArrayOf(1_000, 1_000, 1_000, 1_000), 4_000))
+            assertEquals("as this reader measured", 4_000L, reader.pageMs(bookOf()))
+        } finally {
+            reader.close()
+        }
+    }
+
+    @Test
     fun aNewReadersFirstPageDoesNotReplaceTheTimeKept() {
         val times = PageTimes(File(tmp.newFolder(), "times"))
         times.keep(upscale, 3_000)

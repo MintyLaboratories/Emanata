@@ -397,12 +397,16 @@ class ReaderAi internal constructor(
      */
     val started: StateFlow<Set<String>> = _started
 
-    /** The time of a page that runs the models its chain ran on its last page made: pages shown alike run alike. */
+    /**
+     * The time of a page that runs the models its chain ran on its last page made: pages shown
+     * alike run alike. Before any, its models' times as this reader measured them, else as known
+     * on this device ([PageTimes.estimate]).
+     */
     override fun pageMs(source: PageSource): Long {
         val chain = chainFor(source.bookKey)
         if (chain.isEmpty()) return 0
         val signature = AiChain.signature(chain)
-        return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { m -> rates[m.id]?.let { (it * REFERENCE_MP).toLong() } ?: m.statedMs }
+        return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { m -> rates[m.id]?.let { (it * REFERENCE_MP).toLong() } ?: times?.estimate(m) ?: m.statedMs }
     }
 
     /** What picks the models a page runs besides its chain: the thresholds and each chain kind's fallback upscaler ([Prefs.aiFallback]). */

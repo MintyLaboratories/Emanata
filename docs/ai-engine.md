@@ -244,6 +244,20 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - A page that times out or fails keeps its plain rendering.
 
+### Page times
+
+What a model takes for a 1000x1500 page, in the order `PageTimes.estimate` looks for it:
+
+1. The time the reader learned on this device.
+2. For an imported model, its time at import.
+3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it. On a device whose pace is under 1 it is shortened.
+4. The catalog's time alone (`pageMs`), times that pace: the median of learned over catalog time, of the models learned on the same engine.
+
+- The pickers, the load bar and the "Slow" line go by it. Keep it simple hides a model from 16 s by the catalog alone (`AiModel.slow`): 2xNomosUni.
+- The skip-ahead starts from the catalog's time while reading too, until a page is measured.
+- The [time limit](#time-limits) goes by the time alone.
+- Upscaling a whole book waits for no page turn. Its sheet and estimates use `PageTimes.alone`: for the two models timed both ways, the estimate scaled back to the time alone (9.8 and 10 s on the reference tablet). No whole book was timed with them: its tiles are the size the reader's pages chose, so 2xNomosUni may take longer than that until the job's own pages are measured.
+
 ### Heat, battery saver and downloads
 
 Heat or battery saver (`AiConditions`) or a model still downloading puts the queue off for 15 s, doubling to 2 min.

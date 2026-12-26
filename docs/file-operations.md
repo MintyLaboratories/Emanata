@@ -512,7 +512,7 @@ The same images packed again make the same book, which may have data of its own 
 
 - **Artifact removal**, **Descreen** and **Upscale**: the models the book is read with, its own, its folder's or its default chain's, also with image processing off. A model picked here counts for this run only; nothing kept for the book or in Settings changes.
 - Several books each keep their own models, shown as *Each book's own* where they differ. One picked here is used for that step of all of them.
-- The load bar shows the heaviest chain among them.
+- The load bar shows the heaviest chain among them. It and the pickers go by the models' times outside the reader ([Page times](ai-engine.md#page-times)), so NomosUni and OpenComic 2× are faster here than in the reader's sheet.
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
 - It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
 - **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.
@@ -806,7 +806,7 @@ Each figure is learned from real jobs, only the most recent counting, and blends
 ### Upscaled pages
 
 - They count by pixels, not by format and size: seconds per megapixel, for each set of models that runs on them and each effort (`UpscaleEstimate`). A 4x model's pages near the output cap, which run its 2x, are kept apart.
-- Until such pages were made here, the time is each model's own page time on this device plus 0.58 s of encoding per megapixel made at effort 7. The encoder measured 0.50 to 0.6 s on the reference tablet with the app open. The other efforts' times are guessed from it, not measured.
+- Until such pages were made here, the time is each model's own page time on this device, outside the reader where that is known, plus 0.58 s of encoding per megapixel made at effort 7. The encoder measured 0.50 to 0.6 s on the reference tablet with the app open. The other efforts' times are guessed from it, not measured.
 - Only the page's decode, models and encoder count. Pauses, waits for a model or a reader, and pages stopped midway teach nothing.
 - Pages finished by an earlier run count as nearly free, as do those kept as they are.
 - The new size is learned as bytes made per byte read, for each set of models and quality. Until then a page is taken to grow by its scale (2x: twice the bytes), which is an assumption.

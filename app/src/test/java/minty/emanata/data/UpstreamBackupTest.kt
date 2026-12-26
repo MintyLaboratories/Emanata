@@ -175,6 +175,7 @@ class UpstreamBackupTest {
         )
         val column = ReaderLayout("continuous", "ttb", "width")
         assertEquals(FolderLayout.Direction("ttb"), UpstreamBackup.folderLayout(folder(mode = "longstrip"), column))
+        assertEquals("ltr", restored("pref_page_mode" to "longstrip", "pref_reading_dir" to "ltr").apply { pageMode = "paged" }.readingDir)
     }
 
     @Test

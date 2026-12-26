@@ -21,7 +21,6 @@ import minty.emanata.data.Prefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -111,26 +110,6 @@ class ListActivityFavoritesTest {
         activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
         activity.settle()
         assertEquals(listOf("Solo"), rows(activity.findViewById(R.id.recycler)))
-    }
-
-    @Test
-    @Config(qualifiers = "w800dp-h1280dp")
-    fun gridRowsFitBetweenSectionHeaders() {
-        val library = Library(context)
-        library.toggleFavorite(folder("Solo", "x.cbz"))
-        library.toggleFavorite(File(root, "a.cbz").apply { createNewFile() })
-        val prefs = Prefs(context)
-        prefs.setGridSize(Prefs.TAB_FAVORITES, 2, 2)
-        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
-        activity.settle()
-        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
-        activity.settle()
-        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
-        // Sets header, Solo, Comics header, a.cbz: both rows and both headers on screen.
-        assertEquals(4, recycler.childCount)
-        val bottom = (0 until recycler.childCount).maxOf { recycler.getChildAt(it).bottom }
-        assertTrue(bottom <= recycler.height - recycler.paddingBottom)
-        assertTrue((recycler.adapter as BookAdapter).cellHeight > 0)
     }
 
     /** Favorites holding the Set "Solo" and the comic "Tale.cbz", in their sections. */

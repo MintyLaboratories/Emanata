@@ -6,7 +6,8 @@
 # arm64) or the GPU (OpenGL ES 3.1 compute) (resample*.c), then optionally sharpened by
 # RCAS (rcas*.c); AI page processing: ncnn
 # with Vulkan, built from its pinned release, in a library of its own loaded only when
-# used (ai_ncnn.cpp), and mpv-style hook shaders on OpenGL ES 3 (shader_gles.c); archive
+# used (ai_ncnn.cpp), and mpv-style hook shaders on OpenGL ES 3 (shader_gles.c); PNG pages:
+# libspng and libdeflate (png_page.c, Png.cmake); archive
 # reading: libarchive, in a library of its own (archive_jni.c, Libarchive.cmake).
 cmake_minimum_required(VERSION 3.22)
 
@@ -20,6 +21,7 @@ include(FetchContent)
 include(Dav1d.cmake)
 include(Ncnn.cmake)
 include(Libarchive.cmake)
+include(Png.cmake)
 
 FetchContent_Declare(
     libavif
@@ -65,13 +67,13 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(libjxl)
 
-add_library(avifjni SHARED avif_jni.c book_id_jni.c core_ledger.c jxl_jni.c jxl_lossy.c jxl_page.c jxl_runner.c rcas.c rcas_jni.c resample.c resample_chunks.c resample_gpu.c resample_jni.c screen_find.c shader_gles.c)
+add_library(avifjni SHARED avif_jni.c book_id_jni.c core_ledger.c jxl_jni.c jxl_lossy.c jxl_page.c jxl_runner.c png_jni.c rcas.c rcas_jni.c resample.c resample_chunks.c resample_gpu.c resample_jni.c screen_find.c shader_gles.c)
 # RCAS matches its Kotlin model bit for bit: no fused multiply-adds.
 set_source_files_properties(rcas.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 # The screen search's FFTs run a row of butterflies at a time: vectorized at -O3.
 set_source_files_properties(screen_find.c PROPERTIES COMPILE_OPTIONS -O3)
 target_include_directories(avifjni PRIVATE "${xxhash_SOURCE_DIR}" "${CMAKE_CURRENT_LIST_DIR}/jxl_headers" "${libjxl_SOURCE_DIR}/lib/include")
-target_link_libraries(avifjni PRIVATE avif android jnigraphics log dl EGL GLESv3 m)
+target_link_libraries(avifjni PRIVATE avif png_page android jnigraphics log dl EGL GLESv3 m)
 target_compile_options(avifjni PRIVATE -Wall -Wextra)
 # Only the JNI entry points are exported; unused code is dropped.
 set_target_properties(avifjni PROPERTIES C_VISIBILITY_PRESET hidden)

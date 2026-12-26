@@ -25,20 +25,13 @@ internal object ViewRing {
     /** What the grid/list button's tap runs in [tab]: [chosen], or Layout where that does not apply. */
     fun tapAction(tab: String, chosen: RingOption): RingOption = if (chosen.appliesTo(tab)) chosen else RingOption.LAYOUT
 
-    /** [view] with larger covers or rows: one column fewer than the [columns] shown (and one row, when set), or the next density up; null at the end. */
-    fun larger(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns, -1) else density(view, +1)
+    /** [view] with larger covers or rows: one column fewer than the [columns] shown, or the next density up; null at the end. */
+    fun larger(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns - 1) else density(view, +1)
 
-    /** [view] with smaller covers or rows: one column more than the [columns] shown (and one row, when set), or the next density down; null at the end. */
-    fun smaller(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns, +1) else density(view, -1)
+    /** [view] with smaller covers or rows: one column more than the [columns] shown, or the next density down; null at the end. */
+    fun smaller(view: TabView, columns: Int): TabView? = if (view.grid) grid(view, columns + 1) else density(view, -1)
 
-    /** Columns and set rows stepped together, keeping the grid's shape; null once either would leave 1..[TabView.MAX_CELLS]. */
-    private fun grid(view: TabView, columns: Int, step: Int): TabView? {
-        val cells = 1..TabView.MAX_CELLS
-        val c = columns + step
-        val r = if (view.rows > 0) view.rows + step else 0
-        if (c !in cells || (view.rows > 0 && r !in cells)) return null
-        return view.copy(columns = c, rows = r)
-    }
+    private fun grid(view: TabView, columns: Int): TabView? = if (columns in 1..TabView.MAX_COLUMNS) view.copy(columns = columns) else null
 
     private fun density(view: TabView, step: Int): TabView? {
         val d = ListDensity.ofStep(view.density.step + step)
@@ -106,10 +99,11 @@ internal data class RingBox(val left: Float, val top: Float, val right: Float, v
 /**
  * The ring's [count] sections around the hub, between the radii [inner] and [outer]: from
  * straight up to straight toward the screen's inside, to the [left] of the hub or to its
- * right, and [edge] past both ends. The lit section reaches [grow] farther. Points are offsets from the hub's center, y growing
+ * right, and [edge] past both ends. The lit section reaches [grow] farther. Icons, gaps and
+ * corners are [scale] times their usual size. Points are offsets from the hub's center, y growing
  * downward; angles are in radians, from the inside upward.
  */
-internal class RingShape(val count: Int, val left: Boolean, val inner: Float, val outer: Float, edge: Float, val grow: Float = 0f) {
+internal class RingShape(val count: Int, val left: Boolean, val inner: Float, val outer: Float, edge: Float, val grow: Float = 0f, val scale: Float = 1f) {
     private val side = if (left) -1 else 1
     private val past = asin((edge / outer).toDouble())
 
@@ -195,18 +189,22 @@ internal enum class RingWords(val title: Int, val value: Int) { WHOLE(1, 2), MOR
 internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text: Float, val wide: Float) {
 
     companion object {
-        /** The ring's radii, and how much farther the lit section reaches. */
+        /** The ring's radii at its usual size, and how much farther the lit section reaches. */
         const val INNER_DP = 82f
         const val OUTER_DP = 164f
         const val LIT_DP = 5f
 
-        /** How far the ring runs past straight up and straight to the side. */
+        /** The ring is larger than usual in a window whose smaller side is longer than [ROOMY_DP], by as much, up to [MOST] times. */
+        const val ROOMY_DP = 600f
+        const val MOST = 1.5f
+
+        /** How far the ring runs past straight up and straight to the side, at any size: the button is no farther from the window's edge. */
         const val EDGE_DP = 34f
 
-        /** From the ring to the hint. */
+        /** From the ring to the hint, at the usual size. */
         const val GAP_DP = 14f
 
-        /** From a dragged finger's center to the hint: as far as from an icon to the hint above the ring. */
+        /** From a dragged finger's center to the hint: as far as from an icon to the hint above the ring at its usual size. */
         const val CLEAR_DP = OUTER_DP + GAP_DP - (INNER_DP + OUTER_DP) / 2
 
         /** The hint's least height, its room for the icon before the words, after them, and above and below them together. */
@@ -225,6 +223,12 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
         private const val STEP = 0.05f
         private const val RING_STEPS = 10
 
+        /** How many times its usual size the ring may be in a window whose smaller side is [side] dp. */
+        fun most(side: Float): Float = (side / ROOMY_DP).coerceIn(1f, MOST)
+
+        /** The inner radius, in dp, of a ring [share] times its usual size: a larger one starts only half as much farther out, to stay near the hub. */
+        fun inner(share: Float): Float = INNER_DP * if (share > 1f) (1f + share) / 2 else share
+
         /** The text sizes to try, from [text] down to [least], each a [STEP] of [text] smaller. */
         fun sizes(text: Float, least: Float): List<Float> =
             generateSequence(0) { it + 1 }.map { text * (1 - STEP * it) }.takeWhile { it > least }.toList() + min(text, least)
@@ -233,19 +237,21 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
          * Lays out [count] sections around a hub that has [room] around it, [dp] pixels to the
          * dp, and the hint above the ring at the hand's edge or, in a window too low for that,
          * beside it, level with its top. [measure] gives the width and height all hints' words
-         * need at a text size, no wider than a width, or null where they do not fit. The text
-         * shrinks first, down to [least]; then the ring, down to half; then the words take more
-         * lines; at last they are cut.
+         * need at a text size, no wider than a width, or null where they do not fit. The ring is
+         * as large as leaves the hint its room, up to [most] times its usual size. Where the
+         * usual size leaves too little, the text shrinks first, down to [least]; then the ring,
+         * down to half; then the words take more lines; at last they are cut.
          */
         fun of(
-            count: Int, left: Boolean, room: RingBox, dp: Float, text: Float, least: Float,
+            count: Int, left: Boolean, room: RingBox, dp: Float, text: Float, least: Float, most: Float = 1f,
             measure: (size: Float, max: Float, words: RingWords) -> Pair<Float, Float>?
         ): RingPlan {
             val sides = (HINT_ICON_DP + HINT_END_DP) * dp
             val seen = HashMap<Triple<Float, Float, RingWords>, Pair<Float, Float>?>()
             val reach = if (left) -room.left else room.right
             val edge = minOf(EDGE_DP * dp, if (left) room.right else -room.left, room.bottom).coerceAtLeast(0f)
-            fun shape(step: Int) = (1 - STEP * step).let { RingShape(count, left, INNER_DP * dp * it, OUTER_DP * dp * it, edge, LIT_DP * dp) }
+            fun shape(share: Float) = max(1f, share).let { RingShape(count, left, inner(share) * dp, OUTER_DP * dp * share, edge, LIT_DP * dp * it, it) }
+            fun fits(shape: RingShape) = shape.outer + shape.grow <= min(-room.top, reach)
             fun place(above: Boolean, box: RingBox) = RingHintPlace(above, box, room, CLEAR_DP * dp)
 
             /** The words' width and the hint's height with them at [size], the hint no wider than [wide]; null where they do not fit. */
@@ -256,9 +262,9 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
                 return w to max(HINT_DP * dp, h + HINT_PAD_DP * dp)
             }
 
-            fun plan(shape: RingShape, words: RingWords): RingPlan? {
-                val out = shape.outer + GAP_DP * dp
-                for (size in sizes(text, least)) {
+            fun plan(shape: RingShape, words: RingWords, sizes: List<Float>): RingPlan? {
+                val out = shape.outer + GAP_DP * dp * shape.scale
+                for (size in sizes) {
                     if (out + HINT_DP * dp <= -room.top) hint(size, room.width, words)?.let { (w, h) ->
                         if (out + h <= -room.top) {
                             val x = if (left) room.right - w - sides else room.left
@@ -275,10 +281,13 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
                 return null
             }
 
-            val steps = (0..RING_STEPS).filter { it == RING_STEPS || shape(it).run { outer + grow } <= min(-room.top, reach) }
-            for (words in listOf(RingWords.WHOLE, RingWords.MORE_LINES)) for (step in steps) plan(shape(step), words)?.let { return it }
+            val sizes = sizes(text, least)
+            val larger = generateSequence(0) { it + 1 }.map { most - STEP * it }.takeWhile { it > 1f }.map(::shape).filter(::fits)
+            for (shape in larger) plan(shape, RingWords.WHOLE, sizes.take(1))?.let { return it }
+            val shapes = (0..RING_STEPS).map { shape(1 - STEP * it) }.filterIndexed { i, shape -> i == RING_STEPS || fits(shape) }
+            for (words in listOf(RingWords.WHOLE, RingWords.MORE_LINES)) for (shape in shapes) plan(shape, words, sizes)?.let { return it }
             // Nowhere clear of the ring: as high as the window lets it.
-            val shape = shape(steps.last())
+            val shape = shapes.last()
             val size = min(text, least)
             val (w, h) = hint(size, room.width, RingWords.CUT) ?: (max(0f, room.width - sides) to HINT_DP * dp)
             val x = if (left) room.right - w - sides else room.left

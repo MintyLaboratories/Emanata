@@ -45,6 +45,7 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.CompactedPage
 import minty.emanata.testing.CoverLooks
 import minty.emanata.testing.idleUntil
 import org.junit.After
@@ -80,6 +81,9 @@ class ViewerActivityAiSuggestTest {
 
     @get:Rule
     val downloads = OfflineDownloads()
+
+    @get:Rule
+    internal val compacted = CompactedPage()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var prefs: Prefs
@@ -250,6 +254,13 @@ class ViewerActivityAiSuggestTest {
     }
 
     @Test
+    fun aCompactedBookIsOfferedTheCleanupItsJpegsWere() {
+        fun pages(name: String, page: ByteArray) = Fixtures.zip(File(folder, name), *Array(6) { Fixtures.entry("p%02d.jxl".format(it), page) })
+        assertNull("no JPEG inside", said(open(pages("Sample v01.cbz", compacted.without)).get()))
+        assertEquals(asked, said(open(pages("Sample v02.cbz", compacted.jxl)).get()))
+    }
+
+    @Test
     fun thePagesInTheMiddleDecideNotTheCover() {
         val low = jpeg(75)
         val fine = jpeg(95)
@@ -285,7 +296,7 @@ class ViewerActivityAiSuggestTest {
         quiet("AI off") { }
         prefs.aiEnabled = true
         // The chain it runs cleans up already.
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id)
         quiet("cleaned up") { }
         prefs.setAiModel(AiStep.ARTIFACTS, null)
         assertEquals("said without any of these", asked, said(open(book(dir = tmp.newFolder("plain"))).get()))
@@ -466,7 +477,7 @@ class ViewerActivityAiSuggestTest {
 
     @Test
     fun aDirectionFoundLateLeavesTheChainThatCleansUp() {
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id, ChainKind.OTHER)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id, ChainKind.OTHER)
         openFoundLate { c ->
             assertEquals(ChainKind.MANGA, c.get().aiKindRun())
             assertEquals(askedManga, said(c.get()))
@@ -475,7 +486,7 @@ class ViewerActivityAiSuggestTest {
 
     @Test
     fun aDirectionFoundLateMovesToAChainThatCleansUp() {
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id, ChainKind.MANGA)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id, ChainKind.MANGA)
         openFoundLate(::turnAPage) { c ->
             assertEquals(ChainKind.OTHER, c.get().aiKindRun())
             assertNull(said(c.get()))
@@ -525,7 +536,7 @@ class ViewerActivityAiSuggestTest {
         prefs.aiSuggest = AiSuggest.ASK
         goes("AI off") { prefs.aiEnabled = false }
         prefs.aiEnabled = true
-        goes("cleaned up") { prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id) }
+        goes("cleaned up") { prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id) }
         prefs.setAiModel(AiStep.ARTIFACTS, null)
         goes("another cleanup") { prefs.readingDir = "rtl" }
     }

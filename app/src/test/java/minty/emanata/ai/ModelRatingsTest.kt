@@ -58,11 +58,10 @@ class ModelRatingsTest {
 
     @Test
     fun speedMatchesTheByEyeColumn() {
-        // The by-eye Speed column, set with Anime4K in the table: Anime4K 5, waifu2x 4, OpenComic 3, LSDIR and Real-ESRGAN 1.
+        // The by-eye Speed column, set with Anime4K in the table: Anime4K 5, waifu2x 4, LSDIR and Real-ESRGAN 1. OpenComic 2x had 3, before its time while reading was known.
         val column = mapOf(
             "anime4k-a-ul" to 10, "anime4k-b-ul" to 10, "anime4k-c-ul" to 10, "anime4k-upscale-ul" to 10, "anime4k-upscale-denoise-ul" to 10,
             "waifu2x-upconv7-2x" to 8, "waifu2x-upconv7-2x-denoise0" to 8, "waifu2x-upconv7-2x-denoise3" to 8,
-            "opencomic-ai-upscale-2x-compact-v2" to 6,
             "4x-lsdir-compact-c3" to 2, "realesr-animevideov3-x2" to 2, "realesr-animevideov3-x4" to 2
         )
         for ((id, halves) in column) assertEquals(id, halves, ModelRatings.speed(Models.byId(id)!!.pageMs))

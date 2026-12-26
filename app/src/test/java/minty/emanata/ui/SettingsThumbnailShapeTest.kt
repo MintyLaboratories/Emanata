@@ -38,16 +38,16 @@ class SettingsThumbnailShapeTest {
     }
 
     @Test
-    fun itOffersFiveNamedShapes() {
+    fun itOffersFourNamedShapes() {
         val shape = setting()
         assertEquals("Thumbnail shape", shape.title.toString())
-        assertEquals(listOf("2:3 (standard)", "5:7 (manga)", "3:4 (digital)", "1:1 (square)", "Auto"), shape.entries.map { it.toString() })
+        assertEquals(listOf("2:3 (standard)", "5:7 (manga)", "3:4 (digital)", "1:1 (square)"), shape.entries.map { it.toString() })
         assertEquals("2:3 (standard)", shape.summary.toString())
         for (s in CoverShape.entries) {
             shape.value = s.key
             assertEquals(s, Prefs(context).coverShape)
         }
-        assertEquals("Auto", shape.summary.toString())
+        assertEquals("1:1 (square)", shape.summary.toString())
     }
 
     @Test

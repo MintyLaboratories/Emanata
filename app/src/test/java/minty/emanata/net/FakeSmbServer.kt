@@ -24,7 +24,8 @@ import kotlin.concurrent.thread
  * file open "not found" without them. It negotiates with [securityMode] (1 signing enabled, 3 required), yet
  * nothing is signed or checked: it tells how a client gets through sign-in, not whether
  * its keys are right. With [canEncrypt] it offers to encrypt over SMB 3.0.2, but reads nothing
- * encrypted: it drops the connection at the first such request. [events] lists what happened, in order. [hangUp] ends connections as a
+ * encrypted: it drops the connection at the first such request. With [canLease] a client asking to keep folders
+ * open under a lease may, over SMB 3. [events] lists what happened, in order. [hangUp] ends connections as a
  * server going away does behind a link that hides it.
  */
 internal class FakeSmbServer(
@@ -34,7 +35,8 @@ internal class FakeSmbServer(
     private val trees: (String) -> Boolean = { true },
     private val securityMode: Int = 1,
     private val files: FakeSmbFiles? = null,
-    private val canEncrypt: Boolean = false
+    private val canEncrypt: Boolean = false,
+    private val canLease: Boolean = false
 ) : AutoCloseable {
 
     /** How a session setup ends: [status] (0 success, [DROP] to close the connection), with [flags] (1 guest, 2 anonymous) on success. */
@@ -177,13 +179,14 @@ internal class FakeSmbServer(
         val offered = List(count) { r.getShort(100 + 2 * it).toInt() and 0xFFFF }
         val dialect = dialects.firstOrNull { it in offered }
         events += "negotiate ${offered.joinToString(",") { hex(it) }} -> ${dialect?.let(::hex) ?: "none"}"
-        encrypts += r.getInt(64 + 8) and CAP_ENCRYPTION != 0
+        val asked = r.getInt(64 + 8)
+        encrypts += asked and CAP_ENCRYPTION != 0
         dialect ?: return error(STATUS_NOT_SUPPORTED, NEGOTIATE, messageId, 0)
         val smb311 = dialect == 0x0311
         return packet(0, NEGOTIATE, messageId, 0) {
             putShort(65).putShort(securityMode).putShort(dialect).putShort(if (smb311) 1 else 0)
             put(ByteArray(16) { 7 }) // ServerGuid
-            putInt(if (canEncrypt) CAP_ENCRYPTION else 0) // Capabilities
+            putInt((if (canEncrypt) CAP_ENCRYPTION else 0) or (if (canLease) asked and CAP_DIRECTORY_LEASING else 0)) // Capabilities
             putInt(1 shl 20).putInt(1 shl 20).putInt(1 shl 20)
             putLong(0).putLong(0)
             putShort(128).putShort(0) // no security buffer: NTLM is chosen
@@ -320,6 +323,7 @@ internal class FakeSmbServer(
         private const val STATUS_USER_SESSION_DELETED = 0xC0000203L
         private const val STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034L
 
+        private const val CAP_DIRECTORY_LEASING = 0x20
         private const val CAP_ENCRYPTION = 0x40
 
         /** What an encrypted request starts with, instead of 0xFE. */

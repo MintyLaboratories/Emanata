@@ -291,6 +291,10 @@ object Remotes {
         return clock() - at < QUIET_MS
     }
 
+    /** True while share [id] is known to fail: it counts as [unreachable], or turned the app down or could not be reached and did not answer since, nor was told to [retry]. */
+    @Synchronized
+    fun failed(id: String): Boolean = unreachable(id) || id in failedAt || id in refused || share(id)?.let { it.passwordLost || it.addressLost } == true
+
     /** Lets the next call to share [id] try the network again at once, signing in again after a refusal. */
     @Synchronized
     fun retry(id: String) {
@@ -325,21 +329,23 @@ object Remotes {
      * The entries of the folder at [path], their stats remembered; names no file can
      * have (empty, `.`, `..`, or holding `/`, `\` or NUL) are left out. Throws when
      * the share fails, or gives nothing of a folder it can't list whole. [unread] hears the names left out,
-     * and those of entries the server tells nothing of, the folder's own for one without a name and for a
+     * and those of entries the server tells nothing of, or the folder's own ([itself]) for one without a name and for a
      * folder that did not come whole: with any, the listing does not tell what is gone ([listedAt]). Of a
-     * folder that did not come whole, what was listed before is kept beside what came ([cachedList]).
+     * folder that did not come whole, what was listed before is kept beside what came ([cachedList]). When [eager], asked even while
+     * the share counts as unreachable.
      */
-    fun list(path: String, unread: ((name: String) -> Unit)? = null): List<RemoteFile> {
+    fun list(path: String, eager: Boolean = false, unread: ((name: String, itself: Boolean) -> Unit)? = null): List<RemoteFile> {
         val base = path.trimEnd('/')
         var whole = true
         var cut = false
         val leftOut = { name: String ->
             whole = false
             if (name == RemoteFs.ITSELF) cut = true
-            unread?.invoke(if (name.isEmpty() || name == RemoteFs.ITSELF) shownName(base) else name)
+            val itself = name.isEmpty() || name == RemoteFs.ITSELF
+            unread?.invoke(if (itself) shownName(base) else name, itself)
             Unit
         }
-        val all = Timing.span("share list") { call(path) { fs -> asked { fs.list(relOf(path), leftOut) } } }
+        val all = Timing.span("share list") { call(path, eager) { fs -> asked { fs.list(relOf(path), leftOut) } } }
         if (cut && all.isEmpty()) throw RemoteException(RemoteException.Reason.UNREACHABLE, "Not listed: $path", oneFile = true)
         val (found, unnamed) = all.partition { isName(it.name) }
         for (e in unnamed) if (e.name != "." && e.name != "..") leftOut(e.name)
@@ -600,7 +606,7 @@ object Remotes {
     private fun heard(id: String, by: Asker?, input: RemoteInput): RemoteInput = Measured(id, input).let { if (by == null) it else Asked(by, it) }
 
     /** False when the file at [path] can be read only front to back ([RemoteFs.seekable]). */
-    fun seekable(path: String): Boolean = call(path) { it.seekable(relOf(path)) }
+    fun seekable(path: String): Boolean = call(path, asks = false) { it.seekable(relOf(path)) }
 
     /** Opens the file at [path] as a stream from its start, each read asking for what it asks; for a few bytes. One whose length is not told comes as [stream]. */
     fun inputStream(path: String): InputStream = try {
@@ -767,9 +773,10 @@ object Remotes {
 
     /**
      * Runs [block] on [path]'s share; when [eager], even while it counts as unreachable, its own memory
-     * of failing too. Failing [aside], the share does not count as unreachable for it.
+     * of failing too. Failing [aside], the share does not count as unreachable for it. Without [asks],
+     * [block] may tell without asking the share: its end is no answer of it.
      */
-    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, block: (RemoteFs) -> T): T {
+    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, asks: Boolean = true, block: (RemoteFs) -> T): T {
         val id = idOf(path) ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
         synchronized(this) { refused[id] }?.let { throw RemoteException(it.reason, it.message, it, lasting = true) }
         // A password that could not be opened is never tried: signing in with a wrong one could lock the account.
@@ -782,7 +789,7 @@ object Remotes {
         val fs = fsOf(id)
         if (eager) fs.retry()
         return try {
-            block(fs)
+            block(fs).also { if (asks) answered(id) }
         } catch (e: RemoteException) {
             synchronized(this) {
                 if (e.lasting) refused[id] = e
@@ -790,6 +797,12 @@ object Remotes {
             }
             throw e
         }
+    }
+
+    /** Forgets that share [id] failed, once it no longer counts as unreachable for it: an answer to a call made before does not end that. */
+    @Synchronized
+    private fun answered(id: String) {
+        if (failedAt[id]?.let { clock() - it >= QUIET_MS } == true) failedAt.remove(id)
     }
 
     /**

@@ -32,6 +32,9 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         /** An operation before its delete, which was to copy, move or convert it, did not finish. */
         KEPT,
 
+        /** An operation before its delete, which was to convert it, had nothing to do. */
+        NEEDLESS,
+
         /** A write into it stopped midway, and it could not be put back as it was yet. */
         UNRESTORED,
 

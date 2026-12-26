@@ -10,7 +10,7 @@
         android:paddingHorizontal="24dp"
         android:paddingTop="@dimen/space_2">
 
-        <RadioGroup
+        <minty.emanata.ui.RadioRow
             android:id="@+id/layout_group"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -31,20 +31,16 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="@string/layout_list" />
-        </RadioGroup>
+        </minty.emanata.ui.RadioRow>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_3"
-            android:text="@string/grid_size"
+            android:text="@string/grid_columns"
             android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-        <minty.emanata.ui.GridPicker
-            android:id="@+id/grid_size"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_2" />
+        <include layout="@layout/view_columns" />
 
         <TextView
             android:layout_width="match_parent"
@@ -62,7 +58,7 @@
             android:text="@string/detail_display"
             android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-        <RadioGroup
+        <minty.emanata.ui.RadioRow
             android:id="@+id/detail_group"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -91,6 +87,6 @@
                 android:layout_weight="1"
                 android:minHeight="48dp"
                 android:text="@string/detail_dense" />
-        </RadioGroup>
+        </minty.emanata.ui.RadioRow>
     </LinearLayout>
 </ScrollView>

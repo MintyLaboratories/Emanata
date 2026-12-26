@@ -227,6 +227,28 @@ class LiveThemeTest {
         assertEquals(ink.light.getValue(ThemeRole.PRIMARY), color(about.get(), primary))
     }
 
+    /** As with a change of language: neither the wait for hidden screens, nor going back, nor showing one again makes any. */
+    @Test
+    fun noScreenIsMadeAgainWhereAllAreAnyway() {
+        val about = Robolectric.buildActivity(AboutActivity::class.java).setup()
+        val hidden = about.get()
+        about.pause().stop()
+        val settings = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val shown = settings.get()
+        idle()
+        Prefs(context).themePreset = ThemePresets.INK
+        assertTrue(LiveTheme.reload(context, allRemade = true))
+        idle()
+        assertSame(shown, settings.get())
+        settings.pause()
+        about.start().resume()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LiveTheme.hiddenDelayMs + 100))
+        assertSame(hidden, about.get())
+        // One made from now on has the new colors.
+        val ink = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.INK)!!)
+        assertEquals(ink.light.getValue(ThemeRole.PRIMARY), color(Robolectric.buildActivity(AboutActivity::class.java).setup().get(), primary))
+    }
+
     private fun reader(): ViewerActivity {
         val book = Fixtures.zip(File(tmp.newFolder(), "Sample v01.cbz"), *(0 until 4).map { Fixtures.entry("p%02d.png".format(it), TestImages.png(40, 60)) }.toTypedArray())
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)

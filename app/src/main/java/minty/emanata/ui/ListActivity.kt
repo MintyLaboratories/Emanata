@@ -266,30 +266,31 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private lateinit var peek: PeekOverlay
     private lateinit var pinch: PinchPeek
 
-    /** A detached "Recent" row, measured to size grid rows around the real one. */
-    private var headerProbe: View? = null
-
-    /** A detached section header, measured to size grid rows around the real ones. */
-    private var sectionProbe: View? = null
-
-    /** Cells in each Favorites section shown, 0 for a collapsed one; empty when not grouped. */
-    private var sectionItems: List<Int> = emptyList()
-
     /** The tab and view the list is laid out for ([applyView]); null before the first layout. */
     private var shownTab: Int? = null
     private var shownView: TabView? = null
 
     /**
      * Where the list was in the layout it last switched away from ([applyLayoutManager]), to switch back to;
-     * null once the reader scrolls, the items change or another tab or folder shows.
+     * null once the reader scrolls, the items or the rows' look change or another tab or folder shows.
      */
     private var switchBack: Place? = null
 
-    /** The layout a switch between grid and list still scrolls into place ([applyLayoutManager]). */
-    private var placing: LinearLayoutManager? = null
+    /** The row still scrolled into place in rows of another height than it was left in ([scrollToShare]). */
+    private var placing: Place? = null
 
     /** Where the list starts once another tab or folder shows. */
     private val places: ListPlaces by viewModels()
+
+    /** Whether the rows, or their place, changed since the list was laid out last; it is then to be at [held], null where that is not known. */
+    private var unlaid = false
+    private var held: ListPlaces.Place? = null
+
+    /** The look of the rows as laid out last ([lookNow]). */
+    private var laidLook: Any? = null
+
+    /** The text the rows shown were searched by last; null before. */
+    private var foundBy: String? = null
 
     /** A row shown first: its first item, where the row starts ([offset], negative above the list's top) and its height. */
     private data class Place(val position: Int, val offset: Int, val height: Int)
@@ -599,18 +600,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         applyView()
         setUpPeek()
         recycler.setHasFixedSize(false)
+        recycler.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            unlaid = false
+            laidLook = lookNow()
+        }
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 // Scrolled by the reader: switching goes on from where the list is now.
                 if (dy != 0 && placing == null) switchBack = null
             }
         })
-        recycler.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            val widthChanged = right - left != oldRight - oldLeft
-            // The keyboard shrinks the list while searching: cells keep their size.
-            val heightChanged = bottom - top != oldBottom - oldTop && !keyboardVisible()
+        recycler.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
             // Not from inside a layout pass: resizing cells rebinds them.
-            if (widthChanged || heightChanged) recycler.post { updateCellSize() }
+            if (right - left != oldRight - oldLeft) recycler.post { updateCellWidth() }
         }
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -801,6 +803,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     override fun onStop() {
+        if (listing > 0) places.stop(shownList(), placeNow())
         viewRing.close(animate = false)
         adapter.stopped = true
         storageWatcher.stop()
@@ -940,7 +943,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Opens the screen as it was before a recreate, else on the startup tab with
-     * Browse behind it at the folder handed in, or else the startup location.
+     * Browse behind it at the folder handed in, or else the startup location. A tab picked
+     * while it waited for access to storage stays, as does a share browsed.
      */
     private fun startUp() {
         val state = restored
@@ -949,17 +953,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (waited != null) incomingDir = handleIncoming(waited)
         val handedIn = incomingDir
         incomingDir = null
+        // A folder of the device browsed without access may only stand in for the one to open.
+        val browsed = currentDir?.takeIf { it is RemoteFile }
+        val picked = mode != TAB_BROWSE || browsed != null
         val savedDir = state?.getString(STATE_DIR)?.let { Remotes.file(it) }?.takeIf { it.isDirectory }
-        trail = state?.getString(STATE_TRAIL)
+        trail = trail.takeIf { browsed != null } ?: state?.getString(STATE_TRAIL)
         // Selected again once listed.
         state?.getStringArrayList(STATE_SELECTED)?.let { selection.restore(it) }
         val name = state?.getString(STATE_NAME).orEmpty()
         state?.getString(STATE_RENAMING)?.let { fileActions.rename(Remotes.file(it), name) }
         state?.getString(STATE_NEW_IN)?.let { newFolder(Remotes.file(it), name) }
-        val tab = if (handedIn != null) TAB_BROWSE else state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
+        val tab = if (handedIn != null) TAB_BROWSE else if (picked) mode else state?.getInt(STATE_MODE, TAB_BROWSE) ?: startTab ?: tabOf(prefs.startupTab)
         startTab = null
         started = true
-        val dir = handedIn ?: savedDir
+        val dir = handedIn ?: browsed ?: savedDir
         val offers = appStart || state?.getBoolean(STATE_OFFER) == true
         appStart = false
         if (offers && waited == null) offerResume()
@@ -1000,7 +1007,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val there = library.placeIn(last, online = Remotes.isCatalog(last.path))
         val page = if (last.atEnd) 0 else there.page.coerceAtLeast(0)
         if (mode == ResumeMode.YES) {
-            openViewer(file, page)
+            openViewer(file, ViewerActivity.LEFT_PAGE)
             return
         }
         val extra = layoutInflater.inflate(R.layout.dialog_resume, null)
@@ -1008,7 +1015,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         dontAsk.isChecked = offerTicked
         fun answer(resume: Boolean) {
             prefs.startupResume = prefs.startupResume.afterAnswer(resume, dontAsk.isChecked)
-            if (resume) openViewer(file, page)
+            if (resume) openViewer(file, ViewerActivity.LEFT_PAGE)
         }
         extra.findViewById<TextView>(R.id.dialog_message).text = if (there.total > 0) {
             val percent = ((page + 1) * 100f / there.total).toInt().coerceIn(1, 100)
@@ -1228,15 +1235,21 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun applyView() {
         val v = view
         val tabChanged = shownTab != mode
+        val at = if (tabChanged || listing == 0) null else rowNow()
+        val layout = recycler.layoutManager
+        val options = rowOptions()
+        // A place kept for switching back is in rows of the look before.
+        if (shownView?.copy(grid = v.grid) != v || adapter.options != options) switchBack = null
         adapter.grid = v.grid
-        adapter.options = rowOptions()
+        adapter.options = options
         applyLayoutManager()
-        updateCellSize()
+        updateCellWidth()
         updateFab()
         // A new tab has other menu items; a new view only other view items, changed in place to keep a search open.
         if (tabChanged) invalidateOptionsMenu() else if (shownView?.grid != v.grid) menu?.let { updateViewItems(it) }
         shownTab = mode
         shownView = v
+        if (at != null && recycler.layoutManager === layout) follow(at)
     }
 
     private fun listingNow() = Listing(mode, prefs.showHidden, mode == TAB_BROWSE && prefs.shortenPrefixes)
@@ -1434,7 +1447,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (prefix != null && kind == null) {
                 val found = withContext(AppDispatchers.io) {
                     val time = dir.lastModified()
-                    FavoriteClassifier.classify(dir, isRoot = atRoot).also { folderKinds.put(dir.absolutePath, time to it) }
+                    // On a share by the listings its subfolders' counts go by ([refreshSubfolders]).
+                    FavoriteClassifier.classify(dir, isRoot = atRoot, listed = 2).also { folderKinds.put(dir.absolutePath, time to it) }
                 }
                 if (found == FavoriteKind.SET) {
                     setPrefix = prefix
@@ -1576,7 +1590,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun switchingTo(tab: Int, dir: File? = null) {
         val switched = mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)
         // The first list shown is at the place given back to it, if any.
-        if (switched && listing > 0) places.switch(currentDir?.absolutePath?.takeIf { mode == TAB_BROWSE }, dir?.absolutePath, placeNow())
+        if (switched && listing > 0) places.switch(shownList(), ListPlaces.Shown(tab, dir?.absolutePath), placeNow())
         searchedAt?.let { (searched, folder) ->
             if (searched != tab || (folder != null && folder != dir?.absolutePath)) closeSearch()
             else searchedAt = searchPlace(tab, dir?.absolutePath)
@@ -1911,7 +1925,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         allEntries.clear()
         allEntries.addAll(list)
         applyFilterAndSort()
-        places.take()?.let(::scrollToPlace)
+        val start = places.take()
+        if (start != null) scrollToPlace(start)
+        // Made anew, the screen gives the list its position back, and a grid its own place in rows of another height; the items may have moved since.
+        else if (listing == 1) places.back(shownList())?.let { follow(it, resizes = recycler.layoutManager !is GridLayoutManager) }
         if (query.isNotBlank()) scheduleDeepSearch()
         updateClearItems()
         checkPresence()
@@ -2006,6 +2023,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * the values the list was last sorted by, so values found since fill in without moving rows.
      */
     private fun applyFilterAndSort(resort: Boolean = true) {
+        val at = rowNow()
+        val before = sortedWith
         val match = NameMatch.Query(query).takeIf { query.isNotBlank() }
         val ranks = HashMap<String, Int>()
         val searched = if (match == null) allEntries else (deepResults ?: allEntries).filter { e ->
@@ -2037,13 +2056,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
         if (groups != null) {
-            sectionItems = groups.map { if (it.kind in collapsed) 0 else it.entries.size }
             adapter.submit(FavoriteSections.rows(groups, collapsed) { sectionTitle(it) })
         } else {
-            sectionItems = emptyList()
             adapter.submit(shown)
         }
         updateRecentHeader()
+        val reordered = before != null && (before.sort != sort || before.filter != filter)
+        val searchedAnew = searchToReopen == null && foundBy != null && foundBy != query
+        // A search about to open again finds what it found before.
+        if (searchToReopen == null) foundBy = query
+        if (listing > 0 && !places.waits) {
+            held = null
+            if (reordered || searchedAnew) scrollToPlace(ListPlaces.TOP) else if (at != null) follow(at)
+            unlaid = unlaid || recycler.hasPendingAdapterUpdates()
+        }
         updateEmptyState()
         if (selecting || selection.active) updateSelection() else updateFab()
     }
@@ -2195,8 +2221,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             )
         }
         if (atTop && dir != null) recycler.scrollToPosition(0)
-        // Grid rows share the height the header and section headers leave, or keep clear of the floating button below them.
-        if (view.grid && (view.rows > 0 || Compact.of(resources))) updateCellSize()
     }
 
     private fun updateEmptyState() {
@@ -2248,24 +2272,62 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         loadDirectory(dir)
     }
 
-    /** Where the list is; null when it shows what a search found, or nothing. */
-    private fun placeNow(): ListPlaces.Place? {
-        if (query.isNotBlank()) return null
+    /** The list shown, or about to be. */
+    private fun shownList() = ListPlaces.Shown(mode, currentDir?.absolutePath?.takeIf { mode == TAB_BROWSE })
+
+    /** Where the list is, to come back to; null at its top, when it shows what a search found, or nothing. */
+    private fun placeNow(): ListPlaces.Place? = if (query.isNotBlank()) null else rowNow()?.takeUnless { it.isTop }
+
+    /** The row the list shows first, or will once laid out; null when it shows none, or that is not known. */
+    private fun rowNow(): ListPlaces.Place? {
+        if (unlaid) return held
         val row = (recycler.layoutManager as? LinearLayoutManager)?.let { placeOf(it) } ?: return null
-        return ListPlaces.Place(adapter.entryAt(row.position)?.path, row.position, row.offset)
+        fun key(position: Int) = adapter.entryAt(position)?.let(RowChanges::keyOf)
+        return ListPlaces.Place(key(row.position), key(row.position + 1), row.position, row.offset, orderNow(), row.height, laidLook)
+    }
+
+    /** What the heights of the rows go by, as they are to be laid out. */
+    private fun lookNow(): Any =
+        listOf(shownView, adapter.options, (recycler.layoutManager as? GridLayoutManager)?.spanCount, resources.configuration.screenWidthDp)
+
+    /** What the rows shown are ordered and filtered by. */
+    private fun orderNow() = sortedWith?.let { it.sort to it.filter }
+
+    /** Where [place] is among the rows shown now; the top when they were ordered or filtered anew since. */
+    private fun placedNow(place: ListPlaces.Place): ListPlaces.Place = when {
+        place.isTop -> place
+        place.order != orderNow() -> ListPlaces.TOP
+        else -> place.copy(position = place.positionNow(adapter.itemOffset, adapter::isFullWidth, adapter::positionOfKey).coerceIn(0, maxOf(0, adapter.itemCount - 1)))
     }
 
     /** Starts the list at [place]: at its item wherever that is now, else at the same position. */
     private fun scrollToPlace(place: ListPlaces.Place) {
         // The place a new layout was to keep is of the list before.
         placing = null
-        val position = place.path?.let(adapter::positionOf)?.takeIf { it >= 0 } ?: place.position.coerceAtMost(adapter.itemCount - 1)
-        if (position >= 0) (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, place.offset)
+        val now = placedNow(place)
+        held = now
+        unlaid = true
+        val lm = recycler.layoutManager as? LinearLayoutManager
+        if (adapter.itemCount == 0 || lm == null) return
+        if (resized(now)) scrollToShare(lm, Place(now.position, now.offset, now.height)) else lm.scrollToPositionWithOffset(now.position, now.offset)
+    }
+
+    /** True when [place] is partly into a row of a height rows no longer have. */
+    private fun resized(place: ListPlaces.Place) = place.offset < 0 && place.look != lookNow()
+
+    /** Keeps the list at [place], where it was before its rows changed, or with [resizes] their look: by itself it keeps the position and offset alone. */
+    private fun follow(place: ListPlaces.Place, resizes: Boolean = true) {
+        val now = placedNow(place)
+        if (now.position != place.position || resizes && resized(now)) scrollToPlace(place) else held = now
     }
 
     private fun scrollToHighlight(path: String) {
         val position = adapter.positionOf(path)
-        if (position >= 0) recycler.scrollToPosition(position)
+        if (position < 0) return
+        placing = null
+        held = null
+        unlaid = true
+        recycler.scrollToPosition(position)
     }
 
     private fun showProgress(visible: Boolean) {
@@ -2275,13 +2337,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ actions
 
-    /** Opens [entry]: a folder is browsed, a book read where the reader picks up ([ResumeMode]), a bookmark at its page. */
+    /** Opens [entry]: a folder is browsed, a book read where the reader picks up ([ResumeMode]), a bookmark at its page; one the app has no access to asks for it. */
     private fun openEntry(entry: BookEntry) {
         val presence = if (mode == TAB_BROWSE) entry.presence else presenceNow(entry)
         when {
             mode != TAB_BROWSE && presence == Presence.MISSING -> showMissing(entry)
             // Storage not mounted: nothing to try.
-            mode != TAB_BROWSE && presence == Presence.UNREACHABLE && !Remotes.isRemote(entry.path) -> toast(R.string.share_unreachable)
+            mode != TAB_BROWSE && presence == Presence.UNREACHABLE && !Remotes.isRemote(entry.path) ->
+                if (hasStorageAccess() || StorageRoots.unmounted(this, entry.path)) toast(R.string.share_unreachable) else requestStorageAccess()
             entry.isDir -> loadDirectory(entry.file)
             mode == TAB_HISTORY -> {
                 // The reader decides where to start (ResumeMode.start).
@@ -2607,9 +2670,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         updateFab()
     }
 
-    /** Writes a grid size or list density stepped by the ring. */
+    /** Writes the grid columns or list density stepped by the ring. */
     private fun setView(tab: String, v: TabView) {
-        if (v.grid) prefs.setGridSize(tab, v.columns, v.rows) else prefs.setDensity(tab, v.density)
+        if (v.grid) prefs.setGridColumns(tab, v.columns) else prefs.setDensity(tab, v.density)
     }
 
     /** A long press on the ring's Sort opens the whole Sort popup instead. */
@@ -3410,16 +3473,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             next.scrollToPositionWithOffset(target.position, target.offset)
             return
         }
-        // Rows differ in height between grid and list: the same share of the row stays above the top, never all of it.
-        next.scrollToPositionWithOffset(target.position, 0)
-        placing = next
+        scrollToShare(next, target)
+    }
+
+    /** Starts [lm]'s list at [place], left in rows of another height: the same share of its row stays above the top, never all of it. */
+    private fun scrollToShare(lm: LinearLayoutManager, place: Place) {
+        lm.scrollToPositionWithOffset(place.position, 0)
+        placing = place
         recycler.doOnPreDraw {
-            if (placing !== next) return@doOnPreDraw
-            val v = next.findViewByPosition(target.position)
-            if (recycler.layoutManager === next && v != null) {
-                val height = outerHeight(next, v)
-                val offset = (target.offset.toLong() * height / target.height).toInt().coerceAtLeast(1 - height)
-                recycler.scrollBy(0, outerTop(next, v) - offset)
+            if (placing !== place) return@doOnPreDraw
+            val v = lm.findViewByPosition(place.position)
+            if (recycler.layoutManager === lm && v != null) {
+                val height = outerHeight(lm, v)
+                val offset = (place.offset.toLong() * height / place.height).toInt().coerceAtLeast(1 - height)
+                recycler.scrollBy(0, outerTop(lm, v) - offset)
             }
             placing = null
         }
@@ -3447,74 +3514,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return GridSizing.columns(view.columns, widthDp, if (upright && Compact.of(resources)) Compact.textScale(resources) else 1f)
     }
 
-    private fun keyboardVisible(): Boolean =
-        ViewCompat.getRootWindowInsets(recycler)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-
-    /** Sizes grid cells: one column's width, and a height that fits the chosen rows on screen. */
-    private fun updateCellSize() {
-        val view = view
-        if (!view.grid) {
-            adapter.setCellSize(0, 0)
-            return
-        }
+    /** Tells the grid how wide its cells are; their height follows from it. */
+    private fun updateCellWidth() {
         val inner = recycler.width - recycler.paddingLeft - recycler.paddingRight
-        val width = inner.coerceAtLeast(0) / columnCount()
-        val rows = view.rows
-        if (rows == 0 && Compact.of(resources)) {
-            // The keyboard lifts the button while searching: cells keep their size.
-            if (keyboardVisible() && adapter.cellWidth == width) return
-            adapter.setCellSize(width, clearCellHeight(inner, width))
-            return
-        }
-        val header = if (rows > 0) headerHeight(inner) + sectionHeadersHeight(inner, rows) else 0
-        val available = GridSizing.rowSpace(recycler.height, recycler.paddingTop, recycler.paddingBottom, header)
-        val minPx = (MIN_CELL_DP * resources.displayMetrics.density).toInt()
-        adapter.setCellSize(width, GridSizing.cellHeight(available, rows, minPx))
-    }
-
-    /** The height at which cells [width] px wide keep their text out from under the floating button before any scrolling; 0 for their own. */
-    private fun clearCellHeight(inner: Int, width: Int): Int {
-        if (fab.visibility != View.VISIBLE || fab.height == 0 || recycler.height == 0 || width <= 0) return 0
-        val gap = resources.getDimensionPixelSize(R.dimen.space_1)
-        val from = fab.top - recycler.top - gap
-        val (natural, text) = adapter.naturalCell(recycler, width)
-        val header = headerHeight(inner)
-        val section = sectionHeadersHeight(inner, 1)
-        return GridSizing.clearHeight(natural, text, from, from + fab.height + 2 * gap) { row ->
-            recycler.paddingTop + header + section * GridSizing.headersWithin(row + 1, sectionItems, columnCount())
-        }
-    }
-
-    /** Height of the "Recent" row with its margins at list width [width], measured from its layout; 0 without one. */
-    private fun headerHeight(width: Int): Int {
-        val h = adapter.header ?: return 0
-        if (width <= 0) return 0
-        val view = headerProbe ?: layoutInflater.inflate(R.layout.item_book_header, recycler, false).also { headerProbe = it }
-        view.findViewById<TextView>(R.id.title).text = h.title
-        view.findViewById<TextView>(R.id.subtitle).apply {
-            text = h.subtitle
-            visibility = if (h.subtitle.isEmpty()) View.GONE else View.VISIBLE
-        }
-        return measuredHeight(view, width)
-    }
-
-    /** Height of the section headers shown with the first [rows] grid rows at list width [width]. */
-    private fun sectionHeadersHeight(width: Int, rows: Int): Int {
-        val count = GridSizing.headersWithin(rows, sectionItems, columnCount())
-        if (count == 0 || width <= 0) return 0
-        val view = sectionProbe ?: layoutInflater.inflate(R.layout.item_section, recycler, false).also { sectionProbe = it }
-        view.findViewById<TextView>(R.id.title).text = sectionTitle(FavoriteKind.LIBRARY)
-        return count * measuredHeight(view, width)
-    }
-
-    /** Height of [view] with its margins at width [width]. */
-    private fun measuredHeight(view: View, width: Int): Int {
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        val margins = view.layoutParams as? ViewGroup.MarginLayoutParams
-        return view.measuredHeight + (margins?.topMargin ?: 0) + (margins?.bottomMargin ?: 0)
+        adapter.cellWidth = if (view.grid) inner.coerceAtLeast(0) / columnCount() else 0
     }
 
     /** Adds folder [path] to the favorites, or removes it, and says which. */
@@ -3695,7 +3698,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             } catch (e: IOException) {
                 return@launch toast(failureText(dir, e))
             }
-            if (target == null) toast(R.string.continue_none) else openViewer(target.first, target.second)
+            if (target == null) toast(R.string.continue_none) else openViewer(target, ViewerActivity.LEFT_PAGE)
         }
     }
 
@@ -3704,12 +3707,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (dir is RemoteFile) dir.entries() else dir.listFiles()?.toList() ?: throw IOException("Cannot list $dir")
 
     /**
-     * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
+     * What to read next in [dir], from where it was left ([ViewerActivity.LEFT_PAGE]): the most
      * recently read book if it is unfinished, else the first unread book after it, else the
      * first unread book. One left on its last page is passed over, though marked unread since;
      * a dropped book counts as read. Throws when [dir] cannot be listed.
      */
-    private fun pickContinue(dir: File): Pair<File, Int>? {
+    private fun pickContinue(dir: File): File? {
         val books = itemsIn(dir)
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
@@ -3719,16 +3722,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
         fun isRead(f: File) = ids[f]?.let { it in done } == true
-        fun pageOf(f: File) = ids[f]?.let { history[it] }?.let { if (it.atEnd) 0 else library.placeIn(it, online = Remotes.isCatalog(f.path)).page } ?: 0
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
             // Left on its first page too, as one just rolled on to.
-            if (!isRead(last) && !history.getValue(ids.getValue(last)!!).atEnd) return last to pageOf(last)
-            books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }
-                ?.let { return it to pageOf(it) }
+            if (!isRead(last) && !history.getValue(ids.getValue(last)!!).atEnd) return last
+            books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }?.let { return it }
         }
-        return books.firstOrNull { !isRead(it) }?.let { it to pageOf(it) }
+        return books.firstOrNull { !isRead(it) }
     }
 
     /** Marks the books directly in [dir] read or unread once confirmed; either replaces their read marks. */
@@ -4231,11 +4232,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return super.onPrepareOptionsMenu(menu)
     }
 
-    /** The menu's grid/list item, and Grid dimensions or List density, as the tab's view is. */
+    /** The menu's grid/list item, and Grid columns or List density, as the tab's view is. */
     private fun updateViewItems(menu: Menu) {
         val grid = view.grid
         menu.findItem(R.id.menu_grid)?.title = getString(if (grid) R.string.menu_list_view else R.string.menu_grid)
-        menu.findItem(R.id.menu_grid_size)?.isVisible = grid
+        menu.findItem(R.id.menu_grid_columns)?.isVisible = grid
         menu.findItem(R.id.menu_density)?.isVisible = !grid
     }
 
@@ -4276,7 +4277,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_sort, R.id.menu_bar_sort -> showSortDialog()
             R.id.menu_filter, R.id.menu_bar_filter -> TabDialogFragment.show(this, TabDialogFragment.Kind.FILTER, tabName())
             R.id.menu_bar_sort_filter -> TabDialogFragment.show(this, TabDialogFragment.Kind.SORT_FILTER, tabName())
-            R.id.menu_grid_size -> TabViewDialogs.showGridSize(this, prefs, tabName(), ::showCurrentView)
+            R.id.menu_grid_columns -> TabViewDialogs.showColumns(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_density -> TabViewDialogs.showDensity(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_detail -> TabViewDialogs.showDetail(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_show_hidden -> {
@@ -4643,8 +4644,5 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** Normalized names kept for searching before the cache starts over. */
         private const val MATCH_NAMES_KEPT = 50_000
-
-        /** Room for the name and details below a cover that is still recognizable. */
-        private const val MIN_CELL_DP = 120
     }
 }

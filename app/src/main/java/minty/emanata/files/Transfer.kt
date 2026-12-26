@@ -13,7 +13,7 @@ import java.util.concurrent.CancellationException
  * Copies and moves files and folders, within a [FileSpace] or between two. Nothing
  * half-written is ever left under the final name: a copy is written under a hidden
  * side name in the target folder ([sideName]) and renamed into place once complete,
- * and a failed or canceled one is deleted. Every file copied is checked for its size, and fails when it changed while it was copied ([asksAgain]);
+ * and a failed or canceled one is deleted. Every file copied is checked for its size, and fails when it changed while it was copied ([asksAgain], [checkFolder]);
  * a move that copies (between spaces, or between the device's drives) also reads each
  * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied and is still as it was, so
  * whatever came into a folder or changed meanwhile stays, and the folder with it; a file that changed while it was read fails the
@@ -23,7 +23,7 @@ import java.util.concurrent.CancellationException
  * found to hold its own copy under way fails.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
  * even around the folder itself. A folder holding anything its share lists without telling what it is
- * fails before anything is made. [progress] hears bytes done of the total, reading back
+ * fails before anything is made; a plain copy that replaces nothing goes without what can be named ([Result.missing]). [progress] hears bytes done of the total, reading back
  * included; [alive] going false cancels at the next piece.
  */
 class Transfer(
@@ -45,6 +45,7 @@ class Transfer(
      * there: the files [changed] since they were copied (their names), or, when [undeleted], files as
      * they were copied. [gone] holds the paths it did delete then, a folder's alone for all in it.
      * [copied] holds what was copied by its path at the source, each as it was then; none for a rename.
+     * [missing] names what the copy lacks, as its share did not tell what it is.
      */
     data class Result(
         val path: String,
@@ -52,7 +53,8 @@ class Transfer(
         val changed: List<String> = emptyList(),
         val undeleted: Boolean = false,
         val gone: List<String> = emptyList(),
-        val copied: Map<String, Node> = emptyMap()
+        val copied: Map<String, Node> = emptyMap(),
+        val missing: List<String> = emptyList()
     )
 
     private var done = 0L
@@ -60,6 +62,9 @@ class Transfer(
 
     /** The source's files and folders copied so far, each as it was then, by path, folders before what they hold. */
     private val copied = LinkedHashMap<String, Node>()
+
+    /** The names of what the folders copied so far lack, as the source's share does not tell of it; null where any of that fails the transfer. */
+    private var missing: ArrayList<String>? = null
 
     /** The side name the copy is made under. */
     private var copy = ""
@@ -104,7 +109,9 @@ class Transfer(
             stoppable(true)
         }
 
-        total = bytesOf(from, source, node, whole = true) { path ->
+        // A move deletes the source for its copy, and what is replaced may hold what the copy would lack.
+        if (!move && existing == null) missing = ArrayList()
+        total = bytesOf(from, source, node, list = { inside(from, it) }) { path ->
             checkAlive()
             // Those inside a folder too: known before anything is copied.
             if (path != source) to.checkName(child(target, nameOf(path)))
@@ -116,6 +123,8 @@ class Transfer(
         try {
             copyTree(from, source, node, to, part, verify = move)
             checkAlive()
+            // Nothing else was there to copy.
+            if (firstFile == null) missing?.firstOrNull()?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
         } catch (e: Throwable) {
             discard(to, part)
             throw e
@@ -125,7 +134,7 @@ class Transfer(
             return placingCopy {
                 placed = true
                 commit(to, part, targetDir, name, existing != null, over) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
-                if (move) removeCopied(from, target) else Result(target, copied = copied)
+                if (move) removeCopied(from, target) else Result(target, copied = copied, missing = missing.orEmpty())
             }!!
         } finally {
             if (!placed) discard(to, part)
@@ -308,26 +317,35 @@ class Transfer(
         }
     }
 
+    /** What folder [path] holds; what its share does not tell of is [noted] as [missing], or fails the transfer. */
+    private fun inside(space: FileSpace, path: String, noted: Boolean = false): List<Node> {
+        val lacks = missing ?: return space.listWhole(path)
+        return space.listWhole(path) { name -> if (noted) lacks += name }
+    }
+
     private fun copyTree(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean) {
         checkAlive()
         if (from.isLink(source, node)) return
         if (!node.isDirectory) {
-            copied[source] = copyFile(from, source, node, to, target, verify)
+            copied[source] = copyFile(from, source, node, to, target, verify, alone = copied.isEmpty())
             if (firstFile == null) firstFile = source
             return
         }
         to.mkdir(target)
         copied[source] = node
-        val inside = from.listWhole(source)
+        val inside = inside(from, source, noted = true)
         // It would be copied into itself without end.
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
-        for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        val (folders, files) = inside.sortedBy { it.name }.partition { it.isDirectory }
+        for (c in files) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        if (!verify) checkFolder(from, source, files)
+        for (c in folders) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
         // Last, as each file put into it moves it on.
         if (!Remotes.isRemote(target) && node.modified > 0) to.setModified(target, node.modified)
     }
 
-    /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */
-    private fun copyFile(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean): Node {
+    /** Copies file [source], listed as [node], [alone] or with its folder; [node] with the size read where its listing left that out. */
+    private fun copyFile(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean, alone: Boolean): Node {
         val base = done
         // A copy a move deletes the source for is read back, so never made by a server unseen.
         if (!verify && from.sameAs(to)) {
@@ -340,7 +358,7 @@ class Transfer(
             if (copied) {
                 done = base + node.size.coerceAtLeast(0)
                 checkSize(to, target, node.size, source)
-                checkUnchanged(from, source, node, must = false)
+                if (alone || asksAgain(source, node.size)) checkUnchanged(from, source, node, must = false)
                 return node
             }
         }
@@ -362,7 +380,7 @@ class Transfer(
             throw FileProblem(FileProblem.Kind.NOT_READ, nameOf(source))
         }
         val was = node.copy(size = read.count)
-        checkUnchanged(from, source, was, must = verify)
+        if (verify || alone || asksAgain(source, was.size)) checkUnchanged(from, source, was, must = verify)
         if (verify) {
             val back = checked(to.open(target))
             back.use { it.drain() }
@@ -373,11 +391,11 @@ class Transfer(
 
     /**
      * Fails when file [source] is no longer as it [was]: written over while it was copied, by the
-     * device or by its server, the copy may be part old, part new. Unless it [must] be known, only
-     * looked at where [asksAgain], and one gone or not reached passes.
+     * device or by its server, the copy may be part old, part new. Unless it [must] be known, one gone
+     * or not reached passes, and an online catalog's book is not looked at.
      */
     private fun checkUnchanged(space: FileSpace, source: String, was: Node, must: Boolean) {
-        if (!must && !asksAgain(source, was.size)) return
+        if (!must && Remotes.isCatalog(source)) return
         val now = try {
             space.stat(source)
         } catch (e: IOException) {
@@ -388,12 +406,23 @@ class Transfer(
     }
 
     /**
-     * Whether a plain copy of [source], of [size] bytes, looks at it once more when done: on a
-     * share only at a large file, as a folder of small ones would cost a request each; never at an
-     * online catalog's book.
+     * Whether the plain copy of a folder looks at its file [source], of [size] bytes, once more by itself when
+     * that is done: on a share only at a large one, as small ones would cost a request each ([checkFolder]).
      */
-    private fun asksAgain(source: String, size: Long): Boolean =
-        !Remotes.isRemote(source) || size >= ASK_AGAIN_BYTES && !Remotes.isCatalog(source)
+    private fun asksAgain(source: String, size: Long): Boolean = !Remotes.isRemote(source) || size >= ASK_AGAIN_BYTES
+
+    /** [checkUnchanged] for those of [files], just copied from folder [source], that were not looked at by themselves: one listing tells of them all. */
+    private fun checkFolder(space: FileSpace, source: String, files: List<Node>) {
+        val left = files.mapNotNull { f -> child(source, f.name).let { path -> copied[path]?.takeIf { !asksAgain(path, it.size) } } }
+        if (left.isEmpty()) return
+        checkAlive()
+        val now = try {
+            space.list(source).associateBy { it.name }
+        } catch (e: IOException) {
+            return
+        }
+        left.firstOrNull { was -> now[was.name]?.let { differs(it, was) } == true }?.let { throw FileProblem(FileProblem.Kind.CHANGED, it.name) }
+    }
 
     /** Fails unless the copy at [path] holds [size] bytes, as [source] does. */
     private fun checkSize(space: FileSpace, path: String, size: Long, source: String) {
@@ -431,7 +460,7 @@ class Transfer(
         /** The ending of a book set aside by [ShareUpload], which only the device that set it aside deletes, and of an item whose name changes case. */
         internal const val KEPT = "emanata-kept"
 
-        /** The size a file on a share is looked at again from after a plain copy: books, not their pages. */
+        /** The size a file in a share's folder is looked at again by itself from after a plain copy: books, not their pages. */
         private const val ASK_AGAIN_BYTES = 8L shl 20
 
         /** The bytes read to tell [isMessage]. */
@@ -452,13 +481,15 @@ class Transfer(
         /**
          * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one
          * whose size is not known as [unsized] tells of its path; [each] hears the path of every item copied.
-         * With [whole], fails for a folder that cannot be copied whole ([FileSpace.listWhole]).
+         * [list] gives what a folder holds.
          */
-        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, whole: Boolean = false, each: (String) -> Unit = {}): Long {
+        fun bytesOf(
+            space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, list: (String) -> List<Node> = space::list, each: (String) -> Unit = {}
+        ): Long {
             if (space.isLink(path, node)) return 0
             each(path)
             if (!node.isDirectory) return if (node.size >= 0) node.size else unsized(path)
-            return (if (whole) space.listWhole(path) else space.list(path)).sumOf { bytesOf(space, child(path, it.name), it, unsized, whole, each) }
+            return list(path).sumOf { bytesOf(space, child(path, it.name), it, unsized, list, each) }
         }
 
         /** How old a side name is before [sweep] takes it for left behind: another device may be at work. */

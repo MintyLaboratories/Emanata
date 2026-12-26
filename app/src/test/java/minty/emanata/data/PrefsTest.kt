@@ -107,12 +107,11 @@ class PrefsTest {
     @Test
     fun tabViewsAreBackedUp() {
         val prefs = Prefs(context)
-        prefs.setGridSize(Prefs.TAB_BOOKMARKS, 3, 1)
+        prefs.setGridColumns(Prefs.TAB_BOOKMARKS, 3)
         val saved = prefs.exportAll()
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         prefs.importAll(saved)
         assertEquals(3, prefs.view(Prefs.TAB_BOOKMARKS).columns)
-        assertEquals(1, prefs.view(Prefs.TAB_BOOKMARKS).rows)
     }
 
     @Test
@@ -149,6 +148,34 @@ class PrefsTest {
         assertEquals(ReaderLayout.FITS, context.resources.getStringArray(R.array.fit_values).toList())
         val filters = context.resources.getStringArray(R.array.filter_values).toList()
         assertEquals(filters, filters.map(Filters::of))
+    }
+
+    @Test
+    fun theDefaultModeAndDirectionChangeTogether() {
+        val prefs = Prefs(context)
+        fun flow() = listOf(prefs.pageMode, prefs.readingDir, prefs.pagedDir)
+        prefs.readingDir = "rtl"
+        prefs.pageMode = "continuous"
+        assertEquals(listOf("continuous", "ttb", "rtl"), flow())
+        prefs.pageMode = "paged"
+        assertEquals(listOf("paged", "rtl", null), flow())
+        prefs.pageMode = "continuous"
+        prefs.readingDir = "ltr"
+        assertEquals(listOf("paged", "ltr", null), flow())
+        prefs.pageMode = "continuous"
+        val saved = prefs.exportAll()
+        prefs.reset()
+        assertEquals(listOf("paged", "ltr", null), flow())
+        prefs.importAll(saved)
+        assertEquals(listOf("continuous", "ttb", "ltr"), flow())
+    }
+
+    @Test
+    fun aBackupsContinuousWithLeftOrRightReadsTopToBottom() {
+        val prefs = Prefs(context)
+        prefs.importAll(mapOf("pref_page_mode" to "continuous", "pref_reading_dir" to "rtl"))
+        assertEquals(listOf("ttb", "rtl"), listOf(prefs.readingDir, prefs.pagedDir))
+        assertEquals("ttb", prefs.exportAll()["pref_reading_dir"])
     }
 
     /** What [read] gives with [value] stored under [key]. */

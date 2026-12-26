@@ -22,7 +22,7 @@ import minty.emanata.theme.UiFont
  */
 class ErrorPageDrawable(
     context: Context,
-    title: String,
+    internal val title: String,
     name: String,
     internal val reason: String
 ) : Drawable() {

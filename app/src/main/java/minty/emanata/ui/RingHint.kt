@@ -32,6 +32,10 @@ internal class RingHintText(context: Context) {
     private val rtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
     private val arrow = if (rtl) "←" else "→"
 
+    /** How many texts were laid out so far; for tests. */
+    internal var laid = 0
+        private set
+
     /** A hint's [name] and [value], laid out, and the room they need. */
     class Words(val name: StaticLayout, val value: StaticLayout) {
         val width = ceil(max(widthOf(name), widthOf(value)))
@@ -56,6 +60,7 @@ internal class RingHintText(context: Context) {
     }
 
     private fun lay(text: CharSequence, size: Float, max: Float, lines: Int, cut: Boolean, color: Int?): StaticLayout {
+        laid++
         // The layout keeps its paint: one of its own.
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).also {
             it.typeface = typeface
@@ -104,28 +109,26 @@ internal class RingHintText(context: Context) {
 
 /**
  * The view ring's one hint: a pill with the option's icon, its name and "now→next", in one
- * place and width ([place]), as tall as its words. Not there for touches or TalkBack: the
- * section says the same.
+ * place and width ([place]), as tall as its words. What it shows is made ready beforehand
+ * ([ready]). Not there for touches or TalkBack: the section says the same.
  */
 @SuppressLint("ViewConstructor") // Made in code only.
 internal class RingHint(context: Context, private val place: RingHintPlace) : View(context) {
     private val dp = resources.displayMetrics.density
     private val rtl = resources.configuration.layoutDirection == LAYOUT_DIRECTION_RTL
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var words: RingHintText.Words? = null
-    private var colors: RingColors.Hint? = null
-    private var icon: Drawable? = null
-    private var tall = 0f
+    private var content: Content? = null
 
-    /** The pill's top and bottom in this view. */
-    private var pillTop = 0f
-    private var pillBottom = 0f
+    /** An option's [icon], tinted and in its place, and [words] in [colors], on a pill between [top] and [bottom] in this view. */
+    class Content(val icon: Drawable, val words: RingHintText.Words, val colors: RingColors.Hint, val top: Float, val bottom: Float) {
+        val tall = bottom - top
+    }
 
     /** The words as they show: name, line break, value; empty while hidden. */
-    val text: String get() = words?.takeIf { visibility == VISIBLE }?.let { "${it.name.text}\n${it.value.text}".replace("\u200B", "") }.orEmpty()
+    val text: String get() = shown?.let { "${it.name.text}\n${it.value.text}".replace("\u200B", "") }.orEmpty()
 
     /** The words' layouts while they show; for tests. */
-    internal val shown: RingHintText.Words? get() = words?.takeIf { visibility == VISIBLE }
+    internal val shown: RingHintText.Words? get() = content?.words?.takeIf { visibility == VISIBLE }
 
     init {
         visibility = INVISIBLE
@@ -133,26 +136,32 @@ internal class RingHint(context: Context, private val place: RingHintPlace) : Vi
         elevation = ELEVATION_DP * dp
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) =
-                outline.setRoundRect(0, pillTop.roundToInt(), width, pillBottom.roundToInt(), CORNER_DP * dp)
+                outline.setRoundRect(0, (content?.top ?: 0f).roundToInt(), width, (content?.bottom ?: 0f).roundToInt(), CORNER_DP * dp)
         }
     }
 
-    /** Shows [words] beside [icon] in [colors]. */
-    fun show(@DrawableRes icon: Int, words: RingHintText.Words, colors: RingColors.Hint) {
-        this.words = words
-        this.colors = colors
-        tall = max(RingPlan.HINT_DP * dp, words.height + RingPlan.HINT_PAD_DP * dp)
-        pillTop = place.shown(tall).top - place.box.top
-        pillBottom = pillTop + tall
-        this.icon = AppCompatResources.getDrawable(context, icon)!!.mutate().apply {
+    /** [words] beside [icon] in [colors], ready to [show]. */
+    fun ready(@DrawableRes icon: Int, words: RingHintText.Words, colors: RingColors.Hint): Content {
+        val tall = max(RingPlan.HINT_DP * dp, words.height + RingPlan.HINT_PAD_DP * dp)
+        val top = place.shown(tall).top - place.box.top
+        val bottom = top + tall
+        val drawable = AppCompatResources.getDrawable(context, icon)!!.mutate().apply {
             val r = ICON_DP * dp / 2
             val x = iconAt()
-            val y = (pillTop + pillBottom) / 2
+            val y = (top + bottom) / 2
             setBounds((x - r).roundToInt(), (y - r).roundToInt(), (x + r).roundToInt(), (y + r).roundToInt())
             setTint(colors.disc.on)
         }
+        return Content(drawable, words, colors, top, bottom)
+    }
+
+    /** Shows [content]; its shadow is made anew only for another height. */
+    fun show(content: Content) {
+        val was = this.content
+        this.content = content
         visibility = VISIBLE
-        invalidateOutline()
+        if (was === content) return
+        if (was?.top != content.top || was.bottom != content.bottom) invalidateOutline()
         invalidate()
     }
 
@@ -162,6 +171,7 @@ internal class RingHint(context: Context, private val place: RingHintPlace) : Vi
 
     /** Moves on ahead of a finger at [dx], [dy] from the hub. */
     fun follow(dx: Float, dy: Float) {
+        val tall = content?.tall ?: 0f
         translationX = place.aside(dx, dy, tall)
         translationY = place.up(dx, dy, tall)
     }
@@ -179,16 +189,17 @@ internal class RingHint(context: Context, private val place: RingHintPlace) : Vi
         setMeasuredDimension(ceil(place.box.width).toInt(), ceil(place.box.height).toInt())
 
     override fun onDraw(canvas: Canvas) {
-        val words = words ?: return
-        val colors = colors ?: return
+        val content = content ?: return
+        val words = content.words
+        val colors = content.colors
         paint.color = colors.fill
-        canvas.drawRoundRect(0f, pillTop, place.box.width, pillBottom, CORNER_DP * dp, CORNER_DP * dp, paint)
+        canvas.drawRoundRect(0f, content.top, place.box.width, content.bottom, CORNER_DP * dp, CORNER_DP * dp, paint)
         paint.color = colors.disc.fill
-        canvas.drawCircle(iconAt(), (pillTop + pillBottom) / 2, DISC_DP * dp, paint)
-        icon?.draw(canvas)
+        canvas.drawCircle(iconAt(), (content.top + content.bottom) / 2, DISC_DP * dp, paint)
+        content.icon.draw(canvas)
         val at = RingPlan.HINT_ICON_DP * dp
         canvas.save()
-        canvas.translate(if (rtl) place.box.width - at - words.name.width else at, pillTop + (tall - words.height) / 2)
+        canvas.translate(if (rtl) place.box.width - at - words.name.width else at, content.top + (content.tall - words.height) / 2)
         words.name.draw(canvas)
         canvas.translate(0f, words.name.height.toFloat())
         words.value.draw(canvas)
@@ -197,7 +208,7 @@ internal class RingHint(context: Context, private val place: RingHintPlace) : Vi
 
     /** A touch on the pill does nothing; beside it, it goes to what lies beneath. */
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = visibility == VISIBLE && event.y in pillTop..pillBottom
+    override fun onTouchEvent(event: MotionEvent): Boolean = visibility == VISIBLE && content?.let { event.y in it.top..it.bottom } == true
 
     private companion object {
         const val CORNER_DP = 28f

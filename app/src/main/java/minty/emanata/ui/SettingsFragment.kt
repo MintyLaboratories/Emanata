@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
@@ -199,11 +201,36 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** The Theme row shows the preset and appearance as left on the Theme screen; the Font row the font in effect. */
+    /**
+     * Continuous reads top to bottom, so the default page flow and direction change together, as
+     * in the reader ([Prefs.pageMode]): picking one shows what became of the other.
+     */
+    private fun setUpFlow(prefs: Prefs) {
+        val flow = findPreference<ListPreference>("pref_page_mode") ?: return
+        val direction = findPreference<ListPreference>("pref_reading_dir") ?: return
+        flow.setOnPreferenceChangeListener { _, value ->
+            prefs.pageMode = value as String
+            direction.value = prefs.readingDir
+            true
+        }
+        direction.setOnPreferenceChangeListener { _, value ->
+            prefs.readingDir = value as String
+            flow.value = prefs.pageMode
+            true
+        }
+    }
+
+    /**
+     * The Theme row shows the preset and appearance as left on the Theme screen; the Font row the
+     * font in effect; the default page flow and direction what the reader made them since.
+     */
     override fun onResume() {
         super.onResume()
         findPreference<ThemePreference>(Prefs.KEY_THEME)?.refresh()
         findPreference<ListPreference>(Prefs.KEY_UI_FONT)?.value = UiFont.of(requireContext()).key
+        val prefs = Prefs(requireContext())
+        findPreference<ListPreference>("pref_page_mode")?.value = prefs.pageMode
+        findPreference<ListPreference>("pref_reading_dir")?.value = prefs.readingDir
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -477,18 +504,28 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 applyNetwork(app, Prefs(app))
             }.isSuccess
         }
-        if (done) {
-            // Theme and language come from the restored settings.
-            val restored = Prefs(app)
-            LiveTheme.reload(app, remakeShown = !screen.isActive)
-            AppCompatDelegate.setDefaultNightMode(restored.nightMode)
-            Locales.apply(app, restored.localeTag)
-        }
+        val remade = done && applyLook(app, remakeShown = !screen.isActive)
         if (!done) return tell(app, R.string.restore_failed)
         if (!whole) tell(app, R.string.restore_partly)
         if (!screen.isActive) return
         if (whole) toast(R.string.restore_done)
-        activity?.recreate()
+        if (!remade) activity?.recreate()
+    }
+
+    /** Puts the stored theme and language in force; true when the language makes the screens again ([Locales.apply]), else the caller does with this one. */
+    private fun applyLook(app: Context, remakeShown: Boolean): Boolean {
+        val prefs = Prefs(app)
+        val language = prefs.localeTag
+        val remade = Locales.changes(app, language)
+        LiveTheme.reload(app, remakeShown, allRemade = remade)
+        AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
+        if (!remade) {
+            Locales.apply(app, language)
+            return false
+        }
+        // Only after the screens dark mode has just asked to recreate.
+        Handler(Looper.getMainLooper()).post { Locales.apply(app, language) }
+        return true
     }
 
     /** Puts the network cache's limit and the network timeout stored in [prefs] in force. */
@@ -566,6 +603,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             entryValues = CoverShape.entries.map { it.key }.toTypedArray()
             if (findIndexOfValue(value) < 0) value = CoverShape.of(value).key
         }
+
+        setUpFlow(prefs)
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
         findPreference<ListPreference>(Prefs.KEY_OUTPUT_LOCATION)?.let { setUpOutputLocation(it, prefs) }
@@ -765,12 +804,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_reset")?.setOnPreferenceClickListener {
             confirm(requireContext(), R.string.confirm_reset_title, R.string.confirm_reset_msg, R.string.reset) {
                 prefs.reset()
-                LiveTheme.reload(requireContext(), remakeShown = false)
                 applyNetwork(requireContext(), prefs)
-                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                Locales.apply(requireContext(), Languages.SYSTEM)
+                val remade = applyLook(requireContext().applicationContext, remakeShown = false)
                 toast(R.string.pref_reset_done)
-                activity?.recreate()
+                if (!remade) activity?.recreate()
             }
             true
         }
@@ -1046,7 +1083,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             AiStep.entries.mapNotNull { step -> findPreference<ListPreference>(Prefs.aiKey(step, kind))?.let { AiPicker(kind, step, it) } }
         }
         fun chosen(step: AiStep, value: Any?): AiModel? =
-            (value as? String)?.let(Models::byId)?.takeIf { it.step == step }
+            Models.at(step, value as? String)
         fun allChosen() = ChainKind.entries.flatMap { kind -> AiStep.entries.mapNotNull { chosen(it, prefs.aiModel(it, kind)) } }.distinct()
         val fallbacks = ChainKind.entries.mapNotNull { kind -> findPreference<ListPreference>(Prefs.fallbackKey(kind)) }
         fillAi = { keepSimple ->
@@ -1231,7 +1268,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         CoverShape.MANGA -> getString(R.string.thumb_shape_manga, shape.key)
         CoverShape.DIGITAL -> getString(R.string.thumb_shape_digital, shape.key)
         CoverShape.SQUARE -> getString(R.string.thumb_shape_square, shape.key)
-        CoverShape.AUTO -> getString(R.string.thumb_shape_auto)
     }
 
     /** Names the choices that are sizes, times and page counts, as the language writes them. */
@@ -1257,7 +1293,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         pref.setOnPreferenceChangeListener { _, value ->
             prefs.localeTag = value as String
             Locales.apply(requireContext(), value)
-            activity?.recreate()
             true
         }
     }

@@ -85,6 +85,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
+import java.text.Normalizer
 import java.time.LocalDate
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -254,12 +255,18 @@ internal class FileJobs(
      * copy, move or convert: whoever deletes an original behind its copy counts on the copy.
      */
     internal object WaitingDeletes {
-        /** By when each was asked for, what it is to leave alone, and why ([keeps]). */
-        private val waiting = HashMap<Long, HashMap<String, FileProblem.Kind>>()
+        /** What one delete is to leave alone, and why ([kept]), and what operations before it made new files of ([made]). */
+        private class Before {
+            val kept = HashMap<String, FileProblem.Kind>()
+            val made = HashSet<String>()
+        }
+
+        /** By when each was asked for, what came before it ([keeps]). */
+        private val waiting = HashMap<Long, Before>()
 
         /** A delete is asked for; returns when ([FileWork.nextOrder]). */
         @Synchronized
-        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = HashMap() }
+        fun ask(): Long = FileWork.nextOrder().also { waiting[it] = Before() }
 
         /** The delete [asked] for then ended, or was given up. */
         @Synchronized
@@ -274,28 +281,46 @@ internal class FileJobs(
          */
         @Synchronized
         fun left(paths: Collection<String>, since: Long = 0, finished: Boolean = false) {
-            for ((asked, kept) in waiting) if (asked > since) for (path in paths) if (finished) kept.putIfAbsent(path, FileProblem.Kind.ALTERED) else kept[path] = FileProblem.Kind.KEPT
+            for ((asked, before) in waiting) if (asked > since) for (path in paths) {
+                if (finished) before.kept.putIfAbsent(path, FileProblem.Kind.NEEDLESS) else before.kept[path] = FileProblem.Kind.KEPT
+                if (finished) before.made -= path
+            }
+        }
+
+        /** The operation under way ends and made new files of [paths]: no delete waiting is to say it had nothing to do at a folder holding one. */
+        @Synchronized
+        fun made(paths: Collection<String>) {
+            for (before in waiting.values) before.made += paths
         }
 
         /**
          * Why the delete [asked] for then is to leave [path] alone, as an operation before it left that, or something
-         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.ALTERED] when all did. Null when it may go.
+         * it holds or is in: [FileProblem.Kind.KEPT] when one did not finish, [FileProblem.Kind.NEEDLESS] when all had nothing to do,
+         * [FileProblem.Kind.ALTERED] when a new file was made of something there too. Null when it may go.
          */
         @Synchronized
         fun keeps(asked: Long, path: String): FileProblem.Kind? {
-            val why = waiting[asked].orEmpty().filterKeys { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }.values
-            return if (FileProblem.Kind.KEPT in why) FileProblem.Kind.KEPT else why.firstOrNull()
+            val before = waiting[asked] ?: return null
+            fun touches(other: String) = Transfer.isWithin(other, path) || Transfer.isWithin(path, other)
+            val why = before.kept.filterKeys(::touches).values
+            return when {
+                why.isEmpty() -> null
+                FileProblem.Kind.KEPT in why -> FileProblem.Kind.KEPT
+                before.made.any(::touches) -> FileProblem.Kind.ALTERED
+                else -> FileProblem.Kind.NEEDLESS
+            }
         }
     }
 
-    /** The originals an operation has made no new file of: those it is not done with, or failed at ([unfinished]), and those it found [nothing] to do at. */
+    /** The originals of an operation: those it is not done with, or failed at ([unfinished]), those it found [nothing] to do at, and those it made a new file of ([done]). */
     private class Without(originals: Collection<String>) {
         val unfinished = originals.toHashSet()
         val nothing = HashSet<String>()
+        val done = HashSet<String>()
 
         /** [path] got a new file. */
         fun made(path: String) {
-            unfinished -= path
+            if (unfinished.remove(path)) done += path
         }
 
         /** There was nothing to do at [path]. */
@@ -312,6 +337,7 @@ internal class FileJobs(
         } finally {
             WaitingDeletes.left(without.unfinished)
             WaitingDeletes.left(without.nothing, finished = true)
+            WaitingDeletes.made(without.done)
         }
     }
 
@@ -366,8 +392,8 @@ internal class FileJobs(
             val kept = asked?.let { WaitingDeletes.keeps(it, path) }
             val problem = when {
                 now?.kind == FileProblem.Kind.GONE -> now
-                kept != null -> FileProblem(kept, item.name)
-                else -> now?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) }
+                kept == FileProblem.Kind.KEPT -> FileProblem(kept, item.name)
+                else -> now?.takeUnless { it.kind == FileProblem.Kind.ALTERED && lessened(path, held?.get()?.getOrNull(i)) } ?: kept?.let { FileProblem(it, item.name) }
             }
             if (problem != null) {
                 if (failure == null) failure = problem
@@ -376,11 +402,12 @@ internal class FileJobs(
             val space = FileSpaces.of(path)
             val error = attempt { OpenBooks.unlessOpenUnder(listOf(path)) { space.delete(path) } }
             // Even a partial failure may have removed it, or only its answer was lost.
-            val removed = runCatching { space.insisting().stat(path) == null }.getOrDefault(error == null)
+            val asked = runCatching { space.insisting().stat(path) == null }
+            val removed = asked.getOrDefault(error == null)
             if (removed) {
                 forget(path, covers)
                 gone += path
-            } else if (item.isDir) {
+            } else if (item.isDir && asked.isSuccess) {
                 attempt { forgetGone(path) }
             }
             if (error is CancellationException) return ended(FileWork.Outcome.Canceled(done + (if (removed) 1 else 0), items.size, gone))
@@ -395,6 +422,8 @@ internal class FileJobs(
      * what a move failed at or never reached is picked up again ([giveBack]). An item that may
      * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]), as does
      * one that would take away a book open in the reader; one opened only as it is copied is waited for.
+     * A folder copied without all it holds counts as done, what it lacks being told ([Transfer.Result.missing]),
+     * but its original is kept from a delete waiting behind the copy ([WaitingDeletes]).
      */
     fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
@@ -405,8 +434,9 @@ internal class FileJobs(
         var first: String? = null
         var sourceLeft = false
         val changed = ArrayList<String>()
+        val missing = ArrayList<String>()
         val gone = ArrayList<String>()
-        // Sources not pasted (yet).
+        // Sources not pasted (yet), or not whole.
         val unsettled = plans.map { it.item.path }.toHashSet()
         val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.pasting(plans.drop(first).map { it.item.path }, targetDir) }
         val down = Down()
@@ -422,9 +452,9 @@ internal class FileJobs(
                 }
             }
             return when (outcome) {
-                is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
-                is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
-                is FileWork.Outcome.Failed -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
+                is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed, missing = missing)
+                is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed, missing = missing)
+                is FileWork.Outcome.Failed -> outcome.copy(sourceLeft = sourceLeft, changed = changed, missing = missing)
             }
         }
         for ((i, planned) in plans.withIndex()) {
@@ -472,7 +502,8 @@ internal class FileJobs(
                 continue
             }
             done++
-            unsettled -= source
+            missing += result.missing
+            if (result.missing.isEmpty()) unsettled -= source
             // What is kept is for the files as they were copied: it goes along unless some of those are still at the source.
             val follows = move && !result.undeleted
             val left = source.takeIf { !follows }
@@ -1519,10 +1550,11 @@ internal class FileJobs(
         val onDevice = ArrayList<String>()
         var instead = 0
         val foldersKept = ArrayList<String>()
+        val unstored = ArrayList<String>()
         fun summary() = FileWork.Summary(
             saved, unchanged, failed = failedPages, keptBoth = keptBoth, infoKept = infoKept,
             onDevice = shares.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) }, originalsKept = foldersKept,
-            broken = broken, stopped = stopped
+            broken = broken, stopped = stopped, unstored = unstored
         )
         try {
             for ((i, plan) in plans.withIndex()) {
@@ -1561,8 +1593,11 @@ internal class FileJobs(
                         } else if (packed.removed) {
                             forget(plan.folder)
                             gone += plan.folder
+                        } else if (packed.unstored) {
+                            unstored += dir.name
                         } else {
                             foldersKept += dir.name
+                            attempt { forgetGone(plan.folder) }
                             down.heard(packed.why, plan.folder)
                         }
                         continue
@@ -1582,6 +1617,7 @@ internal class FileJobs(
                     val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, FlatNames.packed(dir.name))) }) else null
                     val (target, replace) = beside?.let { it() to false } ?: packTarget(plan, parent)
                     var removed = false
+                    var stored = true
                     // Also one with broken images: it stays for another try.
                     var keep = plan.keepFolder
                     val placer = Compactor.Placer { result, part, swap ->
@@ -1619,7 +1655,10 @@ internal class FileJobs(
                         if (upscaling == null) OpenBooks.unlessOpenIn(plan.folder, ::put)
                         else upscaling.whenClosed({ OpenBooks.isOpenIn(plan.folder) }, { OpenBooks.unlessOpenIn(plan.folder, it) }, ::put)
                         // Past the reader's wait: the folder holds nothing the library still needs, once what it kept for it is on storage.
-                        if (!keep) removed = library.stored() && removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        if (!keep) {
+                            stored = library.stored()
+                            removed = stored && removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        }
                     }
                     val meter = if (upscaling == null) BookMeter(rates, op, ConvertRates.location(plan.folder), Container.FOLDER) else null
                     val request = Compactor.Request(
@@ -1658,9 +1697,12 @@ internal class FileJobs(
                     if (removed) {
                         forget(plan.folder)
                         gone += plan.folder
+                    } else if (!stored) {
+                        unstored += dir.name
                     } else if (!keep && failure == null) {
                         failure = FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
                     }
+                    if (!removed && stored && !keep) attempt { forgetGone(plan.folder) }
                 } catch (e: CancellationException) {
                     return FileWork.Outcome.Canceled(done, plans.size, gone, summary())
                 } catch (e: NotWrittenBack) {
@@ -1710,8 +1752,8 @@ internal class FileJobs(
         if (!Remotes.isRemote(target)) BookIds.find(File(target))
     }
 
-    /** What packing one folder on a share came to: its CBZ at [path], as [result] tells; [removed] when the folder went; [why] when its removal failed. */
-    private class Packed(val result: Compactor.Result.Rebuilt, val path: String, val removed: Boolean = false, val why: Exception? = null)
+    /** What packing one folder on a share came to: its CBZ at [path], as [result] tells; [removed] when the folder went; [why] when its removal failed; [unstored] when it stays as its data could not be stored. */
+    private class Packed(val result: Compactor.Result.Rebuilt, val path: String, val removed: Boolean = false, val why: Exception? = null, val unstored: Boolean = false)
 
     /**
      * Packs one folder of loose images on a share after another for one [pack]: its files
@@ -1807,7 +1849,7 @@ internal class FileJobs(
 
         /** Deletes [folder], its CBZ in place at [path], once its data is on storage; what cannot go stays. */
         private fun remove(folder: ShareFolder, result: Compactor.Result.Rebuilt, path: String): Packed {
-            if (!library.stored()) return Packed(result, path)
+            if (!library.stored()) return Packed(result, path, unstored = true)
             p.stoppable(false)
             return try {
                 Packed(result, path, removed = folder.remove())
@@ -2207,11 +2249,11 @@ internal class FileJobs(
     /**
      * Does what was left to do for the folder of loose images [item] names, its new file in
      * place ([upscaledAt]) as the app stopped: hands over what is kept for it, again where that
-     * was done (both are joined), then, that on storage, removes what is left of it unless it was to stay. Gives why
-     * the folder is still there when it should not be; null when all is done, or for a book. One
+     * was done (both are joined), then, that on storage, removes what is left of it unless it was to stay. Gives what
+     * to tell of a folder still there that should not be, its book made; null when all is done, or for a book. One
      * open in the reader stays with all it had. Blocking.
      */
-    fun finishFolder(item: UpscaleJournal.Item): Exception? {
+    fun finishFolder(item: UpscaleJournal.Item): FileWork.Outcome? {
         val placed = item.placed ?: return null
         val packed = placed.packed ?: return null
         val dir = File(item.path)
@@ -2222,14 +2264,16 @@ internal class FileJobs(
             OpenBooks.unlessOpenIn(item.path) { handOver(packed.keep) }
         } catch (e: ChangeRefused) {
             handOver(keep = true)
-            return e.takeUnless { packed.keep }
+            return if (packed.keep) null else FileWork.Outcome.Failed(e, 1, 1)
         }
         if (packed.keep) return null
         // Those gone went before the app stopped.
         val left = packed.files.filter { File(dir, it.path).exists() }
         val unusual = item.folder?.unusual.orEmpty().mapTo(HashSet()) { File(dir, it) }
-        val gone = !dir.exists() || library.stored() && removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
-        if (!gone) return FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
+        val there = dir.exists()
+        if (there && !library.stored()) return FileWork.Outcome.Done(placed.target, summary = FileWork.Summary(0, unstored = listOf(dir.name)))
+        val gone = !there || removeFolder(dir, left.map { File(dir, it.path) }, left.map { it.size to it.modified }, unusual, packed.unusual.mapTo(HashSet()) { File(dir, it) })
+        if (!gone) return FileWork.Outcome.Failed(FileProblem(FileProblem.Kind.NOT_DELETED, dir.name), 1, 1)
         forget(item.path)
         return null
     }
@@ -2341,18 +2385,35 @@ internal class FileJobs(
         FileClipboard.edit { items -> items.filterNot { Transfer.isWithin(it.path, path) } }
     }
 
-    /** Forgets what is kept for the books, and the folders of books, that went from folder [path] though it stays, as where one file in it could not be deleted. */
+    /** Forgets what is kept for the books and picks, and the folders of them, that went from folder [path] though it stays, as where one file in it could not be deleted. */
     private fun forgetGone(path: String) {
-        val space = FileSpaces.of(path)
-        fun isGone(at: String) = runCatching { space.stat(at) == null }.getOrDefault(false)
-        val gone = HashSet<String>()
-        for (book in library.seenAt().values.map { it.path }) {
-            if (!Transfer.isWithin(book, path) || gone.any { Transfer.isWithin(book, it) } || !isGone(book)) continue
-            // The folder it went with, when that is gone too.
-            val top = generateSequence(book) { Transfer.parentOf(it) }.takeWhile { it != path && isGone(it) }.last()
-            gone += top
-            forget(top)
+        // Also right after its share failed, until that does not answer again.
+        var space = FileSpaces.of(path).insisting()
+        // Servers may list a name in another case or form of accents than it is kept in.
+        fun plain(name: String) = Normalizer.normalize(name, Normalizer.Form.NFC).lowercase(Locale.ROOT)
+        // One listing for each folder still there that holds any of [kept], however many it does.
+        fun look(folder: String, kept: List<String>) {
+            val there = HashSet<String>()
+            try {
+                // An item the share lists without telling what it is, is there.
+                space.listWhole(folder) { there += plain(it) }.mapTo(there) { plain(it.name) }
+            } catch (e: IOException) {
+                if (e is RemoteException && e.reason == RemoteException.Reason.UNREACHABLE) space = FileSpaces.of(path)
+                if (space.stat(folder) != null) return
+                there.clear()
+            }
+            val children = kept.groupBy { item -> generateSequence(item) { Transfer.parentOf(it) }.takeWhile { it.length > folder.length }.last() }
+            for ((child, items) in children) {
+                if (plain(Transfer.nameOf(child)) !in there) {
+                    forget(child)
+                    continue
+                }
+                val inside = items.filter { it != child }
+                if (inside.isNotEmpty()) attempt { look(child, inside) }
+            }
         }
+        val kept = (library.seenAt().values.map { it.path } + FileClipboard.clips.value.flatMap { it.items }.map { it.path }).filter { it != path && Transfer.isWithin(it, path) }
+        if (kept.isNotEmpty()) look(path, kept.distinct())
     }
 
     private companion object {

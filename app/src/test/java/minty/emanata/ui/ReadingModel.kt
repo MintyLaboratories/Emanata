@@ -39,8 +39,14 @@ internal class Seen(
 internal class ReadingModel(val case: ReadingCase) {
     val shelf = case.shelf
     var c = case.choices
-    var folderDir: String? = null
-    val own = shelf.map { it.own }.toTypedArray()
+    var folderDir: Kept? = null
+    val own = shelf.map { b -> b.own?.let { Kept(it) } }.toTypedArray()
+
+    /** Books kept as strips for themselves, as continuous was picked for all while their contents say right to left. */
+    val strip = BooleanArray(shelf.size)
+
+    /** Continuous was picked since the book opened, or Auto while it showed so, and nothing else since. */
+    var picked = false
     val firstAlone = arrayOfNulls<Boolean>(shelf.size)
     val hidden = shelf.map { TreeSet<Int>() }
     val marks = shelf.map { TreeSet<Int>() }
@@ -115,8 +121,45 @@ internal class ReadingModel(val case: ReadingCase) {
 
     fun loose() = shelf[book].loose || wild
 
-    fun dir(): String = if (wild) wildDir else own[book] ?: folderDir ?: if (c.detect && shelf[book].manga) "rtl" else c.dir
-    fun paged(): Boolean = if (wild) wildPaged else dir() != "ttb" || layout.mode == ReaderModes.PAGED
+    /** The direction set for the open book or its folder, as it reads now. */
+    fun kept(): Kept? = (own[book] ?: folderDir)?.shownIn(layout.mode)
+
+    /** The open book reads as a strip against its contents. */
+    private fun staysStrip(): Boolean {
+        if (kept() != null || layout !== c) return false
+        if (picked && c.mode == ReaderModes.CONTINUOUS && c.detect && shelf[book].manga) strip[book] = true
+        return strip[book]
+    }
+
+    fun dir(): String {
+        if (wild) return wildDir
+        kept()?.let { return it.dir }
+        // Continuous kept for the folder reads top to bottom, whatever the book's contents tell.
+        if (staysStrip() || layout !== c && layout.mode == ReaderModes.CONTINUOUS) return "ttb"
+        return if (c.detect && shelf[book].manga) "rtl" else if (layout.mode == ReaderModes.PAGED) c.before ?: c.dir else c.dir
+    }
+
+    fun paged(): Boolean = if (wild) wildPaged else dir() != "ttb" || layout.mode == ReaderModes.PAGED && !staysStrip()
+
+    /** Direction [to] is picked in the sheet, or Auto when null. */
+    fun turn(to: String?) {
+        if (to != null && kept()?.dir == to) return
+        if (to == "ltr" || to == "rtl") {
+            strip[book] = false
+            picked = false
+            if (layout !== c) frozen = frozen!!.copy(mode = ReaderModes.PAGED)
+        }
+        if (to == null && kept()?.dir == "ttb" && layout.mode == ReaderModes.CONTINUOUS) picked = true
+        if (own[book] != null) own[book] = to?.let { Kept(it) } else folderDir = to?.let { Kept(it) }
+    }
+
+    /** [mode] is picked in the sheet. */
+    fun flow(mode: String) {
+        picked = mode == ReaderModes.CONTINUOUS
+        if (!picked) strip[book] = false
+        kept()?.picked(mode)?.let { if (own[book] != null) own[book] = it else folderDir = it }
+        if (layout !== c) frozen = frozen!!.copy(mode = mode) else c = c.inMode(mode)
+    }
     fun sideways() = dir() != "ttb"
     fun pairs() = paged() && sideways() && (layout.twoPage == "on" || layout.twoPage == "landscape" && landscape)
 
@@ -174,6 +217,7 @@ internal class ReadingModel(val case: ReadingCase) {
         landed = atEnd
         cardWaits = atEnd
         asked = false
+        picked = false
     }
 
     /** Leaves the open book as [seen]. */

@@ -6,7 +6,7 @@ Reading a book: layouts, spreads, zoom, tap zones, page tools and chapters.
 
 The extension decides which [files](formats.md#supported-formats) are listed; their content decides how they are decoded.
 
-**Broken pages** show a placeholder naming the page and the reason.
+**Broken pages** show a placeholder naming the page and the reason. Screen readers read the reason too.
 
 ### Archives
 
@@ -27,6 +27,8 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 | Paged | Top to bottom | Swipes up, one page a screen, snapping. |
 | Continuous | Top to bottom only | One scrolling column with a **page gap** (0 for webtoons) and optional auto-crop. |
 
+- Picking Continuous turns a chosen left or right direction to Top to bottom. Paged brings the direction from before back, also in a later session.
+- Picking Left to right or Right to left in Continuous goes to Paged.
 - Auto-crop never applies to detected slices, whose blank bands and widths belong to the strip.
 - From a ComicReader backup, Vertical becomes Paged top to bottom and Long strip Continuous, per folder too.
 
@@ -36,7 +38,9 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 - In right-to-left, the left/right tap zones follow unless mirroring is turned off.
 - Choosing a direction keeps it for the book's folder, and only the direction. A book with a direction of its own (packed from a folder, or from Emanata data in it) keeps the choice for itself; back in the library, a note offers to [update its file](file-operations.md#embed-metadata-in-place) when that says another.
 - A folder's direction always wins over detection. A folder read top to bottom still shows slices in one column.
-- **Auto** hands the direction back to detection and the default.
+- **Auto** hands the direction back to detection and the default. In Continuous the open book stays top to bottom, and Paged detects again:
+  - Continuous kept for the folder reads its books top to bottom, whatever detection finds. Only a book with a direction or layout of its own opens in that.
+  - Continuous picked for all books is the default page flow. The open book stays continuous too; any other opens paged when its own data or detection says left or right, else top to bottom.
 - "Apply to: This folder" keeps its layout as it is.
 
 ### Emanata data in a book
@@ -313,9 +317,19 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
 - In paged mode a tall page scrolls to its bottom first, most of a screen each time.
 - At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
-- A swipe, a volume key, the page previews, or a change between paged and continuous stops it.
-- So does a menu or question about the open book: the Page menu, **Go to page…**, **Chapters**, **Bookmarks**, **Book info**, the lists of pages to hide or show again, and the question before its adjustments are reset.
-- Leaving the reader stops it, also while the next book opens.
+- With the UI hidden, a swipe or a volume key stops it. A change between paged and continuous always does, and so does leaving the reader, also while the next book opens.
+- Menus, dialogs, the reader settings sheet, the page previews and the Pages grid hold it. Closed, it goes on; after a jump to another page it stays paused, or stops with the UI hidden.
+- In a split screen it goes on while the other app is in use.
+
+A tap that shows the UI pauses it and brings a small chip above the bottom bar, with the speed and buttons for slower, play or pause, faster and stop:
+
+- Play goes on with the UI shown, also into the next book and from where the seek bar is let go.
+- A swipe, a volume key or a jump pauses it. The chip stays.
+- Slower and faster take the steps of **Auto-scroll speed**.
+- A tap that hides the UI goes on.
+- In a low window, the card at the end of a chapter takes the chip's place until it is closed.
+
+While paused or held, the screen may turn off as usual, and the time doesn't count as reading until you turn a page by hand.
 
 ### Bookmarks and favorites
 
@@ -422,6 +436,7 @@ For a book whose pages are processed, it also shows what was last done with the 
 - the models not needed at that size
 - the models run at 2x, left out, replaced by the fallback upscaler, or with their results reduced to keep them within 32 MP
 - why it shows unprocessed: too slow, a model that would not open, and so on
+- the model that failed on a page the others processed
 
 #### Show alone / Pair with next
 
@@ -466,6 +481,7 @@ The **reader settings** sheet holds the reading options in four groups:
 | Behavior | auto next chapter, auto-scroll speed, keep the screen lit, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.
+- Long names take two lines, or stand one under another. Where the directions' names don't fit side by side, all three show as arrows; a long press tells the name.
 - The sheet opens over half the screen, so changes show behind it.
 
 ### When processing can't keep up
@@ -482,7 +498,7 @@ The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸
 
 ### Screen options
 
-The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars. Without touch, an arrow key, Tab or Enter brings hidden bars back and stops auto-scroll; a screen reader's click on the page brings them back too.
+The reader also has its own [screen brightness](#screen-brightness), orientation lock, rotate, keep-screen-on, immersive fullscreen, and tap-to-toggle the UI bars. Without touch, an arrow key, Tab or Enter brings hidden bars back, as a screen reader's click on the page does; both pause auto-scroll.
 
 ### Book info
 

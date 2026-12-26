@@ -28,6 +28,7 @@ import minty.emanata.data.CoverShape
 import minty.emanata.data.DetailDisplay
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.LibraryFilter
 import minty.emanata.data.ListDensity
 import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
@@ -154,7 +155,7 @@ class ListActivityViewLiveTest {
             val before = list.showsGrid()
             list.tapFab()
             assertEquals("tab $tab", !before, list.showsGrid())
-            assertEquals("tab $tab", !before, list.menuItem(R.id.menu_grid_size).isVisible)
+            assertEquals("tab $tab", !before, list.menuItem(R.id.menu_grid_columns).isVisible)
             list.tapFab()
             assertEquals("tab $tab", before, list.showsGrid())
         }
@@ -168,7 +169,7 @@ class ListActivityViewLiveTest {
         settle()
         assertFalse(list.showsGrid())
         assertTrue(list.menuItem(R.id.menu_density).isVisible)
-        assertFalse(list.menuItem(R.id.menu_grid_size).isVisible)
+        assertFalse(list.menuItem(R.id.menu_grid_columns).isVisible)
     }
 
     @Test
@@ -189,9 +190,9 @@ class ListActivityViewLiveTest {
         return Triple(first, outerTop(v) - r.paddingTop, outerHeight(v))
     }
 
-    /** Scrolls the grid with [rows] rows per screen so most of its second row is above the top. */
-    private fun ListActivity.scrollMostOfARowOff(rows: Int): Triple<Int, Int, Int> {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, rows)
+    /** Scrolls a grid of four columns so most of its second row is above the top. */
+    private fun ListActivity.scrollMostOfARowOff(): Triple<Int, Int, Int> {
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         settle()
         val r = recycler()
         (r.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(5, 0)
@@ -204,8 +205,8 @@ class ListActivityViewLiveTest {
     @Test
     fun switchingKeepsTheShareOfTheFirstRowAboveTheTop() {
         val list = launch()
-        // Two grid rows per screen: a cell is far taller than a list row.
-        val (first, top, height) = list.scrollMostOfARowOff(rows = 2)
+        // A cell is far taller than a list row.
+        val (first, top, height) = list.scrollMostOfARowOff()
         assertTrue(first > 0)
         assertTrue(-top > height / 2)
         list.tapFab()
@@ -221,7 +222,7 @@ class ListActivityViewLiveTest {
 
     @Test
     fun aGridRowAtTheTopStaysThereWhileCoversComeIn() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 3)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         val list = launch()
         val r = list.recycler()
         (r.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(12, 0)
@@ -241,7 +242,7 @@ class ListActivityViewLiveTest {
     fun aScreenMadeAnewBeforeItsRowsComeShowsThePlaceItWasAt() {
         for (grid in listOf(true, false)) {
             prefs.setGrid(Prefs.TAB_BROWSE, grid)
-            prefs.setGridSize(Prefs.TAB_BROWSE, 4, 3)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
             InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
             val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
             screen.get().awaitListing()
@@ -266,7 +267,7 @@ class ListActivityViewLiveTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         for (tab in Prefs.TABS) {
             prefs.setGrid(tab, grid)
-            prefs.setGridSize(tab, 4, 3)
+            prefs.setGridColumns(tab, 4)
         }
         val top = File(dir, "Series")
         (1..40).forEach { File(top, "Series %02d".format(it)).mkdirs() }
@@ -335,25 +336,234 @@ class ListActivityViewLiveTest {
         }
     }
 
+    /** The user reads book [i] of forty at the time [at]. */
+    private fun read(i: Int, at: Long) {
+        val book = File(dir, "Book %02d.cbz".format(i))
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 1, 10, at, BookId(0x2000L + i)))
+    }
+
+    private fun ListActivity.firstEntry() = (recycler().adapter as BookAdapter).entryAt(firstRow().first)!!
+
     @Test
-    fun anotherTabOpensAtItsTopAndBrowseWhereItWasLeft() {
-        val library = Library(context)
-        for (i in 1..40) {
-            val book = File(dir, "Book %02d.cbz".format(i))
-            library.addHistory(HistoryItem(book.absolutePath, book.name, 1, 10, i.toLong(), BookId(0x2000L + i)))
-        }
+    fun eachTabOpensAtItsTopFirstAndThenWhereItWasLeft() {
+        for (i in 1..40) read(i, i.toLong())
         for (grid in listOf(true, false)) for (historyGrid in listOf(true, false)) {
             val screen = launchAtSeries(grid)
             prefs.setGrid(Prefs.TAB_HISTORY, historyGrid)
             val list = screen.get()
+            var left: Triple<Int, Int, Int>? = null
             for (position in listOf(6, 16)) {
                 val before = list.scrollTo(position)
                 list.select(2)
-                atTop("grid $grid to $historyGrid", list)
-                list.scrollTo(12)
+                if (left == null) atTop("grid $grid to $historyGrid", list) else assertEquals("grid $grid to $historyGrid", left, list.firstRow())
+                left = list.scrollTo(position + 6)
+                // Left before it showed: its place stays.
+                withIoBusy {
+                    list.findViewById<TabLayout>(R.id.tabs).run {
+                        getTabAt(3)!!.select()
+                        getTabAt(2)!!.select()
+                    }
+                }
+                list.awaitShown()
+                assertEquals("grid $historyGrid", left, list.firstRow())
                 list.select(0)
                 assertEquals("grid $historyGrid to $grid", before, list.firstRow())
             }
+            // A screen turned keeps those of all tabs.
+            screen.recreate()
+            screen.get().awaitShown()
+            screen.get().select(2)
+            assertEquals("grid $historyGrid", left, screen.get().firstRow())
+            // Left at its top, it opens there, whatever came.
+            screen.get().recycler().scrollBy(0, -100_000)
+            settle()
+            screen.get().select(0)
+            read(5, 100)
+            screen.get().select(2)
+            atTop("grid $historyGrid", screen.get())
+            read(5, 5)
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** Back from a book, now the first of History, or with another list to show; the screen made anew meanwhile or not. */
+    @Test
+    fun aListThatChangedKeepsItsFirstRow() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        val library = Library(context)
+        for (grid in listOf(true, false)) for (anew in listOf(false, true)) {
+            val case = "grid $grid, made anew $anew"
+            for (tab in Prefs.TABS) {
+                prefs.setGrid(tab, grid)
+                prefs.setGridColumns(tab, 4)
+            }
+            library.clearHistory()
+            for (i in 1..40) read(i, i.toLong())
+            for (i in 1..40) library.addBookmark(Bookmark("$dir/One.cbz", "One.cbz", i, "", i.toLong(), BookId(0x3000L)))
+            val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+            screen.get().awaitListing()
+            fun reopen(change: () -> Unit) {
+                if (!anew) screen.pause()
+                change()
+                if (anew) screen.recreate() else screen.resume()
+                screen.get().awaitShown()
+            }
+            screen.get().select(2)
+            val before = screen.get().scrollTo(12)
+            val first = screen.get().firstEntry()
+            // Four read below it: a row of the grid.
+            reopen { for (n in 1..4) read(n, 100L + n) }
+            assertEquals(case, first.name to before.copy(first = 16), screen.get().run { firstEntry().name to firstRow() })
+            // It alone is read: the rows after it stay.
+            fun next() = (screen.get().recycler().adapter as BookAdapter).entryAt(17)!!.name
+            val next = next()
+            reopen { read(first.name.filter(Char::isDigit).toInt(), 200) }
+            assertEquals(case, next to before.copy(first = 16), next() to screen.get().firstRow())
+            // Of one book's bookmarks, the one shown first.
+            screen.get().select(3)
+            screen.get().scrollTo(12)
+            val page = screen.get().firstEntry().bookmarkPage
+            screen.get().select(2)
+            for (n in 1..4) library.addBookmark(Bookmark("$dir/One.cbz", "One.cbz", 50 + n, "", 100L + n, BookId(0x3000L)))
+            screen.get().select(3)
+            assertEquals(case, page, screen.get().firstEntry().bookmarkPage)
+            library.clearBookmarks()
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** The Recent row or a section's header partly scrolled off, the same rows shown again. */
+    @Test
+    fun aHeaderPartlyScrolledOffStaysAsTheRowsAreShownAgain() {
+        read(1, 1)
+        val library = Library(context)
+        for (i in 1..12) library.toggleFavoriteFolder(File(dir, "Series/Series %02d".format(i)).path)
+        for (i in 1..40) library.toggleFavoriteFolder(File(dir, "Book %02d.cbz".format(i)).path)
+        for (grid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            fun quiet() = settleUntil("the screen quiet") {
+                screen.get().run { listJob?.isCompleted == true && listOf(classifyJob, factsJob, presenceJob, moreLook).none { it?.isCompleted == false } }
+            }
+            for (tab in listOf(0, 1)) {
+                screen.get().select(tab)
+                quiet()
+                val adapter = screen.get().recycler().adapter as BookAdapter
+                val headers = (0 until adapter.itemCount).filter(adapter::isFullWidth)
+                val header = if (tab == 0) headers.single() else headers.first { it > 0 }
+                (screen.get().recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(header, -10)
+                settle()
+                fun shown() = quiet().let { screen.get().firstRow().run { first to second } }
+                val case = "grid $grid, tab $tab"
+                assertEquals(case, header to -10, shown())
+                screen.pause().resume()
+                assertEquals("$case, back from a book", header to -10, shown())
+                screen.get().select(2)
+                screen.get().select(tab)
+                assertEquals("$case, back from another tab", header to -10, shown())
+                screen.recreate()
+                assertEquals("$case, turned", header to -10, shown())
+            }
+            screen.pause().stop().destroy()
+        }
+    }
+
+    /** A tab's view changes on screen, in Settings while another tab shows, or as the screen is made anew: a tall row mostly scrolled off stays the first one. */
+    @Test
+    fun aRowMostlyScrolledOffStaysFirstAsRowsGetAnotherHeight() {
+        for (i in 1..40) read(i, i.toLong())
+        val changes = listOf("a list" to { prefs.setGrid(Prefs.TAB_HISTORY, false) }, "six columns" to { prefs.setGridColumns(Prefs.TAB_HISTORY, 6) })
+        val wrong = ArrayList<String>()
+        for ((what, change) in changes) for (from in listOf("on screen", "another tab", "made anew")) {
+            // A grid made anew shows its first row whole ([SteadyGridLayoutManager]).
+            if (from == "made anew" && what != "a list") continue
+            val screen = launchAtSeries(true)
+            prefs.setGridColumns(Prefs.TAB_HISTORY, 2)
+            screen.get().select(2)
+            screen.get().scrollTo(12, 0)
+            screen.get().recycler().scrollBy(0, screen.get().firstRow().third * 4 / 5)
+            settle()
+            val (first, top, height) = screen.get().firstRow()
+            assertEquals(12, first)
+            when (from) {
+                "on screen" -> change()
+                "another tab" -> {
+                    screen.get().select(0)
+                    change()
+                    screen.get().select(2)
+                }
+                else -> {
+                    screen.pause().stop()
+                    change()
+                    screen.recreate()
+                }
+            }
+            screen.get().awaitShown()
+            val now = screen.get().firstRow()
+            if (now.first != 12 || abs(now.second.toFloat() / now.third - top.toFloat() / height) > 1.5f / now.third) wrong += "$what, $from: $now of ${Triple(first, top, height)}"
+            screen.pause().stop().destroy()
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** Browse was left partly into a row, and its rows have another height as a book of its folder is shown there. */
+    @Test
+    fun aBookShownInItsFolderIsWholeThoughRowsGotAnotherHeight() {
+        for (i in 1..40) read(i, i.toLong())
+        prefs.setGrid(Prefs.TAB_HISTORY, false)
+        val wrong = ArrayList<String>()
+        for (columns in listOf(3, 6)) for (item in 12..15) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
+            val list = launch()
+            list.scrollTo(12, 0)
+            list.recycler().scrollBy(0, list.firstRow().third * 4 / 5)
+            settle()
+            assertEquals(12, list.firstRow().first)
+            list.select(2)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            val name = "Book %02d.cbz".format(item + 1)
+            val history = list.recycler().adapter as BookAdapter
+            val row = (0 until history.itemCount).first { history.entryAt(it)?.name == name }
+            (list.recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(row, 0)
+            settle()
+            list.recycler().findViewHolderForAdapterPosition(row)!!.itemView.performLongClick()
+            settle()
+            list.findViewById<View>(R.id.selection_more).performClick()
+            settle()
+            tapText(list.moreMenu!!, context.getString(R.string.menu_open_location))
+            list.awaitShown()
+            assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            val r = list.recycler()
+            val shown = r.findViewHolderForAdapterPosition((r.adapter as BookAdapter).positionOf(File(dir, name).absolutePath))?.itemView
+            if (shown == null || shown.top < 0 || shown.bottom > r.height) wrong += "$name in $columns columns: ${shown?.top} to ${shown?.bottom} of ${r.height}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    @Test
+    fun aListSortedFilteredOrSearchedStartsAtItsTop() {
+        for (grid in listOf(true, false)) {
+            val screen = launchAtSeries(grid)
+            val list = screen.get()
+            list.scrollTo(20)
+            prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.NAME, flipped = true)))
+            settle()
+            atTop("grid $grid, sorted", list)
+            list.scrollTo(20)
+            prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter(hideDropped = true))
+            settle()
+            atTop("grid $grid, filtered", list)
+            prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter.NONE)
+            list.scrollTo(20)
+            list.menuItem(R.id.menu_search).expandActionView()
+            list.searchView!!.setQuery("Series", false)
+            settle()
+            atTop("grid $grid, searched", list)
+            // Listed again while it is searched, it stays.
+            val found = list.scrollTo(12)
+            screen.pause().resume()
+            list.awaitShown()
+            assertEquals("grid $grid", found, list.firstRow())
+            prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.NAME)))
             screen.pause().stop().destroy()
         }
     }
@@ -381,7 +591,7 @@ class ListActivityViewLiveTest {
     @Test
     fun aRoundTripThroughTheGridComesBackToTheSameRow() {
         prefs.setGrid(Prefs.TAB_BROWSE, false)
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         val list = launch()
         val r = list.recycler()
         val lm = r.layoutManager as LinearLayoutManager
@@ -396,10 +606,30 @@ class ListActivityViewLiveTest {
         assertEquals(-30, outerTop(back.findViewByPosition(7)!!) - r.paddingTop)
     }
 
+    /** The grid switched back to has other columns, so rows of another height, than the one left. */
+    @Test
+    fun columnsChangedWhileAListKeepTheFirstRowInTheGrid() {
+        for (columns in listOf(4, 6)) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 2)
+            val list = launch()
+            list.scrollTo(12, 0)
+            list.recycler().scrollBy(0, list.firstRow().third * 4 / 5)
+            settle()
+            assertEquals(12, list.firstRow().first)
+            list.tapFab()
+            assertEquals(12, list.firstRow().first)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            settle()
+            list.tapFab()
+            assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            assertEquals("$columns columns", 12, list.firstRow().first)
+        }
+    }
+
     @Test
     fun scrollingForgetsThePlaceToSwitchBackTo() {
         prefs.setGrid(Prefs.TAB_HISTORY, false)
-        prefs.setGridSize(Prefs.TAB_HISTORY, 4, 0)
+        prefs.setGridColumns(Prefs.TAB_HISTORY, 4)
         val library = Library(context)
         for (i in 1..40) {
             val book = File(dir, "Book %02d.cbz".format(i))
@@ -421,7 +651,7 @@ class ListActivityViewLiveTest {
     @Test
     fun reorderingForgetsThePlaceToSwitchBackTo() {
         prefs.setGrid(Prefs.TAB_BROWSE, false)
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         val list = launch()
         val r = list.recycler()
         (r.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(7, 0)
@@ -438,23 +668,23 @@ class ListActivityViewLiveTest {
     /** Where [v]'s row starts, its margin included. */
     private fun outerTop(v: View): Int = v.top - (v.layoutParams as ViewGroup.MarginLayoutParams).topMargin
 
-    // ------------------------------------------------------------------ grid dimensions
+    // ------------------------------------------------------------------ grid columns
 
     @Test
-    fun gridDimensionsApplyOnScreen() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 3, 0)
+    fun gridColumnsApplyOnScreen() {
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 3)
         val list = launch()
         val inner = list.recycler().let { it.width - it.paddingLeft - it.paddingRight }
-        list.onOptionsItemSelected(list.menuItem(R.id.menu_grid_size))
+        val before = outerHeight(list.rows().first())
+        list.onOptionsItemSelected(list.menuItem(R.id.menu_grid_columns))
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
-        dialog.findViewById<GridPicker>(R.id.grid_size)!!.onPick!!.invoke(5, 2)
+        dialog.findViewById<SegmentGroup>(R.id.grid_columns)!!.getChildAt(5).performClick()
         settle()
         val cells = list.rows()
         assertEquals(5, (list.recycler().layoutManager as GridLayoutManager).spanCount)
         assertTrue(cells.map { outerWidth(it) }.toString(), cells.all { abs(outerWidth(it) - inner / 5) <= 2 })
-        val cellHeight = (list.recycler().adapter as BookAdapter).cellHeight
-        assertTrue(cellHeight > 0)
-        assertTrue(cells.map { it.height }.toString() + " vs $cellHeight", cells.all { abs(outerHeight(it) - cellHeight) <= 2 })
+        // Narrower covers, lower cells.
+        assertTrue(cells.map { outerHeight(it) }.toString() + " vs $before", cells.all { outerHeight(it) < before })
     }
 
     private fun outerWidth(v: View): Int = (v.layoutParams as ViewGroup.MarginLayoutParams).let { v.width + it.leftMargin + it.rightMargin }
@@ -496,7 +726,7 @@ class ListActivityViewLiveTest {
 
     @Test
     fun coverShapeTitlesAndSpacingApplyOnScreen() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
         val list = launch()
         fun ratio() = list.rows().first().findViewById<View>(R.id.box).let { it.width.toFloat() / it.height }
         assertTrue(abs(ratio() - 2f / 3f) < 0.02f)
@@ -524,7 +754,7 @@ class ListActivityViewLiveTest {
     }
 
     @Test
-    fun sectionsApplyOnScreenAndRowsRefit() {
+    fun sectionsApplyOnScreen() {
         val library = Library(context)
         for (name in listOf("Alpha", "Beta", "Gamma")) {
             val folder = File(dir.parentFile, name).apply { mkdirs() }
@@ -532,24 +762,15 @@ class ListActivityViewLiveTest {
             library.toggleFavoriteFolder(folder.absolutePath)
         }
         library.toggleFavoriteFolder(File(dir, "Book 01.cbz").absolutePath)
-        prefs.setGridSize(Prefs.TAB_FAVORITES, 3, 2)
+        prefs.setGridColumns(Prefs.TAB_FAVORITES, 3)
         val list = launch(tab = 1)
         val r = list.recycler()
         fun sections() = (0 until r.childCount).count { r.getChildAt(it).findViewById<View>(R.id.title) !is TitleView }
-        fun fits() = 2 * (r.adapter as BookAdapter).cellHeight + sectionHeight(r) * sections() <=
-            r.height - r.paddingTop - r.paddingBottom
         // Favorites are sorted into sections once their kinds are found.
         settleUntil("sections") { sections() > 0 }
-        assertTrue(fits())
         prefs.groupFavorites = false
         settleUntil("no sections") { sections() == 0 }
-        // Without section headers the two rows take the whole height.
-        val rowSpace = r.height - r.paddingTop - r.paddingBottom
-        assertTrue(rowSpace - 2 * (r.adapter as BookAdapter).cellHeight < rowSpace / 10)
     }
-
-    private fun sectionHeight(r: RecyclerView): Int =
-        (0 until r.childCount).map { r.getChildAt(it) }.firstOrNull { it.findViewById<View>(R.id.title) !is TitleView }?.height ?: 0
 
     // ------------------------------------------------------------------ hidden files
 
@@ -617,11 +838,11 @@ class ListActivityViewLiveTest {
 
     @Test
     fun viewItemsApplyWithoutTheFeed() {
-        prefs.setGridSize(Prefs.TAB_BROWSE, 3, 0)
+        prefs.setGridColumns(Prefs.TAB_BROWSE, 3)
         val list = launch()
         muteFeed()
-        list.onOptionsItemSelected(list.menuItem(R.id.menu_grid_size))
-        (ShadowDialog.getLatestDialog() as AlertDialog).findViewById<GridPicker>(R.id.grid_size)!!.onPick!!.invoke(5, 2)
+        list.onOptionsItemSelected(list.menuItem(R.id.menu_grid_columns))
+        (ShadowDialog.getLatestDialog() as AlertDialog).findViewById<SegmentGroup>(R.id.grid_columns)!!.getChildAt(5).performClick()
         settle()
         assertEquals(5, (list.recycler().layoutManager as GridLayoutManager).spanCount)
         list.onOptionsItemSelected(list.menuItem(R.id.menu_grid))

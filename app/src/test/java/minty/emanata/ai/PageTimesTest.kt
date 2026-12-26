@@ -133,6 +133,51 @@ class PageTimesTest {
         assertEquals(descreen.pageMs, times.estimate(descreen))
     }
 
+    private val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+    private val openComic = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+
+    @Test
+    fun aTimeWhileReadingIsStatedFromTheStartAndNoSlowerPaceLengthensIt() {
+        // Page times learned in the reader of the reference tablet, of 1000 x 1500: each alone, then together; 1.1 to 2.2 times the catalog's.
+        val learned = listOf(
+            upscale to 5_200L, ModelCatalog.byId("4x-lsdir-compact-c3")!! to 26_300L, openComic to 15_700L,
+            ModelCatalog.byId("artcnn-c4f16-ds")!! to 1_500L, ModelCatalog.byId("realesr-animevideov3-x4")!! to 31_256L
+        )
+        for (known in listOf(emptyList(), learned) + learned.map { listOf(it) }) {
+            val times = PageTimes(File(tmp.newFolder(), "times"))
+            for ((m, ms) in known) times.keep(m, ms)
+            assertEquals("${known.map { it.first.id }}", 22_000L, times.estimate(nomosUni))
+            assertEquals("${known.map { it.first.id }}", 15_700L, times.estimate(openComic))
+        }
+    }
+
+    @Test
+    fun oneUpscalersPaceTellsWhatTheOthersTakeWhileReading() {
+        // OpenComic 2x's 15.7 s against its 10 s alone puts waifu2x and LSDIR within a fifth of what they took there.
+        val times = PageTimes(File(tmp.root, "times"))
+        times.keep(openComic, 15_700)
+        assertEquals(1.57, times.ratio(), 0.001)
+        assertEquals(1.0, times.estimate(upscale) / 5_200.0, 0.2)
+        assertEquals(1.0, times.estimate(ModelCatalog.byId("4x-lsdir-compact-c3")!!) / 26_300.0, 0.2)
+    }
+
+    @Test
+    fun aFasterDeviceShortensATimeWhileReading() {
+        val times = PageTimes(File(tmp.root, "times"))
+        times.keep(upscale, upscale.pageMs / 2)
+        assertEquals(11_000L, times.estimate(nomosUni))
+    }
+
+    @Test
+    fun aLearnedTimeReplacesTheOneWhileReading() {
+        val times = PageTimes(File(tmp.root, "times"))
+        for (ms in listOf(11_000L, 30_000L)) {
+            times.clear()
+            times.keep(nomosUni, ms)
+            assertEquals(ms, times.estimate(nomosUni))
+        }
+    }
+
     @Test
     fun newFilesForgetTheOldTime() {
         val times = PageTimes(File(tmp.root, "times"))

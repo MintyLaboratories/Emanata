@@ -10,6 +10,7 @@ import android.os.Looper
 import android.text.Layout
 import android.view.ContextThemeWrapper
 import android.view.InflateException
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.View.MeasureSpec
@@ -228,7 +229,7 @@ abstract class WholeTextsCase {
         SortFilterDialog.create(activity, prefs, tab, SortFilterDialog.SORT, {}, {}).apply { show() }.look("sort and filter", found)
         TabViewDialogs.showTabView(activity, prefs, tab).look("view", found)
         TabViewDialogs.showDetail(activity, prefs, tab).look("details", found)
-        TabViewDialogs.showGridSize(activity, prefs, tab).look("grid size", found)
+        TabViewDialogs.showColumns(activity, prefs, tab).look("grid columns", found)
         TabViewDialogs.showDensity(activity, prefs, tab).look("density", found)
         ToolbarButtonsDialog.show(activity, prefs).look("toolbar buttons", found)
         MoreActionsDialog.show(activity, prefs).look("more actions", found)
@@ -302,6 +303,12 @@ abstract class WholeTextsCase {
             val viewer = open(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath))
             val progress = viewer.findViewById<View>(R.id.viewer_progress)
             idleUntil("the book open") { progress.visibility != View.VISIBLE }
+            // With auto-scroll's chip.
+            shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
+            idleUntil("the bars gone") { viewer.findViewById<View>(R.id.viewer_bottom).visibility != View.VISIBLE }
+            viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            val chip = viewer.findViewById<View>(R.id.auto_chip)
+            idleUntil("the chip laid out") { chip.height > 0 && !chip.isLayoutRequested }
             cut(viewer.window.decorView).mapTo(found) { "reader: $it" }
             // The pages do not decode: each shows the card that says so.
             idleUntil("a page's failure") { card(viewer.window.decorView) != null }

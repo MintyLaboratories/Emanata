@@ -76,6 +76,8 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **Auto next chapter** (on): the next chapter opens when one ends.
 - **Previous chapter on repeated back** (advanced): 2 (default) or 3 backs on a first page open the previous chapter, or none do.
 - **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none; advanced), and **Page gap** (0).
+  - Direction and page flow change together: Continuous sets Top to bottom, Paged brings the direction from before back, and Left to right or Right to left sets Paged.
+  - With Continuous as the default, a book whose own data or detection says left or right still opens paged.
 - **Detect reading direction** (advanced, on): [how](reader.md#detect-reading-direction).
 - **Hide scanner tag pages** (advanced, off) at a book's end.
 - **Auto-crop margins** (off).
@@ -130,8 +132,8 @@ There are two default chains:
 
 Each chain has a model per step, or none. The steps run in this order:
 
-1. Artifact removal (none by default in both chains; choices include [Emanata Quick, Emanata Quick Manga and Emanata Quick Smooth](ai-engine.md#emanata-quick), built in, [waifu2x art](ai-engine.md#waifu2x-art-by-jpeg-quality), its strength by each page's JPEG quality, and [Anime4K Restore and Restore Soft](ai-engine.md#anime4k-restore-alone), sizes S to UL)
-2. Descreening (none by default; choices include [Emanata Quick Descreen](ai-engine.md#emanata-quick-descreen), built in)
+1. Artifact removal (none by default in both chains; choices include [Emanata Quick, Emanata Quick Manga and Emanata Quick Strong](ai-engine.md#emanata-quick), built in, [waifu2x art](ai-engine.md#waifu2x-art-by-jpeg-quality), its strength by each page's JPEG quality, and [Anime4K Restore and Restore Soft](ai-engine.md#anime4k-restore-alone), sizes S to UL)
+2. Descreening (none by default; choices include [Emanata Quick Descreen](ai-engine.md#emanata-quick-descreen), built in, on devices with OpenGL ES 3.1)
 3. Upscaling (waifu2x UpConv7 2× by default in both chains)
 
 Only a choice is stored, so a step never chosen follows a later default.
@@ -163,10 +165,11 @@ Under each chain's pickers a load estimate bar sums its models' page times on a 
 Where a model's page time comes from:
 
 - **A model the reader has run:** this device's time as the reader measured it. Each page moves the model's time a quarter of the way.
-- **A model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's.
+- **NomosUni and OpenComic 2×, not run yet:** the reference tablet's time while reading, 22 and 15.7 s. It is shortened on a device that runs the measured models faster than the reference tablet's cool times outside the reader, never lengthened: a slower or slightly faster device shows these times until it has run the model.
+- **Any other model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's.
 - **An imported model not run yet:** its own time, measured on this device at import.
 
-Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary.
+Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary. The [Upscale](file-operations.md#the-sheet) sheet uses it too.
 
 ### Picking a model
 
@@ -218,7 +221,7 @@ Every other place names models by these short names too: Settings' summaries, th
 
 Models that take 10 s or more for a 1000×1500 page on this device are marked slow with that time, e.g. "Slow (~25 s per page)".
 
-Models that take 16 s or more on the reference tablet are offered only with Keep it simple off (or once chosen), in Settings, the reader's sheet and Models alike. No catalog model takes that long, so all are offered. This list does not change with this device's times.
+Models that take 16 s or more on the reference tablet are offered only with Keep it simple off (or once chosen, in Models once downloaded), in Settings, the reader's sheet, the Upscale sheet and Models alike. Of the catalog that is NomosUni alone (22 s while reading). This list does not change with this device's times.
 
 ### Downloads and the Models list
 
@@ -378,7 +381,7 @@ A spread prints at the height of the book's pages.
 
 ### Suggest models
 
-**Suggest models** (Settings → Image processing; needs image processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
+**Suggest models** (Settings → Image processing; needs image processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet, also once Losslessly compact made them JPEG XL. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
 
 - **Ask** (default): a bar at the bottom of the reader offers the model with three buttons.
   - **Use** picks it for the book's folder at Artifact removal. The other steps still follow the default chain.
@@ -390,7 +393,7 @@ A spread prints at the height of the book's pages.
 Good to know:
 
 - The answer holds for every book in the folder without its own models. **This folder** in the reader sheet shows and changes it.
-- Three pages from the middle of the book are judged by their first 64 KB, once its first page shows. At least two must be JPEGs below quality 90 (in a book of one or two pages, all of them).
+- Three pages from the middle of the book are judged by their first 64 KB, once its first page shows; a compacted JPEG page is read whole. At least two must be JPEGs below quality 90 (in a book of one or two pages, all of them).
 - Nothing is suggested when the book or its folder has models of its own, or for PDFs, solid archives and documents opened from another app.
 - Nothing is read for it while battery saver pauses scans, or from a share whose background reads are held back ([Metered connections and slow shares](locations.md#metered-connections-and-slow-shares)).
 - The bar leaves after 8 s. A folder left unanswered is asked about again the next time you open the reader.
@@ -506,7 +509,7 @@ Each asks first. All but Clear cache are advanced. Clear library data, Clear all
 | **Clear all bookmarks** | Every bookmark in every book | |
 | **Reset all settings** | Settings | Books' own adjustments, reading progress and your own themes stay. |
 
-"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
+"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, tall-page answers, and which pages a downloaded copy lacks.
 
 ## About
 

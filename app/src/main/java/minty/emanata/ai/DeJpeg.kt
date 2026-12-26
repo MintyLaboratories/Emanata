@@ -81,6 +81,9 @@ internal object DeJpeg {
     /** Below this mean of the four lowest-frequency steps a file is clean enough: nothing is done. */
     const val MIN_STEP = 2f
 
+    /** True when the luma steps [q] of a file are coarse enough for the filter to do anything ([MIN_STEP]): told before its page is decoded. */
+    fun cleans(q: FloatArray): Boolean = (q[0] + q[1] + q[8] + q[9]) / 4 >= MIN_STEP
+
     /**
      * How the bilateral output is blended into the page. [masked]: taken only by the edge and flat
      * weights (else everywhere); outside them the luma stays at [base] of the way from the decoded
@@ -163,12 +166,12 @@ internal object DeJpeg {
      * Where [src]'s 8 x 8 grid lies for luma steps [q]: the block offset and turn under which
      * its DCT coefficients sit closest to whole multiples of their steps, black and white let
      * past their limits ([unclipped]); null when none stands out, or the steps are too fine to
-     * matter ([MIN_STEP]).
+     * matter ([cleans]).
      */
     fun grid(src: Bitmap, q: FloatArray): Grid? {
         val w = src.width
         val h = src.height
-        if (w < 16 || h < 16 || (q[0] + q[1] + q[8] + q[9]) / 4 < MIN_STEP) return null
+        if (w < 16 || h < 16 || !cleans(q)) return null
         val t = FloatArray(64) { q[(it % 8) * 8 + it / 8] }
         val turns = if (t.contentEquals(q)) listOf(q) else listOf(q, t)
         val windows = windows(src)
@@ -199,9 +202,15 @@ internal object DeJpeg {
                     }
                 }
             }
-            // Clipped blocks (a channel at 0 or 255) stray from the grid; read only when the others tell too little.
-            if (count.all { c -> c.maxOrNull()!! >= MIN_SAMPLES }) break
+            // Clipped blocks (a channel at 0 or 255) stray from the grid; read only when no grid stands out in the others,
+            // where its own offset may have too few coefficients: quantizing left it the most zeros.
+            if (clipped || count.all { c -> c.maxOrNull()!! >= MIN_SAMPLES }) standing(turns, sum, count)?.let { return it }
         }
+        return null
+    }
+
+    /** The grid that stands out among the [turns] and offsets, their distances summed in [sum] over [count] coefficients; null when none does. */
+    private fun standing(turns: List<FloatArray>, sum: Array<DoubleArray>, count: Array<IntArray>): Grid? {
         val scores = ArrayList<Triple<Int, Int, Double>>()
         for (o in turns.indices) for (p in 0 until 64) if (count[o][p] >= MIN_SAMPLES) scores += Triple(o, p, sum[o][p] / count[o][p])
         if (scores.size < 2) return null

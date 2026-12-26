@@ -15,7 +15,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -103,21 +102,13 @@ class BookAdapter(
             notifyDataSetChanged()
         }
 
-    /** Grid cell width; 0 until the list is measured. */
+    /** Grid cell width, 0 until the list is measured; a change rebinds the grid, whose covers follow the new view size. */
     var cellWidth: Int = 0
-        private set
-
-    /** Grid cell height from the "Grid rows" setting; 0 keeps the fixed cover height. */
-    var cellHeight: Int = 0
-        private set
-
-    /** Sets the grid cell size; a change rebinds the grid, whose covers follow the new view size. */
-    fun setCellSize(width: Int, height: Int) {
-        if (width == cellWidth && height == cellHeight) return
-        cellWidth = width
-        cellHeight = height
-        if (grid) notifyDataSetChanged()
-    }
+        set(value) {
+            if (field == value) return
+            field = value
+            if (grid) notifyDataSetChanged()
+        }
 
     /** [BookEntry] and [SectionRow] rows, after the header. */
     private val items = ArrayList<Any>()
@@ -377,6 +368,12 @@ class BookAdapter(
         return if (i < 0) -1 else i + itemOffset
     }
 
+    /** Adapter position of the entry with key [key] ([RowChanges.keyOf]), or -1. */
+    fun positionOfKey(key: String): Int {
+        val i = items.indexOfFirst { it is BookEntry && RowChanges.keyOf(it) == key }
+        return if (i < 0) -1 else i + itemOffset
+    }
+
     /** The cover drawn in [recycler]'s row of the book at [path], when that row is on screen with one; null otherwise. */
     fun shownCover(recycler: RecyclerView, path: String): Bitmap? {
         for (i in 0 until recycler.childCount) {
@@ -389,7 +386,6 @@ class BookAdapter(
 
     class BookHolder(view: View) : RecyclerView.ViewHolder(view) {
         val card: MaterialCardView? = view as? MaterialCardView
-        val cover: CoverFrame? = view.findViewById(R.id.cover)
         val box: CoverBox = view.findViewById(R.id.box)
         val thumb: ShapeableImageView = view.findViewById(R.id.thumb)
         val placeholder: ImageView = view.findViewById(R.id.placeholder)
@@ -557,8 +553,8 @@ class BookAdapter(
         holder.subtitle.text = subtitle
         holder.subtitle.visibility = when {
             subtitle.isNotEmpty() -> View.VISIBLE
-            // The same text height in every cell keeps the covers of a row equal (titles reserve their lines).
-            grid && cellHeight > 0 && comfortable -> View.INVISIBLE
+            // Rows keep their height while details come in (titles reserve their lines).
+            grid && comfortable -> View.INVISIBLE
             else -> View.GONE
         }
 
@@ -750,69 +746,19 @@ class BookAdapter(
 
     // ------------------------------------------------------------------ helpers
 
-    /**
-     * With a row count set, the card takes the cell height and the cover gets what
-     * the text below leaves; the text keeps its size. Otherwise the cover is as tall
-     * as its shape asks for the cell width (a fixed height for the cell's shape) and
-     * the card wraps it. Either way the box inside is the thumbnail shape's largest fit.
-     */
+    /** A grid cell: the cover in the thumbnail shape, as wide as the cell lets it be, with its text below. */
     private fun sizeCell(holder: BookHolder) {
-        val cover = holder.cover ?: return
-        val ratio = options.shape.ratio
-        cover.ratio = ratio
-        cover.freeHeight = cover.resources.getDimensionPixelSize(R.dimen.grid_thumb_h)
-        holder.box.ratio = ratio
+        holder.box.ratio = options.shape.ratio
         val card = holder.itemView
-        val cardParams = card.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        val coverParams = cover.layoutParams as LinearLayout.LayoutParams
-        val body = cover.parent as View
+        val params = card.layoutParams as? ViewGroup.MarginLayoutParams ?: return
         // Neighbors' halves add up to the spacing; the list's edges get a half.
         val half = halfSpacing(card.resources)
-        cardParams.setMargins(half, half, half, half)
-        val rows = cellHeight > 0
-        cardParams.height = if (rows) {
-            cellHeight - cardParams.topMargin - cardParams.bottomMargin
-        } else {
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        }
-        body.layoutParams.height =
-            if (rows) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
-        coverParams.height = if (rows) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
-        coverParams.weight = if (rows) 1f else 0f
-        card.layoutParams = cardParams
+        params.setMargins(half, half, half, half)
+        card.layoutParams = params
     }
 
     /** Half the space between grid cells, in pixels. */
     private fun halfSpacing(res: Resources): Int = (options.spacing * res.displayMetrics.density / 2).roundToInt()
-
-    /** A grid cell for [naturalCell] to measure. */
-    private var cellProbe: View? = null
-
-    /**
-     * The height a grid cell [width] px wide takes in [parent] on its own, its margins included,
-     * and how much of its bottom is text: what every cell reserves for its title and details.
-     */
-    fun naturalCell(parent: ViewGroup, width: Int): Pair<Int, Int> {
-        val res = parent.resources
-        val probe = cellProbe ?: LayoutInflater.from(parent.context).inflate(R.layout.item_book_grid, parent, false).also { cellProbe = it }
-        val margins = 2 * halfSpacing(res)
-        val cover = probe.findViewById<View>(R.id.cover)
-        cover.visibility = View.GONE
-        val dense = options.detail == DetailDisplay.DENSE
-        probe.findViewById<TitleView>(R.id.title).apply {
-            mode = TitleMotion.effective(options.title, ValueAnimator.areAnimatorsEnabled())
-            reserve = true
-            detail = if (dense) "" else null
-            visibility = if (mode == TitleDisplay.HIDDEN && !dense) View.GONE else View.VISIBLE
-        }
-        probe.findViewById<TextView>(R.id.subtitle).visibility = if (options.detail == DetailDisplay.COMFORTABLE) View.VISIBLE else View.GONE
-        val card = (width - margins).coerceAtLeast(0)
-        probe.measure(View.MeasureSpec.makeMeasureSpec(card, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        // The card pads its cover on every side; only what lies below the cover is text.
-        val padding = res.getDimensionPixelSize(R.dimen.space_1)
-        val height = CoverGeometry.freeHeight(card - 2 * padding, options.shape.ratio, res.getDimensionPixelSize(R.dimen.grid_thumb_h))
-        return height + probe.measuredHeight + margins to probe.measuredHeight - 2 * padding + margins / 2
-    }
 
     /** `[width, height]` of a list row's thumbnail, in dp, in [res]' window. */
     private fun listBoxDp(res: Resources): IntArray = CoverGeometry.listBoxDp(options.density, options.shape, res.configuration.screenWidthDp)

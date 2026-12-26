@@ -105,7 +105,7 @@ WebDAV notes:
 - An answer with a document type (`<!DOCTYPE`) counts as unreadable.
 - Plain `http://` works only to private addresses: 192.168.x.x, 10.x.x.x, 172.16–31.x.x, link-local and `.local` names. The form then warns that comics cross the network unencrypted or, with a password, that anyone on the same network can read it.
 
-Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old.
+Shares show their free space in the sheet when the server tells it. The value is kept, and asked again when the share is opened, or when the sheet opens and the value is over an hour old. A share that failed when last asked is asked again rather than shown with an old value; editing a share drops its value.
 
 ### Editing and removing a share
 
@@ -210,7 +210,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is. So is one the app says it could not list whole. One of which nothing came fails to open, and what was listed before stays kept. A book not among what came does not count as missing.
 - One folder or file the app refuses or fails to give fails alone; the rest stays readable.
 - Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
-- If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
+- If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history. Of one folder or file the app refuses, the message says that instead.
 - Backups leave these folders out: the access belongs to this device.
 
 ## Online catalogs
@@ -295,7 +295,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - A book the server gives only as pages has no file: it can't be downloaded, copied or converted, and Share sends its title and cover.
 - A downloaded book says **Downloaded** on its thumbnail and opens from the device. Long-press it → **Read online** opens it from the server.
 - It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
-- A scan's file leaves out the color cards and other leaves the Archive's web reader hides, so the copy has fewer pages than the book read online. The download asks the Archive which, and your place, bookmarks, hidden pages and thumbnail lead to the same pages in both. Where the Archive doesn't tell, only your place is moved: the copy opens as many pages back as it lacks, so you may see some pages again but skip none. Until you read on there, the book online still opens where you left it. Bookmarks, hidden pages and the thumbnail keep their numbers then.
+- A scan's file leaves out the color cards and other leaves the Archive's web reader hides, so the copy has fewer pages than the book read online. The download asks the Archive which, and your place, bookmarks, hidden pages and thumbnail lead to the same pages in both. Where the Archive doesn't tell, only your place is moved: the copy opens as many pages back as it lacks, so you may see some pages again but skip none. Until you read on there, the book online still opens where you left it. Bookmarks, hidden pages and the thumbnail keep their numbers then. Clear library data forgets which pages the copy lacks: until it's downloaded again, it may open a few pages off, but never at its end.
 
 ### Network use
 

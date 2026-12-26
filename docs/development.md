@@ -78,7 +78,7 @@ Requirements:
 - The Android SDK (platform 37, build-tools 36.0.0; the build installs both once the SDK licenses are accepted), with NDK 30.0.16248370 and CMake 4.1.2.
 - Memory: up to 3 GB for Gradle and 5 GB for the Kotlin compiler (`gradle.properties`), 2 GB for each test JVM.
 
-The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
+The first build downloads the pinned libavif, dav1d, xxHash, libdeflate, libspng, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
 - libarchive comes from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4, at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests below build the same commit. `PatchLibarchive.cmake` there mends it: stored entries are checked too, as compressed ones are, a solid RAR 5 may begin with stored entries, and an entry in a RAR 5 volume that ends early fails.
 - ncnn adds 8.6 MB to the APK for arm64-v8a and 7.5 MB for x86_64 (native libraries are stored uncompressed).
@@ -111,7 +111,8 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 - the GPU resampler's chunk order,
 - RCAS's plain C path,
 - the plan of a model's shared GPU buffers, and their allocator on a stand-in for ncnn's pool (its barriers on a real GPU are not covered),
-- libarchive's RAR readers on the CC0 RAR test files.
+- libarchive's RAR readers on the CC0 RAR test files,
+- the PNG decoder against libpng and zlib, under the address and undefined behavior sanitizers: every color type, depth and interlacing, and files cut and damaged at every byte. `png_page_test <folder>` also checks the PNG files of a folder, such as [PngSuite](http://www.schaik.com/pngsuite/).
 
 ```bash
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -346,6 +347,29 @@ The GPU tied the chosen setup within the runs' spread and was not over 20% faste
 - As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open.
 - Under that rule the verdict was the same behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) was slower than 8 unpinned threads (24.5 to 26.6 ms).
 
+### PNG check
+
+`tools/bench/png_check.py` compares the libdeflate PNG decoder ([formats.md](formats.md#png)), the candidate, with the platform's on a device with a bench build, and judges it by the bound for adopting it:
+
+- Gray pages first and on their own, as most PNG pages are manga: at most 85% of the time at the median, and no gray page but one slower than with the platform's. Color pages can't make up for gray ones, nor synthetic pages for your own, nor other gray pages for 8-bit gray ones, the commonest.
+- Typical color pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median too, no page but one over 105%, and equal pixels on all. The synthetic pages have such color pages; a run on your own alone may not, and then fails.
+
+```bash
+py tools/bench/png_check.py make --out <dir>
+py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<a folder or .cbz of PNG pages>
+```
+
+- A page is slower only when it also takes 1 ms longer. One such page alone doesn't decide, nor does one run: time slower pages again. This was settled after the first run on a device, the rest of the bound before it.
+- The candidate gets the kinds of PNG the app gives it. The others are left to the platform by their header, and count as no slower. `--kinds all` gives it every kind, to measure those too.
+- It drives `PngCheckService` (debug and bench builds, shell only): each page by both in turns, the wall time to a finished bitmap, CPU time, most memory held, and whether pixels, alpha and color space are equal. It also tells why a page was left to the platform.
+- A page shown at its own size takes one copy more by the candidate, whose bitmap is mutable (Android 13 on). This is measured as a third turn, `shown`, and may not go over 105% either, for a gray page over 100%.
+- A page is gray when all its pixels are, however it is stored; those of 16 bits have the 105% bound alone. A gray page left to the platform counts in the median as measured, and is slower by the time it took to refuse it. That is timed by itself (`triedMs`), as two decodes of a page differ by more. A profile's colors are asked for on the first page alone, before the timing.
+- The synthetic manga pages have line art, screentones, black areas, and as scanned also noise and black borders, in three sizes and as a double page. They are stored as gray of 8, 4, 2 and 1 bits, gray with alpha and RGB, with zlib's default level, the best one, and as PNG optimizers do. Some have a color profile: a gray gamma, dot gain, sRGB.
+- With `--from` it tells how many of your pages have a color profile and how many were left to the platform for it, naming none.
+- The other synthetic pages cover every kind of PNG: 1 to 16 bits, transparent and translucent ones, color keys, interlaced ones. The run fails when a page is left out, or when the candidate leaves one of these to the platform that it is to take.
+- `--es do on` sends every kind of the reader's PNG pages through the candidate until the app's process ends, `off` none, `app` those the app gives it; the bench script's `"png"` does the first two for a session (`plans/png.json`).
+- On a PC, `png_page_bench <rounds> <file.png>...` times the same native code against libpng and zlib; it is built with the host tests, for this configured with `-DCMAKE_BUILD_TYPE=Release`.
+
 ### Sharpening check
 
 `SharpenCheckService` (debug and bench builds, shell only) checks native sharpening against its Kotlin model and times it; see its KDoc.
@@ -420,7 +444,7 @@ On the reference tablet (debug build in the foreground, plugged in but not charg
 - `--es do download` fetches catalog models through the app's own downloader (stopping once partway, then resuming), checks their SHA-256, opens them and runs a page.
 - `--ef cool 0.7` has a timing run first wait for the thermal headroom to fall below 0.7.
 
-The catalog keeps the models that run and, started cool, take a synthetic 1000x1500 page through in at most two thirds of the 30 s page time (`CatalogModel.pageMs`).
+The catalog keeps the models that run and, started cool, take a synthetic 1000x1500 page through in at most two thirds of the 30 s page time (`CatalogModel.pageMs`). 2xNomosUni stays though it takes 22 s while reading (`CatalogModel.readingMs`, see the findings below), as it removes JPEG artifacts so well.
 
 Medians of 3 pages after a warm-up on the same tablet, each model started cool (the slower of two runs where two were made); Warm is the same model in an earlier run of all of them one after another, as the headroom rose from 0.79 to 0.93:
 
@@ -480,9 +504,18 @@ Findings:
 - Balanced v3 in one go took 3.0 s at 1000x1500 and 3.1 s at 1203x1799, and 2.8 to 2.9 s a page in the reader (synthetic JPEG pages of both sizes); its graphics memory peaked at 297 and 414 MB, against 109 MB in tiles. Past one GPU buffer, pages run in pieces (medians of 5, bench build): 2000x3000 took 16.0 s in 4 pieces, against 53.5 s in 512 px tiles, and 2480x3508 16.5 s in 5; graphics memory peaked at 334 and 436 MB. In the reader, 2000x3000 pages took 16.4 to 17.9 s each (synthetic JPEG pages, debug build).
 - Warm, models took up to 1.5 times as long as cool (single pages of the download check reached 21.4 s), still within the page time; the AI gate stops runs once the forecast headroom reaches 0.9.
 - Real-ESRGAN AnimeVideo v3 and LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16 (more than rounding), so they run in fp32.
-- 2xNomosUni compact multijpg is not timed on the tablet yet. Its 7.1 s is an estimate within the 6.1 to 7.5 s its tiles would take at the pace of OpenComic AI Upscale Fast v2 2x, a network of the same size (5.5 s, 70 tiles).
-  - With the app's tile plan on a PC's GPU, its fp16 seams in noise reach 3 codes at 22 px (77 tiles) and stay within 2 at 30 px (96 tiles). The OpenComic model needs 20 px (70 tiles) there, as on the tablet.
-  - Their ratio on that GPU, 1.27 to 1.30, is from their fp32 margins (14 and 12 px, 70 and 54 tiles), so it doesn't carry over to the tablet's 5.5 s.
+- Two compact 2x upscalers were timed in a later session, alone and while reading (GPU fp16, 1000x1500, medians):
+
+  | Model | Alone (`pageMs`) | While reading (`readingMs`) | Tiles alone | Tiles while reading |
+  |---|---|---|---|---|
+  | 2xNomosUni compact multijpg | 9.8 s | 21.9 and 22.2 s | 48 of 256 px | 99 of 192 px |
+  | OpenComic AI Upscale Fast v2 2x | 10.0 s | 15.7 s | 192 px | 192 px |
+
+  - The reader keeps to tiles of at most 200 ms, so a page turn waits no longer: 2xNomosUni's 256 px ones pass that. Upscale jobs take the same tiles. The rest is likely the GPU's clock, not measured page by page.
+  - OpenComic's 10.0 s alone is slower than the 5.5 s of the table above. The catalog takes the slower one. Its 15.7 s over 10.0 is a pace of 1.57, near what waifu2x 2x (5.2 s against 3.4) and LSDIR (26.3 against 14.0) ran at while reading.
+  - The other models have no time while reading in the catalog ([Page times](ai-engine.md#page-times)).
+- 2xNomosUni's margin:
+  - With the app's tile plan on a PC's GPU, its fp16 seams in noise reach 3 codes at 22 px (77 tiles) and stay within 2 at 30 px (96 tiles), the margin the tablet took too. The OpenComic model needs 20 px (70 tiles) there, as on the tablet.
   - fp16 differs from the CPU's fp32 by a mean of 0.2 codes, 4 at most, on a 1000x1500 page: rounding, so fp16 fits it.
 - 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and a model whose output would pass 32 MP runs as its 2x version or as the fallback upscaler says, never on a reduced input ([AI engine](ai-engine.md#output-over-32-mp)).
 - Chosen models add up: Settings show the chain and warn when the catalog times of its models together pass the same two thirds of the page time (Artifact Removal Fast v2, Descreen Hard Fast v3 and LSDIR Compact C3 4x: 34.5 s).
@@ -514,7 +547,7 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | waifu2x CUnet | MIT | [waifu2x](https://github.com/nagadomi/waifu2x) | refused: global pooling (tiles would show) |
 | waifu2x vgg_7 art, noise 0 to 3 (JSON, converted to ncnn for this app) | MIT | [waifu2x](https://github.com/nagadomi/waifu2x) | catalog |
 | LSDIR Compact C3 4x | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog |
-| 2xNomosUni compact multijpg (the author's own ncnn files) | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog, page time estimated |
+| 2xNomosUni compact multijpg (the author's own ncnn files) | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | catalog |
 | CuNNy DS 2x: faster, fast, 4x12, 4x16, 4x24, 4x32, 8x32 (mpv shaders, converted to ncnn for this app) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | catalog |
 | CuNNy DS 2x: 2x12, 3x12 (between fast and 4x12 in size) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | not converted: the seven sizes above step about twice in work each |
 | ArtCNN C4F16 DS and C4F32 DS 2x (ONNX, converted to ncnn for this app) | MIT | [ArtCNN](https://github.com/Artoriuz/ArtCNN) | catalog |

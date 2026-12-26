@@ -39,9 +39,9 @@ object JpegQuality {
 /**
  * A model in levels of JPEG damage, the level a page runs picked from its file's quality
  * ([levelFor]): [levels] weakest first, each for files of at least its [minQuality] (one fewer
- * than levels: the last takes the rest); pages of other formats run level [otherLevel]. All
+ * than levels: the last takes the rest); pages without a JPEG's tables ([PageTables]) run level [otherLevel]. All
  * levels download together as one set into one folder. [version] keys the pages it made with
- * the rule that picked their level ([fingerprint]): a change to the rule bumps it.
+ * the rule that picked their level ([fingerprint]): a change to the rule, or to the pages it reads a quality of, bumps it.
  */
 data class JpegLevelModel(
     override val id: String,
@@ -71,7 +71,7 @@ data class JpegLevelModel(
 
     override val fingerprint: String get() = "q$version:" + levels.joinToString(",") { it.fingerprint }
 
-    /** The level for a file of [quality] ([JpegQuality]); null: no JPEG. */
+    /** The level for a file of [quality] ([JpegQuality]); null: no JPEG, and none held. */
     fun indexFor(quality: Int?): Int {
         if (quality == null) return otherLevel
         val i = minQuality.indexOfFirst { quality >= it }

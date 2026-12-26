@@ -33,8 +33,11 @@ interface FileSpace {
     /** The entries of folder [path]. */
     fun list(path: String): List<Node>
 
-    /** [list], failing when the folder holds anything this space cannot tell of: a copy would lack it. */
-    fun listWhole(path: String): List<Node> = list(path)
+    /**
+     * [list], failing when the folder holds anything this space cannot tell of: a copy would lack it. Where
+     * [missing] hears the names of such items, only when none can be named, or it did not come whole.
+     */
+    fun listWhole(path: String, missing: ((name: String) -> Unit)? = null): List<Node> = list(path)
 
     /** True when [node], at [path], is a link, folders asked themselves where listings do not tell. */
     fun isLink(path: String, node: Node): Boolean = node.isLink
@@ -211,9 +214,9 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
 
     override fun stat(path: String): Node? = Remotes.stat(path, eager = insists)?.let { Node(it.name, it.isDirectory, it.size, it.modified, it.isLink) }
 
-    override fun list(path: String): List<Node> = Remotes.list(path).map(::nodeOf)
+    override fun list(path: String): List<Node> = Remotes.list(path, eager = insists).map(::nodeOf)
 
-    override fun listWhole(path: String): List<Node> = wholeOf(path).map(::nodeOf)
+    override fun listWhole(path: String, missing: ((name: String) -> Unit)?): List<Node> = wholeOf(path, insists, missing).map(::nodeOf)
 
     private fun nodeOf(f: RemoteFile): Node {
         val s = f.stat()
@@ -260,10 +263,10 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
     override val copyStops: Boolean get() = Remotes.share(id)?.kind != ShareKind.WEBDAV
 
     companion object {
-        /** The entries of folder [path] on a share, failing when the share lists anything there without telling what it is. */
-        fun wholeOf(path: String): List<RemoteFile> {
+        /** The entries of folder [path] on a share, failing when the share lists anything there without telling what it is, but for what [missing] hears ([FileSpace.listWhole]). When [eager], asked even while it counts as unreachable. */
+        fun wholeOf(path: String, eager: Boolean = false, missing: ((name: String) -> Unit)? = null): List<RemoteFile> {
             var unread: String? = null
-            val listed = Remotes.list(path) { name -> if (unread == null) unread = name }
+            val listed = Remotes.list(path, eager) { name, itself -> if (missing != null && !itself) missing(name) else if (unread == null) unread = name }
             unread?.let { throw FileProblem(FileProblem.Kind.NOT_READ, it) }
             return listed
         }

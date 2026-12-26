@@ -15,7 +15,9 @@ import minty.emanata.R
 import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.ChainKind
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.PageClass
 import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
@@ -85,7 +87,10 @@ class ViewerActivityAiChoicesTest {
     }
 
     @After
-    fun tearDown() = PageTimes.of(context).clear()
+    fun tearDown() {
+        PageTimes.of(context).clear()
+        DeviceModels.gles = 0
+    }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -168,6 +173,29 @@ class ViewerActivityAiChoicesTest {
         assertFalse(dialog.isShowing)
         assertEquals("opencomic-ai-upscale-2x-compact-v2", Prefs(context).aiModel(AiStep.UPSCALE))
         assertTrue(Prefs(context).aiEnabled)
+    }
+
+    @Test
+    fun aModelThisDeviceCannotRunShowsAsNoneAndStaysPicked() {
+        val descreen = BuiltInModels.QUICK_DESCREEN
+        prefs.keepSimple = false
+        prefs.aiEnabled = true
+        prefs.setAiModel(AiStep.DESCREEN, descreen.id)
+        for (runs in listOf(false, true)) {
+            DeviceModels.gles = if (runs) 0x00030001 else 0x00030000
+            val shown = if (runs) "Emanata Quick Descreen" else "None"
+            val viewer = open()
+            assertEquals(runs, descreen in viewer.aiChainRun().orEmpty())
+            val sheet = ReaderSheet(viewer)
+            assertEquals(shown, sheet.view<TextView>(R.id.sheet_ai_descreen).text.toString())
+            sheet.tap(R.id.sheet_ai_descreen)
+            val rows = ModelPickerTest.rows(latestDialogOf(viewer) as AlertDialog)
+            assertEquals(shown, ModelPickerTest.name(rows.single(ModelPickerTest::checked)))
+            assertEquals(runs, rows.single { ModelPickerTest.name(it) == "Emanata Quick Descreen" }.findViewById<View>(R.id.ai_model_row).isEnabled)
+            (latestDialogOf(viewer) as AlertDialog).dismiss()
+            idle()
+            assertEquals(descreen.id, Prefs(context).aiModel(AiStep.DESCREEN))
+        }
     }
 
     @Test
@@ -500,7 +528,7 @@ class ViewerActivityAiChoicesTest {
         assertFalse("dimmed while image processing is off", bar.isEnabled)
         pickOpenComic(viewer, sheet)
         assertTrue(bar.isEnabled)
-        assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
+        assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.readingMs, bar.pageMs)
         // Manga's chain, still the default one.
         sheet.tap(R.id.btn_ai_manga)
         assertEquals(upscale.pageMs, bar.pageMs)

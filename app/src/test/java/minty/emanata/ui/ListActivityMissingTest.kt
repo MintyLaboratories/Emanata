@@ -25,6 +25,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.StorageAccess
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.testing.bookId
@@ -533,5 +534,43 @@ class ListActivityMissingTest {
         activity.laidOut().row("gone.cbz").performClick()
         idle()
         assertNull(activity.missingSheet)
+    }
+
+    /** Android opens the folder all the same, leaving out the books in it; the app's own folders it shows whole. */
+    @Test
+    fun withoutAccessToStorageAFavoriteFolderShowsSoToo() {
+        val own = context.getExternalFilesDir(null)!!.let { File(it, "own").apply { mkdirs() } }
+        for (folder in listOf(dir, own)) library.toggleFavoriteFolder(folder.absolutePath)
+        shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        shown = activity
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        idle()
+        fun offline(name: String) = activity.laidOut().row(name).findViewById<View>(R.id.offline).visibility == View.VISIBLE
+        assertTrue(offline("shelf"))
+        assertFalse(offline("own"))
+    }
+
+    /** Android tells of the book by its name all the same. */
+    @Test
+    fun withoutAccessToStorageABookThatCannotBeReadShowsSoAndATapAsksForTheAccess() {
+        fillHistory()
+        val activity = launch().first
+        activity.presenceCheck = PresenceCheck(object : PresenceCheck.World by PresenceCheck.LiveWorld {
+            override fun seesFiles() = StorageAccess.granted(context)
+            override fun readable(path: String) = false
+        })
+        shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(1)!!.select()
+        idle()
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        idle()
+        assertEquals(View.VISIBLE, activity.laidOut().row("here.cbz").findViewById<View>(R.id.offline).visibility)
+        activity.laidOut().row("here.cbz").performClick()
+        idle()
+        val asked = shadowOf(activity).lastRequestedPermission
+        assertTrue(Manifest.permission.READ_EXTERNAL_STORAGE in asked.requestedPermissions)
+        assertEquals("only Android's question opens", "android.content.pm.action.REQUEST_PERMISSIONS", shadowOf(activity).nextStartedActivity?.action)
+        assertNull(shadowOf(activity).nextStartedActivity)
     }
 }

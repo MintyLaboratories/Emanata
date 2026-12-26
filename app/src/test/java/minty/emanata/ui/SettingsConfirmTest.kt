@@ -23,6 +23,7 @@ import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.whileOnItsWay
 import minty.emanata.testing.withIoBusy
+import minty.emanata.util.Locales
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -286,5 +287,19 @@ class SettingsConfirmTest {
         assertEquals("none", prefs.filter)
         assertEquals(Adjustments(10, -5, 20), library.adjustmentsFor(one.id))
         assertEquals(7, library.pageFor(one.id))
+    }
+
+    /** The system makes the screen again where the language changes, which Robolectric's does not; elsewhere the app does. */
+    @Test
+    fun resetAllSettingsMakesTheScreenAgainUnlessTheLanguageDoes() {
+        for ((tag, again) in listOf("system" to true, "pl" to false)) {
+            Locales.apply(context, tag)
+            val dialog = tap("pref_reset")
+            val shown = controller.get()
+            dialog.press(DialogInterface.BUTTON_POSITIVE)
+            idle()
+            assertEquals("system", Locales.chosen(context))
+            assertEquals(tag, again, controller.get() !== shown)
+        }
     }
 }

@@ -331,12 +331,55 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         fake.step = { what, done -> if (what == "remove Shelf/Loose/2.jpg" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) }
         val outcome = pack(folder) as FileWork.Outcome.Done
         assertEquals(1, outcome.count)
-        assertEquals(listOf("Loose"), outcome.summary!!.originalsKept)
+        assertEquals(listOf("Loose") to emptyList<String>(), outcome.summary!!.let { it.originalsKept to it.unstored })
         assertTrue(outcome.gone.isEmpty())
         assertEquals(listOf("2.jpg", "3.jpg"), on("Loose").list()!!.sorted())
         assertHolds(on("Loose.cbz"))
         assertHasFoldersData(BookIds.peek(on("Loose.cbz")), "$SHELF/Loose.cbz")
         assertTidy()
+    }
+
+    /** Deleted before the rest was refused, or the answer lost: what waits to be pasted is what is still there. */
+    @Test
+    fun picksOfImagesDeletedBeforeTheFolderStayedAreLetGo() {
+        val faults = mapOf<String, (String, Boolean) -> Unit>(
+            "refused" to { what, done -> if (what == "remove Shelf/Loose/2.jpg" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) },
+            "answer lost" to { what, done -> if (what == "remove Shelf/Loose/1.jpg" && done) throw RemoteException(RemoteException.Reason.UNREACHABLE) }
+        )
+        for ((fault, step) in faults) {
+            on("Loose.cbz").delete()
+            val folder = folder()
+            FileClipboard.add(FileClipboard.Clip((1..3).map { FileClipboard.Item("$folder/$it.jpg", false) }, move = false))
+            try {
+                fake.step = step
+                assertEquals(fault, listOf("Loose"), (pack(folder) as FileWork.Outcome.Done).summary!!.originalsKept)
+                assertEquals(fault, listOf("2.jpg", "3.jpg"), FileClipboard.clips.value.single().items.map { it.name })
+            } finally {
+                fake.step = { _, _ -> }
+                FileClipboard.clear()
+                Remotes.retry("s1")
+            }
+        }
+    }
+
+    /** Another device deletes the rest of the folder as this one's deletion of it is refused. */
+    @Test
+    fun picksOfAFolderGoneMeanwhileAreLetGo() {
+        val folder = folder()
+        FileClipboard.add(FileClipboard.Clip((1..3).map { FileClipboard.Item("$folder/$it.jpg", false) }, move = false))
+        try {
+            fake.step = { what, done ->
+                if (what == "remove Shelf/Loose/2.jpg" && !done) {
+                    on("Loose").deleteRecursively()
+                    throw ChangeRefused(ChangeRefused.Why.IN_USE)
+                }
+            }
+            pack(folder)
+            assertEquals(emptyList<FileClipboard.Item>(), FileClipboard.clips.value.flatMap { it.items })
+        } finally {
+            fake.step = { _, _ -> }
+            FileClipboard.clear()
+        }
     }
 
     @Test
@@ -527,7 +570,7 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         val folder = folder()
         keepFolder(folder)
         val outcome = whileNotStored(context, "library") { pack(folder) } as FileWork.Outcome.Done
-        assertEquals(listOf("Loose"), outcome.summary!!.originalsKept)
+        assertEquals(listOf("Loose") to emptyList<String>(), outcome.summary!!.let { it.unstored to it.originalsKept })
         assertEquals(emptyList<String>(), outcome.gone)
         assertEquals(listOf("Loose", "Loose.cbz"), names())
         assertEquals(listOf("1.jpg", "2.jpg", "3.jpg"), on("Loose").list()!!.sorted())

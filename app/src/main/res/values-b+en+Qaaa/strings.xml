@@ -179,6 +179,10 @@
     <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Rigging › Image processing</string>
     <string name="upscaled_nothing">Nary a page to upscale</string>
     <string name="rebuild_no_books">Nary a book in the folders selected</string>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s; %3$s was kept beside its new file, as its treasure (favorite) and places couldn\'t be saved; check the hold (free space)</item>
+        <item quantity="other">%1$s; %2$d folders (%3$s) were kept beside their new files, as their treasures (favorites) and places couldn\'t be saved; check the hold (free space)</item>
+    </plurals>
     <string name="repack_not_now">Not now, matey</string>
     <string name="convert_blocked">Conversion blocked on a metered connection. See Rigging › Network.</string>
     <string name="compact_nothing">Naught to compact: no page got smaller</string>
@@ -226,6 +230,7 @@
     <string name="hide_which_page">Hide which page below deck?</string>
     <string name="hide_last_page">The only page shown can\'t be hidden: someone must stay on deck</string>
     <string name="page_info_ai_held">Waiting for yer OK to download: %1$s</string>
+    <string name="page_info_ai_failed">Ran aground on this page: %1$s</string>
     <string name="ai_plain_paused">becalmed by heat or battery saver</string>
     <string name="ai_plain_failed">a model ran aground</string>
     <string name="bookmark_saved">X marks the spot: bookmark saved</string>
@@ -363,7 +368,7 @@
     <string name="restore_done">Backup dug up and restored</string>
     <string name="restore_partly">Only part of the backup be dug up; check the hold (free space)</string>
     <string name="restore_failed">That file ain\'t an Emanata backup</string>
-    <string name="restore_confirm">Replace your treasures (favorites), ship\'s log (history), bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added.</string>
+    <string name="restore_confirm">Replace your treasures (favorites), ship\'s log (history), bookmarks, read marks, statistics and settings with those in a backup file? Its network shares and online catalogs are added. Your own themes are replaced if the file holds any.</string>
     <string name="pref_clear_history">Clear the whole ship\'s log</string>
     <string name="pref_clear_favorites">Clear all treasures</string>
     <string name="pref_clear_library_desc">Everything kept about your books and folders: treasures (favorites), read and Marooned marks, ship\'s log (history), bookmarks, hidden pages and layouts</string>

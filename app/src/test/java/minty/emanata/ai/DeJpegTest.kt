@@ -13,6 +13,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.Target
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -195,6 +196,23 @@ class DeJpegTest {
     }
 
     @Test
+    fun aFileOfFineStepsIsToldFromItsTableAlone() {
+        val clean = art()
+        for ((quality, cleans) in listOf(50 to true, 90 to true, 97 to false)) {
+            val bytes = jpeg(clean, quality)
+            val q = JpegTables.parse(bytes)!!
+            assertEquals("q$quality", cleans, DeJpeg.cleans(q.luma))
+            assertEquals("q$quality", cleans, DeJpeg.filter(Decoders.decode(bytes, Target()), q, gray = false) != null)
+        }
+        // The mean of the four lowest-frequency steps: 2 is enough, whatever the others are.
+        val q = FloatArray(64) { 99f }
+        for ((i, s) in listOf(0 to 1f, 1 to 2f, 8 to 2f, 9 to 3f)) q[i] = s
+        assertTrue(DeJpeg.cleans(q))
+        q[9] = 2f
+        assertFalse(DeJpeg.cleans(q))
+    }
+
+    @Test
     fun aGrayPageStaysGrayAndIsCleaned() {
         val clean = gray(art())
         val bytes = jpeg(clean, 50)
@@ -244,6 +262,44 @@ class DeJpegTest {
             assertTrue("$name luma ${psnr(reference, out)} dB", psnr(reference, out) >= PARITY_LUMA)
             assertTrue("$name chroma ${chromaPsnr(reference, out)} dB", chromaPsnr(reference, out) >= PARITY_CHROMA)
             assertTrue("$name differs from the default variant", psnr(keep, reference) < PARITY_LUMA && psnr(reference, out) > psnr(keep, out))
+        }
+    }
+
+    @Test
+    fun aJpegXlsOwnPixelsAreCleanedAsItsJpegsAre() {
+        // libjxl's decode of the same page as a JPEG XL holding the JPEG: near its pixels, not the same.
+        fun fixture(name: String): ByteArray = javaClass.getResourceAsStream("/dejpeg/$name")!!.use { it.readBytes() }
+        val tables = JpegTables.parse(fixture("page-q50.jpg"))!!
+        val jpeg = Decoders.decode(fixture("page-q50-decoded.png"), Target())
+        val jxl = Decoders.decode(fixture("page-q50-jxl-decoded.png"), Target())
+        assertTrue("other pixels", !pixels(jpeg).contentEquals(pixels(jxl)))
+        assertNotNull("the grid is found", DeJpeg.grid(jxl, tables.luma))
+        for (variant in listOf(DeJpeg.Variant.HALF, DeJpeg.Variant.MANGA, DeJpeg.Variant.SMOOTH)) {
+            val fromJpeg = DeJpeg.filter(jpeg, tables, gray = false, threads = 2, variant = variant)!!
+            val fromJxl = DeJpeg.filter(jxl, tables, gray = false, threads = 2, variant = variant)!!
+            val apart = psnr(fromJpeg, fromJxl)
+            val moved = psnr(jpeg, fromJpeg)
+            assertTrue("$variant: $apart dB apart, the filter moves it by $moved dB", apart > moved + CLOSER)
+        }
+    }
+
+    @Test
+    fun aScreentonePageIsCleanedHoweverSmallItsUnclippedPart() {
+        // Dots from black to white, clipped by the decoder, but for a soft gray patch: a small one alone tells too little.
+        for (side in 24..160 step 8) {
+            val page = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            val colors = IntArray(256 * 256) { i ->
+                val x = i % 256
+                val y = i / 256
+                val v = if (x < side && y < side) (128 + 9 * kotlin.math.sin(x * 0.9) + 9 * cos(y * 1.1 + x * 0.3)).toInt()
+                else if ((x % 7 - 3) * (x % 7 - 3) + (y % 7 - 3) * (y % 7 - 3) <= 4) 0 else 255
+                Color.rgb(v, v, v)
+            }
+            page.setPixels(colors, 0, 256, 0, 0, 256, 256)
+            val bytes = jpeg(page, 75)
+            val grid = DeJpeg.grid(Decoders.decode(bytes, Target()), JpegTables.parse(bytes)!!.luma)
+            assertNotNull("patch of $side px", grid)
+            assertEquals("patch of $side px", 0 to 0, grid!!.y to grid.x)
         }
     }
 
@@ -441,6 +497,9 @@ class DeJpegTest {
 
         /** Least luma PSNR against the reference implementation's output, in dB. */
         const val PARITY_LUMA = 50.0
+
+        /** Two decodes of one JPEG, cleaned, are nearer each other than the filter moves either, by this many dB at least. */
+        private const val CLOSER = 6.0
 
         /** Least chroma PSNR against the reference implementation's output, in dB. */
         const val PARITY_CHROMA = 45.0

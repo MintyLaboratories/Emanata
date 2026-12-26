@@ -2,6 +2,9 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Environment
 import android.os.Looper
@@ -12,7 +15,10 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.core.graphics.Insets
+import androidx.core.view.descendants
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.color.MaterialColors
@@ -184,6 +190,22 @@ class ViewRingHintTest {
         }
     }
 
+    /** Its icons too; the button and the hint's text keep their size. */
+    @Test
+    fun theRingIsLargerWhereTheWindowHasTheRoom() {
+        for ((window, share) in listOf("w360dp-h800dp-xhdpi" to 1f, "w740dp-h910dp-xhdpi" to 740f / 600, "w910dp-h1480dp-xhdpi" to 1.5f, "w1480dp-h910dp-land-xhdpi" to 1.5f)) {
+            for (left in listOf(false, true)) {
+                val list = open(window, 1f, left)
+                val plan = list.viewRing.plan()!!
+                assertEquals(window, 164f * share, plan.shape.outer / 2, 0.1f)
+                assertEquals(window, share, plan.shape.scale, 0.001f)
+                assertEquals(window, 32f, plan.text, 0f)
+                assertEquals(window, list.findViewById<View>(R.id.fab).width, list.viewRing.hub()!!.width)
+                list.viewRing.close(animate = false)
+            }
+        }
+    }
+
     /** Words longer than most translations', and right to left. */
     @Test
     fun thePseudoLocalesHintsAreWhole() {
@@ -224,6 +246,95 @@ class ViewRingHintTest {
         ShadowEnvironment.addExternalDir("emulated")
         shadowOf(context).grantPermissions(Manifest.permission.MANAGE_EXTERNAL_STORAGE)
         for (left in listOf(false, true)) check("w360dp-h800dp-xxhdpi", 2.0f, left)
+    }
+
+    /** Opens the ring with a gray section among its six, and slides a finger over all and back; [each] hears every section come to. */
+    private fun slide(qualifiers: String, scale: Float, each: (ListActivity, RingOption) -> Unit) {
+        prefs.setDensity(Prefs.TAB_BROWSE, ListDensity.HUGE)
+        val list = open(qualifiers, scale)
+        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
+        assertEquals(6, options.size)
+        // Pressed beside the first section visited, so that one is come to as well.
+        list.finger(MotionEvent.ACTION_DOWN, options[1])
+        for (o in options + options.reversed().drop(1)) {
+            list.finger(MotionEvent.ACTION_MOVE, o)
+            each(list, o)
+        }
+        list.viewRing.close(animate = false)
+    }
+
+    @Test
+    fun aFingerSlidingOnFindsEveryHintReady() {
+        for ((qualifiers, scale) in listOf("w924dp-h1480dp-xhdpi" to 1f, "w360dp-h800dp-xxhdpi" to 2f)) {
+            var laid = -1
+            slide(qualifiers, scale) { list, option ->
+                val ring = list.viewRing
+                if (laid < 0) laid = ring.textsLaid()
+                assertTrue("$option", ring.hint()!!.text.startsWith(RingLabels(list).nameOf(option) + "\n"))
+                assertEquals("$option: texts laid out", laid, ring.textsLaid())
+                val waiting = (sequenceOf(list.window.decorView) + (list.window.decorView as ViewGroup).descendants).filter { it.isShown && it.isLayoutRequested }.toList()
+                assertEquals("$option: waiting for a layout", emptyList<View>(), waiting)
+            }
+        }
+    }
+
+    /** Each option's hint under a finger: its words and how it looks. */
+    private fun ListActivity.hints(options: List<RingOption>): List<Pair<String, Bitmap>> = options.map { o ->
+        finger(MotionEvent.ACTION_DOWN, o)
+        val hint = viewRing.hint()!!
+        val look = Bitmap.createBitmap(hint.width, hint.height, Bitmap.Config.ARGB_8888).also { hint.draw(Canvas(it)) }
+        val text = hint.text
+        finger(MotionEvent.ACTION_CANCEL, o)
+        text to look
+    }
+
+    @Test
+    fun afterEachTapTheHintsAreThoseOfARingOpenedAnew() {
+        prefs.setDensity(Prefs.TAB_BROWSE, ListDensity.LARGE)
+        val list = open("w360dp-h800dp-xxhdpi", 1f)
+        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
+        val seen = HashSet<String>()
+        // Larger more often than it goes: a section turns gray and, with Smaller, colored again.
+        for (tapped in options + List(4) { RingOption.LARGER } + RingOption.SMALLER) {
+            list.finger(MotionEvent.ACTION_DOWN, tapped)
+            list.finger(MotionEvent.ACTION_UP, tapped)
+            val now = list.hints(options)
+            list.viewRing.close(animate = false)
+            assertTrue(list.findViewById<FloatingActionButton>(R.id.fab).performLongClick())
+            idle()
+            val anew = list.hints(options)
+            assertEquals("after $tapped", anew.map { it.first }, now.map { it.first })
+            for ((i, o) in options.withIndex()) assertTrue("$o after $tapped", now[i].second.sameAs(anew[i].second))
+            now.mapTo(seen) { it.first }
+        }
+        assertTrue("$seen", seen.size > options.size + 6)
+    }
+
+    @Test
+    fun theHintsShadowIsMadeAnewOnceForAnotherHeightOnly() {
+        var made = 0
+        var height = 0f
+        val changes = ArrayList<Boolean>()
+        // Long words: some values take two lines there, some one.
+        slide("en-rXA-w360dp-h800dp-xxhdpi", 2f) { list, option ->
+            val hint = list.viewRing.hint()!!
+            val now = hint.shown!!.height
+            if (height == 0f) {
+                val own = hint.outlineProvider
+                hint.outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        made++
+                        own.getOutline(view, outline)
+                    }
+                }
+            } else {
+                assertEquals("$option", if (now == height) 0 else 1, made)
+                changes += now != height
+            }
+            made = 0
+            height = now
+        }
+        assertEquals(setOf(false, true), changes.toSet())
     }
 
     @Test

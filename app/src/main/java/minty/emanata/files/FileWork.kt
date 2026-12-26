@@ -62,6 +62,7 @@ object FileWork {
      * copied as it was. [onDevice] tells of books, and folders packed, on shares whose new files went
      * to the device; [originalsKept] names those left beside their new file, which could not be deleted.
      * [stopped] tells why each book the AI models or the encoder made no page of was given up.
+     * [unstored] names folders left whole beside their new file, as what is kept for them could not be stored.
      */
     data class Summary(
         val saved: Long,
@@ -75,7 +76,8 @@ object FileWork {
         val onDevice: OnDevice? = null,
         val originalsKept: List<String> = emptyList(),
         val broken: Map<String, List<String>> = emptyMap(),
-        val stopped: List<Exception> = emptyList()
+        val stopped: List<Exception> = emptyList(),
+        val unstored: List<String> = emptyList()
     ) {
         /** How many pages [failed]. */
         val failedPages: Int get() = failed.values.sumOf { it.size }
@@ -84,7 +86,7 @@ object FileWork {
         operator fun plus(other: Summary) = Summary(
             saved + other.saved, unchanged + other.unchanged, reencoded + other.reencoded, failed + other.failed, nested + other.nested,
             keptBoth + other.keptBoth, already + other.already, infoKept + other.infoKept, onDevice ?: other.onDevice, originalsKept + other.originalsKept,
-            broken + other.broken, stopped + other.stopped
+            broken + other.broken, stopped + other.stopped, unstored + other.unstored
         )
     }
 
@@ -105,6 +107,9 @@ object FileWork {
         /** The names of files that changed at their source once a move copied them: their new versions were left there. */
         abstract val changed: List<String>
 
+        /** The names of items copied folders lack, as their share did not tell what they are. */
+        abstract val missing: List<String>
+
         /** What the books rebuilt came to, if any were. */
         val rebuilt: Summary?
             get() = when (this) {
@@ -122,7 +127,8 @@ object FileWork {
             override val gone: List<String> = emptyList(),
             val count: Int = 1,
             val summary: Summary? = null,
-            override val changed: List<String> = emptyList()
+            override val changed: List<String> = emptyList(),
+            override val missing: List<String> = emptyList()
         ) : Outcome()
 
         /**
@@ -136,7 +142,8 @@ object FileWork {
             val summary: Summary? = null,
             val givenBack: Int = 0,
             override val sourceLeft: Boolean = false,
-            override val changed: List<String> = emptyList()
+            override val changed: List<String> = emptyList(),
+            override val missing: List<String> = emptyList()
         ) : Outcome()
 
         /**
@@ -150,7 +157,8 @@ object FileWork {
             override val gone: List<String> = emptyList(),
             val summary: Summary? = null,
             override val sourceLeft: Boolean = false,
-            override val changed: List<String> = emptyList()
+            override val changed: List<String> = emptyList(),
+            override val missing: List<String> = emptyList()
         ) : Outcome()
 
         companion object {

@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.catalog.CatalogStore
 import minty.emanata.data.BookIds
+import minty.emanata.data.LocationSpace
 import minty.emanata.testing.whileNotStored
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -267,6 +268,19 @@ class ShareStoreTest {
         store.remove("a1")
         assertEquals(listOf("b2"), store.all().map { it.id })
         assertNull(store.get("a1"))
+    }
+
+    @Test
+    fun editingForgetsTheFreeSpaceTold() {
+        val store = ShareStore(context, box)
+        val spaces = LocationSpace(context)
+        for (id in listOf("a1", "b2")) {
+            store.put(share(id, "Share", "pw"))
+            spaces.put(Remotes.rootOf(id), 3, 8)
+        }
+        store.put(share("a1", "Share", "pw").copy(encrypt = true))
+        assertNull(spaces.get(Remotes.rootOf("a1")))
+        assertEquals(3L, spaces.get(Remotes.rootOf("b2"))?.free)
     }
 
     @Test

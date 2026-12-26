@@ -33,6 +33,7 @@ import minty.emanata.reader.JxlPages
 import minty.emanata.reader.NativeResampler
 import minty.emanata.reader.PageClass
 import minty.emanata.reader.PlatformPages
+import minty.emanata.reader.PngPages
 import minty.emanata.ui.ListActivity
 import minty.emanata.ui.PageAdapter
 import minty.emanata.ui.ViewerActivity
@@ -94,6 +95,7 @@ internal class BenchRunner(private val app: Application) {
         val keptJxlLater = JxlPages.laterThreads
         val keptJxlLittle = JxlPages.laterOnLittle
         val keptJxlNice = JxlPages.laterNice
+        val keptPng = PngPages.use
         val keptPlatform = PlatformPages.cores
         val keptJpeg = PlatformPages.jpegPinned
         val keptAhead = PlatformPages.readAhead
@@ -110,6 +112,7 @@ internal class BenchRunner(private val app: Application) {
         plan.jxlLaterThreads?.let { JxlPages.laterThreads = it }
         plan.jxlLaterOnLittle?.let { JxlPages.laterOnLittle = it }
         plan.jxlLaterNice?.let { JxlPages.laterNice = it }
+        plan.pngNative?.let { PngPages.use = if (it) PngPages.Use.ALL else PngPages.Use.NONE }
         plan.platformCores?.let {
             PlatformPages.cores = it
             PlatformPages.jpegPinned = true
@@ -137,6 +140,7 @@ internal class BenchRunner(private val app: Application) {
             JxlPages.laterThreads = keptJxlLater
             JxlPages.laterOnLittle = keptJxlLittle
             JxlPages.laterNice = keptJxlNice
+            PngPages.use = keptPng
             PlatformPages.cores = keptPlatform
             PlatformPages.jpegPinned = keptJpeg
             PlatformPages.readAhead = keptAhead

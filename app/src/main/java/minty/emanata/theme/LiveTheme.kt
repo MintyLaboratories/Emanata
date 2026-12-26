@@ -80,13 +80,16 @@ object LiveTheme {
 
     /**
      * Applies the chosen preset as stored now ([ThemeStore]) when its colors differ from those shown; true
-     * when they did. The activity shown is made again unless not [remakeShown] (its caller makes it again).
+     * when they did. The activity shown is made again unless not [remakeShown] (its caller makes it again),
+     * and none where a change of language is about to make all again ([allRemade]).
      */
-    fun reload(context: Context, remakeShown: Boolean = true): Boolean {
+    fun reload(context: Context, remakeShown: Boolean = true, allRemade: Boolean = false): Boolean {
         if (!supported) return false
         val now = ThemeStore(context).colors()
         if (now == colors) return false
-        return set(context.applicationContext, now, remake = true, remakeShown = remakeShown)
+        if (!set(context.applicationContext, now, remake = !allRemade, remakeShown = remakeShown)) return false
+        if (allRemade) for (activity in made.keys.toList()) made[activity] = generation
+        return true
     }
 
     /** True when the chosen preset's colors could not be laid over the app's, which shows its own instead. */

@@ -1,6 +1,7 @@
 package minty.emanata.data
 
 import android.content.Context
+import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
 import minty.emanata.util.HiddenNames
 import minty.emanata.util.NameSkeleton
@@ -23,15 +24,16 @@ interface FolderView {
     fun folders(): List<FolderView>
 }
 
-/** A folder on disk, listed once; hidden entries are left out. */
-class FileFolder(private val dir: File) : FolderView {
+/** A folder on disk, listed once; hidden entries are left out. One on a share goes by its last listing [listed] levels down, where there is one. */
+class FileFolder(private val dir: File, private val listed: Int = 0) : FolderView {
     private val children: List<File> by lazy {
-        dir.listFiles()?.filterNot(HiddenNames::isHidden).orEmpty()
+        val files = (if (listed > 0) Remotes.cachedList(dir.path) else null) ?: dir.listFiles()?.asList()
+        files?.filterNot(HiddenNames::isHidden).orEmpty()
     }
 
     override fun fileNames(): List<String> = children.filter { it.isFile }.map { it.name }
 
-    override fun folders(): List<FolderView> = children.filter { it.isDirectory }.map { FileFolder(it) }
+    override fun folders(): List<FolderView> = children.filter { it.isDirectory }.map { FileFolder(it, listed - 1) }
 }
 
 /**
@@ -51,8 +53,9 @@ object FavoriteClassifier {
     /** How far below a child folder comics are looked for. */
     const val MAX_DEPTH = 4
 
-    fun classify(file: File, isRoot: Boolean): FavoriteKind =
-        if (file.isDirectory) classifyFolder(FileFolder(file), isRoot) else FavoriteKind.COMIC
+    /** The kind of [file]; a share's folder goes by its last listings [listed] levels down, where there are any. */
+    fun classify(file: File, isRoot: Boolean, listed: Int = 0): FavoriteKind =
+        if (file.isDirectory) classifyFolder(FileFolder(file, listed), isRoot) else FavoriteKind.COMIC
 
     fun classifyFolder(folder: FolderView, isRoot: Boolean): FavoriteKind {
         if (isRoot) return FavoriteKind.LIBRARY

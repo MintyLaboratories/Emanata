@@ -58,7 +58,7 @@ import minty.emanata.util.AppDispatchers
  * Tapping a root hands it to the [Host] activity. [update] redraws an open sheet as
  * drives and shares come and go; the sheet comes back after a rotation, with the name being typed. Free space
  * is read off the main thread and kept ([LocationSpace]): a share's shows as kept and
- * is asked over the network only when that is over an hour old.
+ * is asked over the network only when that is over an hour old. One known to fail ([Remotes.failed]) is asked anew, saying why it fails.
  */
 class LocationSheet : BottomSheetDialogFragment() {
     /** The activity showing the sheet. */
@@ -203,9 +203,10 @@ class LocationSheet : BottomSheetDialogFragment() {
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
             if (root.kind == StorageRoot.Kind.CATALOG) continue
-            val kept = spaces.get(root.path)
+            val share = Remotes.idOf(root.path)
+            val kept = spaces.get(root.path).takeUnless { share != null && Remotes.failed(share) }
             if (kept != null) showSpace(details[i], kept.free, kept.total)
-            if (Remotes.idOf(root.path) != null && !spaces.stale(kept)) continue
+            if (share != null && !spaces.stale(kept)) continue
             spaceJobs += lifecycleScope.launch {
                 val space = withContext(AppDispatchers.io) { runCatching { StorageRoots.space(root) } }
                 space.fold(
@@ -458,13 +459,13 @@ class LocationSheet : BottomSheetDialogFragment() {
         /** The share holding [path]; null off shares. */
         fun shareAt(path: String): Share? = Remotes.idOf(path)?.let(Remotes::share)
 
-        /** What [share]'s row says when asking it failed with [error]; without a user name, never that a sign-in was refused. */
+        /** What [share]'s row says when asking it failed with [error]; without a user name, never that a sign-in was refused, and of one item its app refused, never that all access is gone. */
         fun failureText(error: Throwable, share: Share? = null): Int {
             val kind = share?.kind
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
-                    docs -> R.string.docs_denied
+                    docs -> if (error.lasting) R.string.docs_denied else R.string.docs_refused
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed
                     share?.addressLost == true -> R.string.catalog_address_lost
@@ -486,7 +487,8 @@ class LocationSheet : BottomSheetDialogFragment() {
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
-                    docs -> R.string.docs_denied_named
+                    // The name is the location's, which can still be read.
+                    docs -> if (error.lasting) R.string.docs_denied_named else R.string.docs_refused
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed_named
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed_named
                     share?.addressLost == true -> R.string.catalog_address_lost_named

@@ -2,12 +2,12 @@ package minty.emanata.ai
 
 /**
  * A filter the app runs itself, with nothing to download: [name] for people, at [step], [scale]
- * times larger out than in, on the whole page. [variant]: the [DeJpeg] filter it runs, on JPEG pages decoded at full size only
- * ([jpegOnly]; the file's tables tell it how); null for others. [pageMs]: an upper bound for the
+ * times larger out than in, on the whole page. [variant]: the [DeJpeg] filter it runs, on pages decoded at full size whose file is a JPEG or holds one, only
+ * ([jpegOnly]; its tables tell it how: [PageTables]); null for others. [pageMs]: an upper bound for the
  * filter alone on a 1000 x 1500 page, with the reference tablet's CPU (bench build, thermal status 0,
  * medians of 24 pages: the three de-JPEG filters 207 to 223 ms; of 10, Quick Descreen 183 ms;
  * xBRZ by the debug build alone, its bounds are estimates from that: docs/ai-engine.md).
- * [version] keys the pages it made with its [id] ([fingerprint]): a change to the filter bumps it.
+ * [version] keys the pages it made with its [id] ([fingerprint]): a change to the filter, or to the pages it runs on, bumps it.
  */
 data class BuiltInModel internal constructor(
     override val id: String,
@@ -30,23 +30,23 @@ data class BuiltInModel internal constructor(
 
 /**
  * The filters built into the app: at Artifact removal the light de-JPEG filters ([DeJpeg]), on
- * the CPU, which run only on JPEG pages decoded at full size (other pages skip them); at
+ * the CPU, which run only on JPEG pages, or JPEG XL holding a JPEG, decoded at full size (other pages skip them); at
  * Descreen the classical descreen ([QUICK_DESCREEN]); at Upscale xBRZ, for pixel art
  * ([PixelArt]), on the CPU, only ever picked by the user: nothing tells pixel art from other pages.
  */
 object BuiltInModels {
     /** Little blur: texture half cleaned. Keeps the id of the single filter it replaced, so a pick of that one is this one. */
-    val QUICK = BuiltInModel("quick-jpeg-cleanup", "Emanata Quick", AiStep.ARTIFACTS, pageMs = 400, version = 3, blurb = ModelBlurb.JPEG_QUICK, variant = DeJpeg.Variant.HALF)
+    val QUICK = BuiltInModel("quick-jpeg-cleanup", "Emanata Quick", AiStep.ARTIFACTS, pageMs = 400, version = 4, blurb = ModelBlurb.JPEG_QUICK, variant = DeJpeg.Variant.HALF)
 
     /** [QUICK] with manga's grayed whites stretched back to white. */
-    val QUICK_MANGA = BuiltInModel("quick-jpeg-manga", "Emanata Quick Manga", AiStep.ARTIFACTS, pageMs = 400, version = 1, blurb = ModelBlurb.JPEG_QUICK_MANGA, variant = DeJpeg.Variant.MANGA)
+    val QUICK_MANGA = BuiltInModel("quick-jpeg-manga", "Emanata Quick Manga", AiStep.ARTIFACTS, pageMs = 400, version = 2, blurb = ModelBlurb.JPEG_QUICK_MANGA, variant = DeJpeg.Variant.MANGA)
 
     /** Smooths everything: for simple, heavily artifacted art. */
-    val QUICK_SMOOTH = BuiltInModel("quick-jpeg-smooth", "Emanata Quick Smooth", AiStep.ARTIFACTS, pageMs = 400, version = 1, blurb = ModelBlurb.JPEG_QUICK_SMOOTH, variant = DeJpeg.Variant.SMOOTH)
+    val QUICK_STRONG = BuiltInModel("quick-jpeg-smooth", "Emanata Quick Strong", AiStep.ARTIFACTS, pageMs = 400, version = 2, blurb = ModelBlurb.JPEG_QUICK_STRONG, variant = DeJpeg.Variant.SMOOTH)
 
     /**
      * The classical descreen ([QuickDescreen]), GPU passes after a screen search on the CPU, at
-     * Descreen. A page with no print screen, or where the GPU cannot run it, passes as it is.
+     * Descreen. A page with no print screen, or that the GPU fails, passes as it is. Not for devices without OpenGL ES 3.1 ([DeviceModels]).
      */
     val QUICK_DESCREEN = BuiltInModel("quick-descreen", "Emanata Quick Descreen", AiStep.DESCREEN, pageMs = 200, version = 3, blurb = ModelBlurb.QUICK_DESCREEN)
 
@@ -56,7 +56,7 @@ object BuiltInModels {
     /** xBRZ to four times the page's size; [XBRZ_2X] where that passes the output cap. */
     val XBRZ_4X = BuiltInModel("xbrz-4x", "xBRZ 4×", AiStep.UPSCALE, pageMs = 1_000, version = 1, blurb = ModelBlurb.PIXEL_ART, scale = 4)
 
-    val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_SMOOTH, QUICK_DESCREEN, XBRZ_2X, XBRZ_4X)
+    val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_STRONG, QUICK_DESCREEN, XBRZ_2X, XBRZ_4X)
 
     fun byId(id: String?): BuiltInModel? = all.firstOrNull { it.id == id }
 

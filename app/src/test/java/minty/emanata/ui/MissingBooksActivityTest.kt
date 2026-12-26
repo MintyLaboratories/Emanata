@@ -19,6 +19,7 @@ import minty.emanata.data.Bookmark
 import minty.emanata.data.Library
 import minty.emanata.data.StorageRoots
 import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.testing.allFilesAccess
 import minty.emanata.testing.bookId
@@ -40,6 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.io.IOException
 
 /** Books found nowhere are listed, ticked, and forgotten only once confirmed. */
 @RunWith(RobolectricTestRunner::class)
@@ -183,6 +185,41 @@ class MissingBooksActivityTest {
             assertFalse(row.findViewById<CheckBox>(R.id.check).isChecked)
             val said = row.findViewById<TextView>(R.id.subtitle).text.toString()
             assertTrue(said, said.endsWith("\n" + context.getString(R.string.missing_bare)))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** On a share that holds another book, so none is unticked for its location holding none. */
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp")
+    fun aBookUntickedForItsFileOrFolderSaysSo() {
+        val fs = FakeRemoteFs(tmp.root)
+        val listed = object : RemoteFs by fs {
+            override fun list(path: String, unread: (name: String) -> Unit) = fs.list(path, unread).map { if (it.name == "Linked") it.copy(isLink = true) else it }
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { listed }
+        try {
+            for ((path, size) in listOf("top.cbz" to 300, ".kept/closed.cbz" to 800, "Linked/there.cbz" to 500)) {
+                File(tmp.root, path).apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(size) { 4 })
+            }
+            fs.step = { what, done -> if (!done && what.startsWith("open .kept")) throw IOException("Refused") }
+            val books = listOf(".kept/closed.cbz", "Linked/gone.cbz", "Series/gone.cbz").mapIndexed { i, path -> BookRef(BookId(0x0c11L + i), "/net/s1/$path") }
+            library.setReadMany(books, true)
+            val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+            val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
+            idleUntil("the missing books' rows") { list.childCount == books.size }
+            val said = (0 until list.childCount).map(list::getChildAt).map { row ->
+                row.findViewById<TextView>(R.id.subtitle).text.lines().last() to row.findViewById<CheckBox>(R.id.check).isChecked
+            }.toSet()
+            assertEquals(
+                setOf(
+                    "Not selected: the file at its path couldn't be read" to false,
+                    "Not selected: it was last in a linked folder, which isn't searched" to false,
+                    context.getString(R.string.kept_read) to true
+                ),
+                said
+            )
         } finally {
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }

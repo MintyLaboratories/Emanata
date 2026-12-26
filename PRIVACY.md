@@ -49,8 +49,6 @@ Metered connections have their own limits: Settings → Network. They do not cov
 
 Android's Clear storage, or uninstalling the app, deletes all of it. Some of the clearing is hidden while **Keep it simple** is on.
 
-Clear library data leaves the page counts of books read both online and from a file, without their names.
-
 - Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - Image processing: pages and covers are never uploaded.
 - Notifications name the book or folder being worked on. A lock screen set to hide private content shows them without names.

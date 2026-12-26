@@ -27,6 +27,9 @@ object AutoScroll {
     /** The offered speed nearest [speed]. */
     fun nearest(speed: Float): Float = SPEEDS[indexOf(speed)]
 
+    /** The offered speed [notches] faster than [speed], slower when negative; null past the ends of [SPEEDS]. */
+    fun step(speed: Float, notches: Int): Float? = SPEEDS.getOrNull(indexOf(speed) + notches)
+
     /** How long a page stays in paged reading at [speed], in ms. */
     fun pageMs(speed: Float): Long = (60_000f / speed).roundToLong().coerceAtLeast(1L)
 
@@ -90,4 +93,26 @@ class AutoScrollClock {
 
     /** How much of the page's time at [speed] has passed, 0 to 1. */
     fun progress(speed: Float): Float = (elapsedMs.toFloat() / AutoScroll.pageMs(speed)).coerceIn(0f, 1f)
+}
+
+/** Adds up the time auto-scroll stood still while on, which is no reading time. Times are of one clock, in ms. */
+class AutoScrollIdle {
+    private var since = -1L
+    private var ms = 0L
+
+    /** From [now] on, auto-scroll stands still while on, or no longer does. */
+    fun set(idle: Boolean, now: Long) {
+        if (idle == since >= 0) return
+        if (!idle) ms += now - since
+        since = if (idle) now else -1L
+    }
+
+    /** The time it stood still up to [now], since this was asked last. */
+    fun take(now: Long): Long {
+        if (since >= 0) {
+            ms += now - since
+            since = now
+        }
+        return ms.also { ms = 0L }
+    }
 }

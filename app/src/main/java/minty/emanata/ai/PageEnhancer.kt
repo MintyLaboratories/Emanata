@@ -94,8 +94,8 @@ interface PageEnhancer {
     /**
      * Page [index] of [source], shown as [target] lays it out at [width] x [height], processed:
      * read back from disk, or made from the page at full detail and stored. Blocking; stops
-     * once [canceled]; waits between tiles while [held] (the reader moving). Calls [models] as
-     * models start on the page (opening or running), at most once; never for a page read back,
+     * once [canceled], but for a model opening for it, which opens first for the pages after it;
+     * waits between tiles while [held] (the reader moving). Calls [models] as models start on the page (opening or running), at most once; never for a page read back,
      * put off before its models open, or needing none. Calls [making], once or more, with about the
      * bytes the page's [AiOutcome.Done.detail] will take, as an output that leads to one is being
      * made; never for a page that no model of its chain changes. With [detailBytes] above 0, a page made
@@ -213,6 +213,24 @@ class ReaderAi internal constructor(
 
     /** Models opened so far by model id; a model that would not open maps to none. Worker thread only. */
     private val sessions = HashMap<String, Session?>()
+
+    /** A page under way, and the models let go of since it began. */
+    private class Underway {
+        /** The models kept (ids) by every [closeModels] and [releaseModels] since; null before the first. */
+        @Volatile
+        private var kept: Set<String>? = null
+
+        fun keepOnly(ids: Set<String>) {
+            kept = kept?.intersect(ids) ?: ids
+        }
+
+        /** True once no book runs model [id] any more or the reader let its models go. */
+        fun letGo(id: String): Boolean = kept?.let { id !in it } == true
+    }
+
+    /** The reader's page under way; null for none, and for a job's. Set on the worker thread, read on any. */
+    @Volatile
+    private var underway: Underway? = null
 
     /** The model each of [sessions] opened, by model id. Worker thread only. */
     private val openedAs = HashMap<String, AiModel>()
@@ -397,12 +415,16 @@ class ReaderAi internal constructor(
      */
     val started: StateFlow<Set<String>> = _started
 
-    /** The time of a page that runs the models its chain ran on its last page made: pages shown alike run alike. */
+    /**
+     * The time of a page that runs the models its chain ran on its last page made: pages shown
+     * alike run alike. Before any, its models' times as this reader measured them, else as known
+     * on this device ([PageTimes.estimate]).
+     */
     override fun pageMs(source: PageSource): Long {
         val chain = chainFor(source.bookKey)
         if (chain.isEmpty()) return 0
         val signature = AiChain.signature(chain)
-        return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { (rateOf(it) * REFERENCE_MP).toLong() }
+        return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { m -> rates[m.id]?.let { (it * REFERENCE_MP).toLong() } ?: times?.estimate(m) ?: m.statedMs }
     }
 
     /** What picks the models a page runs besides its chain: the thresholds and each chain kind's fallback upscaler ([Prefs.aiFallback]). */
@@ -516,6 +538,7 @@ class ReaderAi internal constructor(
         var started = false
         var first = false
         val judged = Judgment()
+        underway = Underway()
         val outcome = try {
             enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake, making) {
                 if (!started) {
@@ -526,6 +549,7 @@ class ReaderAi internal constructor(
                 }
             }
         } finally {
+            underway = null
             if (first) turns.ended()
         }
         noteOf(chainFor(source.bookKey), judged, outcome)?.let { notes[placeOf(source, index)] = it }
@@ -540,14 +564,15 @@ class ReaderAi internal constructor(
 
     /**
      * What [enhanceNow] judged of a page: its sizes as the thresholds see them, and the models
-     * that run; null each while unknown. The chain's [models] as the steps saw them, and the
-     * upscalers [skipped] for the output cap.
+     * that run; null each while unknown. The chain's [models] as the steps saw them, the
+     * upscalers [skipped] for the output cap, and the filters that [failed] on it.
      */
     private class Judgment {
         var sizes: Judged? = null
         var steps: List<ChainStep>? = null
         var models: List<ChainModel> = emptyList()
         var skipped: List<Int> = emptyList()
+        val failed = LinkedHashSet<AiModel>()
     }
 
     /** What [outcome] of a page [judged] says for its Page info, [chain] running on it; null when there is nothing new to say (put off). */
@@ -568,7 +593,7 @@ class ReaderAi internal constructor(
         val fallback = steps.firstOrNull { it.fallback }?.let { (judged.models.getOrNull(it.index)?.over as? Oversize.TwoX)?.model }
         return AiNote(
             sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half },
-            skipped.map { chain[it] }, named { it.fallback }, fallback, named { it.shrunk }
+            skipped.map { chain[it] }, named { it.fallback }, fallback, named { it.shrunk }, if (why == null) judged.failed.toList() else emptyList()
         )
     }
 
@@ -606,21 +631,22 @@ class ReaderAi internal constructor(
             kept?.release()
         }
         if (gate() != null) return stopped()
-        // The file's header, read once before any decode where a model needs it: the JPEG filter runs on JPEG pages
-        // decoded at full size only, and models in levels run the level the file's quality calls for.
-        val header = lazy { tablesOf(source, index) }
+        // The file's tables, read once before any decode where a model needs them: the JPEG filter runs on JPEG pages coarse
+        // enough and decoded at full size only, and models in levels run the level the file's quality calls for.
+        val header = lazy { tablesOf(source, index, canceled) }
         val whole = decodedWhole(target, size)
         // Built-in filters run on the whole page, the JPEG ones on JPEG pages only.
         val filtering = chain.indices.filter { chain[it] is BuiltInModel }
         val jpegOnly = filtering.filter { (chain[it] as BuiltInModel).jpegOnly }
-        // A page only JPEG filters would run on and that is no such JPEG is skipped before other models download.
+        // A page only JPEG filters would run on and that they leave alone is skipped before other models download.
         val filterOnly = planned != null && planned.all { it.index in jpegOnly }
-        var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
-        val running = runningOf(chain, planned, header)
+        var tables = if (filterOnly) (if (whole) forFilter(header) else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
         // Only what the page runs is waited for and opened, a 2x stand-in without the model it stands in for; all of the chain while its plan is unknown.
         val wanted = { i: Int -> planned == null || planned.any { it.index == i && AiPages.alternateOf(chain, chainModels, it) == null } }
         missing(chain.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
-        if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
+        // After the downloads: a page put off for one rebuilds no JPEG for its tables.
+        val running = runningOf(chain, planned, header)
+        if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = forFilter(header)
         if (planned != null) {
             // A page its models would take too long for opens none of them: told from its size, as the chain tells it before it runs.
             val steps = if (tables != null) planned else planned.filter { it.index !in jpegOnly }
@@ -668,8 +694,8 @@ class ReaderAi internal constructor(
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                var failed = false
-                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { failed = true }, ::limitsFor)
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { judged.failed += it }, ::limitsFor)
+                val failed = judged.failed.isNotEmpty()
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
                     else -> AiOutcome.Skipped(whyNone(run, failed))
@@ -706,12 +732,13 @@ class ReaderAi internal constructor(
 
     /** The sessions of [running], what runs for each model of [chain], opened where they are not ([session]); null for a built-in filter and one [wanted] says no to. The first that does not open goes to [failed]. */
     private inline fun openAll(
-        chain: List<AiModel>, running: List<AiModel>, wanted: (Int) -> Boolean, noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, failed: (AiModel) -> Nothing
+        chain: List<AiModel>, running: List<AiModel>, wanted: (Int) -> Boolean, noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit,
+        forJob: Boolean = false, failed: (AiModel) -> Nothing
     ): List<Session?> = chain.mapIndexed { i, m ->
         if (m is BuiltInModel || !wanted(i)) return@mapIndexed null
         val run = running[i]
         val files: (() -> ModelFiles?)? = if (m is JpegLevelModel && run is CatalogModel) ({ models.files(m, run) }) else null
-        session(run, canceled, held, opening, files) ?: failed(run)
+        session(run, canceled, held, opening, files, forJob) ?: failed(run)
     }
 
     /**
@@ -723,7 +750,7 @@ class ReaderAi internal constructor(
      */
     private inline fun openStandIns(
         page: String, chain: List<AiModel>, chainModels: List<ChainModel>, running: List<AiModel>, opened: List<Session?>, steps: List<ChainStep>,
-        noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, needed: (AiModel) -> Unit, failed: (AiModel) -> Nothing
+        noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, needed: (AiModel) -> Unit, forJob: Boolean = false, failed: (AiModel) -> Nothing
     ): Pair<List<AiModel>, List<Session?>> {
         val cap = limits.maxOutputPixels
         val runs = running.toMutableList()
@@ -734,7 +761,7 @@ class ReaderAi internal constructor(
             if (alt != null || run !is BuiltInModel && sessions[s.index] == null) {
                 needed(run)
                 runs[s.index] = run
-                sessions[s.index] = if (run is BuiltInModel) null else session(run, canceled, held, opening) ?: failed(run)
+                sessions[s.index] = if (run is BuiltInModel) null else session(run, canceled, held, opening, forJob = forJob) ?: failed(run)
             }
             if (alt != null) Log.i(TAG, "$page: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
             if (s.shrunk) Log.i(TAG, "$page: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
@@ -751,11 +778,11 @@ class ReaderAi internal constructor(
      * [limits] gives its time from the models that run, the steps and each step's work in pixels.
      * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
      * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made,
-     * [filterFailed] that a filter failed on the page, which went on without it.
+     * [filterFailed] about a filter that failed on the page, which went on without it.
      */
     private fun runSteps(
         ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
-        making: (Long) -> Unit, filterFailed: () -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
+        making: (Long) -> Unit, filterFailed: (AiModel) -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
     ): ChainRun {
         val runs = ready.runs
         val sessions = ready.sessions
@@ -764,7 +791,7 @@ class ReaderAi internal constructor(
         val filters = runs.withIndex().mapNotNull { (i, m) ->
             val variant = (m as? BuiltInModel)?.variant
             when {
-                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen, failed = filterFailed) } }
+                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen) { filterFailed(m) } } }
                 m is BuiltInModel && m.scale > 1 -> i to PageFilter { p, gray, stop ->
                     val (w, h) = AiPages.outputSize(p.width, p.height, m.scale, cap)
                     Traces.section("pixel art") { PixelArt.scale(p, w, h, gray, threads, stop) }
@@ -824,14 +851,14 @@ class ReaderAi internal constructor(
         val wanted = { i: Int -> planned.none { it.index == i && AiPages.alternateOf(chain.models, seen, it) != null } }
         val absent = (chain.models.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain.models, seen, planned)).filter { !models.installed(it) }
         if (absent.isNotEmpty()) return Upscaled.Missing(absent)
-        val header = lazy { tablesOf(source, 0) }
+        val header = lazy { tablesOf(source, 0, canceled) }
         val running = runningOf(chain.models, planned, header)
         fun jpegOnly(s: ChainStep) = (chain.models[s.index] as? BuiltInModel)?.jpegOnly == true
-        val tables = if (planned.any(::jpegOnly)) header.value else null
+        val tables = if (planned.any(::jpegOnly)) forFilter(header) else null
         val steps = if (tables != null) planned else planned.filterNot(::jpegOnly)
         // Memory may come free, unless the device has too little of it.
         fun unopened(m: AiModel) = if (m.id !in sessions && m.id !in neverFit) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
-        val opened = openAll(chain.models, running, wanted, canceled, held, {}) { return unopened(it) }
+        val opened = openAll(chain.models, running, wanted, canceled, held, {}, forJob = true) { return unopened(it) }
         val whole = Target()
         val decoding = clock()
         val page = try {
@@ -847,7 +874,7 @@ class ReaderAi internal constructor(
             if (page.width != size[0] || page.height != size[1]) return Upscaled.Kept(Fallback.TOO_LARGE)
             if (page.config != Bitmap.Config.ARGB_8888) return Upscaled.Kept(Fallback.UNREADABLE)
             val sides = runCatching { Decoders.sidesOf(page) }.getOrNull()
-            val (runs, runSessions) = openStandIns("page to keep", chain.models, seen, running, opened, steps, canceled, held, {}, {}) { return unopened(it) }
+            val (runs, runSessions) = openStandIns("page to keep", chain.models, seen, running, opened, steps, canceled, held, {}, {}, forJob = true) { return unopened(it) }
             var failed = false
             val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0, {}, { failed = true }) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
             val out = run.bitmap
@@ -946,10 +973,13 @@ class ReaderAi internal constructor(
      */
     private fun decodedWhole(target: Target, size: IntArray?): Boolean = inputOf(target, size).width <= 0
 
-    /** The tables of page [index] of [source] when it is a JPEG; null otherwise, or when its file cannot be read. */
-    private fun tablesOf(source: PageSource, index: Int): JpegTables? =
+    /** The tables [header] reads for the JPEG filter; null for a page it leaves alone whatever its pixels ([DeJpeg.cleans]). */
+    private fun forFilter(header: Lazy<JpegTables?>): JpegTables? = header.value?.takeIf { DeJpeg.cleans(it.luma) }
+
+    /** The tables of page [index] of [source] when it is a JPEG or holds one ([PageTables]); null otherwise, or when its file cannot be read. */
+    private fun tablesOf(source: PageSource, index: Int, canceled: () -> Boolean): JpegTables? =
         try {
-            Traces.section("jpeg tables") { source.pageBytes(index)?.let(JpegTables::parse) }
+            Traces.section("jpeg tables") { source.pageBytes(index)?.let { PageTables.of(it, canceled) } }
         } catch (e: java.io.IOException) {
             Log.w(TAG, "page $index: header not read (${e.message})")
             null
@@ -1021,8 +1051,15 @@ class ReaderAi internal constructor(
      * waits while [held] ([Sessions.attempt], [ShaderSessions.attempt]). Calls [opening] before it opens.
      * One still open from a reader before ([HeldModels]) is taken as it is. [files]: where its
      * files are, when not in its own folder (a level of a [JpegLevelModel]).
+     *
+     * A page [canceled] while it opens leaves the opening going, for the pages after: it stops
+     * only once the page is canceled and the model let go of too ([Underway.letGo], [close]), or
+     * with the page of a job ([forJob]), whose models close then. Throws [CancellationException]
+     * for a canceled page: before the model opens, or once it has.
      */
-    private fun session(m: AiModel, canceled: () -> Boolean, held: () -> Boolean, opening: () -> Unit, files: (() -> ModelFiles?)? = null): Session? {
+    private fun session(
+        m: AiModel, canceled: () -> Boolean, held: () -> Boolean, opening: () -> Unit, files: (() -> ModelFiles?)? = null, forJob: Boolean = false
+    ): Session? {
         used = true
         if (closed) return null
         if (m.id in sessions) return sessions[m.id]
@@ -1034,14 +1071,27 @@ class ReaderAi internal constructor(
         shortOfMemoryAt[m.id]?.let { if (clock() - it < AiQueue.BACKOFF_MS) return null }
         opening()
         val free = memory()
+        if (canceled()) throw CancellationException("AI page canceled")
+        val page = underway
+        val stop = { canceled() && (forJob || closed || page?.letGo(m.id) == true) }
+        // A page turned past may be of a list gone: the readers there are now say whether one moves.
+        val hold = { if (canceled()) turns.moving else held() }
         val o = when (m) {
             is ShaderModel -> models.shaderFiles(m)?.let { files ->
-                ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = free, cache = programs, canceled = canceled, hold = held)
+                ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = free, cache = programs, canceled = stop, hold = hold)
             }
-            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = free, canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held, untiled = (m as? CatalogModel)?.untiled) }
+            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = free, canceled = stop, tuning = tuningOf(m), clock = clock, hold = hold, untiled = (m as? CatalogModel)?.untiled) }
         } ?: Opening.refused(ModelRefusal.NOT_LOADED)
-        val s = o.session
-        if (s != null) return opened(m, s)
+        val s = o.session?.let { opened(m, it) } ?: refused(m, o, free)
+        if (canceled()) {
+            Log.d(TAG, "${m.id}: opening ended after its page was turned past")
+            throw CancellationException("AI page canceled")
+        }
+        return s
+    }
+
+    /** Takes note of [m] refused ([o]) with [free] bytes of memory to take ([session]); null, for no session. */
+    private fun refused(m: AiModel, o: Opening, free: Long): Session? {
         val why = o.refusal ?: ModelRefusal.NOT_LOADED
         refusals[m.id] = why
         if (why == ModelRefusal.MEMORY) {
@@ -1090,6 +1140,7 @@ class ReaderAi internal constructor(
      * Closes the models open but those of [keep] (model ids), after any page in progress,
      * freeing their native and GPU memory; they open again when next needed, those that
      * would not open tried afresh; so do those [held] from a reader before ([HeldModels.keepOnly]).
+     * One of them still opening for a page canceled, or opened later by the page in progress and that canceled, stops within a run.
      * The first call ends this reader's wait for its book ([HeldModels.done]).
      */
     fun closeModels(keep: Set<String> = emptySet()) {
@@ -1098,6 +1149,7 @@ class ReaderAi internal constructor(
         val keep = keep + keep.flatMap(::levelsOf)
         held?.keepOnly(keep)
         if (waiting.getAndSet(false)) held?.done()
+        underway?.keepOnly(keep)
         // No model was ever asked for: nothing is open, and no thread need start.
         if (!used) return
         onThread {
@@ -1114,10 +1166,12 @@ class ReaderAi internal constructor(
     /**
      * Lets the models open go, after any page in progress: [held] a while for this reader's
      * return or the next reader ([HeldModels]), else closed; they open again when next needed,
-     * those that would not open tried afresh.
+     * those that would not open tried afresh. One still opening for a page canceled stops within
+     * a run, and is not held.
      */
     fun releaseModels() {
         if (waiting.getAndSet(false)) held?.done()
+        underway?.keepOnly(emptySet())
         if (!used) return
         onThread {
             for ((id, s) in sessions) {

@@ -122,15 +122,29 @@ class Prefs(context: Context) {
                 .apply()
         }
 
-    /** ltr | rtl | ttb ([ReaderLayout.DIRS]) */
+    /** ltr | rtl | ttb ([ReaderLayout.DIRS]), always ttb while [pageMode] is continuous: set to another, it makes that paged. */
     var readingDir: String
-        get() = ReaderLayout.dirOf(sp.getString(KEY_READING_DIR, null))
-        set(v) = put(KEY_READING_DIR, ReaderLayout.dirOf(v))
+        get() = if (pageMode == ReaderLayout.MODE_CONTINUOUS) ReaderLayout.DIR_TTB else ReaderLayout.dirOf(sp.getString(KEY_READING_DIR, null))
+        set(v) = putFlow(ReaderLayout.of(this).withDir(ReaderLayout.dirOf(v)))
 
-    /** The layout: paged | continuous ([ReaderLayout.MODES]); continuous reads top to bottom only. */
+    /** The layout: paged | continuous ([ReaderLayout.MODES]); set, it takes [readingDir] along ([ReaderLayout.withMode]). */
     var pageMode: String
         get() = ReaderLayout.modeOf(sp.getString(KEY_PAGE_MODE, null))
-        set(v) = put(KEY_PAGE_MODE, ReaderLayout.modeOf(v))
+        set(v) = putFlow(ReaderLayout.of(this).withMode(ReaderLayout.modeOf(v)))
+
+    /** The [readingDir] from before continuous, which paged brings back; null while paged, or where it was ttb. */
+    val pagedDir: String?
+        get() = if (pageMode != ReaderLayout.MODE_CONTINUOUS) null else
+            (sp.getString(KEY_PAGED_DIR, null) ?: sp.getString(KEY_READING_DIR, null)).takeIf { it in ReaderLayout.DIRS && it != ReaderLayout.DIR_TTB }
+
+    /** Stores the mode and direction of [layout] in one write. */
+    private fun putFlow(layout: ReaderLayout) {
+        sp.edit()
+            .putString(KEY_PAGE_MODE, layout.mode)
+            .putString(KEY_READING_DIR, layout.dir)
+            .putString(KEY_PAGED_DIR, layout.pagedDir)
+            .apply()
+    }
 
     /** screen | width | height | stretch */
     var fit: String
@@ -162,10 +176,9 @@ class Prefs(context: Context) {
         get() = integer(KEY_SPACING, 0).coerceIn(0, PAGE_SPACING_MAX)
         set(v) = put(KEY_SPACING, v.coerceIn(0, PAGE_SPACING_MAX))
 
-    /** Stores [layout] as the defaults, all but its direction, in one write. */
+    /** Stores [layout] as the defaults, all but its mode and direction, in one write. */
     fun setLayoutDefaults(layout: ReaderLayout) {
         sp.edit()
-            .putString(KEY_PAGE_MODE, layout.mode)
             .putString(KEY_FIT, layout.fit)
             .putString(KEY_TWO_PAGE, layout.twoPage.key)
             .putBoolean(KEY_AUTO_CROP, layout.autoCrop)
@@ -386,8 +399,7 @@ class Prefs(context: Context) {
         val def = TabView.defaultFor(tab)
         return TabView(
             grid = bool(viewKey(tab, VIEW_GRID), def.grid),
-            columns = integer(viewKey(tab, VIEW_COLUMNS), def.columns).coerceIn(0, TabView.MAX_CELLS),
-            rows = integer(viewKey(tab, VIEW_ROWS), def.rows).coerceIn(0, TabView.MAX_CELLS),
+            columns = integer(viewKey(tab, VIEW_COLUMNS), def.columns).coerceIn(0, TabView.MAX_COLUMNS),
             density = ListDensity.of(sp.getString(viewKey(tab, VIEW_DENSITY), null)),
             detail = DetailDisplay.of(sp.getString(viewKey(tab, VIEW_DETAIL), null))
         )
@@ -468,16 +480,8 @@ class Prefs(context: Context) {
 
     fun setGrid(tab: String, grid: Boolean) = put(viewKey(tab, VIEW_GRID), grid)
 
-    /** Grid [columns] across and [rows] per screen height; 0 is auto. */
-    fun setGridSize(tab: String, columns: Int, rows: Int) {
-        sp.edit()
-            .putInt(viewKey(tab, VIEW_COLUMNS), columns.coerceIn(0, TabView.MAX_CELLS))
-            .putInt(viewKey(tab, VIEW_ROWS), rows.coerceIn(0, TabView.MAX_CELLS))
-            .apply()
-    }
-
-    /** Grid [columns] across, 0 auto; rows stay as they are. */
-    fun setGridColumns(tab: String, columns: Int) = put(viewKey(tab, VIEW_COLUMNS), columns.coerceIn(0, TabView.MAX_CELLS))
+    /** Grid [columns] across; 0 is auto. */
+    fun setGridColumns(tab: String, columns: Int) = put(viewKey(tab, VIEW_COLUMNS), columns.coerceIn(0, TabView.MAX_COLUMNS))
 
     /** How [tab] orders its entries. */
     fun sort(tab: String): TabSort {
@@ -908,6 +912,8 @@ class Prefs(context: Context) {
         for (key in KNOWN_KEYS) if (key !in taken && key != KEY_THEME_CUSTOMS) e.remove(key)
         write(e, taken)
         e.apply()
+        // The settings screen shows the direction as stored.
+        if (pageMode == ReaderLayout.MODE_CONTINUOUS) putFlow(ReaderLayout.of(this))
     }
 
     companion object {
@@ -932,7 +938,6 @@ class Prefs(context: Context) {
 
         private const val VIEW_GRID = "grid"
         private const val VIEW_COLUMNS = "columns"
-        private const val VIEW_ROWS = "rows"
         private const val VIEW_DENSITY = "density"
         private const val VIEW_DETAIL = "detail"
 
@@ -965,6 +970,7 @@ class Prefs(context: Context) {
         private const val KEY_SCREEN_BRIGHTNESS_AUTO = "pref_screen_brightness_auto"
         private const val KEY_READING_DIR = "pref_reading_dir"
         private const val KEY_PAGE_MODE = "pref_page_mode"
+        private const val KEY_PAGED_DIR = "pref_paged_dir"
         private const val KEY_FIT = "pref_fit"
         private const val KEY_FILTER = "pref_filter"
         private const val KEY_ADJUST_BRIGHTNESS = "pref_adjust_brightness"
@@ -1114,10 +1120,10 @@ class Prefs(context: Context) {
         private val INT_KEYS = setOf(
             KEY_SPACING, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONE_WIDTH, KEY_ADJUST_BRIGHTNESS, KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION,
             KEY_COVER_SPACING, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_SCREEN_BRIGHTNESS
-        ) + TABS.flatMap { listOf(viewKey(it, VIEW_COLUMNS), viewKey(it, VIEW_ROWS)) }
+        ) + TABS.map { viewKey(it, VIEW_COLUMNS) }
 
         private val STRING_KEYS = setOf(
-            KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_UI_FONT, KEY_LOCALE, KEY_CHARSET, KEY_READING_DIR, KEY_PAGE_MODE, KEY_FIT, KEY_FILTER,
+            KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_UI_FONT, KEY_LOCALE, KEY_CHARSET, KEY_READING_DIR, KEY_PAGE_MODE, KEY_PAGED_DIR, KEY_FIT, KEY_FILTER,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_TAP_ZONE_LAYOUT, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR, KEY_DEVICE_NAME, KEY_SURROUND,
             KEY_PINCH_PEEK, KEY_TITLE_DISPLAY, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_LIBRARY, KEY_STARTUP_RESUME, KEY_OUTPUT_LOCATION, KEY_LOCATION_STARTS,

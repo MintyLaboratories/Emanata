@@ -150,6 +150,7 @@ class MissingBooksTest {
 
         assertTrue(result.complete)
         assertEquals(books.map { it.id }.zip(listOf(false, true)).toMap(), result.missing.associate { it.id to result.ticked(it) })
+        assertEquals(books.map { it.id }.zip(listOf(MissingBooks.Why.LINKED, MissingBooks.Why.GONE)).toMap(), result.missing.associate { it.id to it.why })
     }
 
     @Test
@@ -317,7 +318,7 @@ class MissingBooksTest {
 
         val result = MissingBooks(library, locations).run()!!
 
-        assertEquals(mapOf(book.id to MissingBooks.Why.UNREAD, image.id to MissingBooks.Why.GONE), result.missing.associate { it.id to it.why })
+        assertEquals(mapOf(book.id to MissingBooks.Why.ELSEWHERE, image.id to MissingBooks.Why.GONE), result.missing.associate { it.id to it.why })
         assertEquals(listOf(image.id), result.missing.filter(result::ticked).map { it.id })
     }
 
@@ -408,7 +409,7 @@ class MissingBooksTest {
 
         assertTrue("the share went away", fs.offline)
         assertEquals(mapOf(gone.id to true, moved.id to false), result.missing.associate { it.id to result.ticked(it) })
-        assertEquals(MissingBooks.Why.UNREAD, result.missing.single { it.id == moved.id }.why)
+        assertEquals(MissingBooks.Why.ELSEWHERE, result.missing.single { it.id == moved.id }.why)
         fs.offline = false
         fs.step = { _, _ -> }
         Remotes.retry("s1")
@@ -467,6 +468,10 @@ class MissingBooksTest {
         assertTrue(result.complete)
         assertEquals(MissingBooks.Why.UNREAD, result.missing.single().why)
         assertFalse(result.ticked(result.missing.single()))
+        fun again() = MissingBooks(library, locations).again(result.missing).missing.single().why
+        assertEquals(MissingBooks.Why.UNREAD, again())
+        assertTrue(File(dir, ".kept/b.cbz").delete())
+        assertEquals("no file is at its path now", MissingBooks.Why.ELSEWHERE, again())
     }
 
     /** What a second look says of [books]: those still missing, and those of them just as they were listed. */

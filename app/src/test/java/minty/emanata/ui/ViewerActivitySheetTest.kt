@@ -168,7 +168,7 @@ class ViewerActivitySheetTest {
             val alone = sheet.view<CompoundButton>(R.id.sheet_first_alone)
             assertEquals(0f, contrast.value, 0f)
             assertTrue(alone.isChecked)
-            // As auto-scroll does at the end of a book, the sheet open.
+            // Into the next book, the sheet open.
             if (strip) {
                 idleUntil("the next book laid in") { viewer.pageAdapter!!.itemCount == 9 }
                 repeat(4) { viewer.findViewById<View>(R.id.btn_next_page).performClick() }
@@ -266,11 +266,11 @@ class ViewerActivitySheetTest {
     }
 
     @Test
-    fun continuousIsOfferedTopToBottomOnly() {
+    fun topToBottomLeavesOutWhatOnlyPagesSideways() {
         val viewer = launch()
         val sheet = ReaderSheet(viewer)
         assertTrue(sheet.view<View>(R.id.btn_two_on).isEnabled)
-        assertFalse(sheet.view<View>(R.id.btn_mode_continuous).isEnabled)
+        assertTrue(sheet.view<View>(R.id.btn_mode_continuous).isEnabled)
         sheet.tap(R.id.btn_dir_ttb)
         assertEquals(FolderLayout.Direction("ttb"), Library(context).folderLayout(book.parent!!))
         // Paged top to bottom: an upright pager, no two-page or split spreads.

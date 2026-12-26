@@ -16,8 +16,10 @@ import kotlin.math.roundToLong
  * model not learned yet is estimated ([estimate]) from its catalog time scaled as the
  * learned ones of its engine ran against their current catalog times ([ratio]), so every
  * model is summed on one basis; an imported model's own time was measured on this device, so it
- * stands unscaled and scales no other. Kept in one small [file], written whole; read once, then
- * from memory.
+ * stands unscaled and scales no other. A model whose time while reading is known
+ * ([AiModel.readingMs]) takes that instead, only ever shortened by the pace of a faster device.
+ * Jobs on whole books go by the same times: they run the models in the reader's tiles, at its
+ * priority. Kept in one small [file], written whole; read once, then from memory.
  */
 class PageTimes(private val file: File) {
     private class Kept(val fingerprint: String, val ms: Double, val catalogMs: Long, val writtenMs: Double)
@@ -32,11 +34,17 @@ class PageTimes(private val file: File) {
     fun pageMs(m: AiModel): Long? = all()[m.id]?.takeIf { it.fingerprint == m.fingerprint }?.ms?.roundToLong()
 
     /**
-     * [m]'s page time on this device: as learned ([pageMs]), else for an imported model its own
-     * (measured here), else its catalog time times its engine's [ratio].
+     * [m]'s page time while reading on this device: as learned ([pageMs]), else for an imported
+     * model its own (measured here), else its time while reading ([AiModel.readingMs]) times its
+     * engine's [ratio] where that is under 1, else its catalog time times that [ratio]. A higher
+     * ratio does not lengthen the time while reading: on the reference tablet itself, where that
+     * time stands, single models ran at 0.7 to 2.3, most above 1.
      */
     @Synchronized
-    fun estimate(m: AiModel): Long = pageMs(m) ?: engineOf(m)?.let { (m.pageMs * ratio(it)).roundToLong() } ?: m.pageMs
+    fun estimate(m: AiModel): Long = pageMs(m) ?: engineOf(m)?.let { engine ->
+        val pace = ratio(engine)
+        (m.readingMs?.let { it * minOf(pace, 1.0) } ?: (m.pageMs * pace)).roundToLong()
+    } ?: m.pageMs
 
     /**
      * How much longer than their current catalog times the catalog models of [engine] learned

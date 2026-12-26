@@ -467,17 +467,75 @@ class FileActionsManyTest {
 
     @Test
     fun aDeleteBehindAConversionThatFoundNothingToDoDoesNotSayItFailed() {
-        val book = File(tmp.root, "x.cbz")
-        ZipOutputStream(book.outputStream()).use { zip ->
-            zip.putNextEntry(ZipEntry("in.cbz"))
-            zip.write(ByteArray(2000) { 1 })
-            zip.closeEntry()
-        }
+        val book = zip(File(tmp.root, "x.cbz"), "in.cbz")
         val jobs = FileJobs(context, Library(context), Prefs(context))
         deleteBehind(book, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) {}
         assertEquals(1, finished.filterIsInstance<FileWork.Outcome.Done>().single { it.summary != null }.summary!!.unchanged)
         assertTrue(book.exists())
-        assertEquals(context.getString(R.string.file_altered, "x.cbz"), whyKept())
+        assertEquals("x.cbz was kept: the operation before it had nothing to do", whyKept())
+    }
+
+    /** A ZIP at [file] holding a file named [entry]. */
+    private fun zip(file: File, entry: String): File = file.apply {
+        ZipOutputStream(outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry(entry))
+            zip.write(ByteArray(2000) { 1 })
+            zip.closeEntry()
+        }
+    }
+
+    @Test
+    fun aFolderIsSaidToHaveNeededNothingOnlyWhenNoBookInItDid() {
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        for (made in listOf(false, true)) {
+            val series = tmp.newFolder("Series $made")
+            // Repack leaves a book of archives as it is.
+            val books = listOf(zip(File(series, "a.zip"), if (made) "1.png" else "in.cbz"), zip(File(series, "b.cbz"), "in.cbz"))
+            assertTrue(series.setLastModified(1_600_000_000_000L))
+            deleteBehind(series, { FileActions.startRebuild(jobs, books.map { it.path }, FileJobs.Rebuild.REPACK, inPlace = false) }) {}
+            val done = finished.filterIsInstance<FileWork.Outcome.Done>().single { it.summary != null }
+            assertEquals(if (made) 1 to 1 else 0 to 2, done.count to done.summary!!.unchanged)
+            assertTrue(books.all { it.exists() })
+            assertEquals(
+                if (made) "Series true changed after it was chosen, so it was left alone" else "Series false was kept: the operation before it had nothing to do",
+                whyKept()
+            )
+        }
+    }
+
+    @Test
+    fun aFolderThatNeededNothingButGotAFileSinceIsSaidToHaveChanged() {
+        val series = tmp.newFolder("Series")
+        val book = zip(File(series, "x.cbz"), "in.cbz")
+        assertTrue(series.setLastModified(1_600_000_000_000L))
+        val jobs = FileJobs(context, Library(context), Prefs(context))
+        deleteBehind(series, { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.REPACK, inPlace = false) }) { File(series, "y.cbz").writeBytes(ByteArray(10)) }
+        assertTrue(book.exists())
+        assertEquals("Series changed after it was chosen, so it was left alone", whyKept())
+    }
+
+    /** As where new files go to another folder: the folder deleted looks unchanged. */
+    @Test
+    fun aNewFileMadeOfOneBookIsToldOfItsFolderNotOfAnother() {
+        val deletes = FileJobs.WaitingDeletes
+        val asked = deletes.ask()
+        val (a, b) = listOf("a", "b").map { File(tmp.root, it) }
+        val (x, y) = listOf("x.cbz", "y.cbz").map { File(a, it).path }
+        val z = File(b, "z.cbz").path
+        fun kept(vararg paths: String) = paths.map { deletes.keeps(asked, it) }
+        deletes.made(listOf(y))
+        assertEquals(listOf(null, null), kept(a.path, y))
+        deletes.left(listOf(x, z), finished = true)
+        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.NEEDLESS, null), kept(a.path, x, y))
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, FileProblem.Kind.NEEDLESS), kept(b.path, z))
+        // The last operation at a book counts.
+        deletes.made(listOf(x))
+        assertEquals(listOf(FileProblem.Kind.ALTERED), kept(x))
+        deletes.left(listOf(x), finished = true)
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS), kept(x))
+        deletes.left(listOf(x))
+        assertEquals(listOf(FileProblem.Kind.KEPT, FileProblem.Kind.KEPT), kept(a.path, x))
+        deletes.done(asked)
     }
 
     @Test
@@ -498,10 +556,10 @@ class FileActionsManyTest {
         val (a, b) = listOf("a", "b").map { File(tmp.root, it) }
         val (x, y) = listOf("x.cbz", "y.cbz").map { File(a, it).path }
         deletes.left(listOf(x, y), finished = true)
-        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.ALTERED, null), listOf(a.path, x, b.path).map { deletes.keeps(asked, it) })
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, FileProblem.Kind.NEEDLESS, null), listOf(a.path, x, b.path).map { deletes.keeps(asked, it) })
         deletes.left(listOf(x))
         deletes.left(listOf(x), finished = true)
-        assertEquals(listOf(FileProblem.Kind.KEPT, FileProblem.Kind.KEPT, FileProblem.Kind.ALTERED), listOf(a.path, x, y).map { deletes.keeps(asked, it) })
+        assertEquals(listOf(FileProblem.Kind.KEPT, FileProblem.Kind.KEPT, FileProblem.Kind.NEEDLESS), listOf(a.path, x, y).map { deletes.keeps(asked, it) })
         deletes.done(asked)
         assertNull(deletes.keeps(asked, x))
     }
@@ -677,6 +735,23 @@ class FileActionsManyTest {
         val denied = RemoteException(RemoteException.Reason.DENIED)
         assertEquals(context.getString(R.string.file_failed_part, changed(part, "1.cbz"), context.getString(R.string.file_denied)), said(FileWork.Outcome.Failed(denied, 1, 2, changed = one)))
         assertEquals(changed(context.getString(R.string.file_canceled_part, part), "1.cbz"), said(FileWork.Outcome.Canceled(1, 2, changed = one)))
+    }
+
+    @Test
+    fun aCopyNamesWhatItsFoldersLack() {
+        fun said(outcome: FileWork.Outcome): String {
+            FileWork.start(FileWork.Kind.COPY, "Series", 3) { outcome }
+            settle()
+            return ShadowToast.getTextOfLatestToast()
+        }
+        val two = listOf("2.cbz", "4.cbz")
+        assertEquals("Copied; the others failed: 2.cbz couldn't be read", said(FileWork.Outcome.Done(null, missing = two.take(1))))
+        val lack = context.getString(R.string.file_not_read, "2.cbz, 4.cbz")
+        assertEquals(context.getString(R.string.file_failed_part, context.resources.getQuantityString(R.plurals.copied_count, 3, 3), lack), said(FileWork.Outcome.Done(null, count = 3, missing = two)))
+        val part = context.resources.getQuantityString(R.plurals.copied_part, 3, 2, 3)
+        assertEquals(context.getString(R.string.file_failed_part, context.getString(R.string.file_canceled_part, part), lack), said(FileWork.Outcome.Canceled(2, 3, missing = two)))
+        val denied = RemoteException(RemoteException.Reason.DENIED)
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_denied)) + ".\n" + lack, said(FileWork.Outcome.Failed(denied, 2, 3, missing = two)))
     }
 
     @Test

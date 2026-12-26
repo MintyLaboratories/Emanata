@@ -34,7 +34,7 @@ internal class OutcomeText(private val context: Context) {
     fun short(kind: FileWork.Kind, outcome: FileWork.Outcome): String {
         return when (outcome) {
             is FileWork.Outcome.Done -> when (kind) {
-                FileWork.Kind.COPY -> counted(R.string.file_copied, R.plurals.copied_count, outcome.count)
+                FileWork.Kind.COPY -> withMissing(counted(R.string.file_copied, R.plurals.copied_count, outcome.count), outcome)
                 FileWork.Kind.MOVE ->
                     if (outcome.sourceLeft && outcome.changed.isEmpty()) context.getString(R.string.file_source_left)
                     else withLeft(counted(R.string.file_moved, R.plurals.moved_count, outcome.count), outcome)
@@ -45,10 +45,12 @@ internal class OutcomeText(private val context: Context) {
                 FileWork.Kind.PACK -> packed(outcome)
                 FileWork.Kind.UPSCALE -> upscaled(outcome)
             }
-            is FileWork.Outcome.Canceled -> withLeft(canceled(kind, outcome), outcome)
+            is FileWork.Outcome.Canceled -> withMissing(withLeft(canceled(kind, outcome), outcome), outcome)
             is FileWork.Outcome.Failed ->
-                if (outcome.done > 0) context.getString(R.string.file_failed_part, withLeft(part(kind, outcome.done, outcome.count, outcome.summary), outcome), describe(outcome.error))
-                else context.getString(R.string.file_failed, describe(outcome.error))
+                if (outcome.done > 0) {
+                    val text = context.getString(R.string.file_failed_part, withLeft(part(kind, outcome.done, outcome.count, outcome.summary), outcome), describe(outcome.error))
+                    if (outcome.missing.isEmpty()) text else "${text.asSentence(context)}\n${lacking(outcome)}"
+                } else context.getString(R.string.file_failed, describe(outcome.error))
         }
     }
 
@@ -68,6 +70,13 @@ internal class OutcomeText(private val context: Context) {
         val out = if (changed.isEmpty()) text else context.resources.getQuantityString(R.plurals.file_sources_changed, changed.size, text, changed.size, changed.listed(context))
         return if (outcome.sourceLeft) context.getString(R.string.file_originals_left, out) else out
     }
+
+    /** [text] naming what copied folders lack, as [outcome] tells. */
+    private fun withMissing(text: String, outcome: FileWork.Outcome): String =
+        if (outcome.missing.isEmpty()) text else context.getString(R.string.file_failed_part, text, lacking(outcome))
+
+    /** That the items folders of [outcome] lack couldn't be read. */
+    private fun lacking(outcome: FileWork.Outcome): String = context.getString(R.string.file_not_read, outcome.missing.listed(context))
 
     /** What a canceled operation did; for a move, how many items it did not reach are back as a Paste. */
     private fun canceled(kind: FileWork.Kind, outcome: FileWork.Outcome.Canceled): String {
@@ -152,7 +161,7 @@ internal class OutcomeText(private val context: Context) {
         return if (kept.isEmpty()) text else context.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.listed(context))
     }
 
-    /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
+    /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, or stay as their data could not be stored, as [summary] of [kind] tells. */
     private fun withPlaces(text: String, kind: FileWork.Kind, summary: FileWork.Summary): String {
         // A reason's closing period goes after all of it.
         if (text.last() in ".。") return withPlaces(text.dropLast(1), kind, summary).asSentence(context)
@@ -160,6 +169,8 @@ internal class OutcomeText(private val context: Context) {
         val kept = summary.originalsKept
         val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
         var out = if (kept.isEmpty()) text else res.getQuantityString(left, kept.size, text, kept.size, kept.listed(context))
+        val unstored = summary.unstored
+        if (unstored.isNotEmpty()) out = res.getQuantityString(R.plurals.pack_folders_unstored, unstored.size, out, unstored.size, unstored.listed(context))
         val device = summary.onDevice ?: return out
         val folder = FolderPicker.describe(context, device.folder)
         val saved = device.files.size - device.instead

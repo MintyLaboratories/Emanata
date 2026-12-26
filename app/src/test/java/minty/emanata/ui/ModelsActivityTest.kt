@@ -14,6 +14,7 @@ import minty.emanata.R
 import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
+import minty.emanata.ai.DeviceModels
 import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.ModelDownloads
@@ -190,6 +191,19 @@ class ModelsActivityTest {
     }
 
     @Test
+    fun theQuickDescreenSaysWhereThisDeviceCannotRunIt() {
+        DeviceModels.gles = 0x00030000
+        try {
+            val activity = open()
+            fun status(title: String) = allRows(activity).single { title(it) == title }.findViewById<TextView>(R.id.status).text.toString()
+            assertEquals("Emanata Quick Descreen doesn't run on this device, so pages show without it", status("Emanata Quick Descreen"))
+            assertEquals(activity.getString(R.string.ai_builtin), status("Emanata Quick"))
+        } finally {
+            DeviceModels.gles = 0
+        }
+    }
+
+    @Test
     fun artifactRemovalListsTheJpegCleanupsThenAnime4KsRestores() {
         val activity = open()
         val card = allRows(activity).take(Models.forStep(AiStep.ARTIFACTS).size).map(::title)
@@ -226,15 +240,20 @@ class ModelsActivityTest {
     }
 
     @Test
-    fun keepingItSimpleShowsEveryCatalogModel() {
+    fun keepingItSimpleShowsEveryCatalogModelButNomosUniUntilDownloaded() {
         assertTrue(Prefs(context).keepSimple)
         val kept = ModelCatalog.byId("realesr-animevideov3-x2")!!
         install(kept)
-        val activity = open()
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        var activity = open()
         for (m in ModelCatalog.all) {
-            assertEquals(m.id, View.VISIBLE, row(activity, m.id).visibility)
+            assertEquals(m.id, if (m == nomosUni) View.GONE else View.VISIBLE, row(activity, m.id).visibility)
         }
         assertTrue(row(activity, kept.id).findViewById<TextView>(R.id.blurb).text.endsWith("Slow (~11 s per page)"))
+        install(nomosUni)
+        activity = open()
+        assertEquals(View.VISIBLE, row(activity, nomosUni.id).visibility)
+        assertTrue(row(activity, nomosUni.id).findViewById<TextView>(R.id.blurb).text.endsWith("Slow (~22 s per page)"))
     }
 
     @Test
@@ -270,7 +289,7 @@ class ModelsActivityTest {
     @Test
     fun aTapShowsFullNameSizeLicenseAndSourceUnderTheRowAnotherHidesThem() {
         val activity = open()
-        val m = ModelCatalog.all.last()
+        val m = ModelCatalog.byId("4x-lsdir-compact-c3")!!
         val row = row(activity, m.id)
         val info = row.findViewById<View>(R.id.model_info)
         assertEquals(View.GONE, info.visibility)

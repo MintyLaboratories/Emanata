@@ -379,9 +379,9 @@ class UpscaleRunsTest {
         val dir = stoppedAsPlaced("Full")
         val told = whileNotStored(context, "library") {
             resume()
-            outcome() as FileWork.Outcome.Failed
+            outcome() as FileWork.Outcome.Done
         }
-        assertEquals(FileProblem.Kind.NOT_DELETED to "Full", (told.error as FileProblem).let { it.kind to it.name })
+        assertEquals(1 to listOf("Full"), told.count to told.summary!!.unstored)
         assertEquals(4, dir.list()!!.size)
         assertTookOver(dir)
     }
@@ -477,7 +477,21 @@ class UpscaleRunsTest {
         awaitUntil("a second operation") { FileWork.operations.value.size == 2 }
         val summary = (outcome() as FileWork.Outcome.Done).summary!!
         assertEquals(3 to 1, summary.unchanged to summary.already)
-        assertEquals(listOf(FileProblem.Kind.ALTERED, FileProblem.Kind.KEPT, FileProblem.Kind.KEPT), listOf(before, large, dir).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, FileProblem.Kind.KEPT, FileProblem.Kind.KEPT), listOf(before, large, dir).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
+        FileJobs.WaitingDeletes.done(asked)
+    }
+
+    @Test
+    fun aDeleteOfAFolderWaitingBehindARunIsNotToldItNeededNothingWhenABookInItGotANewFile() {
+        start(zip("A.cbz", 1))
+        val before = File((outcome() as FileWork.Outcome.Done).path!!)
+        val book = zip("B.cbz", 2)
+        val asked = FileJobs.WaitingDeletes.ask()
+        start(before, book)
+        awaitUntil("a second operation") { FileWork.operations.value.size == 2 }
+        val done = outcome() as FileWork.Outcome.Done
+        assertEquals(1 to 1, done.count to done.summary!!.already)
+        assertEquals(listOf(FileProblem.Kind.NEEDLESS, null, FileProblem.Kind.ALTERED), listOf(before, book, tmp.root).map { FileJobs.WaitingDeletes.keeps(asked, it.absolutePath) })
         FileJobs.WaitingDeletes.done(asked)
     }
 

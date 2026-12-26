@@ -51,6 +51,10 @@ class AiQueueTest {
         val held = ConcurrentHashMap<String, CountDownLatch>()
         val delivered = ArrayList<String>()
 
+        /** True once the work of [opening] is under way. */
+        @Volatile
+        var inWork = false
+
         /** What the queue's busy callback heard, in order. */
         val busy = ArrayList<Boolean>()
 
@@ -87,6 +91,9 @@ class AiQueueTest {
             executor.submit(block).get()
         }
     }
+
+    /** Runs what was posted to the main thread, the worker still at work. */
+    private fun settleMain() = shadowOf(Looper.getMainLooper()).idle()
 
     /** Runs what the queue posted to the main thread, then what it handed the worker, then what that posted back: what has not happened by then will not. */
     private fun settle() {
@@ -490,6 +497,100 @@ class AiQueueTest {
         w.held["c"]!!.countDown()
         idleUntil("c delivered") { w.delivered.contains("c") }
         assertEquals(listOf(true, false), w.busy)
+    }
+
+    @Test
+    fun turnsWhileAPageTurnedPastStillEndsDoNotBlink() {
+        val w = Work()
+        val opening = CountDownLatch(1)
+        // As a model still opening for a: it ends later than its page.
+        w.outcomes["a"] = { opening.await(); throw java.util.concurrent.CancellationException() }
+        val q = w.queue()
+        q.want(listOf("a"))
+        idleUntil("models working on a") { q.working }
+        q.want(listOf("b"))
+        q.want(listOf("c"))
+        assertTrue("still at work", q.working)
+        opening.countDown()
+        idleUntil("c delivered and the queue idle") { w.delivered.contains("c") && !q.working }
+        assertEquals("b never started", listOf("a", "c"), w.started)
+        assertEquals(listOf(true, false), w.busy)
+    }
+
+    /** Work on "a" that ends only once the latch opens, though its page is stopped, as a model opening does. */
+    private fun Work.opening(): CountDownLatch = CountDownLatch(1).also { opening ->
+        outcomes["a"] = { inWork = true; opening.await(); throw java.util.concurrent.CancellationException() }
+    }
+
+    @Test
+    fun aPageTurnedPastWithNoneWantedIsBusyUntilItsWorkEnds() {
+        val w = Work()
+        val opening = w.opening()
+        val q = w.queue()
+        q.want(listOf("a"))
+        idleUntil("models working on a") { q.working }
+        // As the reader flips on: no page is wanted for now.
+        q.want(emptyList())
+        assertTrue("still at work", q.working)
+        q.want(listOf("c"))
+        assertTrue("still at work as c waits", q.working)
+        q.want(emptyList())
+        settleMain()
+        assertEquals(listOf(true), w.busy)
+        opening.countDown()
+        idleUntil("idle once a's work ended") { !q.working }
+        assertEquals(listOf("a"), w.started)
+        assertEquals(listOf(true, false), w.busy)
+    }
+
+    @Test
+    fun aPageWantedAfterNoneIsWorkedOnWithoutABlink() {
+        val w = Work()
+        val opening = w.opening()
+        val q = w.queue()
+        q.want(listOf("a"))
+        idleUntil("models working on a") { q.working }
+        q.want(emptyList())
+        q.want(listOf("c"))
+        opening.countDown()
+        idleUntil("c delivered and the queue idle") { w.delivered.contains("c") && !q.working }
+        assertEquals(listOf(true, false), w.busy)
+    }
+
+    @Test
+    fun modelsSaidToStartOnlyAfterTheirPageStoppedAreBusyUntilTheyEnd() {
+        val w = Work()
+        val opening = w.opening()
+        val q = w.queue()
+        q.want(listOf("a"))
+        // Its report waits on the main thread, not run yet.
+        awaitUntil("a's work under way") { w.inWork }
+        q.want(emptyList())
+        assertTrue(w.busy.isEmpty())
+        settleMain()
+        assertEquals(listOf(true), w.busy)
+        q.want(listOf("b"))
+        opening.countDown()
+        idleUntil("b delivered and the queue idle") { w.delivered.contains("b") && !q.working }
+        assertEquals(listOf(true, false), w.busy)
+    }
+
+    @Test
+    fun pausedWhileAPageStoppedStillEndsTellsIdleAndResumedBusy() {
+        val w = Work()
+        val opening = w.opening()
+        val q = w.queue()
+        q.want(listOf("a"))
+        idleUntil("models working on a") { q.working }
+        q.pause()
+        assertEquals(listOf(true, false), w.busy)
+        q.resume()
+        assertEquals(listOf(true, false, true), w.busy)
+        q.release()
+        assertFalse(q.working)
+        opening.countDown()
+        settle()
+        assertEquals(listOf(true, false, true, false), w.busy)
     }
 
     @Test

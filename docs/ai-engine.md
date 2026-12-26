@@ -178,7 +178,7 @@ A page's source is gray when its chroma averages to about zero (`GrayPages`): re
 ### Queue order
 
 - The queue works on the item being read, then the next one.
-- It runs one page at a time on one background thread and stops a page no longer wanted.
+- It runs one page at a time on one background thread and stops a page no longer wanted. A model opening for that page [opens first](#when-an-opening-stops), and the page wanted next runs in it.
 - The item read's models wait while the next screen (both pages of a spread) is being decoded or measured for its crop (`PageAdapter.aiRead`). So at opening, after a jump, or when turns outrun the read-ahead, the order is: decode the item read, decode the next screen, then process the item read. The rest of the read-ahead decodes beside that work. In steady reading the next screen is decoded already and nothing waits.
 - That wait ends when the next screen's decode ends, fails, or is stopped. Pages kept on disk of the item read are read back without it.
 - Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`), and while a page of the item read waits.
@@ -226,7 +226,8 @@ The item finished when the processed version of each page that needed a run show
 `ViewerActivity.suggestAi` judges a book once its first page shows, and a chapter rolled into as it is reached (`AiSuggestion`).
 
 - `PageSource.pageHead` reads the first 64 KB of three pages from the middle on. On a share, zip, RAR and tar books fetch little more than that per page; a 7z's reads grow as any stream's.
-- `JpegTables` and `JpegQuality` estimate each page's quality from its luma table. More than half must be below 90. A page that is no JPEG, or whose tables lie past its first 64 KB, counts as fine. The limit of 90 is a chosen one.
+- A JPEG XL page holding a JPEG, as Compact makes them, is read whole and [its JPEG rebuilt](#jpeg-xl-pages-holding-a-jpeg). Judging stops once the pages left can't change the answer.
+- `JpegTables` and `JpegQuality` estimate each page's quality from its luma table. More than half must be below 90. A page that is no JPEG and holds none, or whose tables lie past its first 64 KB, counts as fine. The limit of 90 is a chosen one.
 - The direction may still be found after the book opens; the suggestion waits for it, since it decides the default chain and so the cleanup. Found after a page was turned, it holds from the next open on, and so already for the suggestion.
 - A model used is stored as the folder's pick at artifact removal (`Library.folderAiPicks`). A folder row with no step picked does not count as models of its own. No and Undo set `Library.aiSuggestDeclined`.
 - The checks run again when the bar can show: it waits while the window has no focus or another bar is up. An offer up while Settings is open is checked on return, and goes when nothing, or another cleanup, is to be suggested by then.
@@ -243,6 +244,21 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 - Nor does a thin strip that takes over 1.5 times the reference page's tiles for its pixels.
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - A page that times out or fails keeps its plain rendering.
+
+### Page times
+
+What a model takes for a 1000x1500 page, in the order `PageTimes.estimate` looks for it:
+
+1. The time the reader learned on this device.
+2. For an imported model, its time at import.
+3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it: on the reference tablet itself, single models ran at 0.7 to 2.3 times their catalog time, most above 1. Under a pace of 1 it is shortened. So a device slower than that tablet, or only a little faster, is told the tablet's time until it has run the model.
+4. The catalog's time alone (`pageMs`), times that pace: the median of learned over catalog time, of the models learned on the same engine.
+
+- The pickers, the load bar and the "Slow" line go by it. Keep it simple hides a model from 16 s by the catalog alone (`AiModel.slow`): 2xNomosUni.
+- The skip-ahead starts from the same estimate, until the reader has measured a page itself.
+- The [time limit](#time-limits) goes by the time alone.
+- The Upscale sheet and its estimates go by `PageTimes.estimate` too: a job opens models with the reader's tile choices, 200 ms bound and background priority. Upscaling books with waifu2x 2x took about 5 s a page in the models: its time while reading (5.2 s), not its time alone (3.4 s). No job was timed with 2xNomosUni or OpenComic 2x.
+- Only these two have a time while reading. Until this device has learned a pace, other models show their time alone, so one listed as faster can be slower in the reader: LSDIR shows 14 s and took 26 s.
 
 ### Heat, battery saver and downloads
 
@@ -303,7 +319,7 @@ Trimming:
 
 ### When models close
 
-- Models close when no open book runs them.
+- Models close when no open book runs them. One still [opening](#when-an-opening-stops) for a page turned past stops.
 - Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup. Their weights and GPU memory are kept that long on purpose; once the app is on the background list they close at once.
 - Once that book is open, the models it does not run close.
 - All close once the app is on the background list.
@@ -465,7 +481,18 @@ A model is refused when:
 - Its output still changes 64 pixels from the cut, unless the catalog gives its reach ([Untiled pages](#untiled-pages)).
 - Its `.param` has layers mixing the whole tile: global pooling as in Real-CUGAN's squeeze-excitation, reductions, per-image normalization.
 
-Opening is cancelable between runs.
+### When an opening stops
+
+Opening a model can take longer than a page is up: several seconds while its tile sizes are timed and checked. It runs once and serves every page after it:
+
+- A page turned past while a model opens for it ends once that model is open. It opens no other model and runs no tile. The model stays open for the page wanted next.
+- An opening whose page was turned past stops only when nobody can use the model any more: the reader closed or hid, or no open book runs the model (another chain, or image processing off). It stops before its next run, and nothing of the model stays open.
+- The same goes for every model of a chain, a 2x choice or fallback opened in the middle of a page, and shader chains.
+- In a [whole book](#whole-books), an opening stops with its page: canceled, or for a reader or a calibration that goes first. The job's models close then anyway, and it starts again only once the reader has been quiet for a while.
+- Its probe and checks run on while the reader moves. Its timings wait, so the GPU is left to the page turn and its clock is not misread. So does a shader chain's seam check, whose runs are its timings. Each wait lasts as long as the movement, and a size is settled again at most 3 times, so turns delay an opening but do not start it over.
+- Everything else on the models' thread waits for it, pages kept on disk included: they show plain meanwhile.
+
+Opening again a model whose tile size and engine are settled costs the CPU probe, loading its weights on the GPU and one check of the chosen size: about 2.4 s for waifu2x art in 384 px tiles on the reference tablet (0.13, 0.75 and 1.5 s, added up from logged steps).
 
 ### Memory
 
@@ -595,7 +622,7 @@ In the reader, the first GPU setup that passes its checks is then timed against 
 
 Between tiles a run stops in these cases. The page then gets its plain Lanczos3 rendering (`AiPages`).
 
-- It is canceled.
+- It is canceled. A model still opening for the page [opens first](#when-an-opening-stops).
 - Battery saver is on.
 - The device reaches thermal status moderate, or its thermal headroom forecast 10 s ahead reaches 0.9 (`AiConditions`).
 - Its time (30 s by default) is up.
@@ -624,15 +651,25 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 | --- | --- | --- |
 | Emanata Quick | Quick and passable JPEG cleanup with little blur | Texture half cleaned (step 3) |
 | Emanata Quick Manga | Quick and effective manga JPEG cleanup | Emanata Quick, then the level stretch (step 7) |
-| Emanata Quick Smooth | Quick and thorough JPEG cleanup for simple yet heavily artifacted sources | Step 2's output taken everywhere; step 3 left out |
+| Emanata Quick Strong | Quick and thorough JPEG cleanup for simple yet heavily artifacted sources | Step 2's output taken everywhere; step 3 left out |
 
 ### Which pages
 
-- JPEG pages only: the file's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
+- JPEG pages, and [JPEG XL pages holding a JPEG](#jpeg-xl-pages-holding-a-jpeg): the JPEG's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
 - Decoded at full size, as every page models run on is.
 - The file's 8 x 8 grid is found in the decoded pixels: the offset (and quarter turn) under which the luma's DCT coefficients sit closest to whole multiples of the file's steps, pure black and white first let past the limits the decoder clipped them to. A crop, a half of a spread or a turned page still fits. A page with no clear grid (resized, color-managed, or not from that file) is left alone.
-- Not run: lossless, hierarchical or 12-bit JPEG, CMYK, RGB-stored JPEG, and files whose four lowest-frequency luma steps average below 2.
+- Not run: lossless, hierarchical or 12-bit JPEG, CMYK, RGB-stored JPEG, and files whose four lowest-frequency luma steps average below 2 (quality 94 and up with the standard tables), told before the decode.
 - It follows the cleanup threshold, as every artifact remover does.
+
+### JPEG XL pages holding a JPEG
+
+[Losslessly compact](file-operations.md#compact) turns a JPEG page into a JPEG XL that holds it (a `jbrd` box). `PageTables` reads the tables such a page was made with:
+
+- libjxl gives them out only as part of the JPEG, so the JPEG is rebuilt whole in memory, on one thread, read and let go of. The filter runs on the JPEG XL's own pixels, where the 8 x 8 grid still lies.
+- The rebuild takes about as long as decoding the page on one thread: on a PC, medians of 28 ms at 1000 x 1500, 86 ms at 2000 x 3000 and 264 ms at 4000 x 5750. On the reference tablet it took 17, 56 and 187 ms at those sizes, 5 to 7% of decode, rebuild and filter together (`DecodeCheckService`, `tables`).
+- One JPEG is rebuilt at a time in the whole app. A rebuild can't be stopped midway: a canceled page stops right after it, or while it still waits for another's.
+- The pixels aren't exactly the JPEG's: libjxl decodes them with rounding of its own.
+- A JPEG XL without a JPEG inside (lossless or lossy), one over 40 megapixels and one whose JPEG can't be rebuilt skip the filter, as other formats do.
 
 ### What it does
 
@@ -685,8 +722,9 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 
 ### When it cannot run
 
-- No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
-- A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. Where no other model runs, Page info says that a model failed. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
+- No OpenGL ES 3.1: it can't be picked. The pickers and Models show it saying that it doesn't run on this device. One picked elsewhere, as in a restored backup, counts as None and stays kept (`DeviceModels`).
+- The version is the one the system tells. A device that tells none, tells more than its context offers or has no float textures to draw into is found out at the first page: that page shows as it is, and from then on, until the app restarts, the same holds.
+- A page the GPU fails passes as it is, on to the models after the descreen. So does one whose context can't be made. It is not kept on disk, so it is made whole another time. Page info says that it failed on the page or, where no other model runs, that a model failed. In [Upscale](file-operations.md#pages-not-enlarged) it counts as failed.
 - Three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts. Pages with dot screens then count as failed too; the others need none and are kept.
 - A canceled page stops within a group of 4 passes.
 
@@ -712,7 +750,7 @@ Pixel art is often published enlarged, each pixel a square block. xBRZ needs the
 - The noise around edges is treated as drawn, and may come out as small blends.
 - An artifact removal step before it makes the page cleaner, not exact, so it does not bring the blocks back.
 
-**Another model before it hides them too, on lossless pages as well.** Upscale runs last, on what Artifact removal and Descreen made of the page, and a model there changes pixels everywhere, if only by one code. For pixel art, turn those steps off. The built-in ones do no harm where they leave the page alone: the Emanata Quick filters on pages that are not JPEG, Emanata Quick Descreen on pages where it finds no dot screen.
+**Another model before it hides them too, on lossless pages as well.** Upscale runs last, on what Artifact removal and Descreen made of the page, and a model there changes pixels everywhere, if only by one code. For pixel art, turn those steps off. The built-in ones do no harm where they leave the page alone: the Emanata Quick filters on pages that are not JPEG and hold none, Emanata Quick Descreen on pages where it finds no dot screen.
 
 So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler for compressed art suits JPEG pages better.
 
@@ -743,8 +781,8 @@ Classes: `JpegLevelModel`, `JpegQuality`, `ModelCatalog`.
 An Artifact removal choice: waifu2x vgg_7 art (MIT, nagadomi), its four noise levels converted to ncnn for this app, the level picked for each page from its file's quality.
 
 - The quality: the IJG quality (1 to 100) whose luma table is nearest the file's, from the steps the encoder did not clamp. Other encoders' tables get the IJG quality of the same coarseness.
-- The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. On PC tests these levels did best at qualities 85, 70 and 50.
-- The file's header is read once, before the decode, unless the page's size already rules the step out.
+- The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. A [JPEG XL page holding a JPEG](#jpeg-xl-pages-holding-a-jpeg) runs the level of that JPEG. On PC tests these levels did best at qualities 85, 70 and 50.
+- The file's tables are read once, before the decode, unless the page's size already rules the step out or a model is still downloading.
 - The four levels download together, 4.6 MB, into one folder. Each runs as its own session, opened from there.
 - Each level is also offered alone ("waifu2x art 0" to "3"), on one picker row with the automatic choice.
 - Its pages are keyed by the levels' files and the version of the rule, so a change to either never shows pages made the old way.
@@ -798,7 +836,7 @@ It is then checked for seams (at most 1 code) at its largest tile:
 
 - Up to 512 by default.
 - Its textures within a quarter of the model memory.
-- Smaller when its tiles took over 150 ms there. They are timed only while the reader leaves the GPU alone, as ncnn tile sizes are.
+- Smaller when its tiles took over 150 ms there. They are timed only while the reader leaves the GPU alone, as ncnn tile sizes are, and an opening outlasts its page [as theirs does](#when-an-opening-stops).
 
 Each page then takes the tile size up to that which leaves the least work. Anime4K A UL takes a 1000×1500 page in twelve 410 px tiles rather than twelve of 512, a third fewer pixels.
 

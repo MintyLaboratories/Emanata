@@ -1,0 +1,74 @@
+[
+ {
+  "do": "read",
+  "path": "synth-2k-png.cbz",
+  "label": "2k png platform",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "platform"
+ },
+ {
+  "do": "read",
+  "path": "synth-2k-png.cbz",
+  "label": "2k png libdeflate",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "libdeflate"
+ },
+ {
+  "do": "read",
+  "path": "synth-2k-png.cbz",
+  "label": "2k png libdeflate",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "libdeflate"
+ },
+ {
+  "do": "read",
+  "path": "synth-2k-png.cbz",
+  "label": "2k png platform",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "platform"
+ },
+ {
+  "do": "read",
+  "path": "synth-4k-png.cbz",
+  "label": "4k png platform",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "platform"
+ },
+ {
+  "do": "read",
+  "path": "synth-4k-png.cbz",
+  "label": "4k png libdeflate",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "libdeflate"
+ },
+ {
+  "do": "read",
+  "path": "synth-4k-png.cbz",
+  "label": "4k png libdeflate",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "libdeflate"
+ },
+ {
+  "do": "read",
+  "path": "synth-4k-png.cbz",
+  "label": "4k png platform",
+  "turns": 8,
+  "pace": 1500,
+  "reps": 1,
+  "png": "platform"
+ }
+]

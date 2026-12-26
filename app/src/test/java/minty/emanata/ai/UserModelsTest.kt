@@ -136,7 +136,7 @@ class UserModelsTest {
         assertEquals(listOf<AiModel>(quick, slow), offered.take(2))
         val catalog = offered.drop(2)
         assertTrue(catalog.none { it is UserModel })
-        val times = catalog.map { it.pageMs }
+        val times = catalog.map { it.statedMs }
         assertEquals(times.sorted(), times)
         assertEquals("anime4k-upscale-s", catalog.first().id)
         val ids = offered.map { it.id }

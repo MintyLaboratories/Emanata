@@ -216,6 +216,7 @@
     <string name="docs_edit_title">Modifier le dossier d\'une autre application</string>
     <string name="docs_remove_title">Retirer le dossier d\'une autre application ?</string>
     <string name="docs_denied">Pas d\'accès : ajoutez-le à nouveau</string>
+    <string name="docs_refused">Pas d\'accès : refusé par l\'application d\'origine</string>
     <string name="docs_missing">Dossier introuvable</string>
     <string name="docs_denied_named">%1$s n\'est plus lisible : ajoutez-le à nouveau</string>
     <string name="docs_missing_named">%1$s n\'existe plus</string>
@@ -234,9 +235,8 @@
     <string name="brightness_indicator">Luminosité de l\'écran : %1$d %%</string>
     <string name="menu_show_hidden">Afficher les fichiers cachés</string>
     <string name="menu_hide_hidden">Masquer les fichiers cachés</string>
-    <string name="grid_size">Dimensions de la grille</string>
-    <string name="grid_size_auto">Auto</string>
-    <string name="grid_size_auto_mark">A</string>
+    <string name="grid_columns">Colonnes de la grille</string>
+    <string name="grid_columns_auto">Auto</string>
     <string name="detail_display">Détails</string>
     <string name="detail_hidden">Masqués</string>
     <string name="detail_comfortable">Aérés</string>
@@ -253,7 +253,6 @@
     <string name="thumb_shape_manga">%1$s (manga)</string>
     <string name="thumb_shape_digital">%1$s (numérique)</string>
     <string name="thumb_shape_square">%1$s (carré)</string>
-    <string name="thumb_shape_auto">Auto</string>
     <string name="pref_thumb_fit">Cadrage des miniatures</string>
     <string name="thumb_fit_fill">Remplir</string>
     <string name="thumb_fit_fit">Ajuster</string>
@@ -383,6 +382,8 @@
     <string name="missing_skipped">Injoignables : %1$s. Les livres vus en dernier à ces emplacements sont conservés.</string>
     <string name="missing_maybe_moved">Non sélectionné : il a peut-être été déplacé vers un emplacement injoignable</string>
     <string name="missing_changed">Non sélectionné : un autre fichier occupe désormais ce chemin, peut-être ce livre modifié</string>
+    <string name="missing_unread">Non sélectionné : impossible de lire le fichier qui occupe son chemin</string>
+    <string name="missing_linked">Non sélectionné : vu pour la dernière fois dans un dossier lié, qui n\'est pas parcouru</string>
     <string name="missing_bare">Non sélectionné : son emplacement ne contient plus aucun livre ; il manque peut-être un disque</string>
     <string name="missing_unknown_title">Livre inconnu %1$s</string>
     <string name="missing_unknown_place">Non sélectionné : on ne sait pas où il se trouvait</string>
@@ -720,6 +721,7 @@
     <string name="file_gone">%1$s n\'est plus là</string>
     <string name="file_altered">%1$s a changé après avoir été choisi et n\'a donc pas été touché</string>
     <string name="file_kept">%1$s a été conservé : l\'opération précédente n\'a pas abouti</string>
+    <string name="file_kept_needless">%1$s a été conservé : l\'opération précédente n\'avait rien à faire</string>
     <string name="file_unrestored">%1$s n\'a pas encore été restauré après une intégration interrompue ; réessayez plus tard</string>
     <string name="file_damaged">%1$s est endommagé et contient peut-être des pages impossibles à retrouver ; il n\'a donc pas été touché</string>
     <string name="file_in_read_only">%1$s se trouve dans un emplacement en lecture seule</string>
@@ -1089,6 +1091,11 @@
         <item quantity="many">%1$s ; %2$d de dossiers n\'ont pas pu être supprimés en entier, et ce qu\'il en reste est à côté de leurs nouveaux fichiers : %3$s</item>
         <item quantity="other">%1$s ; %2$d dossiers n\'ont pas pu être supprimés en entier, et ce qu\'il en reste est à côté de leurs nouveaux fichiers : %3$s</item>
     </plurals>
+    <plurals name="pack_folders_unstored">
+        <item quantity="one">%1$s ; %2$d dossier (%3$s) a été conservé à côté de son nouveau fichier, car son favori et ses positions de lecture n\'ont pas pu être enregistrés ; vérifiez l\'espace libre</item>
+        <item quantity="many">%1$s ; %2$d de dossiers (%3$s) ont été conservés à côté de leurs nouveaux fichiers, car leurs favoris et leurs positions de lecture n\'ont pas pu être enregistrés ; vérifiez l\'espace libre</item>
+        <item quantity="other">%1$s ; %2$d dossiers (%3$s) ont été conservés à côté de leurs nouveaux fichiers, car leurs favoris et leurs positions de lecture n\'ont pas pu être enregistrés ; vérifiez l\'espace libre</item>
+    </plurals>
     <plurals name="rebuild_saved_in">
         <item quantity="one">%1$s ; %2$d nouveau fichier se trouve dans %3$s</item>
         <item quantity="many">%1$s ; %2$d de nouveaux fichiers se trouvent dans %3$s</item>
@@ -1299,6 +1306,10 @@
     </plurals>
     <string name="auto_speed_screens_part">%1$s écran/min</string>
     <string name="auto_speed_value">%1$s · %2$s par page</string>
+    <string name="auto_play">Lire</string>
+    <string name="auto_pause">Mettre en pause</string>
+    <string name="auto_slower">Moins vite</string>
+    <string name="auto_faster">Plus vite</string>
     <string name="duration_seconds">%1$s s</string>
     <string name="duration_minutes">%1$d min</string>
     <string name="duration_minutes_seconds">%1$d min %2$d s</string>
@@ -1346,6 +1357,7 @@
     <string name="page_info_ai_held">En attente de votre accord pour télécharger : %1$s</string>
     <string name="page_info_ai_allow">Autoriser</string>
     <string name="page_info_ai_done">Traitée</string>
+    <string name="page_info_ai_failed">Échec sur cette page : %1$s</string>
     <string name="ai_plain_timeout">cela prendrait trop de temps</string>
     <string name="ai_plain_too_large">trop grande (résultats limités à %1$d Mpx)</string>
     <string name="ai_plain_translucent">elle est en partie transparente</string>
@@ -1719,7 +1731,7 @@
     <string name="ai_blurb_descreen_v3">Pour les scans d\'imprimés aux trames visibles</string>
     <string name="ai_blurb_jpeg_quick">Pour les pages JPEG : nettoyage rapide et correct, peu de flou ; sans effet sur les autres pages</string>
     <string name="ai_blurb_jpeg_quick_manga">Pour les pages JPEG de manga : nettoyage rapide et efficace, les blancs restent blancs ; sans effet sur les autres pages</string>
-    <string name="ai_blurb_jpeg_quick_smooth">Pour les pages JPEG au dessin simple mais pleines d\'artefacts : nettoyage rapide et poussé ; sans effet sur les autres pages</string>
+    <string name="ai_blurb_jpeg_quick_strong">Pour les pages JPEG au dessin simple mais pleines d\'artefacts : nettoyage rapide et poussé ; sans effet sur les autres pages</string>
     <string name="ai_blurb_quick_descreen">Détramage classique et rapide pour les scans d\'imprimés aux trames visibles ; laisse intact le dessin hors des trames</string>
     <string name="ai_blurb_pixel_art">Pour le pixel art, même agrandi par blocs : contours lisses sans flou ; exige des pages sans perte, ne convient pas aux autres dessins</string>
     <string name="ai_blurb_waifu2x_art_auto">Pour les pages JPEG : supprime les blocs et les halos avec la force que demande la compression de chaque page ; les autres pages reçoivent la force 1</string>
@@ -2011,7 +2023,7 @@
     <string name="restore_done">Sauvegarde restaurée</string>
     <string name="restore_partly">Sauvegarde restaurée en partie seulement ; vérifiez l\'espace libre</string>
     <string name="restore_failed">Ce fichier n\'est pas une sauvegarde d\'Emanata</string>
-    <string name="restore_confirm">Remplacer vos favoris, votre historique, vos signets, vos marques de lecture, vos statistiques et vos paramètres par ceux d\'un fichier de sauvegarde ? Ses partages réseau et ses catalogues en ligne sont ajoutés.</string>
+    <string name="restore_confirm">Remplacer vos favoris, votre historique, vos signets, vos marques de lecture, vos statistiques et vos paramètres par ceux d\'un fichier de sauvegarde ? Ses partages réseau et ses catalogues en ligne sont ajoutés. Vos propres thèmes sont remplacés si le fichier en contient.</string>
     <string name="restore_choose">Choisir un fichier…</string>
     <string name="backup_locked_title">Saisissez le mot de passe de la sauvegarde</string>
     <string name="backup_locked_msg">Il déverrouille les mots de passe des partages et les adresses des catalogues. Avec « Ignorer », les partages demanderont leur mot de passe et les catalogues OPDS leur adresse à l\'ouverture.</string>
@@ -2040,7 +2052,7 @@
     <string name="confirm_clear_favorites_title">Effacer tous les favoris ?</string>
     <string name="confirm_clear_favorites_msg">Retire tous les livres et dossiers favoris. Les fichiers sont conservés, tout comme l\'historique, les signets et les marques de lecture.</string>
     <string name="confirm_clear_cache_title">Vider le cache ?</string>
-    <string name="confirm_clear_cache_msg">Libère %1$s : miniatures, aperçus de pages, pages traitées, copies de fichiers réseau et d\'archives imbriquées, et informations lues dans les livres. Tout est recréé au besoin en relisant les livres, y compris sur les partages.</string>
+    <string name="confirm_clear_cache_msg">Libère %1$s : miniatures, aperçus de pages, pages traitées, copies de fichiers réseau et d\'archives imbriquées, informations lues dans les livres et icônes des sites de recherche. Tout est recréé au besoin en relisant les livres, y compris sur les partages.</string>
     <string name="confirm_clear_library_title">Effacer les données de la bibliothèque ?</string>
     <string name="confirm_clear_library_msg">Supprime tout ce qui est conservé sur vos livres et dossiers : favoris, marques de lecture et d\'abandon, historique, signets, pages masquées, paramètres propres à chaque livre et dossier, et liens des livres que vous avez partagés. Cette action est irréversible : pour garder ces données, exportez d\'abord une sauvegarde. Les statistiques de lecture, les paramètres et les partages réseau sont conservés.</string>
     <string name="confirm_clear_library_check">Les supprimer définitivement</string>

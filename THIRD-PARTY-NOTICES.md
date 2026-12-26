@@ -37,6 +37,8 @@ Third-party components, bundled or downloaded, keep their own licenses. The app 
 | [libavif](https://github.com/AOMediaCodec/libavif), with parts of libyuv | BSD-2-Clause (libyuv: BSD-3-Clause) |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | BSD-2-Clause |
 | [xxHash](https://github.com/Cyan4973/xxHash) | BSD-2-Clause |
+| [libspng](https://github.com/randy408/libspng) 0.7.4, with row filters from libpng | BSD-2-Clause; the filters PNG Reference Library License v2 |
+| [libdeflate](https://github.com/ebiggers/libdeflate) 1.27 | MIT |
 | [libarchive](https://github.com/libarchive/libarchive) (its read core and RAR readers), from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4: commit `9eec6bff14cc` (`app/src/main/cpp/LibarchivePin.cmake`) | BSD-2-Clause; parts BSD-3-Clause, Unicode-3.0, CC0, public domain |
 | [ncnn](https://github.com/Tencent/ncnn), with parts under zlib and BSD-2-Clause, and ruapu (MIT) | BSD-3-Clause |
 | [glslang](https://github.com/KhronosGroup/glslang) (in the ncnn library) | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0; parser GPL-3.0 with the Bison exception; preprocessor also NVIDIA's license |

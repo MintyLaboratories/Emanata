@@ -31,11 +31,10 @@ class RemoteFile(
         known?.takeIf { it.isDirectory || it.size >= 0 }?.let { return it }
         (Remotes.cachedStat(where) ?: known)?.let { return it }
         if (asked || !mayAsk()) return null
-        asked = true
-        return runCatching { Remotes.stat(where) }.getOrNull()?.also { known = it }
+        return runCatching { fresh() }.getOrNull()
     }
 
-    /** True once [stat] asked the share, so a file found missing is not asked for again. */
+    /** True once the share told, so a file found missing is not asked for again; one it failed to tell of is. */
     @Volatile
     private var asked = false
 

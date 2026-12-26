@@ -10,6 +10,7 @@ import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.data.LibraryFilter
 import minty.emanata.data.Prefs
+import kotlin.math.roundToInt
 
 /** One library tab's sort and filter in one popup, a page each: what the shared toolbar button opens. */
 object SortFilterDialog {
@@ -30,6 +31,11 @@ object SortFilterDialog {
         val tabs = TabLayout(context).apply {
             id = R.id.sort_filter_tabs
             for (title in listOf(R.string.menu_sort, R.string.menu_filter)) addTab(newTab().setText(title), false)
+            // Where the tabs share the width, names in the middle, thin sides only leave a long name more room.
+            if (tabGravity == TabLayout.GRAVITY_FILL) {
+                val pad = (FitTabLayout.MIN_PAD_DP * resources.displayMetrics.density).roundToInt()
+                for (i in 0 until tabCount) getTabAt(i)?.view?.run { setPaddingRelative(pad, paddingTop, pad, paddingBottom) }
+            }
             getTabAt(page)?.select()
             addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {

@@ -11,6 +11,8 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 - There are tabs for **Browse**, **Favorites**, **History** and **Bookmarks**.
 - Each tab keeps its own view. Menu → View changes the current tab; Settings → Library has one entry per tab.
 - Browse and Favorites start as grids, History and Bookmarks as lists.
+- Each tab comes back where you left it, while the app runs. The row at the top stays there when the list or its view changed meanwhile; a list left at its top opens at its top.
+- Another folder, and a list sorted, filtered or searched, starts at its top.
 
 ### Toolbar buttons
 
@@ -52,13 +54,14 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 
 - Options: Name, Year, Added, Accessed, Size, Length, File type or Reading direction.
 - Each is named by its direction (`newest first`); tap the selected option to flip it. The [view ring](file-operations.md#view-ring) flips it too, its icon showing the direction.
+- A direction too long for its option's line stands under the option.
 - Changes apply live; tap outside to close.
 - Year, File type and Reading direction take a **Then by** level.
 - Name A → Z breaks every tie. It uses natural order, so `page2` sorts before `page10`.
 - Items without a value sort last.
 - **Folders first** is on by default.
 - Browse and Favorites start by name, History and Bookmarks by last access (adding a bookmark counts).
-- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on), else the detected one, else the default. The filter reads it the same way.
+- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on; one kept Continuous reads top to bottom), else the detected one, else the default. The filter reads it the same way.
 
 Values found in the background:
 
@@ -92,12 +95,11 @@ Values found in the background:
 
 ## View options
 
-### Grid dimensions
+### Grid columns
 
-- **Grid dimensions** are columns × rows, each Auto or 1–6.
-- They are picked on a 7 × 7 table: tap a cell, or drag and release. With a keyboard the arrows move and Enter picks; a screen reader finds each cell as a button. The table shrinks to fit a small window; among a tab's other view settings it scrolls with them, following the arrows.
-- Rows share the height below the Recent row and above the floating button.
-- On a phone, Auto columns get wider with larger text while it is held upright, and Auto rows change height by up to a quarter so that, before you scroll, the floating button covers no name or details.
+- **Grid columns** are Auto or 1–6. The grid follows each pick.
+- Auto makes columns about 120 dp wide, 2 to 6 of them. On a phone held upright they get wider with larger text.
+- A row is as high as its thumbnails in their [shape](#shape-fit-and-spacing), with the title and details below.
 
 ### Title display
 
@@ -148,13 +150,12 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 
 | Setting | Options |
 |---|---|
-| **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital), 1:1 (square) or Auto |
+| **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital) or 1:1 (square) |
 | **Thumbnail fit** | Fill, Fit or Auto (default) |
 | **Keep when cropping** (advanced) | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
-- Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.
-- The Auto shape takes all the room there is: with set rows, what the cell leaves above its text; with Auto rows, a fixed height; in a list, 3:4.
+- In the grid, a thumbnail is as wide as its column and as high as the shape makes it.
 - In a list, a thumbnail takes at most half the window's width; one too wide for that is smaller, in the same shape.
 - Fill crops the thumbnail to its box.
 - Fit shows it whole over a blurred, filled copy of itself.
@@ -295,7 +296,7 @@ Below the duplicates, the finder lists **similar books** in other files, such as
 - Matches are shown side by side with format, size and page dimensions, never preselected.
 - Pages are read once per book and kept by Book ID.
 - The search shows its progress and can be stopped.
-- When the share searched is out of reach, it says so; **Compare** searches it again.
+- When the share searched is out of reach, or turns the sign-in down, it says so; **Compare** searches it again.
 - It reads up to 20 new books unasked, more on **Compare**, and none unasked while battery saver pauses scans.
 - It reads fewer at once as the device warms up or saves power.
 

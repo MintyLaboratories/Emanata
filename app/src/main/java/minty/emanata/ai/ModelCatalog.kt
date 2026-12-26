@@ -139,10 +139,10 @@ interface FileSet {
  * synthetic 1000 x 1500 page on the reference tablet's GPU, at its own scale, started cool, in
  * the tiles the reader's pages choose for it there ([tiles]; where two sessions' choices
  * differ, the slower); models not timed again since pages choose keep their earlier time or
- * an estimate. [readingMs]: that page's time while reading there, where timed. [blurb]: what it does, where known. [tiles]: the GPU tile sizes each device
- * chooses among for it, where they fit: screened by timing, chosen by pages ([TileTiming]);
- * empty: [TileSizing.DEFAULT_MAX] at most, or for an [untiled] model the largest of
- * [TileSizing.SIZES] that fits.
+ * an estimate. [readingMs]: that page's time while reading there, where timed. [blurb]: what it
+ * does, where known. [tiles]: the GPU tile sizes each device chooses among for it, where they
+ * fit: screened by timing, chosen by pages ([TileTiming]); empty: [TileSizing.DEFAULT_MAX] at
+ * most, or for an [untiled] model the largest of [TileSizing.SIZES] that fits.
  * [level]: its size in a family of one network's sizes; null for a model in one size.
  * [untiled]: run untiled where a page fits; null for tiles always. [repository]: where its
  * files download from.
@@ -185,13 +185,12 @@ data class ToolModel(override val id: String, val name: String, val param: Model
  * page through in at most [MAX_PAGE_MS] on the reference tablet's GPU ([CatalogModel.pageMs];
  * warm, up to about 1.5 times as long, within [PageLimits.DEFAULT_TIMEOUT_MS]; in the reader, at
  * background priority, a page may take [ReaderAi.WARM] times as long, so 2xNomosUni stays at
- * 22 s a page while reading), under licenses
- * that let a free app download and run them (with attribution in About). All are fetched unchanged from
- * a pinned revision ([CatalogModel.repository]): OpenComic AI's model repository, or, for
- * conversions made for the app and models that one lacks, [HOSTED_REPOSITORY]; so their
- * checksums hold. Pickers list models fastest first ([Models.bySpeed]); models of equal time
- * keep this order: the default first, the faithful before the enhancing, the slow
- * ([CatalogModel.slow]) last.
+ * 22 s a page while reading), under licenses that let a free app download and run them (with
+ * attribution in About). All are fetched unchanged from a pinned revision
+ * ([CatalogModel.repository]): OpenComic AI's model repository, or, for conversions made for the
+ * app and models that one lacks, [HOSTED_REPOSITORY]; so their checksums hold. Pickers list
+ * models fastest first ([Models.bySpeed]); models of equal time keep this order: the default
+ * first, the faithful before the enhancing, the slow ([CatalogModel.slow]) last.
  */
 object ModelCatalog {
     /** The repository the files come from, and the commit they are fetched at. */

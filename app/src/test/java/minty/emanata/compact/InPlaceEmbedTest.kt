@@ -355,6 +355,30 @@ class InPlaceEmbedTest {
         }
     }
 
+    /** As when a card is pulled out: the write fails, and the book is not there to be put back. */
+    @Test
+    fun aBookWhoseStorageGoesMidwayIsPutBackOnceItReturns() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val card = tmp.newFolder("card")
+        val away = File(tmp.root, "away")
+        val onCard = File(card, "Book.cbz")
+        assertTrue(book.renameTo(onCard))
+        val before = onCard.readBytes()
+        val e = embedder {
+            if (it == InPlaceEmbed.Step.CHECKED) {
+                assertTrue(card.renameTo(away))
+                throw IOException("gone")
+            }
+        }
+        assertThrows(IOException::class.java) { embed(onCard, e) }
+        assertEquals(setOf(onCard.absolutePath), InPlaceEmbed.recover(journals))
+        assertTrue(away.renameTo(card))
+        assertFalse(before.contentEquals(onCard.readBytes()))
+        assertEquals(emptySet<String>(), InPlaceEmbed.recover(journals))
+        assertArrayEquals(before, onCard.readBytes())
+        assertEquals(0, journals.listFiles()!!.size)
+    }
+
     @Test
     fun aJournalNotFullyWrittenGoesAndTheBookStays() {
         val book = zip("Book.cbz", pages)

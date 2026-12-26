@@ -607,8 +607,9 @@ class InPlaceEmbed(
             tail.copyOfRange(n, tail.size).contentEquals(old.copyOfRange(minOf(n, old.size), old.size)) && !tail.contentEquals(new)
         }
 
-        /** True when the file at [book] is the one [saved] was taken from, long enough to put its tail back ([same]). */
-        private fun isStill(book: File, saved: Saved): Boolean = book.length() >= saved.from && same(book, saved)
+        /** True when the file at [book] is the one [saved] was taken from, long enough to put its tail back ([same]); throws when none can be read there. */
+        private fun isStill(book: File, saved: Saved): Boolean =
+            RandomAccessFile(book, "r").use { it.length() >= saved.from } && same(book, saved)
 
         /** True when [book] is the one [saved] was taken from: the bytes before its tail as they were, once its saved names are put back. */
         private fun same(book: File, saved: Saved): Boolean =

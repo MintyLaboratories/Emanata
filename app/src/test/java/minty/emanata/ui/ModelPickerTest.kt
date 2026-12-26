@@ -165,6 +165,8 @@ class ModelPickerTest {
         assertEquals(ModelRatings.speed(4_500), PickerRow("Mine", listOf(mine)).speed(0))
         val default = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
         assertEquals(ModelRatings.speed(default.pageMs), PickerRow("waifu2x", listOf(default)).speed(0))
+        // As while reading, where timed.
+        assertEquals(ModelRatings.SLOW_SPEED, PickerRow("waifu2x", listOf(default.copy(readingMs = 22_000))).speed(0))
         // A row's stars are of the time it is given.
         assertEquals(ModelRatings.SLOW_SPEED, PickerRow("waifu2x", listOf(default)).speed(0, pageMs = { 25_000 }))
     }

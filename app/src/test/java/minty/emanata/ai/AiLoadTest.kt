@@ -15,6 +15,7 @@ class AiLoadTest {
         assertEquals(0L, AiLoad.pageMs(emptyList()))
         assertEquals(upscale.pageMs, AiLoad.pageMs(listOf(upscale)))
         assertEquals(artifacts.pageMs + descreen.pageMs + upscale.pageMs, AiLoad.pageMs(listOf(artifacts, descreen, upscale)))
+        assertEquals("as while reading, where timed", 22_000L, AiLoad.pageMs(listOf(ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!)))
     }
 
     @Test

@@ -1501,7 +1501,7 @@
     <string name="ai_blurb_descreen_v3">網点が目立つ印刷物のスキャン向け</string>
     <string name="ai_blurb_jpeg_quick">JPEGページ向け: 高速でほどほどのクリーンアップ。ほとんどぼけません。他のページは処理しません</string>
     <string name="ai_blurb_jpeg_quick_manga">マンガのJPEGページ向け: 高速で効果的なクリーンアップ。白は白のまま保ちます。他のページは処理しません</string>
-    <string name="ai_blurb_jpeg_quick_smooth">絵は単純でも圧縮ノイズの多いJPEGページ向け: 高速で徹底的なクリーンアップ。他のページは処理しません</string>
+    <string name="ai_blurb_jpeg_quick_strong">絵は単純でも圧縮ノイズの多いJPEGページ向け: 高速で徹底的なクリーンアップ。他のページは処理しません</string>
     <string name="ai_blurb_quick_descreen">網点が目立つ印刷物のスキャン向けの、従来方式による高速な網点除去。網点以外の部分は原画のまま残します</string>
     <string name="ai_blurb_pixel_art">ドット絵向け（ブロック状に拡大されたものも可）。ぼかさずに輪郭を滑らかにします。可逆圧縮のページが必要で、他の絵には向きません</string>
     <string name="ai_blurb_waifu2x_art_auto">JPEGページ向け: 各ページの圧縮の程度に応じた強さで、ブロックノイズとリンギングを除去します。他のページは強さ1で処理します</string>

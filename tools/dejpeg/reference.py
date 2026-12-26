@@ -11,7 +11,7 @@ Box and max filters repeat the image's edge rows and columns.
 
 Variants (VARIANTS, as DeJpeg.Variant): "keep" as above; "half" (Emanata Quick): edge step 16, reach 2, and the luma
 blended from half way between decoded and shifted-DCT instead of from the decoded luma; "manga" (Emanata Quick Manga):
-"half", then each RGB byte stretched v -> min(255, floor(v * 255 / 246 + 0.5)); "smooth" (Emanata Quick Smooth):
+"half", then each RGB byte stretched v -> min(255, floor(v * 255 / 246 + 0.5)); "smooth" (Emanata Quick Strong):
 M = 1 everywhere.
 """
 import cv2

@@ -1502,7 +1502,7 @@
     <string name="ai_blurb_descreen_v3">망점이 보이는 인쇄물 스캔용</string>
     <string name="ai_blurb_jpeg_quick">JPEG 페이지용. 흐려짐이 적고 빠르며 무난하게 정리합니다. 다른 페이지는 건너뜁니다.</string>
     <string name="ai_blurb_jpeg_quick_manga">일본 만화 JPEG 페이지용. 흰색을 희게 유지하며 빠르고 효과적으로 정리합니다. 다른 페이지는 건너뜁니다.</string>
-    <string name="ai_blurb_jpeg_quick_smooth">그림은 단순하지만 압축 흔적이 심한 JPEG 페이지용. 빠르고 철저하게 정리합니다. 다른 페이지는 건너뜁니다.</string>
+    <string name="ai_blurb_jpeg_quick_strong">그림은 단순하지만 압축 흔적이 심한 JPEG 페이지용. 빠르고 철저하게 정리합니다. 다른 페이지는 건너뜁니다.</string>
     <string name="ai_blurb_quick_descreen">망점이 보이는 인쇄물 스캔용으로, 신경망 없이 빠르게 망점을 제거합니다. 망점이 아닌 그림은 그대로 둡니다.</string>
     <string name="ai_blurb_pixel_art">픽셀 아트용으로, 블록 단위로 확대된 픽셀 아트에도 쓸 수 있습니다. 흐려짐 없이 윤곽선을 매끄럽게 합니다. 무손실 페이지가 필요하며 다른 그림에는 맞지 않습니다.</string>
     <string name="ai_blurb_waifu2x_art_auto">JPEG 페이지용. 각 페이지의 압축 정도에 맞는 강도로 블록과 링잉을 제거합니다. 다른 페이지에는 강도 1을 적용합니다.</string>

@@ -99,7 +99,7 @@ class ModelPickerTest {
         assertEquals(upscale + "NomosUni 2×", rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name))
         // JPEG cleanups fastest first, then Anime4K's restores, though faster.
         assertEquals(
-            listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "OpenComic Balanced", "waifu2x art", "OpenComic", "Anime4K Restore", "Anime4K Restore Soft"),
+            listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Strong", "OpenComic Balanced", "waifu2x art", "OpenComic", "Anime4K Restore", "Anime4K Restore Soft"),
             rows(picker(AiStep.ARTIFACTS)).map(::name)
         )
         for (simple in listOf(true, false)) {

@@ -1731,7 +1731,7 @@
     <string name="ai_blurb_descreen_v3">Pour les scans d\'imprimés aux trames visibles</string>
     <string name="ai_blurb_jpeg_quick">Pour les pages JPEG : nettoyage rapide et correct, peu de flou ; sans effet sur les autres pages</string>
     <string name="ai_blurb_jpeg_quick_manga">Pour les pages JPEG de manga : nettoyage rapide et efficace, les blancs restent blancs ; sans effet sur les autres pages</string>
-    <string name="ai_blurb_jpeg_quick_smooth">Pour les pages JPEG au dessin simple mais pleines d\'artefacts : nettoyage rapide et poussé ; sans effet sur les autres pages</string>
+    <string name="ai_blurb_jpeg_quick_strong">Pour les pages JPEG au dessin simple mais pleines d\'artefacts : nettoyage rapide et poussé ; sans effet sur les autres pages</string>
     <string name="ai_blurb_quick_descreen">Détramage classique et rapide pour les scans d\'imprimés aux trames visibles ; laisse intact le dessin hors des trames</string>
     <string name="ai_blurb_pixel_art">Pour le pixel art, même agrandi par blocs : contours lisses sans flou ; exige des pages sans perte, ne convient pas aux autres dessins</string>
     <string name="ai_blurb_waifu2x_art_auto">Pour les pages JPEG : supprime les blocs et les halos avec la force que demande la compression de chaque page ; les autres pages reçoivent la force 1</string>

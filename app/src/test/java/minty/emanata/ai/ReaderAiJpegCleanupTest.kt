@@ -146,7 +146,7 @@ class ReaderAiJpegCleanupTest {
         assertEquals(BuiltInModels.QUICK, AiChain.chosen(prefs).first())
         assertEquals("Emanata Quick", BuiltInModels.QUICK.name)
         // Pages made while JPEG XL pages skipped the filters are made again; each filter's pages have a chain key of their own.
-        assertEquals(listOf("builtin4", "builtin2", "builtin2"), listOf(BuiltInModels.QUICK, BuiltInModels.QUICK_MANGA, BuiltInModels.QUICK_SMOOTH).map { it.fingerprint })
+        assertEquals(listOf("builtin4", "builtin2", "builtin2"), listOf(BuiltInModels.QUICK, BuiltInModels.QUICK_MANGA, BuiltInModels.QUICK_STRONG).map { it.fingerprint })
         val keys = BuiltInModels.all.map { AiChain.signature(listOf(it)) }
         assertEquals(keys.distinct(), keys)
     }

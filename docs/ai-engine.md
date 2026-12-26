@@ -226,7 +226,8 @@ The item finished when the processed version of each page that needed a run show
 `ViewerActivity.suggestAi` judges a book once its first page shows, and a chapter rolled into as it is reached (`AiSuggestion`).
 
 - `PageSource.pageHead` reads the first 64 KB of three pages from the middle on. On a share, zip, RAR and tar books fetch little more than that per page; a 7z's reads grow as any stream's.
-- `JpegTables` and `JpegQuality` estimate each page's quality from its luma table. More than half must be below 90. A page that is no JPEG, or whose tables lie past its first 64 KB, counts as fine. The limit of 90 is a chosen one.
+- A JPEG XL page holding a JPEG, as Compact makes them, is read whole and [its JPEG rebuilt](#jpeg-xl-pages-holding-a-jpeg). Judging stops once the pages left can't change the answer.
+- `JpegTables` and `JpegQuality` estimate each page's quality from its luma table. More than half must be below 90. A page that is no JPEG and holds none, or whose tables lie past its first 64 KB, counts as fine. The limit of 90 is a chosen one.
 - The direction may still be found after the book opens; the suggestion waits for it, since it decides the default chain and so the cleanup. Found after a page was turned, it holds from the next open on, and so already for the suggestion.
 - A model used is stored as the folder's pick at artifact removal (`Library.folderAiPicks`). A folder row with no step picked does not count as models of its own. No and Undo set `Library.aiSuggestDeclined`.
 - The checks run again when the bar can show: it waits while the window has no focus or another bar is up. An offer up while Settings is open is checked on return, and goes when nothing, or another cleanup, is to be suggested by then.
@@ -628,11 +629,21 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 
 ### Which pages
 
-- JPEG pages only: the file's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
+- JPEG pages, and [JPEG XL pages holding a JPEG](#jpeg-xl-pages-holding-a-jpeg): the JPEG's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
 - Decoded at full size, as every page models run on is.
 - The file's 8 x 8 grid is found in the decoded pixels: the offset (and quarter turn) under which the luma's DCT coefficients sit closest to whole multiples of the file's steps, pure black and white first let past the limits the decoder clipped them to. A crop, a half of a spread or a turned page still fits. A page with no clear grid (resized, color-managed, or not from that file) is left alone.
 - Not run: lossless, hierarchical or 12-bit JPEG, CMYK, RGB-stored JPEG, and files whose four lowest-frequency luma steps average below 2.
 - It follows the cleanup threshold, as every artifact remover does.
+
+### JPEG XL pages holding a JPEG
+
+[Losslessly compact](file-operations.md#compact) turns a JPEG page into a JPEG XL that holds it (a `jbrd` box). `PageTables` reads the tables such a page was made with:
+
+- libjxl gives them out only as part of the JPEG, so the JPEG is rebuilt whole in memory, on one thread, read and let go of. The filter runs on the JPEG XL's own pixels, where the 8 x 8 grid still lies.
+- The rebuild takes about as long as decoding the page on one thread: on a PC, medians of 28 ms at 1000 x 1500, 86 ms at 2000 x 3000 and 264 ms at 4000 x 5750. Not timed on the reference tablet yet (`DecodeCheckService`, `tables`).
+- One JPEG is rebuilt at a time in the whole app. A rebuild can't be stopped midway: a canceled page stops right after it.
+- The pixels aren't exactly the JPEG's: libjxl decodes them with rounding of its own.
+- A JPEG XL without a JPEG inside (lossless or lossy), one over 40 megapixels and one whose JPEG can't be rebuilt skip the filter, as other formats do.
 
 ### What it does
 
@@ -713,7 +724,7 @@ Pixel art is often published enlarged, each pixel a square block. xBRZ needs the
 - The noise around edges is treated as drawn, and may come out as small blends.
 - An artifact removal step before it makes the page cleaner, not exact, so it does not bring the blocks back.
 
-**Another model before it hides them too, on lossless pages as well.** Upscale runs last, on what Artifact removal and Descreen made of the page, and a model there changes pixels everywhere, if only by one code. For pixel art, turn those steps off. The built-in ones do no harm where they leave the page alone: the Emanata Quick filters on pages that are not JPEG, Emanata Quick Descreen on pages where it finds no dot screen.
+**Another model before it hides them too, on lossless pages as well.** Upscale runs last, on what Artifact removal and Descreen made of the page, and a model there changes pixels everywhere, if only by one code. For pixel art, turn those steps off. The built-in ones do no harm where they leave the page alone: the Emanata Quick filters on pages that are not JPEG and hold none, Emanata Quick Descreen on pages where it finds no dot screen.
 
 So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler for compressed art suits JPEG pages better.
 
@@ -744,8 +755,8 @@ Classes: `JpegLevelModel`, `JpegQuality`, `ModelCatalog`.
 An Artifact removal choice: waifu2x vgg_7 art (MIT, nagadomi), its four noise levels converted to ncnn for this app, the level picked for each page from its file's quality.
 
 - The quality: the IJG quality (1 to 100) whose luma table is nearest the file's, from the steps the encoder did not clamp. Other encoders' tables get the IJG quality of the same coarseness.
-- The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. On PC tests these levels did best at qualities 85, 70 and 50.
-- The file's header is read once, before the decode, unless the page's size already rules the step out.
+- The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. A [JPEG XL page holding a JPEG](#jpeg-xl-pages-holding-a-jpeg) runs the level of that JPEG. On PC tests these levels did best at qualities 85, 70 and 50.
+- The file's tables are read once, before the decode, unless the page's size already rules the step out or a model is still downloading.
 - The four levels download together, 4.6 MB, into one folder. Each runs as its own session, opened from there.
 - Each level is also offered alone ("waifu2x art 0" to "3"), on one picker row with the automatic choice.
 - Its pages are keyed by the levels' files and the version of the rule, so a change to either never shows pages made the old way.

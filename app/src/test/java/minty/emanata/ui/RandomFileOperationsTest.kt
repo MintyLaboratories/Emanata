@@ -1423,7 +1423,8 @@ internal class RandomFileOperationsTest {
             /** Finds the new books of the books and folders they were made of, each beside or in place of its own, or in the Output location. */
             private fun booksMade() {
                 val left = new.keys.filterTo(ArrayList()) { !isStrange(it) }
-                for (item in ask.items) {
+                // Those changed first: one left as it was may hold the same.
+                for (item in ask.items.sortedBy { after[it]?.raw == before[it]?.raw }) {
                     val was = before[item] ?: continue
                     val holds = if (was.dir) held(before, listOf(item)) else was.holds.orEmpty().toSet()
                     val stem = if (was.dir) Transfer.nameOf(item) else FlatNames.stem(Transfer.nameOf(item))

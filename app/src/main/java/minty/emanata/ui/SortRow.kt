@@ -10,8 +10,8 @@ import android.widget.TextView
 import kotlin.math.ceil
 
 /**
- * A [name] and, at the other end, its [detail]; in a [Compact] window too narrow for both on
- * one line, the detail goes under the name.
+ * A [name] and, at the other end, its [detail]; where both do not fit on one line, the detail
+ * goes under the name.
  */
 @SuppressLint("ViewConstructor")
 internal class SortRow(context: Context, private val name: TextView, private val detail: TextView?) : LinearLayout(context) {
@@ -27,7 +27,7 @@ internal class SortRow(context: Context, private val name: TextView, private val
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (detail != null && Compact.of(resources) && View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.UNSPECIFIED) {
+        if (detail != null && View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.UNSPECIFIED) {
             val stacked = 2 * gap + natural(name) + gap + natural(detail) > View.MeasureSpec.getSize(widthMeasureSpec)
             if (stacked != (orientation == VERTICAL)) arrange(stacked)
         }

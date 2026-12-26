@@ -25,7 +25,7 @@ import kotlin.math.roundToInt
 /**
  * The view ring's sections, drawn around this square view's center ([shape]) in [colors]:
  * each an annular sector with its option's icon, the [lit] one in the primary color and a
- * little longer. Paths, icons and colors are set when they change; drawing only draws them.
+ * little longer. Every section's path, lit and not, is made once; lighting one only picks others.
  * Fingers and keys go to the [Listener]; TalkBack finds each section as a button.
  */
 @SuppressLint("ViewConstructor") // Made in code only.
@@ -61,12 +61,18 @@ internal class RingView(context: Context, private val shape: RingShape, private 
     val side: Int = (2 * half).roundToInt()
 
     private var items: List<ViewRingOverlay.Item> = emptyList()
-    private val paths = Array(shape.count) { Path() }
+
+    /** Each section's path, and the one it has while lit. */
+    private val paths = Array(shape.count) { trace(it, lit = false) }
+    private val litPaths = Array(shape.count) { trace(it, lit = true) }
+
+    /** Every section in one, for the shadow: with none lit, then with each. */
+    private val wholes = Array(shape.count + 1) { at -> Path().apply { for (i in paths.indices) addPath(pathOf(i, at - 1)) } }
+
+    /** Each section's colors while neither lit nor gray, and as it is now. */
+    private val plain = Array(shape.count) { colors.section(part(it)) }
     private val shades = Array(shape.count) { colors.gray }
     private val icons = arrayOfNulls<Drawable>(shape.count)
-
-    /** Every section in one, for the shadow. */
-    private val whole = Path()
 
     /** The lit section, or -1. */
     var lit = -1
@@ -86,8 +92,6 @@ internal class RingView(context: Context, private val shape: RingShape, private 
         isFocusableInTouchMode = false
         defaultFocusHighlightEnabled = false
         ViewCompat.setAccessibilityDelegate(this, access)
-        for (i in paths.indices) trace(i)
-        paths.forEach(whole::addPath)
     }
 
     /** Shows [items], one per section. */
@@ -113,12 +117,8 @@ internal class RingView(context: Context, private val shape: RingShape, private 
         if (i == lit) return
         val was = lit
         lit = i
-        for (k in listOf(was, i)) if (k in paths.indices) {
-            trace(k)
-            shade(k)
-        }
-        whole.rewind()
-        paths.forEach(whole::addPath)
+        if (was >= 0) shade(was)
+        if (i >= 0) shade(i)
         invalidate()
     }
 
@@ -131,25 +131,27 @@ internal class RingView(context: Context, private val shape: RingShape, private 
     fun part(i: Int): Float = if (shape.count < 2) 0f else i / (shape.count - 1f)
 
     private fun shade(i: Int) {
-        shades[i] = if (items.getOrNull(i)?.enabled == false) colors.gray else if (i == lit) colors.lit else colors.section(part(i))
+        shades[i] = if (items.getOrNull(i)?.enabled == false) colors.gray else if (i == lit) colors.lit else plain[i]
         icons[i]?.setTint(shades[i].on)
     }
 
+    /** Section [i]'s path while [lit] is lit. */
+    private fun pathOf(i: Int, lit: Int) = if (i == lit) litPaths[i] else paths[i]
+
     /**
-     * Section [i]'s outline, inset by half the gap and the corners' radius: a round-joined
+     * Section [i]'s outline, [lit] or not, inset by half the gap and the corners' radius: a round-joined
      * stroke in its own color fills it out again, corners rounded.
      */
-    private fun trace(i: Int) {
+    private fun trace(i: Int, lit: Boolean): Path {
         val corner = CORNER_DP * dp
         val inset = GAP_DP * dp / 2 + corner
         val inner = shape.inner + corner
-        val outer = shape.outer - corner + if (i == lit) shape.grow else 0f
+        val outer = shape.outer - corner + if (lit) shape.grow else 0f
         val from = shape.angle(i) - shape.span / 2
         val to = shape.angle(i) + shape.span / 2
         val atInner = asin((inset / inner).toDouble())
         val atOuter = asin((inset / outer).toDouble())
-        paths[i].run {
-            rewind()
+        return Path().apply {
             arc(outer, from + atOuter, to - atOuter)
             arc(inner, to - atInner, from + atInner)
             close()
@@ -174,13 +176,13 @@ internal class RingView(context: Context, private val shape: RingShape, private 
         paint.color = ColorUtils.setAlphaComponent(colors.shadow, SHADOW_ALPHA)
         for (k in 1..SHADOW_LAYERS) {
             paint.strokeWidth = corners + 2 * k * SHADOW_STEP_DP * dp
-            canvas.drawPath(whole, paint)
+            canvas.drawPath(wholes[lit + 1], paint)
         }
         canvas.translate(0f, -SHADOW_DROP_DP * dp)
         paint.strokeWidth = corners
         for (i in paths.indices) {
             paint.color = shades[i].fill
-            canvas.drawPath(paths[i], paint)
+            canvas.drawPath(pathOf(i, lit), paint)
             icons[i]?.draw(canvas)
         }
         canvas.restore()

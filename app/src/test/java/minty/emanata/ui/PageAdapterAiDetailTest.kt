@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.graphics.Bitmap
@@ -7,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.View
+import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -31,6 +33,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -701,13 +704,117 @@ class PageAdapterAiDetailTest {
         adapter.release()
     }
 
+    /** Attaches [rv] to a window. */
+    private fun putOnScreen(rv: RecyclerView, w: Int, h: Int) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setContentView(FrameLayout(activity).apply { addView(rv, FrameLayout.LayoutParams(w, h)) })
+    }
+
+    /** Item 0 of a reader on screen, [h] px high, made at its reading size and zoomed, its page made whole put off so far. */
+    private fun zoomedOnScreen(enhancer: Enhancer, mode: PageAdapter.Mode, h: Int, check: (PageAdapter, RecyclerView, () -> Unit) -> Unit) {
+        enhancer.small += 0..5
+        val source = Source(6)
+        val adapter = PageAdapter(source = source, mode = mode, onTap = { _, _ -> }, doubleTapZoom = true, preload = 1, enhancer = enhancer)
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, if (mode == PageAdapter.Mode.CONTINUOUS) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL, false)
+            itemAnimator = null
+            this.adapter = adapter
+        }
+        putOnScreen(rv, 600, h)
+        fun layOut() = rv.layOut(600, h)
+        layOut()
+        idleUntil("page 0 shown plain", step = ::layOut) { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("pages 0 and 1 processed", step = ::layOut) {
+            shownColor(rv, 0)?.let { near(it, processed) } == true && enhancer.asked.any { it.page == 1 }
+        }
+        enhancer.later = true
+        image(rv, 0)!!.zoomTo(3f, 300f, 450f)
+        idleUntil("asked for whole", step = { pass(50) }) { enhancer.asked.any { it.page == 0 && it.remake } }
+        check(adapter, rv, ::layOut)
+        assertEquals("no plain page loaded", 0, source.detailLoads.get())
+        adapter.release()
+    }
+
+    /** Waits, the view left alone, until item 0's zoom is drawn from the page made whole. */
+    private fun awaitWhole(rv: RecyclerView) =
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { middle(image(rv, 0)?.detailShown)?.let { near(it, whole) } == true }
+
+    @Test
+    fun aZoomedPageSwipedBackToIsMadeWholeWithoutBeingMoved() {
+        // Dragged back in for that long before the pager says it is read.
+        for (dragMs in listOf(0L, 50L, 1_000L)) {
+            val enhancer = Enhancer(processed, remadeColor = whole)
+            zoomedOnScreen(enhancer, PageAdapter.Mode.PAGED, 900) { adapter, rv, layOut ->
+                rv.scrollToPosition(1)
+                layOut()
+                adapter.reading(1)
+                enhancer.later = false
+                adapter.aiWake()
+                idleUntil("page 2 made ahead", step = { pass(50) }) { enhancer.asked.any { it.page == 2 } }
+                pass(1_000)
+                assertTrue("not made while turned away from", enhancer.outputs.none { it.page == 0 })
+
+                rv.scrollToPosition(0)
+                layOut()
+                assertTrue("zoomed still", image(rv, 0)!!.isZoomed)
+                pass(dragMs)
+                assertTrue("not made before it is read", enhancer.outputs.none { it.page == 0 })
+                adapter.reading(0)
+                awaitWhole(rv)
+                assertEquals("made whole once", 1, enhancer.outputs.count { it.page == 0 })
+            }
+        }
+    }
+
+    @Test
+    fun aZoomedPageOfAColumnIsMadeWholeWhileAnotherIsRead() {
+        val enhancer = Enhancer(processed, remadeColor = whole)
+        zoomedOnScreen(enhancer, PageAdapter.Mode.CONTINUOUS, 1400) { adapter, rv, layOut ->
+            // Its lower part stays on screen above page 1, which is read now.
+            rv.scrollBy(0, 500)
+            layOut()
+            adapter.reading(1)
+            assertTrue(image(rv, 0)!!.isAttachedToWindow)
+            enhancer.later = false
+            adapter.aiWake()
+            awaitWhole(rv)
+            val asked = enhancer.asked.toList()
+            assertTrue("after the page read ahead", asked.indexOfFirst { it.page == 2 } in 0 until asked.indexOfLast { it.page == 0 && it.remake })
+            assertEquals("made whole once", 1, enhancer.outputs.count { it.page == 0 })
+        }
+    }
+
+    @Test
+    fun aZoomedPageOfAColumnNotMadeWholeIsAskedForOnce() {
+        val enhancer = Enhancer(processed)
+        zoomedOnScreen(enhancer, PageAdapter.Mode.CONTINUOUS, 1400) { adapter, rv, layOut ->
+            rv.scrollBy(0, 500)
+            layOut()
+            adapter.reading(1)
+            enhancer.refused = Fallback.TIMEOUT
+            enhancer.later = false
+            adapter.aiWake()
+            idleUntil("page 2 made ahead", step = { pass(50) }) { enhancer.asked.any { it.page == 2 } }
+            pass(1_000)
+            val asks = enhancer.asked.count { it.page == 0 && it.remake }
+            repeat(5) {
+                image(rv, 0)!!.zoomTo(3f + it % 2, 300f, 450f)
+                pass(300)
+            }
+            assertEquals("not again while it stays on screen", asks, enhancer.asked.count { it.page == 0 && it.remake })
+            assertEquals(null, image(rv, 0)!!.detailShown)
+        }
+    }
+
     @Test
     fun aZoomBeforeTheEndOfThePagesNewDecodeIsHandledHasItProcessedOnce() {
         val source = Source(40)
         // Each page is done at once, before anything queued on the main thread runs.
         val enhancer = Enhancer(processed, worker = Dispatchers.Unconfined)
         val (adapter, rv) = reader(source, enhancer, preload = 0)
-        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        putOnScreen(rv, 600, 900)
+        idleUntil("page 0 shown plain", step = { rv.layOut(600, 900) }) { shownColor(rv, 0) == plain }
         adapter.reading(0)
         idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
         adapter.trimMemory()
@@ -722,6 +829,7 @@ class PageAdapterAiDetailTest {
         bind(0)
         awaitUntil("page 0 decoded again") { adapter.running == 0 }
         assertTrue("page 0 cached, its decode's end not handled", cached(0) && adapter.decoding)
+        image(rv, 0)!!.zoomTo(3f, 300f, 450f)
         image(rv, 0)!!.detailSource!!.prepare()
         idleUntil("the decodes handled") { !adapter.decoding }
         assertEquals(listOf(Ask(0, remake = false, detailBytes = budget)), enhancer.asked.drop(asks))

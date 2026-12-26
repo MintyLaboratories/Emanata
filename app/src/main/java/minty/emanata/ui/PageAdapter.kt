@@ -1314,7 +1314,7 @@ class PageAdapter(
      * from disk without one, or made at its reading size, which leaves none, or one too small for
      * a zoom that shows the page [width] px wide): read back from disk at once when kept there, off the AI thread,
      * else made again by the models ahead of the pages read ahead ([wantAi]); once per page
-     * until it comes or the page leaves AI work's reach.
+     * until it comes or the page leaves AI work's reach and is no longer [zoomedOnScreen].
      */
     private fun wantDetail(key: PageKey, width: Double = 0.0) {
         val e = enhancer ?: return
@@ -1356,6 +1356,10 @@ class PageAdapter(
         val page = aiPageOf(key) ?: return false
         return e.readsReduced(page.source, page.index, key.target, page.width, page.height)
     }
+
+    /** True while a view on screen, or one a swipe brings in, shows [key]'s page zoomed in. */
+    private fun zoomedOnScreen(key: PageKey): Boolean =
+        images.any { it.isAttachedToWindow && it.isZoomed && (it.detailSource as? SlotDetail)?.key == key }
 
     /** Tells [enhancer] that [key]'s page was zoomed in: its book's zoom details are kept on disk from now on ([PageEnhancer.zoomed]). */
     private fun zoomedIn(key: PageKey) {
@@ -1772,11 +1776,11 @@ class PageAdapter(
      */
     private fun showBitmap(holder: PageHolder, slot: Int, key: PageKey, bitmap: Bitmap) {
         val image = holder.images[slot]
+        val plainBefore = image.sharpensPage
         image.sharpensPage = key !in processed
         val fit = fitOf(key.page)
         when {
             holder.shown[slot] != key.code -> applyBitmap(holder, slot, key, bitmap, exact = true)
-        val plainBefore = image.sharpensPage
             (image.drawable as? BitmapDrawable)?.bitmap === bitmap -> takeFit(image, fit)
             else -> {
                 // A cached bitmap can arrive at once, before the stand-in took the new fit.
@@ -2451,6 +2455,9 @@ class PageAdapter(
      * Otherwise the item read's pages wait while the next screen decodes ([aiRead]), and pages
      * past it while the pages read ahead decode ([aiAhead]). Of the pages asked for, those kept
      * on disk go to [keptAi] ([readsKept]), the others to the models' queue.
+     * A page zoomed on screen keeps its remake asked for while another item is read, to run once
+     * it is read again; in a column, where it stays in view beside the item read, also once
+     * nothing else is left to do.
      */
     private fun wantAi() {
         val e = enhancer ?: return
@@ -2499,10 +2506,18 @@ class PageAdapter(
                 keys.addAll(0, urgent)
             }
         }
+        // As above, none whose page is being decoded anew: it is processed again first.
+        val beside = remakes.filter { it !in keys && it !in pending && zoomedOnScreen(it) }
+        if (mode == Mode.CONTINUOUS && read != null && beside.isNotEmpty() &&
+            (keys + read + aiCandidates(e, readingAt + 1).orEmpty()).all { ai?.tried(it) == true }
+        ) {
+            keys += beside.flatMap { aiCandidates(e, strip.positionOf(it.part)).orEmpty() }.filter { it in beside }.distinct()
+        }
         // Before want: a page done at once is delivered within it, and the wantAi it calls keeps its own pages.
         val wanted = keys.toSet()
         aiPages.keys.retainAll(wanted)
-        remakes.retainAll(wanted)
+        // One skipped is let go of, so its next zoom tries it again.
+        remakes.retainAll(wanted + beside.filter { ai?.tried(it) != true })
         // The processed details of pages now far from the item read are let go of.
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }

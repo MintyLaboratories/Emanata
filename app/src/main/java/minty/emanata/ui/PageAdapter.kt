@@ -2108,8 +2108,8 @@ class PageAdapter(
 
     /**
      * Readies a turn from the item read, either way, once the list rests: the GPU takes the
-     * pages of the items beside it, which the turn's frame would otherwise wait for. A page the
-     * GPU still holds costs nothing.
+     * pages of the items beside it, which the turn's frame would otherwise wait for, and views
+     * are made for the first turns. A page the GPU still holds costs nothing.
      */
     private fun readyTurns() {
         if (mode != Mode.PAGED || readying || released) return
@@ -2117,8 +2117,26 @@ class PageAdapter(
         mainHandler.post {
             readying = false
             // A list still scrolling asks again as it stops, a reader out of sight as it returns.
-            if (!released && !aiPaused && recycler?.scrollState == RecyclerView.SCROLL_STATE_IDLE) uploadBeside()
+            if (!released && !aiPaused && recycler?.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
+                uploadBeside()
+                makeSpare()
+            }
         }
+    }
+
+    /** Spare views made so far ([makeSpare]). */
+    private var spares = 0
+
+    /**
+     * Makes one view ahead for the list's pool, [SPARE_VIEWS] in all: as many as the first turns
+     * would make, before the list has views to use again.
+     */
+    private fun makeSpare() {
+        val list = recycler ?: return
+        val next = readingAt + 1
+        if (spares >= SPARE_VIEWS || readingAt < 0 || next >= itemCount) return
+        spares++
+        list.recycledViewPool.putRecycledView(createViewHolder(list, getItemViewType(next)))
     }
 
     /** [upload]s the cached pages of the item after the one read, then of the one before. */
@@ -2646,6 +2664,9 @@ class PageAdapter(
         private const val ROW = 1
         private const val JOINED = 2
         private const val MAX_DECODE_THREADS = 8
+
+        /** Views made ahead ([makeSpare]): the next page's, and one for each of the two pages passed a list keeps bound. */
+        private const val SPARE_VIEWS = 3
 
         /** Pages decoded at once by an adapter made from now on. */
         @Volatile

@@ -94,6 +94,30 @@ class PageAdapterReadyTurnTest {
         adapter.release()
     }
 
+    /** Counts the views it was asked for and had none of: the list then makes one. */
+    private class CountingPool : RecyclerView.RecycledViewPool() {
+        var missed = 0
+
+        override fun getRecycledView(viewType: Int): RecyclerView.ViewHolder? = super.getRecycledView(viewType).also { if (it == null) missed++ }
+    }
+
+    @Test
+    fun turnsAfterTheFirstPageMakeNoViews() {
+        val adapter = adapter()
+        val pool = CountingPool()
+        val rv = list(adapter).apply { setRecycledViewPool(pool) }
+        turn(rv, 0)
+        layOut(rv)
+        settle(rv)
+        assertEquals("the first page's own", 1, pool.missed)
+        for (page in 1..6) {
+            turn(rv, page)
+            settle(rv)
+        }
+        assertEquals(1, pool.missed)
+        adapter.release()
+    }
+
     @Test
     fun aPausedReaderReadiesItsTurnsAsItReturns() {
         val adapter = adapter()

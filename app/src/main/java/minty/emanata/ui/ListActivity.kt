@@ -272,12 +272,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Where the list was in the layout it last switched away from ([applyLayoutManager]), to switch back to;
-     * null once the reader scrolls, the items change or another tab or folder shows.
+     * null once the reader scrolls, the items or the rows' look change or another tab or folder shows.
      */
     private var switchBack: Place? = null
 
-    /** The layout a switch between grid and list still scrolls into place ([applyLayoutManager]). */
-    private var placing: LinearLayoutManager? = null
+    /** The row still scrolled into place in rows of another height than it was left in ([scrollToShare]). */
+    private var placing: Place? = null
 
     /** Where the list starts once another tab or folder shows. */
     private val places: ListPlaces by viewModels()
@@ -285,6 +285,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Whether the rows, or their place, changed since the list was laid out last; it is then to be at [held], null where that is not known. */
     private var unlaid = false
     private var held: ListPlaces.Place? = null
+
+    /** The look of the rows as laid out last ([lookNow]). */
+    private var laidLook: Any? = null
 
     /** The text the rows shown were searched by last; null before. */
     private var foundBy: String? = null
@@ -597,7 +600,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         applyView()
         setUpPeek()
         recycler.setHasFixedSize(false)
-        recycler.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> unlaid = false }
+        recycler.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            unlaid = false
+            laidLook = lookNow()
+        }
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 // Scrolled by the reader: switching goes on from where the list is now.
@@ -1229,8 +1235,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun applyView() {
         val v = view
         val tabChanged = shownTab != mode
+        val at = if (tabChanged || listing == 0) null else rowNow()
+        val layout = recycler.layoutManager
+        val options = rowOptions()
+        // A place kept for switching back is in rows of the look before.
+        if (shownView?.copy(grid = v.grid) != v || adapter.options != options) switchBack = null
         adapter.grid = v.grid
-        adapter.options = rowOptions()
+        adapter.options = options
         applyLayoutManager()
         updateCellWidth()
         updateFab()
@@ -1238,6 +1249,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (tabChanged) invalidateOptionsMenu() else if (shownView?.grid != v.grid) menu?.let { updateViewItems(it) }
         shownTab = mode
         shownView = v
+        if (at != null && recycler.layoutManager === layout) follow(at)
     }
 
     private fun listingNow() = Listing(mode, prefs.showHidden, mode == TAB_BROWSE && prefs.shortenPrefixes)
@@ -1435,7 +1447,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (prefix != null && kind == null) {
                 val found = withContext(AppDispatchers.io) {
                     val time = dir.lastModified()
-                    FavoriteClassifier.classify(dir, isRoot = atRoot).also { folderKinds.put(dir.absolutePath, time to it) }
+                    // On a share by the listings its subfolders' counts go by ([refreshSubfolders]).
+                    FavoriteClassifier.classify(dir, isRoot = atRoot, listed = 2).also { folderKinds.put(dir.absolutePath, time to it) }
                 }
                 if (found == FavoriteKind.SET) {
                     setPrefix = prefix
@@ -1914,8 +1927,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         applyFilterAndSort()
         val start = places.take()
         if (start != null) scrollToPlace(start)
-        // Made anew, the screen gives the list its position back; the items may have moved since.
-        else if (listing == 1) places.back(shownList())?.let(::follow)
+        // Made anew, the screen gives the list its position back, and a grid its own place in rows of another height; the items may have moved since.
+        else if (listing == 1) places.back(shownList())?.let { follow(it, resizes = recycler.layoutManager !is GridLayoutManager) }
         if (query.isNotBlank()) scheduleDeepSearch()
         updateClearItems()
         checkPresence()
@@ -2270,8 +2283,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (unlaid) return held
         val row = (recycler.layoutManager as? LinearLayoutManager)?.let { placeOf(it) } ?: return null
         fun key(position: Int) = adapter.entryAt(position)?.let(RowChanges::keyOf)
-        return ListPlaces.Place(key(row.position), key(row.position + 1), row.position, row.offset, orderNow())
+        return ListPlaces.Place(key(row.position), key(row.position + 1), row.position, row.offset, orderNow(), row.height, laidLook)
     }
+
+    /** What the heights of the rows go by, as they are to be laid out. */
+    private fun lookNow(): Any =
+        listOf(shownView, adapter.options, (recycler.layoutManager as? GridLayoutManager)?.spanCount, resources.configuration.screenWidthDp)
 
     /** What the rows shown are ordered and filtered by. */
     private fun orderNow() = sortedWith?.let { it.sort to it.filter }
@@ -2290,18 +2307,24 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val now = placedNow(place)
         held = now
         unlaid = true
-        if (adapter.itemCount > 0) (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(now.position, now.offset)
+        val lm = recycler.layoutManager as? LinearLayoutManager
+        if (adapter.itemCount == 0 || lm == null) return
+        if (resized(now)) scrollToShare(lm, Place(now.position, now.offset, now.height)) else lm.scrollToPositionWithOffset(now.position, now.offset)
     }
 
-    /** Keeps the list at [place], where it was before its rows changed: by itself it keeps the position alone. */
-    private fun follow(place: ListPlaces.Place) {
+    /** True when [place] is partly into a row of a height rows no longer have. */
+    private fun resized(place: ListPlaces.Place) = place.offset < 0 && place.look != lookNow()
+
+    /** Keeps the list at [place], where it was before its rows changed, or with [resizes] their look: by itself it keeps the position and offset alone. */
+    private fun follow(place: ListPlaces.Place, resizes: Boolean = true) {
         val now = placedNow(place)
-        if (now.position != place.position) scrollToPlace(place) else held = now
+        if (now.position != place.position || resizes && resized(now)) scrollToPlace(place) else held = now
     }
 
     private fun scrollToHighlight(path: String) {
         val position = adapter.positionOf(path)
         if (position < 0) return
+        placing = null
         held = null
         unlaid = true
         recycler.scrollToPosition(position)
@@ -3450,16 +3473,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             next.scrollToPositionWithOffset(target.position, target.offset)
             return
         }
-        // Rows differ in height between grid and list: the same share of the row stays above the top, never all of it.
-        next.scrollToPositionWithOffset(target.position, 0)
-        placing = next
+        scrollToShare(next, target)
+    }
+
+    /** Starts [lm]'s list at [place], left in rows of another height: the same share of its row stays above the top, never all of it. */
+    private fun scrollToShare(lm: LinearLayoutManager, place: Place) {
+        lm.scrollToPositionWithOffset(place.position, 0)
+        placing = place
         recycler.doOnPreDraw {
-            if (placing !== next) return@doOnPreDraw
-            val v = next.findViewByPosition(target.position)
-            if (recycler.layoutManager === next && v != null) {
-                val height = outerHeight(next, v)
-                val offset = (target.offset.toLong() * height / target.height).toInt().coerceAtLeast(1 - height)
-                recycler.scrollBy(0, outerTop(next, v) - offset)
+            if (placing !== place) return@doOnPreDraw
+            val v = lm.findViewByPosition(place.position)
+            if (recycler.layoutManager === lm && v != null) {
+                val height = outerHeight(lm, v)
+                val offset = (place.offset.toLong() * height / place.height).toInt().coerceAtLeast(1 - height)
+                recycler.scrollBy(0, outerTop(lm, v) - offset)
             }
             placing = null
         }

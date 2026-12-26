@@ -467,6 +467,78 @@ class ListActivityViewLiveTest {
         }
     }
 
+    /** A tab's view changes on screen, in Settings while another tab shows, or as the screen is made anew: a tall row mostly scrolled off stays the first one. */
+    @Test
+    fun aRowMostlyScrolledOffStaysFirstAsRowsGetAnotherHeight() {
+        for (i in 1..40) read(i, i.toLong())
+        val changes = listOf("a list" to { prefs.setGrid(Prefs.TAB_HISTORY, false) }, "six columns" to { prefs.setGridColumns(Prefs.TAB_HISTORY, 6) })
+        val wrong = ArrayList<String>()
+        for ((what, change) in changes) for (from in listOf("on screen", "another tab", "made anew")) {
+            // A grid made anew shows its first row whole ([SteadyGridLayoutManager]).
+            if (from == "made anew" && what != "a list") continue
+            val screen = launchAtSeries(true)
+            prefs.setGridColumns(Prefs.TAB_HISTORY, 2)
+            screen.get().select(2)
+            screen.get().scrollTo(12, 0)
+            screen.get().recycler().scrollBy(0, screen.get().firstRow().third * 4 / 5)
+            settle()
+            val (first, top, height) = screen.get().firstRow()
+            assertEquals(12, first)
+            when (from) {
+                "on screen" -> change()
+                "another tab" -> {
+                    screen.get().select(0)
+                    change()
+                    screen.get().select(2)
+                }
+                else -> {
+                    screen.pause().stop()
+                    change()
+                    screen.recreate()
+                }
+            }
+            screen.get().awaitShown()
+            val now = screen.get().firstRow()
+            if (now.first != 12 || abs(now.second.toFloat() / now.third - top.toFloat() / height) > 1.5f / now.third) wrong += "$what, $from: $now of ${Triple(first, top, height)}"
+            screen.pause().stop().destroy()
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
+    /** Browse was left partly into a row, and its rows have another height as a book of its folder is shown there. */
+    @Test
+    fun aBookShownInItsFolderIsWholeThoughRowsGotAnotherHeight() {
+        for (i in 1..40) read(i, i.toLong())
+        prefs.setGrid(Prefs.TAB_HISTORY, false)
+        val wrong = ArrayList<String>()
+        for (columns in listOf(3, 6)) for (item in 12..15) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
+            val list = launch()
+            list.scrollTo(12, 0)
+            list.recycler().scrollBy(0, list.firstRow().third * 4 / 5)
+            settle()
+            assertEquals(12, list.firstRow().first)
+            list.select(2)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            val name = "Book %02d.cbz".format(item + 1)
+            val history = list.recycler().adapter as BookAdapter
+            val row = (0 until history.itemCount).first { history.entryAt(it)?.name == name }
+            (list.recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(row, 0)
+            settle()
+            list.recycler().findViewHolderForAdapterPosition(row)!!.itemView.performLongClick()
+            settle()
+            list.findViewById<View>(R.id.selection_more).performClick()
+            settle()
+            tapText(list.moreMenu!!, context.getString(R.string.menu_open_location))
+            list.awaitShown()
+            assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            val r = list.recycler()
+            val shown = r.findViewHolderForAdapterPosition((r.adapter as BookAdapter).positionOf(File(dir, name).absolutePath))?.itemView
+            if (shown == null || shown.top < 0 || shown.bottom > r.height) wrong += "$name in $columns columns: ${shown?.top} to ${shown?.bottom} of ${r.height}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     @Test
     fun aListSortedFilteredOrSearchedStartsAtItsTop() {
         for (grid in listOf(true, false)) {
@@ -532,6 +604,26 @@ class ListActivityViewLiveTest {
         val back = r.layoutManager as LinearLayoutManager
         assertEquals(7, back.findFirstVisibleItemPosition())
         assertEquals(-30, outerTop(back.findViewByPosition(7)!!) - r.paddingTop)
+    }
+
+    /** The grid switched back to has other columns, so rows of another height, than the one left. */
+    @Test
+    fun columnsChangedWhileAListKeepTheFirstRowInTheGrid() {
+        for (columns in listOf(4, 6)) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 2)
+            val list = launch()
+            list.scrollTo(12, 0)
+            list.recycler().scrollBy(0, list.firstRow().third * 4 / 5)
+            settle()
+            assertEquals(12, list.firstRow().first)
+            list.tapFab()
+            assertEquals(12, list.firstRow().first)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            settle()
+            list.tapFab()
+            assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            assertEquals("$columns columns", 12, list.firstRow().first)
+        }
     }
 
     @Test

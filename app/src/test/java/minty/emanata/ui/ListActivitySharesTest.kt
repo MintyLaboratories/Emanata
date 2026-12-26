@@ -961,6 +961,24 @@ class ListActivitySharesTest {
         assertEquals(listOf("Added.cbz", "Loose.cbz", "Series"), rows(recycler).sorted())
     }
 
+    /** Its kind, by which titles are shortened, goes by the listings its subfolders are counted from. */
+    @Test
+    fun aShareFolderOfASeriesListsItselfAndItsSubfoldersOnce() {
+        Prefs(context).thumbnails = false
+        for (i in 1..3) File(tmp.root, "share/Series/Saga $i/Saga $i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        File(tmp.root, "share/Series/001.cbz").delete()
+        val activity = launch()
+        comeBack(activity)
+        val listed = ArrayList<String>()
+        fake.step = { what, done -> if (what.startsWith("list ") && !done) synchronized(listed) { listed += what } }
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        rows(recycler)
+        (0 until recycler.childCount).map { recycler.getChildAt(it) }.first { (it.findViewById<View>(R.id.title) as? TitleView)?.text?.toString() == "Series" }.performClick()
+        idle()
+        assertEquals(listOf("Saga 1", "Saga 2", "Saga 3"), rows(recycler).sorted())
+        assertEquals(listOf("list Series") + (1..3).map { "list Series/Saga $it" }, synchronized(listed) { listed.sorted() })
+    }
+
     /** Goes to the device, then to the share, its folder listed anew. */
     private fun comeBack(activity: ListActivity) = listOf("Device", "Share A").forEach { name ->
         openSheet(activity)

@@ -13,9 +13,10 @@ class ListPlaces : ViewModel() {
 
     /**
      * The first row shown: its item's [key] and the next one's ([RowChanges.keyOf]; null for a header), its [position],
-     * where it starts below the list's top ([offset]), and the [order] the list was in.
+     * where it starts below the list's top ([offset]) out of its [height], the [order] the list was in, and the [look] rows had, which
+     * their heights go by.
      */
-    data class Place(val key: String?, val next: String?, val position: Int, val offset: Int, val order: Any?) {
+    data class Place(val key: String?, val next: String?, val position: Int, val offset: Int, val order: Any?, val height: Int = 1, val look: Any? = null) {
         /** True at the top of the list, which stays at its top whatever comes there. */
         val isTop: Boolean get() = position == 0 && offset >= 0
 

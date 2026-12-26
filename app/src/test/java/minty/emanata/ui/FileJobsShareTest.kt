@@ -950,6 +950,67 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertTrue("$losses losses", losses > 140)
     }
 
+    /** Deletes the folder "Set" as [step] has it fail; gives what is asked of the share after that failed. */
+    private fun askedOnceSetFailsToGo(step: () -> Unit): List<String> {
+        var failed = false
+        val asked = ArrayList<String>()
+        fake.step = { what, done ->
+            if (failed && !done) asked += what
+            if (what == "delete Shelf/Set" && !done) {
+                failed = true
+                step()
+            }
+        }
+        val folder = "$SHELF/Set"
+        try {
+            assertTrue(jobs.delete(listOf(FileClipboard.Item(folder, true)), jobs.look(listOf(folder)), Heard()) is FileWork.Outcome.Failed)
+        } finally {
+            fake.step = { _, _ -> }
+        }
+        return asked
+    }
+
+    private fun picked() = FileClipboard.clips.value.flatMap { it.items }.map { it.path.removePrefix("$SHELF/Set/") }
+
+    /** Deleting a folder ends part way: each folder left is listed once for however many picks wait in it. */
+    @Test
+    fun picksGoneWithPartOfAFolderAreFoundByItsListings() {
+        fun fill() {
+            FileClipboard.clear()
+            for (dir in listOf("Set/A", "Set/B")) on(dir).mkdirs()
+            val names = (1..20).flatMap { listOf("A/$it.cbz", "B/$it.cbz") } + listOf("C.cbz", "D.cbz")
+            for (name in names) on("Set/$name").writeBytes(byteArrayOf(1))
+            FileClipboard.add(FileClipboard.Clip(names.map { FileClipboard.Item("$SHELF/Set/$it", false) }, move = false))
+        }
+        try {
+            fill()
+            // The share does not tell what one of those left is.
+            fake.untold += "2.cbz"
+            val asked = askedOnceSetFailsToGo {
+                for (i in 3..20) on("Set/A/$i.cbz").delete()
+                on("Set/B").deleteRecursively()
+                on("Set/C.cbz").delete()
+                throw ChangeRefused(ChangeRefused.Why.IN_USE)
+            }
+            assertEquals(listOf("A/1.cbz", "A/2.cbz", "D.cbz"), picked())
+            assertEquals(listOf("stat Shelf/Set", "list Shelf/Set", "list Shelf/Set/A"), asked)
+            fake.untold.clear()
+
+            fill()
+            // Off the network: asked once whether it went.
+            assertEquals(listOf("stat Shelf/Set"), askedOnceSetFailsToGo {
+                fake.offline = true
+                throw RemoteException(RemoteException.Reason.UNREACHABLE)
+            })
+            assertEquals(42, picked().size)
+        } finally {
+            fake.offline = false
+            fake.untold.clear()
+            FileClipboard.clear()
+            Remotes.retry("s1")
+        }
+    }
+
     private companion object {
         const val BOOK_TIME = 1_600_000_000_000L
 

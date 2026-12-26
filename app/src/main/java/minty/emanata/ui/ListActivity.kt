@@ -272,7 +272,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * Where the list was in the layout it last switched away from ([applyLayoutManager]), to switch back to;
-     * null once the reader scrolls, the items change or another tab or folder shows.
+     * null once the reader scrolls, the items or the rows' look change or another tab or folder shows.
      */
     private var switchBack: Place? = null
 
@@ -1237,8 +1237,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val tabChanged = shownTab != mode
         val at = if (tabChanged || listing == 0) null else rowNow()
         val layout = recycler.layoutManager
+        val options = rowOptions()
+        // A place kept for switching back is in rows of the look before.
+        if (shownView?.copy(grid = v.grid) != v || adapter.options != options) switchBack = null
         adapter.grid = v.grid
-        adapter.options = rowOptions()
+        adapter.options = options
         applyLayoutManager()
         updateCellWidth()
         updateFab()

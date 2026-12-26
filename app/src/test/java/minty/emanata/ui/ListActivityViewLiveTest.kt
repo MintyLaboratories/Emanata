@@ -606,6 +606,26 @@ class ListActivityViewLiveTest {
         assertEquals(-30, outerTop(back.findViewByPosition(7)!!) - r.paddingTop)
     }
 
+    /** The grid switched back to has other columns, so rows of another height, than the one left. */
+    @Test
+    fun columnsChangedWhileAListKeepTheFirstRowInTheGrid() {
+        for (columns in listOf(4, 6)) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 2)
+            val list = launch()
+            list.scrollTo(12, 0)
+            list.recycler().scrollBy(0, list.firstRow().third * 4 / 5)
+            settle()
+            assertEquals(12, list.firstRow().first)
+            list.tapFab()
+            assertEquals(12, list.firstRow().first)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            settle()
+            list.tapFab()
+            assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            assertEquals("$columns columns", 12, list.firstRow().first)
+        }
+    }
+
     @Test
     fun scrollingForgetsThePlaceToSwitchBackTo() {
         prefs.setGrid(Prefs.TAB_HISTORY, false)

@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.data.InsertedPages
 import minty.emanata.reader.Spreads.Kind
 import minty.emanata.util.NaturalOrder
 import org.junit.Assert.assertEquals
@@ -1005,5 +1006,93 @@ class SpreadsTest {
         val options = Spreads.Options(seams = seams(paths.size, mapOf(3 to match)))
         val views = Spreads.pair(Spreads.classify(paths), options)
         assertEquals(setOf(2), Spreads.joined(views, options))
+    }
+
+    // -------------------------------------------------------------- naming habits
+
+    @Test
+    fun pagesPairHoweverTheirNamesAreNumbered() {
+        val habits = mapOf<String, (Int) -> String>(
+            "E06P04" to { "E06P%02d".format(it) },
+            "e06p4" to { "e06p$it" },
+            "mixed case" to { (if (it % 2 == 0) "E06P%02d" else "e06p%02d").format(it) },
+            "ch01p02" to { "ch01p%02d".format(it) },
+            "s01e02" to { "s01e%02d".format(it) },
+            "s01e02p03" to { "s01e02p%02d".format(it) },
+            "v1c02p003" to { "v1c02p%03d".format(it) },
+            "v1s01c02p003" to { "v1s01c02p%03d".format(it) },
+            "1x02" to { "1x%02d".format(it) },
+            "after a title and a year" to { "Pale Harbor 2019 E06P%02d [1200x1800]".format(it) },
+            "before a tag" to { "E06P%02d-tag2".format(it) },
+            "p001" to { "p%03d".format(it) },
+            "Page 1" to { "Page $it" },
+            "001" to { "%03d".format(it) },
+            "001x2" to { "%03dx2".format(it) },
+            "012_001" to { "012_%03d".format(it) },
+            "issue 006 p01" to { "Pale Harbor 006 p%02d".format(it) }
+        )
+        for ((habit, name) in habits) {
+            val paths = (1..9).map { name(it) + ".jpg" }.sortedWith(NaturalOrder)
+            val a = Spreads.classify(paths)
+            assertEquals(habit, (1L..9L).toList(), a.pages.map { it.number })
+            assertEquals(habit, "[0][1, 2][3, 4][5, 6][7, 8]", Spreads.pair(a).joinToString("") { it.contentToString() })
+        }
+    }
+
+    /** Asserts that pages named by [stems] (chapter to page) are the same whether `P` or `-` joins the two. */
+    private fun assertJoinedLikeApart(stems: List<Pair<String, String>>, extra: List<String> = emptyList()) {
+        fun named(join: String) = book(stems.map { (c, p) -> "E$c$join$p.jpg" }, extra)
+        val apart = named("-")
+        val joined = named("P")
+        assertEquals("the same order", apart, joined.map { it.replace(Regex("^(E[0-9]+)P"), "$1-") })
+        for (sizes in listOf(emptyList(), apart.map { portrait }, apart.indices.map { if (it % 7 == 5) wide else portrait })) {
+            val a = Spreads.classify(apart, sizes)
+            val b = Spreads.classify(joined, sizes)
+            assertEquals("$joined", a.pages, b.pages)
+            for (inserted in InsertedPages.entries) for (coverAlone in listOf(true, false)) {
+                val options = Spreads.Options(coverAlone = coverAlone, inserted = inserted)
+                fun List<IntArray>.text() = joinToString("") { it.contentToString() }
+                assertEquals("$joined $options", Spreads.pair(a, options).text(), Spreads.pair(b, options).text())
+            }
+        }
+    }
+
+    private fun numbers(range: IntRange) = range.map { "%02d".format(it) }
+
+    @Test
+    fun numbersJoinedByALetterKeepCoversInsertedPagesAndSpreads() {
+        fun one(vararg pages: List<String>) = pages.flatMap { it }.map { "06" to it }
+        assertJoinedLikeApart(one(numbers(0..12)))
+        assertJoinedLikeApart(one(listOf("00a", "00b", "00c"), numbers(1..12)))
+        assertJoinedLikeApart(one(listOf("00a1", "00a2"), numbers(1..12)))
+        assertJoinedLikeApart(one(numbers(1..12), listOf("05a", "08b")))
+        assertJoinedLikeApart(one(numbers(1..4), listOf("05-06"), numbers(7..12)))
+        assertJoinedLikeApart(one(numbers(1..4), listOf("05_06"), numbers(7..12)))
+        assertJoinedLikeApart(one(numbers(1..12)), listOf("E06 cover.jpg", "zzzz.jpg"))
+        assertJoinedLikeApart(numbers(1..7).map { "06" to it } + numbers(1..8).map { "07" to it })
+        assertJoinedLikeApart(numbers(1..7).map { "06" to it } + numbers(8..15).map { "07" to it })
+    }
+
+    @Test
+    fun aSpreadAfterNumbersJoinedByALetterMayRepeatTheLetter() {
+        val paths = book(run("E06P", 1..4, pad = 2), listOf("E06P05-P06.jpg"), run("E06P", 7..10, pad = 2))
+        assertEquals(Kind.SPREAD, page(paths, "E06P05-P06").kind)
+        assertEquals("[01][02][03|04][05-P06][07|08][09|10]", screens(paths, "E06P"))
+    }
+
+    @Test
+    fun manyNumberedVariantsOfACoverStayCovers() {
+        for ((covers, last) in listOf(3 to 24, 10 to 24, 10 to 6)) {
+            val paths = book((1..covers).map { "Bright Tales 005-000a$it.jpg" }, run("Bright Tales 005-", 1..last))
+            val expected = (1..covers).joinToString("") { "[000a$it]" } + (1..last step 2).joinToString("") { "[%03d|%03d]".format(it, it + 1) }
+            assertEquals(expected, screens(paths, "Bright Tales 005-"))
+        }
+    }
+
+    @Test
+    fun numberedPartsOfSomePagesStayInsertedPages() {
+        val paths = book(run("", 1..9), listOf("005b1.jpg", "005b2.jpg"))
+        assertEquals(Kind.INSERTED, page(paths, "005b1").kind)
+        assertEquals("[001][002|003][004|005][005b1][005b2][006|007][008|009]", screens(paths, ""))
     }
 }

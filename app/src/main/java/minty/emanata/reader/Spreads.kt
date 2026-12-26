@@ -12,7 +12,9 @@ import java.util.Locale
  * Pages are numbered by their family: the pages whose names share everything before
  * their page number (the same issue, chapter and folder). A name's page number is its
  * leftmost number that, across the family, is mostly distinct and mostly rising, so
- * issue, volume, year and chapter numbers never count. A filename spread has one more
+ * issue, volume, year and chapter numbers never count. Two numbers joined by a letter are the
+ * first with a suffix (`001b2`), but two of their own where the first stays the same from page
+ * to page (`E06P04`). A filename spread has one more
  * number right after its page number, one higher (`-023-024`, `p190-p191`, `22+23`),
  * where neither number is a page of its own. A foldout has one two or three higher
  * (`-010-012`), no number between them a page, on an image wide enough for them all.
@@ -201,14 +203,18 @@ object Spreads {
 
     // ------------------------------------------------------------------ tokens
 
-    /** A number in a name: digits at [start] until [end], letter suffix until [endAll]. */
+    /**
+     * A number in a name: digits at [start] until [end], letter suffix until [endAll]; the suffix's
+     * own digits from [second], -1 for none.
+     */
     internal class Token(
         val start: Int,
         val end: Int,
         val endAll: Int,
         val value: Long,
         val prefix: Char?,
-        val suffix: String
+        val suffix: String,
+        val second: Int = -1
     )
 
     private val NUM = Regex("""([0-9]+)(?:([A-Za-z])(?:([0-9]+)|(?![A-Za-z]))|(_)(?=\s|$))?""")
@@ -218,15 +224,15 @@ object Spreads {
     private val DIGITS = Regex("[0-9]+")
     private val SPACES = Regex("\\s+")
 
-    /** The numbers in [stem], each with its one-letter prefix and letter suffix. */
-    internal fun tokens(stem: String): List<Token> = NUM.findAll(stem).map { m ->
+    /** The numbers in [stem] at [from] and after, each with its one-letter prefix and letter suffix. */
+    internal fun tokens(stem: String, from: Int = 0): List<Token> = NUM.findAll(stem, from).map { m ->
         val digits = m.groups[1]!!
         val s = digits.range.first
         val before = stem.getOrNull(s - 1)
         val prefix = before?.takeIf { it.isLetter() && stem.getOrNull(s - 2)?.isLetter() != true }?.lowercaseChar()
         val suffix = (m.groupValues[2] + m.groupValues[3] + m.groupValues[4]).lowercase(Locale.ROOT)
         val value = if (digits.value.length > 18) -1L else digits.value.toLong()
-        Token(s, digits.range.last + 1, m.range.last + 1, value, prefix, suffix)
+        Token(s, digits.range.last + 1, m.range.last + 1, value, prefix, suffix, m.groups[3]?.range?.first ?: -1)
     }.toList()
 
     /** The folder part of [path], inner archives included. */
@@ -249,11 +255,20 @@ object Spreads {
             .replace(DIGITS) { it.value.trimStart('0').ifEmpty { "0" } }
             .replace(SPACES, " ").trimEnd()
 
-    private class Name(val dir: String, val stem: String, val tokens: List<Token>) {
-        private val keys = arrayOfNulls<String>(tokens.size)
+    private class Name(val dir: String, val stem: String) {
+        var tokens: List<Token> = tokens(stem)
+            private set
+        private var keys = arrayOfNulls<String>(tokens.size)
 
         /** The family key of token [i]: [dir] and the normalized text before it, made once. */
         fun key(i: Int): String = keys[i] ?: (dir + '\u0000' + prefixKey(stem.substring(0, tokens[i].start))).also { keys[i] = it }
+
+        /** Makes token [i] end before its suffix, whose digits start a number of their own. */
+        fun split(i: Int) {
+            val t = tokens[i]
+            tokens = tokens.take(i) + Token(t.start, t.end, t.end, t.value, t.prefix, "") + tokens(stem, t.second)
+            keys = arrayOfNulls(tokens.size)
+        }
     }
 
     /** The token right after [i] in [n] when the two read as one range (`23-24`, `p190-p191`, `22+23`). */
@@ -314,7 +329,8 @@ object Spreads {
      */
     fun classify(paths: List<String>, sizes: List<IntArray?> = emptyList(), marks: List<Mark?> = emptyList()): Analysis {
         val n = paths.size
-        val names = paths.map { p -> stemOf(p).let { Name(dirOf(p), it, tokens(it)) } }
+        val names = paths.map { Name(dirOf(it), stemOf(it)) }
+        while (splitJoined(names)) Unit
         val shapes = shapes(sizes, n)
         val aspects = shapes.aspects
         val families = families(names)
@@ -401,6 +417,27 @@ object Spreads {
             if (familyOf[j] >= 0) return false
         }
         return true
+    }
+
+    /**
+     * Splits the numbers of [names] joined by a letter ([Name.split]) where, of those with the same
+     * text before them, most are joined and the first number alone is not mostly distinct; one a
+     * name at most. False when there are none.
+     */
+    private fun splitJoined(names: List<Name>): Boolean {
+        if (names.none { n -> n.tokens.any { it.second >= 0 } }) return false
+        val byKey = HashMap<String, MutableList<Token>>()
+        for (name in names) for (i in name.tokens.indices) byKey.getOrPut(name.key(i)) { ArrayList() } += name.tokens[i]
+        val apart = byKey.filterValues { f ->
+            f.size >= 3 && f.count { it.second >= 0 } * 4 >= f.size * 3 && f.distinctBy { it.value }.size * 4 < f.size * 3
+        }.keys
+        var any = false
+        for (name in names) {
+            val i = name.tokens.indices.firstOrNull { name.tokens[it].second >= 0 && name.key(it) in apart } ?: continue
+            name.split(i)
+            any = true
+        }
+        return any
     }
 
     /** Families of the page numbers in [names]: each name's leftmost number that numbers pages. */

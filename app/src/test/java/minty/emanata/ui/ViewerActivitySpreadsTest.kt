@@ -7,6 +7,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.drawable.BitmapDrawable
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.Looper
@@ -49,6 +50,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.SensorBuilder
 import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowSensorManager
@@ -959,29 +961,48 @@ class ViewerActivitySpreadsTest {
         }
     }
 
-    /** The reader turned on to page 4 from a wide page the screen turned to landscape for, the device held so too: 8 screens until it is sure to stay. */
-    private fun pastAWidePage(): ViewerActivity {
+    /**
+     * The reader turned on to page 4 from a wide page the screen turned to landscape for, the device held so too: 8 screens until it is sure to stay.
+     * With [reached], the wide page was turned to in portrait, and the pages are laid out as wide as the turned screen.
+     */
+    private fun pastAWidePage(reached: Boolean = false): ViewerActivity {
         prefs.twoPage = TwoPage.LANDSCAPE
-        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-003")), 2)
+        val viewer = openAt(book(numbered(1, 8), setOf("Tale 001-003")), if (reached) 1 else 2)
         viewer.sizesRead()
+        if (reached) {
+            viewer.image()
+            viewer.next()
+        }
         viewer.turn("land")
+        if (reached) {
+            val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+            pager.layoutParams = pager.layoutParams.apply { width = 470; height = 320 }
+            idleUntil("the pages laid out in landscape") { pager.getChildAt(0).width == 470 }
+        }
         viewer.next()
         assertEquals(8, viewer.items())
         return viewer
     }
 
-    /** The image of the page on screen, once it shows. */
+    /** The image of the page on screen, once its bitmap shows. */
     private fun ViewerActivity.image(): ZoomImageView {
         val pager = findViewById<ViewPager2>(R.id.viewer_pager)
         fun shown() = ((pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem) as? PageAdapter.PageHolder)?.images?.get(0)
-        idleUntil("the page shown") { shown()?.drawable != null }
+        idleUntil("the page shown") { shown()?.drawable is BitmapDrawable }
         return shown()!!
     }
 
     @Test
-    fun aZoomedPageKeepsItsZoomAsTheScreenStaysInLandscape() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aZoomedPageKeepsItsZoomAsTheScreenStaysInLandscape() = zoomedAsTheScreenStays(reached = false)
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aZoomedPageKeepsItsZoomAsItIsDecodedForTheScreenStayingInLandscape() = zoomedAsTheScreenStays(reached = true)
+
+    private fun zoomedAsTheScreenStays(reached: Boolean) {
         try {
-            val viewer = pastAWidePage()
+            val viewer = pastAWidePage(reached)
             viewer.image().zoomTo(Float.MAX_VALUE, 200f, 100f)
             assertTrue(viewer.pageAdapter!!.zoomed())
             idleFor(3_000)
@@ -998,6 +1019,25 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aZoomedPageStaysAsAWidePageAheadIsFound() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.widePages = WidePages.NOTHING
+        val viewer = launch(solidBook(numbered(1, 6), setOf("Tale 001-003")))
+        val image = viewer.image()
+        image.zoomTo(Float.MAX_VALUE, 200f, 100f)
+        val before = viewer.items()
+        idleFor(500)
+        idleUntil("the wide page read ahead", step = { idleFor(100) }) { viewer.openSettled() }
+        assertEquals(before, viewer.items())
+        assertTrue(viewer.image() === image && image.isZoomed)
+        viewer.next()
+        idleUntil("the wide page split") { viewer.items() == 7 }
+        assertEquals("2 / 7", viewer.indicator())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun pagesPairOnlyOncePinchingFingersLift() {
         try {
             val viewer = pastAWidePage()

@@ -1473,7 +1473,7 @@ class PageAdapter(
         }
         // The page at another size stands in, scaled to the new one, until that arrives.
         if (holder.shown[slot] == code) {
-            image.setFitMode(fitOf(pageIndex))
+            takeFit(image, fitOf(pageIndex))
             ReadProbes.current?.shown(image, pageIndex, exact = false)
         } else {
             val standIn = cache.snapshot().entries.lastOrNull { it.key.code == code }
@@ -1509,7 +1509,14 @@ class PageAdapter(
             // A smaller version of the page, when its decode yields one first, shows until it is done.
             launch {
                 val standIn = entry.standIn.await() ?: return@launch
-                if (entry.deferred.isActive && (holder.shown[slot] != key.code || holder.rough[slot])) applyBitmap(holder, slot, key, standIn, exact = false)
+                if (!entry.deferred.isActive || holder.shown[slot] == key.code && !holder.rough[slot]) return@launch
+                val image = holder.images[slot]
+                if (image.isZoomed && holder.shown[slot] == key.code) {
+                    image.swapBitmap(standIn, slotDetail(holder, key, standIn))
+                    holder.rough[slot] = false
+                } else {
+                    applyBitmap(holder, slot, key, standIn, exact = false)
+                }
             }
             val decoded = entry.deferred.await()
             if (decoded == null) {
@@ -1719,10 +1726,10 @@ class PageAdapter(
         val fit = fitOf(key.page)
         when {
             holder.shown[slot] != key.code -> applyBitmap(holder, slot, key, bitmap, exact = true)
-            (image.drawable as? BitmapDrawable)?.bitmap === bitmap -> image.setFitMode(fit)
+            (image.drawable as? BitmapDrawable)?.bitmap === bitmap -> takeFit(image, fit)
             else -> {
                 // A cached bitmap can arrive at once, before the stand-in took the new fit.
-                if (image.fitMode != fit) image.setFitMode(fit)
+                takeFit(image, fit)
                 image.swapBitmap(bitmap, slotDetail(holder, key, bitmap))
             }
         }
@@ -1731,6 +1738,11 @@ class PageAdapter(
         timing.done(image)
         learnEdges(key, bitmap)
         fillAround(holder)
+    }
+
+    /** Fits the page [image] shows anew only for another [fit]: bound again at the same one, it keeps its zoom and place. */
+    private fun takeFit(image: ZoomImageView, fit: ZoomImageView.FitMode) {
+        if (image.fitMode != fit) image.setFitMode(fit)
     }
 
     /**
@@ -2559,7 +2571,8 @@ class PageAdapter(
             if (size != null && size[0] > 0) {
                 learnedAspect = size[1].toFloat() / size[0].toFloat()
                 aspects.putIfAbsent(0, learnedAspect)
-                notifyItemRangeChanged(0, itemCount)
+                // On their own holders, which starts decodes under way over, only where a zoom is to stay.
+                notifyItemRangeChanged(0, itemCount, if (zoomed()) RESIZE else null)
                 keepSent()
             }
         }

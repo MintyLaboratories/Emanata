@@ -946,6 +946,8 @@ internal class RandomFileOperationsTest {
             marks[ref.id] = mark
             val page = r.nextInt(shown.size)
             library.addHistory(HistoryItem(item.path, item.name, page, shown.size, 1_000L + next++, ref.id))
+            // The bookmark it takes the place of may be of two books made one.
+            mark.notes -= library.bookmarksFor(ref.id).filter { it.page == page }.flatMapTo(HashSet()) { it.note.lines() }
             library.addBookmark(Bookmark(item.path, item.name, page, shown[page], 1_000L + next++, ref.id))
             mark.notes += shown[page]
             if (r.nextBoolean()) {

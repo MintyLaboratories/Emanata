@@ -10,6 +10,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Region
 import minty.emanata.reader.Target
+import minty.emanata.testing.CompactedPage
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -38,6 +39,9 @@ import kotlin.random.Random
 class ReaderAiUpscaleTest {
     @get:Rule
     val tmp = TemporaryFolder()
+
+    @get:Rule
+    internal val compacted = CompactedPage()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var prefs: Prefs
@@ -182,6 +186,27 @@ class ReaderAiUpscaleTest {
             ai.close()
             ai = reader()
         }
+    }
+
+    @Test
+    fun aCompactedPageIsMadeAsItsJpegIs() {
+        val auto = ModelCatalog.VGG7_AUTO
+        install(auto)
+        install(two)
+        upscale(compacted.jxl, UpscaleChain(listOf(auto, two))) as Upscaled.Made
+        assertEquals("the level of quality 50", auto.levels[2].bin.name, opens.first())
+        val cleaned = DeJpeg.filter(compacted.pixels, JpegTables.parse(compacted.jpeg)!!, gray = false, variant = DeJpeg.Variant.HALF)!!
+        val quick = UpscaleChain(listOf(BuiltInModels.QUICK, two))
+        assertArrayEquals(FakeModel.reference(cleaned, 2, 1), pixels((upscale(compacted.jxl, quick) as Upscaled.Made).bitmap))
+        assertEquals(2, compacted.rebuilds.get())
+        // No JPEG inside, or one that can't be rebuilt: the models after the filter alone.
+        val plain = FakeModel.reference(compacted.pixels, 2, 1)
+        assertArrayEquals(plain, pixels((upscale(compacted.without, quick) as Upscaled.Made).bitmap))
+        compacted.rebuild = { null }
+        assertArrayEquals(plain, pixels((upscale(compacted.jxl, quick) as Upscaled.Made).bitmap))
+        var canceled = false
+        compacted.rebuild = { p -> compacted.held(p).also { canceled = true } }
+        assertThrows(CancellationException::class.java) { upscale(compacted.jxl, quick) { canceled } }
     }
 
     @Test

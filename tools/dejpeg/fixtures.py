@@ -4,6 +4,8 @@ Run by hand from the repository root when the filter changes: py tools/dejpeg/fi
 The page: a soft gradient, a grain field, ink strokes, hatching and a lettered balloon; JPEG quality 50, 4:2:0.
 The test feeds the decode (PNG) and the JPEG's tables to the app's filter and compares with the reference (PNG), one per
 variant: page-q50-reference.png ("keep"), page-q50-<variant>.png for the shipped ones.
+page-q50.jxl is that JPEG as Compact makes it, and page-q50-jxl-decoded.png its pixels, by libjxl 0.12's tools:
+cjxl page-q50.jpg page-q50.jxl --lossless_jpeg=1 -e 7; djxl page-q50.jxl page-q50-jxl-decoded.png (saved again without its metadata).
 """
 import io
 import pathlib

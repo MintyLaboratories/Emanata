@@ -515,7 +515,6 @@ object Decoders {
      * The JPEG a JPEG XL was transcoded from, rebuilt byte for byte ([LibJxl.reconstruct]);
      * null when it holds none or libjxl is missing. Tests stand in for it.
      */
-    @VisibleForTesting
     internal var jpegOf: (ByteArray) -> ByteArray? = { jxl -> runCatching { if (LibJxl.available) LibJxl.reconstruct(jxl) else null }.getOrNull() }
 
     /**

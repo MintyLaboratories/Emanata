@@ -50,12 +50,14 @@ class JpegLevelsTest {
     fun theAutoSetHoldsEveryLevelAndItsPagesChangeWithTheRule() {
         assertEquals(ModelCatalog.VGG7_LEVELS, auto.levels)
         assertEquals((0..3).map { "waifu2x-vgg7-art-noise$it" }, auto.levels.map { it.id })
+        // Pages made before a JPEG XL's own JPEG was read (q1) are made again.
+        assertTrue(auto.fingerprint, auto.fingerprint.startsWith("q2:"))
         assertEquals(auto.levels.flatMap { it.files }, auto.files)
         assertEquals(auto.levels.sumOf { it.bytes }, auto.bytes)
         assertEquals(AiStep.ARTIFACTS, auto.step)
         assertEquals(1, auto.scale)
         for (l in auto.levels) assertTrue(l.id, auto.fingerprint.contains(l.fingerprint))
-        assertNotEquals(auto.fingerprint, auto.copy(version = 2).fingerprint)
+        assertNotEquals(auto.fingerprint, auto.copy(version = auto.version + 1).fingerprint)
     }
 
     @Test

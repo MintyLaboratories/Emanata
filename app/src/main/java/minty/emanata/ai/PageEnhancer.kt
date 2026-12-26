@@ -607,9 +607,9 @@ class ReaderAi internal constructor(
             kept?.release()
         }
         if (gate() != null) return stopped()
-        // The file's header, read once before any decode where a model needs it: the JPEG filter runs on JPEG pages
+        // The file's tables, read once before any decode where a model needs them: the JPEG filter runs on JPEG pages
         // decoded at full size only, and models in levels run the level the file's quality calls for.
-        val header = lazy { tablesOf(source, index) }
+        val header = lazy { tablesOf(source, index, canceled) }
         val whole = decodedWhole(target, size)
         // Built-in filters run on the whole page, the JPEG ones on JPEG pages only.
         val filtering = chain.indices.filter { chain[it] is BuiltInModel }
@@ -617,10 +617,11 @@ class ReaderAi internal constructor(
         // A page only JPEG filters would run on and that is no such JPEG is skipped before other models download.
         val filterOnly = planned != null && planned.all { it.index in jpegOnly }
         var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
-        val running = runningOf(chain, planned, header)
         // Only what the page runs is waited for and opened, a 2x stand-in without the model it stands in for; all of the chain while its plan is unknown.
         val wanted = { i: Int -> planned == null || planned.any { it.index == i && AiPages.alternateOf(chain, chainModels, it) == null } }
         missing(chain.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
+        // After the downloads: a page put off for one rebuilds no JPEG for its tables.
+        val running = runningOf(chain, planned, header)
         if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
         if (planned != null) {
             // A page its models would take too long for opens none of them: told from its size, as the chain tells it before it runs.
@@ -825,7 +826,7 @@ class ReaderAi internal constructor(
         val wanted = { i: Int -> planned.none { it.index == i && AiPages.alternateOf(chain.models, seen, it) != null } }
         val absent = (chain.models.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain.models, seen, planned)).filter { !models.installed(it) }
         if (absent.isNotEmpty()) return Upscaled.Missing(absent)
-        val header = lazy { tablesOf(source, 0) }
+        val header = lazy { tablesOf(source, 0, canceled) }
         val running = runningOf(chain.models, planned, header)
         fun jpegOnly(s: ChainStep) = (chain.models[s.index] as? BuiltInModel)?.jpegOnly == true
         val tables = if (planned.any(::jpegOnly)) header.value else null
@@ -947,10 +948,10 @@ class ReaderAi internal constructor(
      */
     private fun decodedWhole(target: Target, size: IntArray?): Boolean = inputOf(target, size).width <= 0
 
-    /** The tables of page [index] of [source] when it is a JPEG; null otherwise, or when its file cannot be read. */
-    private fun tablesOf(source: PageSource, index: Int): JpegTables? =
+    /** The tables of page [index] of [source] when it is a JPEG or holds one ([PageTables]); null otherwise, or when its file cannot be read. */
+    private fun tablesOf(source: PageSource, index: Int, canceled: () -> Boolean): JpegTables? =
         try {
-            Traces.section("jpeg tables") { source.pageBytes(index)?.let(JpegTables::parse) }
+            Traces.section("jpeg tables") { source.pageBytes(index)?.let { PageTables.of(it, canceled) } }
         } catch (e: java.io.IOException) {
             Log.w(TAG, "page $index: header not read (${e.message})")
             null

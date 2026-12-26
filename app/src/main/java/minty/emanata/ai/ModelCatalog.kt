@@ -266,12 +266,12 @@ object ModelCatalog {
 
     /**
      * waifu2x vgg_7 art at the noise level each page's JPEG quality calls for: 0 from quality
-     * 80, 1 from 60, 2 from 40, 3 below; 1 for other formats (from PC tests at qualities 85, 70
+     * 80, 1 from 60, 2 from 40, 3 below; 1 for pages neither JPEG nor holding one (from PC tests at qualities 85, 70
      * and 50, where those levels did best).
      */
     val VGG7_AUTO = JpegLevelModel(
         "waifu2x-vgg7-art-auto", "waifu2x vgg_7 art", AiStep.ARTIFACTS, ModelSource.WAIFU2X_VGG7,
-        VGG7_LEVELS, minQuality = listOf(80, 60, 40), otherLevel = 1, version = 1, blurb = ModelBlurb.WAIFU2X_ART_AUTO
+        VGG7_LEVELS, minQuality = listOf(80, 60, 40), otherLevel = 1, version = 2, blurb = ModelBlurb.WAIFU2X_ART_AUTO
     )
 
     /** The models whose level each page's JPEG quality picks. */

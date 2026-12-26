@@ -248,6 +248,24 @@ class DeJpegTest {
     }
 
     @Test
+    fun aJpegXlsOwnPixelsAreCleanedAsItsJpegsAre() {
+        // libjxl's decode of the same page as a JPEG XL holding the JPEG: near its pixels, not the same.
+        fun fixture(name: String): ByteArray = javaClass.getResourceAsStream("/dejpeg/$name")!!.use { it.readBytes() }
+        val tables = JpegTables.parse(fixture("page-q50.jpg"))!!
+        val jpeg = Decoders.decode(fixture("page-q50-decoded.png"), Target())
+        val jxl = Decoders.decode(fixture("page-q50-jxl-decoded.png"), Target())
+        assertTrue("other pixels", !pixels(jpeg).contentEquals(pixels(jxl)))
+        assertNotNull("the grid is found", DeJpeg.grid(jxl, tables.luma))
+        for (variant in listOf(DeJpeg.Variant.HALF, DeJpeg.Variant.MANGA, DeJpeg.Variant.SMOOTH)) {
+            val fromJpeg = DeJpeg.filter(jpeg, tables, gray = false, threads = 2, variant = variant)!!
+            val fromJxl = DeJpeg.filter(jxl, tables, gray = false, threads = 2, variant = variant)!!
+            val apart = psnr(fromJpeg, fromJxl)
+            val moved = psnr(jpeg, fromJpeg)
+            assertTrue("$variant: $apart dB apart, the filter moves it by $moved dB", apart > moved + CLOSER)
+        }
+    }
+
+    @Test
     fun aScreentonePageIsCleanedHoweverSmallItsUnclippedPart() {
         // Dots from black to white, clipped by the decoder, but for a soft gray patch: a small one alone tells too little.
         for (side in 24..160 step 8) {
@@ -461,6 +479,9 @@ class DeJpegTest {
 
         /** Least luma PSNR against the reference implementation's output, in dB. */
         const val PARITY_LUMA = 50.0
+
+        /** Two decodes of one JPEG, cleaned, are nearer each other than the filter moves either, by this many dB at least. */
+        private const val CLOSER = 6.0
 
         /** Least chroma PSNR against the reference implementation's output, in dB. */
         const val PARITY_CHROMA = 45.0

@@ -1,0 +1,120 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Looper
+import android.view.View
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.reader.PageSource
+import minty.emanata.reader.Target
+import minty.emanata.testing.idleUntil
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** At rest, a turn is readied: the GPU has the pages beside the one read before they are drawn. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PageAdapterReadyTurnTest {
+
+    /** Pages as wide as their number and 10 more, so a bitmap tells its page. */
+    private class Numbered(override val pageCount: Int) : PageSource {
+        override fun loadPage(index: Int, target: Target): Bitmap = Bitmap.createBitmap(10 + index, 60, Bitmap.Config.ARGB_8888)
+
+        override fun close() {}
+    }
+
+    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+
+    private val uploads = ArrayList<Int>()
+
+    /** The page of each bitmap uploaded since last asked, in order. */
+    private fun uploaded(): List<Int> = uploads.toList().also { uploads.clear() }
+
+    private fun adapter(mode: PageAdapter.Mode = PageAdapter.Mode.PAGED) =
+        PageAdapter(source = Numbered(8), mode = mode, onTap = { _, _ -> }, doubleTapZoom = false, preload = 2, behind = true).also { a ->
+            a.heapBytes = 1L shl 30
+            a.upload = { uploads += it.width - 10 }
+        }
+
+    private fun list(adapter: PageAdapter) = RecyclerView(context).apply {
+        layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+        itemAnimator = null
+        this.adapter = adapter
+    }
+
+    private fun layOut(rv: RecyclerView) {
+        rv.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+        rv.layout(0, 0, 300, 400)
+    }
+
+    private fun settle(rv: RecyclerView) = idleUntil("decodes and layouts to settle", step = { layOut(rv) }) {
+        !(rv.adapter as PageAdapter).decoding && shadowOf(Looper.getMainLooper()).isIdle && !rv.isLayoutRequested
+    }
+
+    private fun turn(rv: RecyclerView, item: Int) {
+        rv.scrollToPosition(item)
+        (rv.adapter as PageAdapter).reading(item)
+    }
+
+    @Test
+    fun thePageTurnedToWasUploadedBeforeItsFrame() {
+        val adapter = adapter()
+        val rv = list(adapter)
+        turn(rv, 0)
+        settle(rv)
+        for (page in 1..5) {
+            assertTrue("page $page before its turn", page in uploaded())
+            turn(rv, page)
+            layOut(rv)
+            // None within the turn itself: its frame comes first.
+            assertEquals(emptyList<Int>(), uploaded())
+            settle(rv)
+        }
+        adapter.release()
+    }
+
+    @Test
+    fun aTurnReadiesOnlyThePagesBesideIt() {
+        val adapter = adapter()
+        val rv = list(adapter)
+        turn(rv, 3)
+        settle(rv)
+        assertEquals(setOf(2, 4), uploaded().toSet())
+        // The page after goes first.
+        turn(rv, 4)
+        settle(rv)
+        assertEquals(listOf(5, 3), uploaded().take(2))
+        adapter.release()
+    }
+
+    @Test
+    fun aPausedReaderReadiesItsTurnsAsItReturns() {
+        val adapter = adapter()
+        val rv = list(adapter)
+        adapter.pauseAi()
+        turn(rv, 0)
+        settle(rv)
+        assertEquals(emptyList<Int>(), uploaded())
+        adapter.resumeAi()
+        settle(rv)
+        assertEquals(listOf(1), uploaded())
+        adapter.release()
+    }
+
+    @Test
+    fun aColumnUploadsNothingAhead() {
+        val adapter = adapter(PageAdapter.Mode.CONTINUOUS)
+        val rv = list(adapter).apply { layoutManager = LinearLayoutManager(context) }
+        turn(rv, 0)
+        settle(rv)
+        assertEquals(emptyList<Int>(), uploaded())
+        adapter.release()
+    }
+}

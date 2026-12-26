@@ -138,4 +138,23 @@ class ViewerActivityTurnWorkTest {
         idle()
         assertEquals(listOf(4, 3), moved)
     }
+
+    @Test
+    fun thePageNumberTurnsAtOnceAndTheRestFollowsItsFrame() {
+        val viewer = flat()
+        viewer.next()
+        assertEquals("2 / 8", viewer.findViewById<TextView>(R.id.viewer_page_text).text.toString())
+        assertEquals("before the frame", emptyList<Int>(), read)
+        idle()
+        assertEquals(listOf(1), read)
+    }
+
+    @Test
+    fun turnsWithinOneFrameAreFollowedOnce() {
+        val viewer = flat()
+        repeat(3) { viewer.next() }
+        idle()
+        assertEquals(listOf(1, 2, 3), moved)
+        assertEquals(listOf(3), read)
+    }
 }

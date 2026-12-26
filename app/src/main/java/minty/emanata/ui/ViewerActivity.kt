@@ -4209,11 +4209,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         timeShareWait(shownItem())
         ReadProbes.current?.moved(shownItem())
-        adapter?.reading(listItem())
         val count = source?.pageCount ?: 0
         pageText.text = pageNumber(currentIndex, shownItem())
         updateChapterText()
-        updateChapterButtons()
         updateEndCard()
         ViewCompat.setStateDescription(seek, pageText.text)
         if (currentIndex in 0 until count) {
@@ -4223,8 +4221,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         updateSpreadRotation()
         if (openedPage < 0) openedPage = currentIndex else if (currentIndex != openedPage) seamsSettling = false
         // A page reached anew may bring a lone seam match near enough to settle what follows; a layout put off waited for a turn.
-        if (visit(currentIndex) && seamsUsed() || layoutStale) pager.post { relayout() }
-        checkSeams()
+        if (visit(currentIndex) && seamsUsed() || layoutStale) relayoutDue = true
         if (seekPanel.visibility == View.VISIBLE) {
             seekPreviews?.highlight(shownItem())
             centerSeekPanel()
@@ -4244,7 +4241,37 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
             }
         }
-        // Only when it shows something else: a rebuild takes milliseconds of the turn.
+        when {
+            mode != MODE_PAGED -> followPage()
+            !followDue -> {
+                followDue = true
+                Choreographer.getInstance().postFrameCallback { handler.post { if (followDue) followPage() } }
+            }
+        }
+    }
+
+    /** True while [followPage] waits for the frame of a page turned to. */
+    private var followDue = false
+
+    /** True when [followPage] is to lay the book out anew ([relayout]). */
+    private var relayoutDue = false
+
+    /**
+     * What follows the page on screen without showing it: AI work, seam checks, a layout put off,
+     * the chapter buttons, the toolbar's bookmark. In paged reading it runs once the turn's frame is drawn
+     * ([onPageChanged]), once for the turns made before that frame.
+     */
+    private fun followPage() {
+        followDue = false
+        if (source == null) return
+        adapter?.reading(listItem())
+        if (relayoutDue) {
+            relayoutDue = false
+            pager.post { relayout() }
+        }
+        checkSeams()
+        updateChapterButtons()
+        // Only when it shows something else: a rebuild takes milliseconds.
         if (menuState() != menuShown) invalidateOptionsMenu()
     }
 

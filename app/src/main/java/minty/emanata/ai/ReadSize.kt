@@ -194,7 +194,18 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
 
     /** [steps] of a chain of [models] with this reading size applied ([AiPages.atReading]), on the page decoded to [width] x [height]. */
     fun atReading(steps: List<ChainStep>, models: List<ChainModel>, width: Int = inputW, height: Int = inputH): List<ChainStep> =
-        AiPages.atReading(steps, models, width, height, AiThresholds.shownPercent(shown) / 100 * factor * inputW / width)
+        AiPages.atReading(steps, models, width, height, AiThresholds.shownPercent(shown) / 100 * factor * inputW / width, asShown())
+
+    /**
+     * The size the page shows at when it is read at that size: shown whole, and in its own
+     * proportions but for the rounding of a side to whole pixels; null otherwise.
+     */
+    private fun asShown(): Dims? {
+        if (printed || shown.spanW != inputW.toDouble() || shown.spanH != inputH.toDouble()) return null
+        val scale = minOf(shown.width / shown.spanW, shown.height / shown.spanH)
+        val even = shown.width - shown.spanW * scale < 1 && shown.height - shown.spanH * scale < 1
+        return if (even) Dims(shown.width, shown.height) else null
+    }
 
     /** [steps] with every model on the whole page, the one at the reading size ([atReading]) too. */
     fun whole(steps: List<ChainStep>): List<ChainStep> = steps.map { if (it.reading == null) it else it.copy(pixels = inputW.toLong() * inputH, reading = null) }

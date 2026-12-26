@@ -1820,6 +1820,24 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aPageReadAsItFitsIsReducedToExactlyItsShownSize() {
+        fun check(t: Target, w: Int, h: Int) {
+            val shown = t.plan(w.toDouble(), h.toDouble())
+            val step = ReaderAi.planned(listOf(descreen), t, intArrayOf(w, h), shown.width, shown.height, AiThresholds(cleanupPct = AiThresholds.ALWAYS))!!.single()
+            assertEquals("$w x $h", Dims(shown.width, shown.height), step.reading)
+            assertEquals(shown.width.toLong() * shown.height, step.pixels)
+        }
+        // By height, by width, and a strip by height, where rounding the short side is worth several pixels of the long one.
+        for (w in 2000..3300) check(Target(1480, 1848), w, 4000)
+        for (h in 2000..3500) check(Target(1848, 2960), 5000, h)
+        for (w in 600..900) check(Target(1848, 2960), w, 8000)
+
+        descreening()
+        ai.enhance(bookOf(259, 400), 0, Target(200, 248), 161, 248) { false }
+        assertEquals(setOf(Dims(161, 248)), ranOn)
+    }
+
+    @Test
     fun aZoomsRemakeNeitherSetsThePaceNorTakesAwayWhatPageInfoSays() {
         descreening()
         val b = Book(600, 900, "id:${book.hex}", onLoad = { now += 100 })
@@ -1835,8 +1853,10 @@ class ReaderAiTest {
         assertTrue(ai.rateOf(descreen) * 0.24 < PageLimits.DEFAULT_TIMEOUT_MS && ai.rateOf(descreen) * 0.54 > PageLimits.DEFAULT_TIMEOUT_MS)
         assertTrue(ai.enhance(b, 1, fit, 400, 600, detailBytes = Long.MAX_VALUE) { false } is AiOutcome.Done)
         ai.learn(descreen, 1_500_000, RunStats(4, 4, LongArray(4) { 75_000 }, 300_000))
+        val loads = b.loads.get()
         val out = ai.enhance(b, 1, fit, 400, 600, detailBytes = Long.MAX_VALUE, remake = true) { false }
         assertEquals(Fallback.TIMEOUT, (out as AiOutcome.Skipped).why)
+        assertEquals("told before its decode", loads, b.loads.get())
         assertNull("still shown processed", ai.note(b, 1)!!.why)
     }
 

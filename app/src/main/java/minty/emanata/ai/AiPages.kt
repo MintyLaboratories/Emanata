@@ -521,12 +521,13 @@ internal object AiPages {
      * one on the page reduced to that size where it may be ([ChainModel.reading]) and the page is
      * read smaller than it is. A model with another after it takes the whole page, so that no
      * other sees a reduced one. The larger axis decides, as for the thresholds
-     * ([AiThresholds.shownPercent]).
+     * ([AiThresholds.shownPercent]); a page read just as it shows is reduced to exactly its
+     * [shown] size, so that its output is not resampled again.
      */
-    fun atReading(steps: List<ChainStep>, models: List<ChainModel>, width: Int, height: Int, scale: Double): List<ChainStep> {
+    fun atReading(steps: List<ChainStep>, models: List<ChainModel>, width: Int, height: Int, scale: Double, shown: Dims? = null): List<ChainStep> {
         val last = steps.lastOrNull() ?: return steps
         if (!models[last.index].reading || scale >= 1 || last.pixels != width.toLong() * height) return steps
-        val to = Dims((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
+        val to = shown ?: Dims((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
         if (to.width == width && to.height == height) return steps
         return steps.dropLast(1) + last.copy(pixels = to.width.toLong() * to.height, reading = to)
     }

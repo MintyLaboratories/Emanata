@@ -196,6 +196,7 @@ class AiStepsTest {
         assertEquals("artifact removal before it on the whole page", listOf(ChainStep(0, 1_500_000), ChainStep(1, 540_000, reading = Dims(600, 900))), atReading(listOf(clean, reading), 0.6))
         // An upscaler after it is never given a reduced page.
         assertEquals(listOf(ChainStep(0, 1_500_000), ChainStep(1, 1_500_000)), atReading(listOf(reading, up), 0.6))
+        assertEquals("nor is one it enlarged reduced", listOf(ChainStep(0, 1_500_000), ChainStep(1, 6_000_000)), atReading(listOf(up, reading), 0.6))
         assertEquals("no other model", listOf(ChainStep(0, 1_500_000)), atReading(listOf(clean), 0.6))
         assertEquals("nor one that is not to", listOf(ChainStep(0, 1_500_000)), atReading(listOf(descreen), 0.6))
         assertEquals(emptyList<ChainStep>(), atReading(emptyList(), 0.6))

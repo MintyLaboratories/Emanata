@@ -2,30 +2,53 @@ package minty.emanata.ui
 
 import android.content.Context
 import android.util.AttributeSet
-import android.util.TypedValue
+import androidx.appcompat.widget.AppCompatCheckedTextView
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.textview.MaterialTextView
 
-/** A text whose letters shrink where its widest word would not fit on a line, to the size at which it does. */
-class WholeWordsText @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : MaterialTextView(context, attrs) {
+// Each asks to be measured for every new text: a text view leaves that out where the new one is as high.
 
-    /** The size as styled, and the one last shrunk to; pixels. */
-    private var full = textSize
-    private var shrunk = 0f
+/** A text whose words stay whole at large text ([WholeWordsSize]). */
+class WholeWordsText @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : MaterialTextView(context, attrs) {
+    private val size = WholeWordsSize(this)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) fit(MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight)
+        size.fit(widthMeasureSpec)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun fit(room: Int) {
-        if (textSize != shrunk) full = textSize else size(full)
-        shrunk = 0f
-        val widest = WholeWords.widest(this)
-        if (room <= 0 || widest <= room) return
-        // A little less than in proportion: glyphs are rounded.
-        size(full * room / widest * 0.98f)
-        shrunk = textSize
+    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, after: Int) {
+        super.onTextChanged(text, start, before, after)
+        requestLayout()
+    }
+}
+
+/** A choice of a dialog's list whose words stay whole at large text ([WholeWordsSize]). */
+class WholeWordsChoice @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : AppCompatCheckedTextView(context, attrs) {
+    private val size = WholeWordsSize(this)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        size.fit(widthMeasureSpec)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun size(px: Float) = setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, after: Int) {
+        super.onTextChanged(text, start, before, after)
+        requestLayout()
+    }
+}
+
+/** A button whose name's words stay whole at large text ([WholeWordsSize]). */
+class WholeWordsButton @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : MaterialButton(context, attrs) {
+    private val size = WholeWordsSize(this)
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        size.fit(widthMeasureSpec)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun onTextChanged(text: CharSequence?, start: Int, before: Int, after: Int) {
+        super.onTextChanged(text, start, before, after)
+        requestLayout()
+    }
 }

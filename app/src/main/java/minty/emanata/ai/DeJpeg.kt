@@ -199,9 +199,15 @@ internal object DeJpeg {
                     }
                 }
             }
-            // Clipped blocks (a channel at 0 or 255) stray from the grid; read only when the others tell too little.
-            if (count.all { c -> c.maxOrNull()!! >= MIN_SAMPLES }) break
+            // Clipped blocks (a channel at 0 or 255) stray from the grid; read only when no grid stands out in the others,
+            // where its own offset may have too few coefficients: quantizing left it the most zeros.
+            if (clipped || count.all { c -> c.maxOrNull()!! >= MIN_SAMPLES }) standing(turns, sum, count)?.let { return it }
         }
+        return null
+    }
+
+    /** The grid that stands out among the [turns] and offsets, their distances summed in [sum] over [count] coefficients; null when none does. */
+    private fun standing(turns: List<FloatArray>, sum: Array<DoubleArray>, count: Array<IntArray>): Grid? {
         val scores = ArrayList<Triple<Int, Int, Double>>()
         for (o in turns.indices) for (p in 0 until 64) if (count[o][p] >= MIN_SAMPLES) scores += Triple(o, p, sum[o][p] / count[o][p])
         if (scores.size < 2) return null

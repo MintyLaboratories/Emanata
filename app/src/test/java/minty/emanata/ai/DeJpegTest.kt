@@ -248,6 +248,26 @@ class DeJpegTest {
     }
 
     @Test
+    fun aScreentonePageIsCleanedHoweverSmallItsUnclippedPart() {
+        // Dots from black to white, clipped by the decoder, but for a soft gray patch: a small one alone tells too little.
+        for (side in 24..160 step 8) {
+            val page = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            val colors = IntArray(256 * 256) { i ->
+                val x = i % 256
+                val y = i / 256
+                val v = if (x < side && y < side) (128 + 9 * kotlin.math.sin(x * 0.9) + 9 * cos(y * 1.1 + x * 0.3)).toInt()
+                else if ((x % 7 - 3) * (x % 7 - 3) + (y % 7 - 3) * (y % 7 - 3) <= 4) 0 else 255
+                Color.rgb(v, v, v)
+            }
+            page.setPixels(colors, 0, 256, 0, 0, 256, 256)
+            val bytes = jpeg(page, 75)
+            val grid = DeJpeg.grid(Decoders.decode(bytes, Target()), JpegTables.parse(bytes)!!.luma)
+            assertNotNull("patch of $side px", grid)
+            assertEquals("patch of $side px", 0 to 0, grid!!.y to grid.x)
+        }
+    }
+
+    @Test
     fun theStretchTakes246ToWhiteAndKeepsBlack() {
         assertEquals(255, DeJpeg.stretched(246))
         assertEquals(255, DeJpeg.stretched(255))

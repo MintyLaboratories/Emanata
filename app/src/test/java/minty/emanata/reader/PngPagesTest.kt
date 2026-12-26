@@ -128,6 +128,20 @@ class PngPagesTest {
     }
 
     @Test
+    fun onlyAFileOfAKindTakenIsReadWhole() {
+        val k = candidate(FakeKernel())
+        val read = ArrayList<File>()
+        PngPages.whole = { file -> whole(file).also { read += file } }
+        val (streamed, taken) = listOf(left, png).map { page -> temp.newFile().apply { writeBytes(page) } }
+        assertFalse(red(Decoders.decode(streamed, Target.NATIVE)))
+        assertFalse(red(Decoders.decode(taken, Target(20, 0, capPixels = 600))))
+        assertEquals("of a kind left, or sampled", emptyList<File>(), read)
+        assertTrue(red(Decoders.decode(taken, Target.NATIVE)))
+        assertEquals(listOf(taken), read)
+        assertArrayEquals(png, k.read)
+    }
+
+    @Test
     fun aFileMemoryIsTooShortForIsStreamed() {
         val k = candidate(FakeKernel())
         val file = temp.newFile().apply { writeBytes(png) }

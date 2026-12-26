@@ -101,7 +101,8 @@ import kotlin.math.max
  *   JPEG's tables ([PageTables]: the rebuild), and the filter. Then whether the tables are the
  *   JPEG's own, whether each page's grid was found, and how far the page cleaned from the JPEG
  *   XL is from the one cleaned from the JPEG (`cleanedOff`), beside how far the filter itself
- *   moves the page (`filterMoves`): mean differences of the channels, in levels of 255.
+ *   moves the page (`filterMoves`): mean differences of the channels, in levels of 255. A
+ *   page that can't be measured is logged as "failed" and left out.
  *
  * Timings are valid only from a bench build with the app in front (see
  * ResampleCheckService). Results go to the log under "DecodeCheck", one JSON object per
@@ -364,7 +365,16 @@ class DecodeCheckService : Service() {
         }
     }
 
+    /** Logs what [timeTables] measures of the page [name]; one that fails is logged as failed, and the next goes on. */
     private fun tables(name: String, jpeg: ByteArray, width: Int, height: Int, reps: Int) {
+        try {
+            timeTables(name, jpeg, width, height, reps)
+        } catch (t: Throwable) {
+            log(JSONObject().put("tables", name).put("failed", "${t.javaClass.simpleName}: ${t.message}"))
+        }
+    }
+
+    private fun timeTables(name: String, jpeg: ByteArray, width: Int, height: Int, reps: Int) {
         val o = JSONObject().put("tables", name).put("width", width).put("height", height).put("jpegBytes", jpeg.size)
         val jxl = LibJxl.transcode(jpeg, PageWork.EFFORT_TRANSCODE) ?: return log(o.put("failed", "not transcoded"))
         val own = JpegTables.parse(jpeg) ?: return log(o.put("failed", "not a JPEG the filters take"))

@@ -1509,7 +1509,14 @@ class PageAdapter(
             // A smaller version of the page, when its decode yields one first, shows until it is done.
             launch {
                 val standIn = entry.standIn.await() ?: return@launch
-                if (entry.deferred.isActive && (holder.shown[slot] != key.code || holder.rough[slot])) applyBitmap(holder, slot, key, standIn, exact = false)
+                if (!entry.deferred.isActive || holder.shown[slot] == key.code && !holder.rough[slot]) return@launch
+                val image = holder.images[slot]
+                if (image.isZoomed) {
+                    image.swapBitmap(standIn, slotDetail(holder, key, standIn))
+                    holder.rough[slot] = false
+                } else {
+                    applyBitmap(holder, slot, key, standIn, exact = false)
+                }
             }
             val decoded = entry.deferred.await()
             if (decoded == null) {

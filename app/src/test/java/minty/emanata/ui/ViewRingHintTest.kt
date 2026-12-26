@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.app.Application
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Environment
 import android.os.Looper
@@ -12,7 +13,10 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.core.graphics.Insets
+import androidx.core.view.descendants
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.color.MaterialColors
@@ -240,6 +244,63 @@ class ViewRingHintTest {
         ShadowEnvironment.addExternalDir("emulated")
         shadowOf(context).grantPermissions(Manifest.permission.MANAGE_EXTERNAL_STORAGE)
         for (left in listOf(false, true)) check("w360dp-h800dp-xxhdpi", 2.0f, left)
+    }
+
+    /** Opens the ring with a gray section among its six, and slides a finger over all and back; [each] hears every section come to. */
+    private fun slide(qualifiers: String, scale: Float, each: (ListActivity, RingOption) -> Unit) {
+        prefs.setDensity(Prefs.TAB_BROWSE, ListDensity.HUGE)
+        val list = open(qualifiers, scale)
+        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
+        assertEquals(6, options.size)
+        // Pressed beside the first section visited, so that one is come to as well.
+        list.finger(MotionEvent.ACTION_DOWN, options[1])
+        for (o in options + options.reversed().drop(1)) {
+            list.finger(MotionEvent.ACTION_MOVE, o)
+            each(list, o)
+        }
+        list.viewRing.close(animate = false)
+    }
+
+    @Test
+    fun aFingerSlidingOnFindsEveryHintReady() {
+        for ((qualifiers, scale) in listOf("w924dp-h1480dp-xhdpi" to 1f, "w360dp-h800dp-xxhdpi" to 2f)) {
+            var laid = -1
+            slide(qualifiers, scale) { list, option ->
+                val ring = list.viewRing
+                if (laid < 0) laid = ring.textsLaid()
+                assertTrue("$option", ring.hint()!!.text.startsWith(RingLabels(list).nameOf(option) + "\n"))
+                assertEquals("$option: texts laid out", laid, ring.textsLaid())
+                val waiting = (sequenceOf(list.window.decorView) + (list.window.decorView as ViewGroup).descendants).filter { it.isShown && it.isLayoutRequested }.toList()
+                assertEquals("$option: waiting for a layout", emptyList<View>(), waiting)
+            }
+        }
+    }
+
+    @Test
+    fun theHintsShadowIsMadeAnewOnceForAnotherHeightOnly() {
+        var made = 0
+        var height = 0f
+        val changes = ArrayList<Boolean>()
+        // Long words: some values take two lines there, some one.
+        slide("en-rXA-w360dp-h800dp-xxhdpi", 2f) { list, option ->
+            val hint = list.viewRing.hint()!!
+            val now = hint.shown!!.height
+            if (height == 0f) {
+                val own = hint.outlineProvider
+                hint.outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        made++
+                        own.getOutline(view, outline)
+                    }
+                }
+            } else {
+                assertEquals("$option", if (now == height) 0 else 1, made)
+                changes += now != height
+            }
+            made = 0
+            height = now
+        }
+        assertEquals(setOf(false, true), changes.toSet())
     }
 
     @Test

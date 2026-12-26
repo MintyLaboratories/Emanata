@@ -9,10 +9,12 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
+import minty.emanata.testing.CompactedPage
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -25,16 +27,20 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The reader's AI with the light de-JPEG filter at Artifact removal: JPEG pages cleaned, other pages skipping it. */
+/** The reader's AI with the light de-JPEG filter at Artifact removal: JPEG pages and the JPEGs in JPEG XL pages cleaned, other pages skipping it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReaderAiJpegCleanupTest {
     @get:Rule
     val tmp = TemporaryFolder()
+
+    @get:Rule
+    internal val compacted = CompactedPage()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var prefs: Prefs
@@ -139,10 +145,89 @@ class ReaderAiJpegCleanupTest {
         prefs.setAiModel(AiStep.ARTIFACTS, "quick-jpeg-cleanup")
         assertEquals(BuiltInModels.QUICK, AiChain.chosen(prefs).first())
         assertEquals("Emanata Quick", BuiltInModels.QUICK.name)
-        // The old filter's pages (builtin2) are not Emanata Quick's; each filter's pages have a chain key of their own.
-        assertEquals("builtin3", BuiltInModels.QUICK.fingerprint)
+        // Pages made while JPEG XL pages skipped the filters are made again; each filter's pages have a chain key of their own.
+        assertEquals(listOf("builtin4", "builtin2", "builtin2"), listOf(BuiltInModels.QUICK, BuiltInModels.QUICK_MANGA, BuiltInModels.QUICK_SMOOTH).map { it.fingerprint })
         val keys = BuiltInModels.all.map { AiChain.signature(listOf(it)) }
         assertEquals(keys.distinct(), keys)
+    }
+
+    /** [Book] of pages of the size of [compacted]. */
+    private fun small(vararg pages: ByteArray): Pair<Book, PageSource> {
+        val book = Book(pages.toList())
+        return book to object : PageSource by book {
+            override fun pageSize(index: Int) = intArrayOf(CompactedPage.W, CompactedPage.H)
+        }
+    }
+
+    private fun enhanceSmall(book: PageSource, index: Int = 0, canceled: () -> Boolean = { false }) =
+        ai.enhance(book, index, Target(CompactedPage.W, CompactedPage.H), CompactedPage.W, CompactedPage.H, canceled = canceled)
+
+    @Test
+    fun aCompactedPageIsCleanedFromItsOwnPixelsOnce() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        val (_, book) = small(compacted.jxl)
+        stop = Fallback.PAUSED
+        assertEquals(AiOutcome.Later, enhanceSmall(book))
+        assertEquals("not rebuilt while paused", 0, compacted.rebuilds.get())
+        stop = null
+        val done = enhanceSmall(book) as AiOutcome.Done
+        val want = DeJpeg.filter(compacted.pixels, JpegTables.parse(compacted.jpeg)!!, gray = false, variant = DeJpeg.Variant.HALF)!!
+        assertArrayEquals(DeJpegTest.pixels(want), DeJpegTest.pixels(done.bitmap))
+        assertFalse(done.bitmap.sameAs(compacted.pixels))
+        assertEquals(1, compacted.rebuilds.get())
+        assertTrue("kept", (enhanceSmall(book) as AiOutcome.Done).stored)
+        assertEquals("rebuilt once", 1, compacted.rebuilds.get())
+    }
+
+    @Test
+    fun eachPageOfAMixedBookIsJudgedByItsOwnFile() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        val plain = ByteArrayOutputStream().also { compacted.pixels.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val (loads, book) = small(compacted.jpeg, compacted.without, compacted.jxl, plain)
+        val out = (0 until 4).map { enhanceSmall(book, it) }
+        assertEquals(listOf(true, false, true, false), out.map { it is AiOutcome.Done })
+        for (i in listOf(1, 3)) assertEquals("page $i", Fallback.UNNEEDED, (out[i] as AiOutcome.Skipped).why)
+        assertEquals("the pages skipped are not decoded", 2, loads.loads.get())
+        assertEquals("the others' JPEG is not asked for", 1, compacted.rebuilds.get())
+    }
+
+    @Test
+    fun aCompactedPageWhoseJpegCannotBeRebuiltSkipsTheFilterOnly() {
+        compacted.rebuild = { null }
+        installUpscaler()
+        val (loads, book) = small(compacted.jxl)
+        assertEquals(Fallback.UNNEEDED, (enhanceSmall(book) as AiOutcome.Skipped).why)
+        assertEquals("not decoded", 0, loads.loads.get())
+        // Shown enlarged, the upscaler still runs on it.
+        val (w, h) = CompactedPage.W * 2 to CompactedPage.H * 2
+        assertTrue(ai.enhance(book, 0, Target(w, h), w, h) { false } is AiOutcome.Done)
+    }
+
+    @Test
+    fun aPageOfFineStepsSkipsTheFilterUndecodedAsAJpegAndCompacted() {
+        val fine = DeJpegTest.jpeg(compacted.pixels, 97)
+        compacted.rebuild = { fine }
+        installUpscaler()
+        val (loads, book) = small(fine, compacted.jxl)
+        for (i in 0..1) assertEquals("page $i", Fallback.UNNEEDED, (enhanceSmall(book, i) as AiOutcome.Skipped).why)
+        assertEquals("not decoded", 0, loads.loads.get())
+        // Shown enlarged, the upscaler still runs on them.
+        val (w, h) = CompactedPage.W * 2 to CompactedPage.H * 2
+        for (i in 0..1) assertTrue("page $i", ai.enhance(book, i, Target(w, h), w, h) { false } is AiOutcome.Done)
+    }
+
+    @Test
+    fun aCompactedPageTurnedPastWhileItsJpegIsRebuiltIsNotDecoded() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        var past = false
+        compacted.rebuild = { p -> compacted.held(p).also { past = true } }
+        val (loads, book) = small(compacted.jxl)
+        assertThrows(CancellationException::class.java) { enhanceSmall(book) { past } }
+        assertEquals(1, compacted.rebuilds.get())
+        assertEquals(0, loads.loads.get())
+        past = false
+        compacted.rebuild = compacted::held
+        assertTrue("made when it is read again", enhanceSmall(book) is AiOutcome.Done)
     }
 
     @Test

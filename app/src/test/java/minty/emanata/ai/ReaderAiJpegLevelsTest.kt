@@ -11,6 +11,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
+import minty.emanata.testing.CompactedPage
 import minty.emanata.testing.awaitJob
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +41,9 @@ import java.util.concurrent.Executor
 class ReaderAiJpegLevelsTest {
     @get:Rule
     val tmp = TemporaryFolder()
+
+    @get:Rule
+    internal val compacted = CompactedPage()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val auto = ModelCatalog.VGG7_AUTO
@@ -138,6 +142,24 @@ class ReaderAiJpegLevelsTest {
         val plain = Decoders.decode(book.pages[2], Target())
         val shown = (enhance(book, 2) as AiOutcome.Done).bitmap
         assertFalse(plain.sameAs(shown))
+    }
+
+    @Test
+    fun aCompactedPageRunsTheLevelOfTheJpegItHolds() {
+        val book = object : PageSource by Book(listOf(compacted.jxl, compacted.without, compacted.jpeg)) {
+            override fun pageSize(index: Int) = intArrayOf(CompactedPage.W, CompactedPage.H)
+        }
+        fun made(index: Int) = ai.enhance(book, index, Target(CompactedPage.W, CompactedPage.H), CompactedPage.W, CompactedPage.H) { false }
+        assertEquals(AiOutcome.Later, made(0))
+        assertEquals("not rebuilt while the levels are missing", 0, compacted.rebuilds.get())
+        install()
+        val levels = (0..2).map { i ->
+            assertTrue("page $i", made(i) is AiOutcome.Done)
+            opens.last().name
+        }
+        assertEquals(listOf(2, 1, 2).map { "waifu2x-vgg7-art-noise$it.bin" }, listOf(levels[0], levels[1], opens.first().name))
+        assertEquals("the JPEG page runs the level open already", 2, opens.size)
+        assertEquals(1, compacted.rebuilds.get())
     }
 
     @Test

@@ -467,6 +467,44 @@ class ListActivityViewLiveTest {
         }
     }
 
+    /** A tab's view changes on screen, in Settings while another tab shows, or as the screen is made anew: a tall row mostly scrolled off stays the first one. */
+    @Test
+    fun aRowMostlyScrolledOffStaysFirstAsRowsGetAnotherHeight() {
+        for (i in 1..40) read(i, i.toLong())
+        val changes = listOf("a list" to { prefs.setGrid(Prefs.TAB_HISTORY, false) }, "six columns" to { prefs.setGridColumns(Prefs.TAB_HISTORY, 6) })
+        val wrong = ArrayList<String>()
+        for ((what, change) in changes) for (from in listOf("on screen", "another tab", "made anew")) {
+            // A grid made anew shows its first row whole ([SteadyGridLayoutManager]).
+            if (from == "made anew" && what != "a list") continue
+            val screen = launchAtSeries(true)
+            prefs.setGridColumns(Prefs.TAB_HISTORY, 2)
+            screen.get().select(2)
+            screen.get().scrollTo(12, 0)
+            screen.get().recycler().scrollBy(0, screen.get().firstRow().third * 4 / 5)
+            settle()
+            val (first, top, height) = screen.get().firstRow()
+            assertEquals(12, first)
+            when (from) {
+                "on screen" -> change()
+                "another tab" -> {
+                    screen.get().select(0)
+                    change()
+                    screen.get().select(2)
+                }
+                else -> {
+                    screen.pause().stop()
+                    change()
+                    screen.recreate()
+                }
+            }
+            screen.get().awaitShown()
+            val now = screen.get().firstRow()
+            if (now.first != 12 || abs(now.second.toFloat() / now.third - top.toFloat() / height) > 1.5f / now.third) wrong += "$what, $from: $now of ${Triple(first, top, height)}"
+            screen.pause().stop().destroy()
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     @Test
     fun aListSortedFilteredOrSearchedStartsAtItsTop() {
         for (grid in listOf(true, false)) {

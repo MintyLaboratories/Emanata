@@ -685,6 +685,7 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 7. Emanata Quick Manga only: each color channel stretched so levels 0 to 246 span 0 to 255 (v becomes min(255, v x 255 / 246, rounded half up)): artifacts blurred into a light gray become white again.
 
 - Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
+- On the reference tablet: 207 to 223 ms for a 1000 x 1500 page (medians). All three are listed at 230 ms (`BuiltInModel.pageMs`), so pickers keep them in the order above.
 - Each choice's pages are keyed by its own version, so a change to a filter never shows pages made the old way.
 - Reference: `tools/dejpeg/reference.py` (numpy, every variant); `tools/dejpeg/fixtures.py` writes the parity fixtures the tests compare with.
 
@@ -717,7 +718,7 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 - The context and all it holds are let go of when the reader closes, after a minute without a page, and once the app hides or memory runs low. The next page makes it again, shaders included.
 - About 20 passes a screen, half-float textures, masks as bit sets; a page past 256 MB of textures runs in tiles of full rows with 13 P + 24 px of overlap.
 - The upload and the luma pass run while the CPU looks for screens, on pages that run as one tile with any one screen. A page whose screens need tiles drops that upload.
-- On the reference tablet: about 0.2 s for a 1000 x 1500 page, 0.5 s for 2000 x 2700, 1.5 s for 3450 x 4913, about a quarter of it the screen search.
+- On the reference tablet: about 0.2 s for a 1000 x 1500 page, 0.5 s for 2000 x 2700, 1.5 s for 3450 x 4913, about a quarter of it the screen search. It is listed at 190 ms, from a median of 183 ms.
 - Its pages are keyed by its version.
 
 ### When it cannot run

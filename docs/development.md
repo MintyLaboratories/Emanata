@@ -446,6 +446,8 @@ On the reference tablet (debug build in the foreground, plugged in but not charg
 
 The catalog keeps the models that run and, started cool, take a synthetic 1000x1500 page through in at most two thirds of the 30 s page time (`CatalogModel.pageMs`). 2xNomosUni stays though it takes 22 s while reading (`CatalogModel.readingMs`, see the findings below), as it removes JPEG artifacts so well.
 
+The built-in filters are listed just above their medians on the same page there (bench build, thermal status 0; `BuiltInModel.pageMs`): the three Emanata Quick filters at 230 ms (207 to 223 ms over 24 pages each), Emanata Quick Descreen at 190 ms (183 ms over 10).
+
 Medians of 3 pages after a warm-up on the same tablet, each model started cool (the slower of two runs where two were made); Warm is the same model in an earlier run of all of them one after another, as the headroom rose from 0.79 to 0.93:
 
 | Model | Step | Setup | Margin | Tiles | Cool | Warm | Peak resident |

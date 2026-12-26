@@ -122,6 +122,11 @@ class UserModelsTest {
         // Slow or not, an imported model is offered while keeping it simple.
         import("user-3", "Slow one", AiStep.UPSCALE, pageMs = 60_000)
         assertTrue(Models.offered(AiStep.UPSCALE, keepSimple = true, current = null).any { it.id == "user-3" })
+        // The built-in filters first, in their order, each step's fastest but for imported models.
+        for (step in listOf(AiStep.ARTIFACTS, AiStep.DESCREEN)) {
+            val offered = Models.offered(step, keepSimple = false, current = null).filter { it !is UserModel }
+            assertEquals(BuiltInModels.forStep(step), offered.take(BuiltInModels.forStep(step).size))
+        }
         assertEquals(BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.size + ShaderCatalog.all.size + 3, Models.all().size)
     }
 

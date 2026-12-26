@@ -874,6 +874,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 currentIndex = itemToPage(position)
                 seek.progress = position
                 onPageChanged()
+                pageTold = true
             }
         })
         vertical.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -4027,16 +4028,25 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         currentIndex = layout.shownPage(page)
         val item = pageToItem(currentIndex)
         currentItem = item
-        if (mode == MODE_PAGED) showItem(item) else showInStrip(listItem())
+        val told = mode == MODE_PAGED && showItem(item)
+        if (mode != MODE_PAGED) showInStrip(listItem())
         seek.progress = item
-        onPageChanged()
+        if (!told) onPageChanged()
         pairedPage = if (mode == MODE_PAGED && currentIndex != page && pageToItem(page) == item) page else -1
     }
 
-    /** Shows [item] in the pager; a tall page there from its top, or its bottom when turned [back] to. */
-    private fun showItem(item: Int, back: Boolean = false) {
+    /** True once the pager told of a page selected ([onPageChanged]), since [showItem] last sent it to one. */
+    private var pageTold = false
+
+    /**
+     * Shows [item] in the pager; a tall page there from its top, or its bottom when turned [back] to.
+     * True when the pager told of it, so [onPageChanged] ran; one already at [item] tells nothing.
+     */
+    private fun showItem(item: Int, back: Boolean = false): Boolean {
+        pageTold = false
         pager.setCurrentItem(item, false)
         adapter?.landTall(item, back)
+        return pageTold
     }
 
     /**
@@ -4061,9 +4071,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             else -> {
                 currentItem = item
                 currentIndex = itemToPage(item)
-                if (mode == MODE_PAGED) showItem(item, back) else showInStrip(listItem())
+                val told = mode == MODE_PAGED && showItem(item, back)
+                if (mode != MODE_PAGED) showInStrip(listItem())
                 seek.progress = item
-                onPageChanged()
+                if (!told) onPageChanged()
                 pairedPage = -1
             }
         }
@@ -4073,9 +4084,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * Moves [delta] items (pages, spreads, or halves of a page) from the current one; a tall
      * page shown alone scrolls by most of a screen first, until its bottom (top going back).
      */
-    private fun turn(delta: Int) {
-        if (mode == MODE_PAGED && delta != 0 && adapter?.scrollTall(shownItem(), delta > 0) == true) return
-        goToItem(shownItem() + delta, back = delta < 0)
+    private fun turn(delta: Int) = Traces.section("turn") {
+        val scrolled = mode == MODE_PAGED && delta != 0 && adapter?.scrollTall(shownItem(), delta > 0) == true
+        if (!scrolled) goToItem(shownItem() + delta, back = delta < 0)
     }
 
     /** Called when the reader is told to move past the last page. */
@@ -4178,7 +4189,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return if (itemNumbers()) getString(R.string.page_indicator, item + 1, layout.itemCount(count)) else getString(R.string.page_indicator, page + 1, count)
     }
 
-    private fun onPageChanged() {
+    private fun onPageChanged() = Traces.section("page changed") { pageChanged() }
+
+    private fun pageChanged() {
         if (pairedPage >= 0 && pageToItem(pairedPage) != shownItem()) pairedPage = -1
         if (secondHalfOf >= 0 && (secondHalfOf != currentIndex || layout.lastItemOf(currentIndex) != shownItem())) secondHalfOf = -1
         val moved = currentIndex != backPage
@@ -4198,11 +4211,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         timeShareWait(shownItem())
         ReadProbes.current?.moved(shownItem())
-        adapter?.reading(listItem())
         val count = source?.pageCount ?: 0
         pageText.text = pageNumber(currentIndex, shownItem())
         updateChapterText()
-        updateChapterButtons()
         updateEndCard()
         ViewCompat.setStateDescription(seek, pageText.text)
         if (currentIndex in 0 until count) {
@@ -4212,8 +4223,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         updateSpreadRotation()
         if (openedPage < 0) openedPage = currentIndex else if (currentIndex != openedPage) seamsSettling = false
         // A page reached anew may bring a lone seam match near enough to settle what follows; a layout put off waited for a turn.
-        if (visit(currentIndex) && seamsUsed() || layoutStale) pager.post { relayout() }
-        checkSeams()
+        if (visit(currentIndex) && seamsUsed() || layoutStale) relayoutDue = true
         if (seekPanel.visibility == View.VISIBLE) {
             seekPreviews?.highlight(shownItem())
             centerSeekPanel()
@@ -4233,7 +4243,39 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
             }
         }
-        // Only when it shows something else: a rebuild takes milliseconds of the turn.
+        when {
+            mode != MODE_PAGED -> followPage()
+            !followDue -> {
+                followDue = true
+                Choreographer.getInstance().postFrameCallback { handler.post { if (followDue) followPage() } }
+            }
+        }
+    }
+
+    /** True while [followPage] waits for the frame of a page turned to. */
+    private var followDue = false
+
+    /** True when [followPage] is to lay the book out anew ([relayout]). */
+    private var relayoutDue = false
+
+    /**
+     * What follows the page on screen without showing it: AI work, seam checks, a layout put off,
+     * the chapter buttons, the toolbar's bookmark. In paged reading it runs once the turn's frame is drawn
+     * ([onPageChanged]), once for the turns made before that frame.
+     */
+    private fun followPage() = Traces.section("follow page") { followPageNow() }
+
+    private fun followPageNow() {
+        followDue = false
+        if (source == null) return
+        adapter?.reading(listItem())
+        if (relayoutDue) {
+            relayoutDue = false
+            pager.post { relayout() }
+        }
+        checkSeams()
+        updateChapterButtons()
+        // Only when it shows something else: a rebuild takes milliseconds.
         if (menuState() != menuShown) invalidateOptionsMenu()
     }
 
@@ -4241,7 +4283,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun updateChapterText() {
         val chapter = bookChapters.getOrNull(Chapters.indexAt(bookChapters, currentIndex))
         chapterText.visibility = if (chapter == null) View.GONE else View.VISIBLE
-        chapterText.text = chapter?.let { it.name ?: getString(R.string.chapter_loose) }
+        val name = chapter?.let { it.name ?: getString(R.string.chapter_loose) }.orEmpty()
+        // Set to the same text, a view is laid out all the same.
+        if (chapterText.text.toString() != name) chapterText.text = name
     }
 
     private fun updateEndCard() {

@@ -262,6 +262,8 @@ class PageAdapter(
     var turned = false
         set(value) {
             if (field == value) return
+            // The size laid out until now is the one to come back to; no page may have asked for it yet.
+            if (value && (recycler?.width ?: 0) > 0) learnSize()
             field = value
             if (value) {
                 away = true
@@ -290,6 +292,14 @@ class PageAdapter(
             away = false
         }
         home = if (w < h) intArrayOf(w, h) else null
+    }
+
+    /** Takes in the item size now ([laidOut]), when it is another than last known. */
+    private fun learnSize() {
+        val (w, h) = itemSize()
+        if (w != sizedW || h != sizedH) laidOut(w, h)
+        sizedW = w
+        sizedH = h
     }
 
     /**
@@ -1607,11 +1617,7 @@ class PageAdapter(
      * one height; null until both pages are measured ([measureItem]).
      */
     private fun keyFor(part: PageLayout.Part): PageKey? {
-        itemSize().let { (w, h) ->
-            if (w != sizedW || h != sizedH) laidOut(w, h)
-            sizedW = w
-            sizedH = h
-        }
+        learnSize()
         val (w, h) = sizeFor(part)
         val slot = slotOf(part)
         val view = PageTargets.viewSize(mode, spread && !merged, w, h, spacingPx, slot)
@@ -1921,6 +1927,7 @@ class PageAdapter(
                     skips -= key
                     ai?.forget(key)
                     keptAi?.forget(key)
+                    readyTurns()
                 }
                 if (error == null && entry.waiters > 0) shownOnce = true
                 if (preloadWaits && !released && pending.values.none { it.waiters > 0 && it.deferred.isActive } && !firstMeasuring()) {
@@ -2122,7 +2129,63 @@ class PageAdapter(
     fun touched(action: Int) = motion.touched(action)
 
     private val aiScroll = object : RecyclerView.OnScrollListener() {
-        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) = motion.scrolled(newState)
+        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+            motion.scrolled(newState)
+            if (newState == RecyclerView.SCROLL_STATE_IDLE) readyTurns()
+        }
+    }
+
+    // ------------------------------------------------------------------ readying turns
+
+    /** Hands a page's bitmap to the GPU before it is drawn ([readyTurns]); tests swap it. */
+    internal var upload: (Bitmap) -> Unit = Bitmap::prepareToDraw
+
+    /** True while [readyTurns] is queued. */
+    private var readying = false
+
+    /**
+     * Readies a turn from the item read, either way, once the list rests: the GPU takes the
+     * pages of the items beside it, which the turn's frame would otherwise wait for, and views
+     * are made for the first turns. A page the GPU still holds costs nothing.
+     */
+    private fun readyTurns() {
+        if (mode != Mode.PAGED || readying || released) return
+        readying = true
+        mainHandler.post {
+            readying = false
+            // A list still scrolling asks again as it stops, a reader out of sight as it returns.
+            if (!released && !aiPaused && recycler?.scrollState == RecyclerView.SCROLL_STATE_IDLE) {
+                uploadBeside()
+                makeSpare()
+            }
+        }
+    }
+
+    /** Spare views made so far ([makeSpare]). */
+    private var spares = 0
+
+    /**
+     * Makes one view ahead for the list's pool, [SPARE_VIEWS] in all: as many as the first turns
+     * would make, before the list has views to use again.
+     */
+    private fun makeSpare() {
+        val list = recycler ?: return
+        val next = readingAt + 1
+        if (spares >= SPARE_VIEWS || readingAt < 0 || next >= itemCount) return
+        spares++
+        list.recycledViewPool.putRecycledView(createViewHolder(list, getItemViewType(next)))
+    }
+
+    /** [upload]s the cached pages of the item after the one read, then of the one before. */
+    private fun uploadBeside() {
+        if (readingAt < 0) return
+        for (item in intArrayOf(readingAt + 1, readingAt - 1)) {
+            if (item !in 0 until itemCount) continue
+            for (part in strip.parts(item)) {
+                val bitmap = part?.takeIf { it.page < end }?.let(::keyFor)?.let(cache::get) ?: continue
+                if (!bitmap.isRecycled && !BitmapUtils.isHardware(bitmap)) Traces.section({ "page ${part.page} to GPU" }) { upload(bitmap) }
+            }
+        }
     }
 
     /** True while the reader is out of sight ([pauseAi]). */
@@ -2142,6 +2205,7 @@ class PageAdapter(
         aiPaused = false
         ai?.resume()
         keptAi?.resume()
+        readyTurns()
         if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "resumed")
     }
 
@@ -2191,6 +2255,7 @@ class PageAdapter(
         }
         startSample(position)
         wantAi()
+        readyTurns()
     }
 
     /** The first page of item [item]; null for none. */
@@ -2555,6 +2620,7 @@ class PageAdapter(
                 }
             }
         }
+        readyTurns()
         // Where to go on depends on how long the reader has stayed since.
         wantAi()
     }
@@ -2659,6 +2725,9 @@ class PageAdapter(
         private const val ROW = 1
         private const val JOINED = 2
         private const val MAX_DECODE_THREADS = 8
+
+        /** Views made ahead ([makeSpare]): the next page's, and one for each of the two pages passed a list keeps bound. */
+        private const val SPARE_VIEWS = 3
 
         /** Pages decoded at once by an adapter made from now on. */
         @Volatile

@@ -858,7 +858,13 @@ class ReaderAiTest {
         } finally {
             fresh.close()
         }
-        assertEquals(listOf("r0", "r1", "r0,1", "r2", "r0,2", "r1,2", "r0,1,2"), ReaderAi.runKeys(3))
+        val clean = ChainModel(AiStep.ARTIFACTS, 1)
+        assertEquals(listOf("r0", "r1", "r0,1", "r2", "r0,2", "r1,2", "r0,1,2"), ReaderAi.runKeys(List(3) { clean }))
+        val descreen = ChainModel(AiStep.DESCREEN, 1, reading = true)
+        assertEquals(
+            "a last descreen at the reading size too", listOf("r0", "r1", "r1@", "r0,1", "r0,1@", "r2", "r0,2", "r1,2", "r0,1,2"),
+            ReaderAi.runKeys(listOf(clean, descreen, ChainModel(AiStep.UPSCALE, 2)))
+        )
     }
 
     @Test
@@ -1702,6 +1708,136 @@ class ReaderAiTest {
         assertEquals(listOf<AiModel>(descreen), ai.note(b, 0)!!.small)
         thresholds = AiThresholds(cleanupPct = 45)
         assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+    }
+
+    private val descreen = ModelCatalog.byId("opencomic-ai-descreen-hard-compact-v2")!!
+
+    /** The sizes of the pages a [descreening] reader's model ran on, once [recording]. */
+    private val ranOn = LinkedHashSet<Dims>()
+    private var recording = false
+
+    /** Has [ai] made anew run [descreen] alone on [book], its model open already. */
+    private fun descreening() {
+        own[book] = AiPicks.NONE.with(AiStep.DESCREEN, descreen.id)
+        install(descreen)
+        ai.close()
+        ai = reader(runtime = FakeRuntime(make = { gpu, _ ->
+            val m = FakeModel(scale = 1, reach = 1, onGpu = gpu)
+            object : TileModel by m {
+                override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
+                    if (recording) ranOn += Dims(src.width, src.height)
+                    return m.run(src, input, dst, crop, dx, dy)
+                }
+            }
+        }))
+        // Opened, its checks done.
+        ai.enhance(bookOf(), 2, target, 40, 60) { false }
+        recording = true
+    }
+
+    @Test
+    fun aDescreenModelRunsAtTheReadingSizeThenOnTheWholePageForAZoom() {
+        descreening()
+        val b = bookOf(90, 135)
+        val fit = Target(60, 90)
+        ai.zoomed(b, 0)
+        val told = ArrayList<Long>()
+        val made = ai.enhance(b, 0, fit, 60, 90, making = { told += it }, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        assertEquals(setOf(Dims(60, 90)), ranOn)
+        assertEquals(60, made.bitmap.width)
+        assertNull("too small to zoom into", made.detail)
+        assertEquals(emptyList<Long>(), told)
+        assertTrue(ai.stored(b, 0, fit, 60, 90))
+        assertFalse(ai.keepsDetail(b, 0, fit, 60, 90))
+        assertNull(ai.note(b, 0)!!.why)
+
+        ranOn.clear()
+        val zoomed = ai.enhance(b, 0, fit, 60, 90, making = { told += it }, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done
+        assertEquals(setOf(Dims(90, 135)), ranOn)
+        assertEquals("the zoom's detail whole", 90L * 135 * 4, zoomed.detail!!.byteCount)
+        assertEquals(setOf(90L * 135 * 4), told.toSet())
+        zoomed.detail!!.release()
+
+        // Kept with that detail from then on, the page as it was read.
+        ranOn.clear()
+        val back = ai.readBack(b, 0, fit, 60, 90, Long.MAX_VALUE)!!
+        assertTrue(back.bitmap.sameAs(made.bitmap))
+        assertEquals(90L * 135 * 4, back.detail!!.byteCount)
+        back.detail!!.release()
+        assertEquals("nothing run", emptySet<Dims>(), ranOn)
+        val fresh = reader()
+        try {
+            assertTrue("found before its size is read", fresh.stored(b, 0, fit, 60, 90))
+        } finally {
+            fresh.close()
+        }
+    }
+
+    @Test
+    fun aDescreenModelRunsOnTheWholePageWhereItIsReadNoSmaller() {
+        descreening()
+        val made = ai.enhance(bookOf(60, 90), 0, Target(60, 90), 60, 90, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        assertEquals(setOf(Dims(60, 90)), ranOn)
+        assertEquals("its output serves zooms", 60L * 90 * 4, made.detail!!.byteCount)
+        made.detail!!.release()
+    }
+
+    @Test
+    fun aPageWhoseCropIsFoundAtItsDecodeIsDescreenedAtItsReadingSizeToo() {
+        descreening()
+        val b = Book(90, 135, "id:${book.hex}", planned = true)
+        val cropped = Target(60, 90, autoCrop = true)
+        assertNull((ai.enhance(b, 0, cropped, 60, 90, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail)
+        assertEquals(setOf(Dims(60, 90)), ranOn)
+        ranOn.clear()
+        (ai.enhance(b, 0, cropped, 60, 90, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done).detail!!.release()
+        assertEquals(setOf(Dims(90, 135)), ranOn)
+    }
+
+    @Test
+    fun theReadingSizeFollowsEveryFit() {
+        val size = intArrayOf(3000, 4500)
+        fun reading(t: Target, size: IntArray = intArrayOf(3000, 4500)): Dims? {
+            val a = t.area(size[0], size[1])
+            val shown = t.plan((a[2] - a[0]).toDouble(), (a[3] - a[1]).toDouble())
+            return ReaderAi.planned(listOf(descreen), t, size, shown.width, shown.height)!!.single().reading
+        }
+        assertEquals("fit screen", Dims(1800, 2700), reading(Target(1800, 2900)))
+        assertEquals("fit width, a column's pages too", Dims(2400, 3600), reading(Target(2400, 0)))
+        assertEquals("fit height", Dims(1600, 2400), reading(Target(0, 2400)))
+        assertEquals("stretched: the larger axis", Dims(2100, 3150), reading(Target(1800, 3150, minty.emanata.reader.Fit.STRETCH)))
+        assertEquals("a page of a pair: its half of the screen", Dims(1600, 2400), reading(Target(1600, 2400)))
+        assertEquals("half of a spread in one file", Dims(1800, 2700), reading(Target(1800, 2700, half = Half.LEFT), intArrayOf(6000, 4500)))
+        assertEquals("cropped", Dims(1800, 2700), reading(Target(1800, 2700, box = minty.emanata.reader.Box(0.1, 0.1, 0.9, 0.9))))
+        assertNull("as large as it is", reading(Target(3000, 4500)))
+        assertNull("larger", reading(Target(3600, 5400)))
+        // Emanata Quick Descreen finds its dot screens at full size.
+        assertNull(ReaderAi.planned(listOf(BuiltInModels.QUICK_DESCREEN), Target(1800, 2700), size, 1800, 2700)!!.single().reading)
+        // With an upscaler that runs too, the descreen sees the page as the upscaler does: whole.
+        val both = ReaderAi.planned(listOf(descreen, upscale), Target(2400, 3600), intArrayOf(2800, 4200), 2400, 3600, AiThresholds(upscalePct = 50), limits = PageLimits(maxOutputPixels = 60_000_000))!!
+        assertEquals(listOf(null, null), both.map { it.reading })
+        assertEquals(2, both.size)
+    }
+
+    @Test
+    fun aZoomsRemakeNeitherSetsThePaceNorTakesAwayWhatPageInfoSays() {
+        descreening()
+        val b = Book(600, 900, "id:${book.hex}", onLoad = { now += 100 })
+        val fit = Target(400, 600)
+        ai.enhance(b, 0, fit, 400, 600, detailBytes = Long.MAX_VALUE) { false }
+        assertEquals(100, ai.pageMs(b))
+        now += 5_000
+        val slowed = Book(600, 900, "id:${book.hex}", onLoad = { now += 1_000 })
+        (ai.enhance(slowed, 0, fit, 400, 600, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done).detail!!.release()
+        assertEquals("pages ahead are made at their reading size", 100, ai.pageMs(b))
+        // At 100 s a megapixel's pace the page as read takes 24 s, the whole page 54.
+        ai.learn(descreen, 1_500_000, RunStats(4, 4, LongArray(4) { 75_000 }, 300_000))
+        assertTrue(ai.rateOf(descreen) * 0.24 < PageLimits.DEFAULT_TIMEOUT_MS && ai.rateOf(descreen) * 0.54 > PageLimits.DEFAULT_TIMEOUT_MS)
+        assertTrue(ai.enhance(b, 1, fit, 400, 600, detailBytes = Long.MAX_VALUE) { false } is AiOutcome.Done)
+        ai.learn(descreen, 1_500_000, RunStats(4, 4, LongArray(4) { 75_000 }, 300_000))
+        val out = ai.enhance(b, 1, fit, 400, 600, detailBytes = Long.MAX_VALUE, remake = true) { false }
+        assertEquals(Fallback.TIMEOUT, (out as AiOutcome.Skipped).why)
+        assertNull("still shown processed", ai.note(b, 1)!!.why)
     }
 
     @Test

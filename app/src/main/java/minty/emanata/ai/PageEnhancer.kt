@@ -100,9 +100,10 @@ interface PageEnhancer {
      * bytes the page's [AiOutcome.Done.detail] will take, as an output that leads to one is being
      * made; never for a page that no model of its chain changes. With [detailBytes] above 0, a page made
      * keeps the models' output at full size, within [detailBytes], as its
-     * [AiOutcome.Done.detail], also on disk; a page read back brings the detail kept with it, if
-     * any. [remake] makes the page even when it is kept on disk, for its detail, unless that
-     * detail is kept too.
+     * [AiOutcome.Done.detail], also on disk, unless a model took the page at its reading size
+     * ([ChainStep.reading]): it has none. A page read back brings the detail kept with it, if
+     * any. [remake] makes the page even when it is kept on disk, for its detail, every model on
+     * the whole page, unless that detail is kept too.
      */
     fun enhance(
         source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean = { false }, models: () -> Unit = {},
@@ -116,7 +117,9 @@ interface PageEnhancer {
  * ([ProcessedStore]). A page is processed from its full-size decode (pages past the output cap,
  * [MAX_INPUT_PIXELS], are skipped) and resampled to exactly the plain page's size, so it swaps in without
  * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
- * on disk beside the page ([ProcessedStore.putDetail]). Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
+ * on disk beside the page ([ProcessedStore.putDetail]). A descreen model that runs last takes the
+ * page at its reading size ([AiPages.atReading]), which leaves no detail: a zoom has the page made
+ * again whole. Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
  * model is still downloading ([download] starts those missing, unless its download failed: a pick
  * or Settings starts that again; a 2x choice whose download failed counts as none, [blocked]; one held for the user's OK is put off and listed in [started]); skips pages of vector books,
  * pages drawn in bands, and pages read at a size where no model of the chain runs
@@ -465,7 +468,7 @@ class ReaderAi internal constructor(
         val models = modelsOf(source.bookKey, chain)
         if (size != null) return runKeyOf(chain, target, size, width, height, thresholds, read, models, limits)?.let(::keeps) == true
         // Any copy the chain's models may have made: the run is not known without the page's size.
-        return runKeys(chain.size).any(::keeps) || keeps(AiPages.handles(models, thresholds, read))
+        return runKeys(models).any(::keeps) || keeps(AiPages.handles(models, thresholds, read))
     }
 
     override fun readBack(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): AiOutcome.Done? {
@@ -552,7 +555,8 @@ class ReaderAi internal constructor(
             underway = null
             if (first) turns.ended()
         }
-        noteOf(chainFor(source.bookKey), judged, outcome)?.let { notes[placeOf(source, index)] = it }
+        // A page not made again for a zoom still shows as it was made before: its note stands.
+        if (!remake || outcome is AiOutcome.Done) noteOf(chainFor(source.bookKey), judged, outcome)?.let { notes[placeOf(source, index)] = it }
         val ms = SystemClock.elapsedRealtime() - t0
         when (outcome) {
             is AiOutcome.Done -> Log.d(TAG, "page $index: ${if (outcome.stored) "read back" else "made"} in $ms ms")
@@ -609,14 +613,17 @@ class ReaderAi internal constructor(
         val t0 = clock()
         val thresholds = thresholds()
         val read = readSize(source.bookKey)
-        val chainModels = modelsOf(source.bookKey, chain)
+        val readModels = modelsOf(source.bookKey, chain)
+        // Made for a zoom: every model on the whole page, kept under the key of the page as it is read.
+        val forZoom = remake && detailBytes > 0 && readModels.any { it.reading }
+        val chainModels = if (forZoom) readModels.map { it.copy(reading = false) } else readModels
         judged.models = chainModels
-        val keyed = keyed(source, index, target, width, height, chain, chainModels, thresholds, read)
+        val keyed = keyed(source, index, target, width, height, chain, readModels, thresholds, read)
         val size = keyed.size
         judged.sizes = keyed.sizes
-        // No model runs on a page decoded reduced: the 1x ones would see fewer pixels than it has.
+        // No model runs on a page decoded reduced: a descreen model's input is reduced from the whole page.
         if (keyed.tooLarge) return AiOutcome.Skipped(Fallback.TOO_LARGE)
-        val planned = keyed.planned
+        val planned = if (forZoom) keyed.planned?.let { keyed.sizes?.whole(it) ?: it } else keyed.planned
         judged.steps = planned
         judged.skipped = keyed.skipped
         if (planned != null && planned.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
@@ -682,8 +689,10 @@ class ReaderAi internal constructor(
             val readable = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false).also { input.recycle() }
             try {
                 val shownPlan = plan.copy(width = width, height = height)
-                val sized = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height, cap) }
-                    ?: decoded(readable.width, readable.height, shownPlan, sourceOf(target, size, crop, readable.width, readable.height), read).let { j ->
+                val sized = planned?.let { p ->
+                    val whole = AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height, cap)
+                    keyed.sizes?.atReading(whole, chainModels, readable.width, readable.height) ?: whole
+                } ?: decoded(readable.width, readable.height, shownPlan, sourceOf(target, size, crop, readable.width, readable.height), read).let { j ->
                         judged.sizes = j
                         val skipped = ArrayList<Int>()
                         j.steps(chainModels, thresholds, cap, skipped).also { judged.skipped = skipped }
@@ -694,7 +703,7 @@ class ReaderAi internal constructor(
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { judged.failed += it }, ::limitsFor)
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, making, { judged.failed += it }, paces = !forZoom, limits = ::limitsFor)
                 val failed = judged.failed.isNotEmpty()
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> stopped()
@@ -707,7 +716,7 @@ class ReaderAi internal constructor(
                 keep?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
                 val detail = run.detail?.let(::LeasedDetail)
                 if (keep != null && detail != null) keepDetail(source, index, keep, detail)
-                learnPage(chain, chainModels, steps, clock() - t0)
+                if (!forZoom) learnPage(chain, chainModels, steps, clock() - t0)
                 return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let(::ProcessedDetail))
             } finally {
                 if (readable !== input) readable.recycle()
@@ -778,12 +787,15 @@ class ReaderAi internal constructor(
      * [limits] gives its time from the models that run, the steps and each step's work in pixels.
      * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
      * its decode having taken [decodeMs]. [making] hears about the bytes of the detail kept as an output is being made,
-     * [filterFailed] about a filter that failed on the page, which went on without it.
+     * [filterFailed] about a filter that failed on the page, which went on without it. The page's
+     * time tells the pace of pages read only when it [paces] them.
      */
     private fun runSteps(
         ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
-        making: (Long) -> Unit, filterFailed: (AiModel) -> Unit, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
+        making: (Long) -> Unit, filterFailed: (AiModel) -> Unit, paces: Boolean = true, limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
     ): ChainRun {
+        // The output of a page taken at its reading size is too small to zoom into.
+        val keepBytes = if (steps.any { it.reading != null }) 0 else detailBytes
         val runs = ready.runs
         val sessions = ready.sessions
         val jpeg = ready.tables
@@ -820,13 +832,13 @@ class ReaderAi internal constructor(
                     },
                     // Never heard as a page by the session: a turn cut it, not its tile size.
                     onCut = ::teach,
-                    onOutput = { if (detailBytes > 0) making(minOf(AiPages.outputPixels(steps.last(), ready.models, cap) * 4, detailBytes)) },
-                    steps = steps, keepBytes = detailBytes, filters = filters, consume = true
+                    onOutput = { if (keepBytes > 0) making(minOf(AiPages.outputPixels(steps.last(), ready.models, cap) * 4, keepBytes)) },
+                    steps = steps, keepBytes = keepBytes, filters = filters, consume = true
                 )
             }
         } catch (e: CancellationException) {
             // Turned past before it was done: its time by its models' pace, so work starts further ahead of the reader.
-            if (learned) learnPage(ready.chain, ready.models, steps, decodeMs + steps.sumOf { expect(it.index, it.pixels) })
+            if (learned && paces) learnPage(ready.chain, ready.models, steps, decodeMs + steps.sumOf { expect(it.index, it.pixels) })
             throw e
         }
         if (run.early) forgetSome(runs)
@@ -1297,7 +1309,7 @@ class ReaderAi internal constructor(
         /**
          * Largest page models run on, at the output cap ([PageLimits.DEFAULT_MAX_OUTPUT_PIXELS]):
          * 128 MB of ARGB. A larger one is decoded reduced to fit, and no model runs on it
-         * ([tooLarge]): none runs on fewer pixels than its page has.
+         * ([tooLarge]).
          */
         const val MAX_INPUT_PIXELS = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS
 
@@ -1394,9 +1406,12 @@ class ReaderAi internal constructor(
             models: List<ChainModel> = chain.map(ChainModel::of), limits: PageLimits = PageLimits()
         ): String? = planned(chain, target, size, width, height, thresholds, read, models, limits)?.let { AiPages.runKey(it, models) }
 
-        /** The key parts ([AiPages.runKey]) of every set of models a chain of [n] may run, none aside. */
-        internal fun runKeys(n: Int): List<String> =
-            (1 until (1 shl n)).map { mask -> AiPages.runKey((0 until n).filter { mask shr it and 1 == 1 }) }
+        /** The key parts ([AiPages.runKey]) of every set of [models] a chain may run, none aside: whole pages, and those a last model may take at their reading size ([AiPages.READING]). */
+        internal fun runKeys(models: List<ChainModel>): List<String> = (1 until (1 shl models.size)).flatMap { mask ->
+            val run = models.indices.filter { mask shr it and 1 == 1 }
+            val whole = AiPages.runKey(run)
+            if (models[run.last()].reading) listOf(whole, whole + AiPages.READING) else listOf(whole)
+        }
 
         /** [bitmap] immutable, copied if need be, so it shows and is written to disk at once; the GPU keeps its texture. */
         private fun immutable(bitmap: Bitmap): Bitmap {

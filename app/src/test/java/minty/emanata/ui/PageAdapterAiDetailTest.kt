@@ -107,6 +107,9 @@ class PageAdapterAiDetailTest {
         /** The pages whose outputs were held as each page's was made, by its index. */
         val heldAsMade: MutableMap<Int, Set<Int>> = Collections.synchronizedMap(HashMap())
 
+        /** Pages made with no detail unless remade, as those a model takes at their reading size. */
+        val small: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
         val slow = ConcurrentHashMap<Int, CountDownLatch>()
 
         @Volatile
@@ -136,7 +139,7 @@ class PageAdapterAiDetailTest {
                 heldAsMade[index] = pagesHeld()
                 slow[index]?.let { gate -> while (!gate.await(5, TimeUnit.MILLISECONDS)) if (canceled()) return AiOutcome.Later }
             }
-            val output = if (detailBytes > 0 && !readBack) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
+            val output = if (detailBytes > 0 && !readBack && (remake || index !in small)) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
             return AiOutcome.Done(filled(width, height, color), stored = readBack, detail = output?.let(::ProcessedDetail))
         }
     }
@@ -393,6 +396,25 @@ class PageAdapterAiDetailTest {
         val asks = enhancer.asked.size
         assertTrue(near(tileColor(image), processed))
         assertEquals(asks, enhancer.asked.size)
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsReadingSizeIsMadeAgainWholeAtItsFirstZoom() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply { small += 0 }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        idleUntil("page 1 processed") { enhancer.outputs.any { it.page == 1 } }
+        assertTrue("not made again while it is read as it fits", enhancer.asked.none { it.remake })
+        val image = image(rv, 0)!!
+        image.zoomTo(3f, 300f, 450f)
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { image.detailShown?.let { near(middle(it)!!, processed) } == true }
+        assertEquals(listOf(Ask(0, remake = true, detailBytes = budget)), enhancer.asked.filter { it.remake })
+        assertTrue(near(tileColor(image), processed))
+        assertEquals("once", 1, enhancer.asked.count { it.remake })
         adapter.release()
     }
 

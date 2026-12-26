@@ -182,14 +182,22 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
 
     /**
      * The [models] of a chain that run at this size under [thresholds], their output within
-     * [maxOutput] ([AiPages.steps]); the upscalers left out for it go to [skipped].
+     * [maxOutput] ([AiPages.steps]), a descreen model on the page at this size where it may be
+     * ([atReading]); the upscalers left out for the cap go to [skipped].
      */
     fun steps(
         models: List<ChainModel>, thresholds: AiThresholds, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS, skipped: MutableList<Int>? = null
     ): List<ChainStep> {
         val asShown = AiThresholds.shownPercent(shown)
-        return AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor, maxOutput, skipped)
+        return atReading(AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor, maxOutput, skipped), models)
     }
+
+    /** [steps] of a chain of [models] with this reading size applied ([AiPages.atReading]), on the page decoded to [width] x [height]. */
+    fun atReading(steps: List<ChainStep>, models: List<ChainModel>, width: Int = inputW, height: Int = inputH): List<ChainStep> =
+        AiPages.atReading(steps, models, width, height, AiThresholds.shownPercent(shown) / 100 * factor * inputW / width)
+
+    /** [steps] with every model on the whole page, the one at the reading size ([atReading]) too. */
+    fun whole(steps: List<ChainStep>): List<ChainStep> = steps.map { if (it.reading == null) it else it.copy(pixels = inputW.toLong() * inputH, reading = null) }
 
     companion object {
         /** A page whose [inputW] x [inputH] input was made from [srcW] x [srcH] source pixels, shown as [shown]. */

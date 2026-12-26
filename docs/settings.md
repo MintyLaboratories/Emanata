@@ -306,7 +306,7 @@ The reader's sheet shows the load estimate of the chain the book runs under its 
 
 ### Processed-page cache
 
-Processed pages are kept on disk with the models' full-size output for zooms.
+Processed pages are kept on disk with the models' full-size output for zooms. A page descreened at its reading size has none until you zoom in on it: it is then made again at full size.
 
 - The limit is up to 1 GB and a tenth of the free space.
 - The zoom outputs take at most half of it. They are written only for books you have zoomed in, and those nearest each book's bookmark are kept longest.
@@ -314,7 +314,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 ### Skip small pages
 
-**Skip small pages** (Settings → Image processing, advanced) leaves models out on pages shown much smaller than they are, which gain little from them. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left unprocessed.
+**Skip small pages** (Settings → Image processing, advanced) leaves models out on pages shown much smaller than they are, which gain little from them. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, but for a Descreen model that runs last: it takes the page at its reading size when that is smaller, which is several times faster on large pages (see [How image processing runs](ai-engine.md#descreen-at-the-reading-size)). Pages over 32 MP are left unprocessed.
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|
@@ -345,7 +345,7 @@ A spread prints at the height of the book's pages.
 
 ### Fallback upscaler for large pages
 
-**Fallback upscaler for large pages** (Settings → Image processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before a model runs.
+**Fallback upscaler for large pages** (Settings → Image processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before an upscaler runs.
 
 | Choice | What happens |
 |---|---|

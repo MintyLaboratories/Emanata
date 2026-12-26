@@ -1298,7 +1298,7 @@ class PageAdapter(
     /**
      * Gets [key]'s processed detail again, the zoom falling back to the plain page's meanwhile,
      * when its page shows processed but its processed detail was let go of (or it was read back
-     * from disk without one): read back from disk at once when kept there, off the AI thread,
+     * from disk without one, or made at its reading size, which leaves none): read back from disk at once when kept there, off the AI thread,
      * else made again by the models ahead of the pages read ahead ([wantAi]); once per page
      * until it comes or the page leaves AI work's reach.
      */

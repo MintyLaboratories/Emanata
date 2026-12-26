@@ -178,7 +178,7 @@ A page's source is gray when its chroma averages to about zero (`GrayPages`): re
 ### Queue order
 
 - The queue works on the item being read, then the next one.
-- It runs one page at a time on one background thread and stops a page no longer wanted.
+- It runs one page at a time on one background thread and stops a page no longer wanted. A model opening for that page [opens first](#when-an-opening-stops), and the page wanted next runs in it.
 - The item read's models wait while the next screen (both pages of a spread) is being decoded or measured for its crop (`PageAdapter.aiRead`). So at opening, after a jump, or when turns outrun the read-ahead, the order is: decode the item read, decode the next screen, then process the item read. The rest of the read-ahead decodes beside that work. In steady reading the next screen is decoded already and nothing waits.
 - That wait ends when the next screen's decode ends, fails, or is stopped. Pages kept on disk of the item read are read back without it.
 - Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`), and while a page of the item read waits.
@@ -319,7 +319,7 @@ Trimming:
 
 ### When models close
 
-- Models close when no open book runs them.
+- Models close when no open book runs them. One still [opening](#when-an-opening-stops) for a page turned past stops.
 - Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup. Their weights and GPU memory are kept that long on purpose; once the app is on the background list they close at once.
 - Once that book is open, the models it does not run close.
 - All close once the app is on the background list.
@@ -481,7 +481,18 @@ A model is refused when:
 - Its output still changes 64 pixels from the cut, unless the catalog gives its reach ([Untiled pages](#untiled-pages)).
 - Its `.param` has layers mixing the whole tile: global pooling as in Real-CUGAN's squeeze-excitation, reductions, per-image normalization.
 
-Opening is cancelable between runs.
+### When an opening stops
+
+Opening a model can take longer than a page is up: several seconds while its tile sizes are timed and checked. It runs once and serves every page after it:
+
+- A page turned past while a model opens for it ends once that model is open. It opens no other model and runs no tile. The model stays open for the page wanted next.
+- An opening whose page was turned past stops only when nobody can use the model any more: the reader closed or hid, or no open book runs the model (another chain, or image processing off). It stops before its next run, and nothing of the model stays open.
+- The same goes for every model of a chain, a 2x choice or fallback opened in the middle of a page, and shader chains.
+- In a [whole book](#whole-books), an opening stops with its page: canceled, or for a reader or a calibration that goes first. The job's models close then anyway, and it starts again only once the reader has been quiet for a while.
+- Its probe and checks run on while the reader moves. Its timings wait, so the GPU is left to the page turn and its clock is not misread. So does a shader chain's seam check, whose runs are its timings. Each wait lasts as long as the movement, and a size is settled again at most 3 times, so turns delay an opening but do not start it over.
+- Everything else on the models' thread waits for it, pages kept on disk included: they show plain meanwhile.
+
+Opening again a model whose tile size and engine are settled costs the CPU probe, loading its weights on the GPU and one check of the chosen size: about 2.4 s for waifu2x art in 384 px tiles on the reference tablet (0.13, 0.75 and 1.5 s, added up from logged steps).
 
 ### Memory
 
@@ -611,7 +622,7 @@ In the reader, the first GPU setup that passes its checks is then timed against 
 
 Between tiles a run stops in these cases. The page then gets its plain Lanczos3 rendering (`AiPages`).
 
-- It is canceled.
+- It is canceled. A model still opening for the page [opens first](#when-an-opening-stops).
 - Battery saver is on.
 - The device reaches thermal status moderate, or its thermal headroom forecast 10 s ahead reaches 0.9 (`AiConditions`).
 - Its time (30 s by default) is up.
@@ -655,7 +666,7 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 [Losslessly compact](file-operations.md#compact) turns a JPEG page into a JPEG XL that holds it (a `jbrd` box). `PageTables` reads the tables such a page was made with:
 
 - libjxl gives them out only as part of the JPEG, so the JPEG is rebuilt whole in memory, on one thread, read and let go of. The filter runs on the JPEG XL's own pixels, where the 8 x 8 grid still lies.
-- The rebuild takes about as long as decoding the page on one thread: on a PC, medians of 28 ms at 1000 x 1500, 86 ms at 2000 x 3000 and 264 ms at 4000 x 5750. Not timed on the reference tablet yet (`DecodeCheckService`, `tables`).
+- The rebuild takes about as long as decoding the page on one thread: on a PC, medians of 28 ms at 1000 x 1500, 86 ms at 2000 x 3000 and 264 ms at 4000 x 5750. On the reference tablet it took 17, 56 and 187 ms at those sizes, 5 to 7% of decode, rebuild and filter together (`DecodeCheckService`, `tables`).
 - One JPEG is rebuilt at a time in the whole app. A rebuild can't be stopped midway: a canceled page stops right after it, or while it still waits for another's.
 - The pixels aren't exactly the JPEG's: libjxl decodes them with rounding of its own.
 - A JPEG XL without a JPEG inside (lossless or lossy), one over 40 megapixels and one whose JPEG can't be rebuilt skip the filter, as other formats do.
@@ -825,7 +836,7 @@ It is then checked for seams (at most 1 code) at its largest tile:
 
 - Up to 512 by default.
 - Its textures within a quarter of the model memory.
-- Smaller when its tiles took over 150 ms there. They are timed only while the reader leaves the GPU alone, as ncnn tile sizes are.
+- Smaller when its tiles took over 150 ms there. They are timed only while the reader leaves the GPU alone, as ncnn tile sizes are, and an opening outlasts its page [as theirs does](#when-an-opening-stops).
 
 Each page then takes the tile size up to that which leaves the least work. Anime4K A UL takes a 1000×1500 page in twelve 410 px tiles rather than twelve of 512, a third fewer pixels.
 

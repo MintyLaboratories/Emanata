@@ -149,6 +149,16 @@ class ViewerActivityChaptersTest {
     }
 
     @Test
+    fun theChapterButtonsFollowThePlaceAmongTheFoldersBooks() {
+        val shelf = tmp.newFolder("shelf")
+        val books = (1..3).map { book("Book 0$it.cbz", listOf("01.png", "02.png"), shelf) }
+        for ((i, both) in listOf(false to true, true to true, true to false).withIndex()) {
+            val viewer = launch(books[i], 0)
+            assertEquals("book ${i + 1}", both, viewer.findViewById<View>(R.id.btn_prev_chapter).isEnabled to viewer.findViewById<View>(R.id.btn_next_chapter).isEnabled)
+        }
+    }
+
+    @Test
     fun filesInTheFolderShowAndOpen() {
         val shelf = tmp.newFolder("shelf")
         val first = book("Book 01.cbz", listOf("01.png", "02.png"), shelf)

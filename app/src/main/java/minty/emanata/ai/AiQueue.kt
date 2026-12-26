@@ -35,7 +35,7 @@ sealed class AiOutcome {
  * turns true); a page done or skipped is not tried again until [forget] or [reset]. A page put
  * off ([AiOutcome.Later]) holds the whole queue back for a back-off that doubles each time in
  * a row, from [backoffMs] up to [maxBackoffMs], so a hot or saving device is asked seldom; a
- * page wanted first in its place is tried at once (one kept on disk shows meanwhile).
+ * page wanted first in its place is tried at once.
  * A page skipped for a model that would not open ([Fallback.UNOPENED]) is tried again at
  * [resume], as the reader's models close while it is out of sight.
  * [busy] hears when models start or stop working on a page ([working]), never per tile: [work]

@@ -15,6 +15,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Cancellation
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Half
 import minty.emanata.reader.PageSource
@@ -45,6 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Duration
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
@@ -297,6 +299,69 @@ class ReaderAiTest {
         assertEquals(30L * upscale.scale * 45 * upscale.scale * 4, detail.byteCount)
         detail.render(Region(0.0, 0.0, 1.0, 1.0), 10, 15, false)
         detail.release()
+    }
+
+    @Test
+    fun aKeptPageIsReadBackOffTheModelsThreadWithItsDetailAndPageInfo() {
+        install(upscale)
+        val b = bookOf()
+        assertNull("not kept", ai.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false })
+        assertNull("nor said to be read back", ai.note(b, 0))
+        assertTrue("no model opened", runtime.opened.isEmpty())
+        val made = pixelsOf((ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).bitmap)
+        ai.zoomed(b, 1)
+        makeWithDetail(b, 1)
+        val opened = runtime.opened.size
+
+        val fresh = reader()
+        try {
+            assertTrue("a thread of its own", fresh.keptWorker !== fresh.worker)
+            fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { true }
+            assertNull("canceled: nothing said of it", fresh.note(b, 0))
+            val back = fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false }!!
+            assertTrue(back.stored)
+            assertTrue(made.contentEquals(pixelsOf(back.bitmap)))
+            assertNull("kept without its detail", back.detail)
+            assertEquals("Page info as when it was made", ai.note(b, 0), fresh.note(b, 0))
+            val zoomed = fresh.readKept(b, 1, target, 40, 60, Long.MAX_VALUE) { false }!!
+            assertEquals(30L * upscale.scale * 45 * upscale.scale * 4, zoomed.detail!!.byteCount)
+            zoomed.detail!!.release()
+            assertNull("no detail asked for", fresh.readKept(b, 1, target, 40, 60, 0) { false }!!.detail)
+            // Another chain keys other pages.
+            prefs.setAiModel(AiStep.UPSCALE, null)
+            fresh.refresh()
+            assertNull(fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false })
+            assertEquals("no model opened", opened, runtime.opened.size)
+            assertEquals("each page decoded once, to be made", 2, b.loads.get())
+        } finally {
+            fresh.close()
+        }
+    }
+
+    @Test
+    fun aKeptPageNoLongerWantedStopsDecodingAndStaysKept() {
+        install(upscale)
+        val b = bookOf()
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        // Turned past as its decode starts; the decode looks whether it was, as the JPEG XL one does.
+        var turnsPast = true
+        var passed = false
+        val codec = object : PageCodec by PngPageCodec {
+            override fun decode(bytes: ByteArray, width: Int, height: Int, urgent: Boolean): Bitmap? {
+                passed = turnsPast
+                if (Cancellation.current()()) throw CancellationException("stopped")
+                return PngPageCodec.decode(bytes, width, height, urgent)
+            }
+        }
+        val fresh = reader(store = ProcessedStore(store.dir, codec, Executor { it.run() }))
+        try {
+            assertThrows(CancellationException::class.java) { fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { passed } }
+            assertNull("nothing said of it", fresh.note(b, 0))
+            turnsPast = false
+            assertNotNull("read back when wanted again", fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { passed })
+        } finally {
+            fresh.close()
+        }
     }
 
     @Test

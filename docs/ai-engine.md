@@ -178,11 +178,13 @@ A page's source is gray when its chroma averages to about zero (`GrayPages`): re
 ### Queue order
 
 - The queue works on the item being read, then the next one.
-- It runs one page at a time on one background thread and stops a page no longer wanted. A model opening for that page [opens first](#when-an-opening-stops), and the page wanted next runs in it.
+- Pages [kept on disk](#processed-page-cache) are read back on a thread of their own, one at a time in the same order, so none waits for a model opening or for another page's tiles.
+- Models run on one page at a time on one background thread; a page no longer wanted stops. A model opening for that page [opens first](#when-an-opening-stops), and the page wanted next runs in it.
 - The item read's models wait while the next screen (both pages of a spread) is being decoded or measured for its crop (`PageAdapter.aiRead`). So at opening, after a jump, or when turns outrun the read-ahead, the order is: decode the item read, decode the next screen, then process the item read. The rest of the read-ahead decodes beside that work. In steady reading the next screen is decoded already and nothing waits.
 - That wait ends when the next screen's decode ends, fails, or is stopped. Pages kept on disk of the item read are read back without it.
+- Until the item read's kept pages show, the models start on no page past it.
 - Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`), and while a page of the item read waits.
-- During these waits the page under way goes on. So do the read-backs from disk of the items a skip-ahead passes and of a hold (both below).
+- During these waits the pages under way go on. So do the read-backs from disk of the items a skip-ahead passes and of a hold (both below).
 - Tiles wait while the reader is touched or scrolling, so the GPU leaves its frames alone.
 - The queue pauses while the reader is out of sight.
 
@@ -304,6 +306,13 @@ On disk:
 ### Processed-page cache
 
 Processed pages are kept in `cache/ai-pages` (`ProcessedStore`) as lossless JPEG XL at effort 1, or PNG where libjxl is missing. They show even while image processing is paused.
+
+Reading back (`PageEnhancer.readKept`):
+
+- It has its own thread at background priority, which libjxl's threads for it take over, so the page read decodes first.
+- A read stops between the decoder's steps once its page is turned past, its chain changes or the reader hides. The file stays.
+- A page whose file is gone, trimmed meanwhile or does not read goes to the models.
+- A page models already work on stays theirs.
 
 A page is keyed by:
 
@@ -490,7 +499,7 @@ Opening a model can take longer than a page is up: several seconds while its til
 - The same goes for every model of a chain, a 2x choice or fallback opened in the middle of a page, and shader chains.
 - In a [whole book](#whole-books), an opening stops with its page: canceled, or for a reader or a calibration that goes first. The job's models close then anyway, and it starts again only once the reader has been quiet for a while.
 - Its probe and checks run on while the reader moves. Its timings wait, so the GPU is left to the page turn and its clock is not misread. So does a shader chain's seam check, whose runs are its timings. Each wait lasts as long as the movement, and a size is settled again at most 3 times, so turns delay an opening but do not start it over.
-- Everything else on the models' thread waits for it, pages kept on disk included: they show plain meanwhile.
+- Everything else on the models' thread waits for it. Pages kept on disk [don't](#processed-page-cache): they are read back meanwhile.
 
 Opening again a model whose tile size and engine are settled costs the CPU probe, loading its weights on the GPU and one check of the chosen size: about 2.4 s for waifu2x art in 384 px tiles on the reference tablet (0.13, 0.75 and 1.5 s, added up from logged steps).
 
@@ -637,7 +646,7 @@ Heat is read as calibration reads it:
 ### Threads
 
 - Every ncnn call on a model runs on the thread it opened on. That thread lives as long as the process: its OpenMP runtime aborts when started again.
-- The reader's processed pages share one thread, and a whole book's have another. Their ncnn calls still run on one thread, a page at a time.
+- The pages the reader's models make share one thread, and a whole book's have another. Their ncnn calls still run on one thread, a page at a time. Kept pages are read back on a third, where no model runs.
 - The covers' text detector has its own, CPU only, so neither waits for the other.
 - Each thread's ncnn threads are placed on the large cores before each CPU run and let go before each GPU run.
 

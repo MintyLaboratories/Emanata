@@ -80,9 +80,15 @@ class PageAdapterAiPaceTest {
         ): AiOutcome {
             skipped[index]?.let { return AiOutcome.Skipped(it) }
             if (index in late) return AiOutcome.Later
-            if (index !in kept) models()
-            return AiOutcome.Done(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }, stored = index in kept)
+            models()
+            return AiOutcome.Done(filled(width, height))
         }
+
+        override fun readKept(
+            source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long, canceled: () -> Boolean
+        ): AiOutcome.Done = AiOutcome.Done(filled(width, height), stored = true)
+
+        private fun filled(width: Int, height: Int) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
     }
 
     private val enhancer = Enhancer()

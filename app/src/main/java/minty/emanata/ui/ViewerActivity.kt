@@ -4279,7 +4279,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun updateChapterText() {
         val chapter = bookChapters.getOrNull(Chapters.indexAt(bookChapters, currentIndex))
         chapterText.visibility = if (chapter == null) View.GONE else View.VISIBLE
-        chapterText.text = chapter?.let { it.name ?: getString(R.string.chapter_loose) }
+        val name = chapter?.let { it.name ?: getString(R.string.chapter_loose) }.orEmpty()
+        // Set to the same text, a view is laid out all the same.
+        if (chapterText.text.toString() != name) chapterText.text = name
     }
 
     private fun updateEndCard() {

@@ -157,4 +157,25 @@ class ViewerActivityTurnWorkTest {
         assertEquals(listOf(1, 2, 3), moved)
         assertEquals(listOf(3), read)
     }
+
+    @Test
+    fun theChapterNameIsSetOnlyWhereItChanges() {
+        val viewer = launch("Part 1/01.png", "Part 1/02.png", "Part 1/03.png", "Part 2/01.png", "Part 2/02.png")
+        val text = viewer.findViewById<TextView>(R.id.viewer_chapter_text)
+        val names = ArrayList<String>()
+        text.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
+            override fun afterTextChanged(s: Editable?) {
+                names += s.toString()
+            }
+        })
+        repeat(4) {
+            viewer.next()
+            idle()
+        }
+        assertEquals(listOf("Part 2"), names)
+    }
 }

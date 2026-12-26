@@ -641,7 +641,7 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 
 - libjxl gives them out only as part of the JPEG, so the JPEG is rebuilt whole in memory, on one thread, read and let go of. The filter runs on the JPEG XL's own pixels, where the 8 x 8 grid still lies.
 - The rebuild takes about as long as decoding the page on one thread: on a PC, medians of 28 ms at 1000 x 1500, 86 ms at 2000 x 3000 and 264 ms at 4000 x 5750. Not timed on the reference tablet yet (`DecodeCheckService`, `tables`).
-- One JPEG is rebuilt at a time in the whole app. A rebuild can't be stopped midway: a canceled page stops right after it.
+- One JPEG is rebuilt at a time in the whole app. A rebuild can't be stopped midway: a canceled page stops right after it, or while it still waits for another's.
 - The pixels aren't exactly the JPEG's: libjxl decodes them with rounding of its own.
 - A JPEG XL without a JPEG inside (lossless or lossy), one over 40 megapixels and one whose JPEG can't be rebuilt skip the filter, as other formats do.
 

@@ -98,7 +98,7 @@ class PageTablesTest {
     }
 
     @Test
-    fun oneJpegIsRebuiltAtATime() {
+    fun oneJpegIsRebuiltAtATimeAndAPageWaitingForItCanBeCanceled() {
         val entered = CountDownLatch(1)
         val go = CountDownLatch(1)
         val running = AtomicInteger()
@@ -111,19 +111,33 @@ class PageTablesTest {
             page.held(p)
         }
         val read = AtomicInteger()
-        fun reads() = thread { if (PageTables.of(page.jxl) != null) read.incrementAndGet() }
+        fun reads(canceled: () -> Boolean = { false }) = thread { if (PageTables.of(page.jxl, canceled) != null) read.incrementAndGet() }
         val first = reads()
         awaitUntil("the first rebuild") { entered.count == 0L || !first.isAlive }
         assertEquals("under way", 1, page.rebuilds.get())
-        val second = reads()
+        val asked = AtomicInteger()
+        val second = reads { asked.incrementAndGet() < 0 }
+        var past = false
+        val left = AtomicInteger()
+        val third = thread {
+            try {
+                PageTables.of(page.jxl) { past }
+            } catch (e: CancellationException) {
+                left.incrementAndGet()
+            }
+        }
         try {
-            awaitUntil("the second to wait") { second.state == Thread.State.BLOCKED || !second.isAlive || running.get() > 1 }
+            // Asked again and again while it waits; once at most where it goes ahead.
+            awaitUntil("the second to wait") { asked.get() > 2 || !second.isAlive || running.get() > 1 }
             assertEquals("it went ahead", 1, page.rebuilds.get())
+            past = true
+            awaitUntil("the canceled one to leave") { !third.isAlive }
+            assertEquals(1, left.get())
+            assertEquals("while the first is still rebuilt", 1, running.get())
         } finally {
             go.countDown()
         }
-        first.join()
-        second.join()
+        for (t in listOf(first, second, third)) t.join()
         assertEquals(1, most.get())
         assertEquals(2, read.get())
     }

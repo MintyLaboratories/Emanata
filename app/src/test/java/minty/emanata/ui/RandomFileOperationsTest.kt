@@ -1235,8 +1235,8 @@ internal class RandomFileOperationsTest {
                     else -> booksMade()
                 }
                 explained()
-                // What waits to be pasted is where it went.
-                if (heard) FileClipboard.clips.value.flatMap { it.items }.firstOrNull { it.path !in after && (it.path in picked || it.path in placed.values) && it.path in before && !touched.any { top -> within(it.path, top) && top !in placed } }
+                // What waits to be pasted is where it went, picked by the name it has.
+                if (heard) FileClipboard.clips.value.flatMap { it.items }.firstOrNull { it.path !in after && before.ceilingKey(it.path) == it.path && (it.path in picked || it.path in placed.values) && it.path in before && !touched.any { top -> within(it.path, top) && top !in placed } }
                     ?.let { broken("pick of what went", it.path) }
                 follow()
                 dataKept()

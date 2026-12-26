@@ -39,7 +39,7 @@
         android:duplicateParentState="true"
         android:minHeight="?attr/dropdownListPreferredItemHeight">
 
-        <TextView
+        <minty.emanata.ui.WholeWordsText
             android:id="@id/title"
             style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem.Title"
             android:layout_width="0dp"

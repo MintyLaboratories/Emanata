@@ -96,14 +96,14 @@
             android:visibility="gone" />
     </FrameLayout>
 
-    <LinearLayout
+    <minty.emanata.ui.EvenRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/colorSurfaceVariant"
         android:orientation="horizontal"
         android:padding="8dp">
 
-        <com.google.android.material.button.MaterialButton
+        <minty.emanata.ui.WholeWordsButton
             android:id="@+id/cleanup_select"
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="0dp"
@@ -111,11 +111,11 @@
             android:layout_weight="1"
             android:text="@string/select_extras" />
 
-        <com.google.android.material.button.MaterialButton
+        <minty.emanata.ui.WholeWordsButton
             android:id="@+id/cleanup_delete"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/delete_selected" />
-    </LinearLayout>
+    </minty.emanata.ui.EvenRow>
 </LinearLayout>

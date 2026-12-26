@@ -14,7 +14,7 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<!-- AppCompat's title of a dialog, but on as many lines as it needs: its own shows two and cuts the rest. AppCompat's dialogs name it, no code here. -->
+<!-- AppCompat's title of a dialog, but on as many lines as it needs: its own shows two and cuts the rest; and with its words whole. AppCompat's dialogs name it, no code here. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@id/topPanel"
@@ -41,7 +41,7 @@
             android:importantForAccessibility="no"
             android:scaleType="fitCenter" />
 
-        <androidx.appcompat.widget.DialogTitle
+        <minty.emanata.ui.WholeWordsText
             android:id="@id/alertTitle"
             style="?android:attr/windowTitleStyle"
             android:layout_width="match_parent"

@@ -597,7 +597,8 @@ class BookAdapter(
 
     /**
      * Loads the cover of the entry [holder] shows at the cover view's size, so it is
-     * drawn 1:1. Runs after each bind and again whenever the view changes size; a
+     * drawn 1:1; in a box made [CoverBox.shorter], at its full size, drawn smaller, so one
+     * cover serves however short rows get. Runs after each bind and again whenever the view changes size; a
      * size already requested, or a view not laid out yet, asks for nothing. A cover
      * drawn meanwhile stays until the new one replaces it. One in memory shows at once,
      * one on disk without waiting for covers being made ([gate]).
@@ -614,9 +615,10 @@ class BookAdapter(
         if (redrawAll || holder.bindingAdapterPosition == RecyclerView.NO_POSITION) return
         val item = holder.entry ?: return
         val id = holder.wanted ?: return
-        val w = holder.thumb.width
-        val h = holder.thumb.height
-        if (!prefs.thumbnails || w <= 0 || h <= 0) return
+        if (!prefs.thumbnails || holder.thumb.width <= 0 || holder.thumb.height <= 0) return
+        val shrunk = holder.box.shorter > 0
+        val w = if (shrunk) holder.box.fullWidth else holder.thumb.width
+        val h = if (shrunk) holder.box.fullHeight else holder.thumb.height
         val size = (w.toLong() shl 32) or h.toLong()
         if (holder.requested == size) return
         holder.requested = size
@@ -757,6 +759,7 @@ class BookAdapter(
     private fun sizeCell(holder: BookHolder) {
         holder.box.ratio = options.shape.ratio
         holder.box.shorter = -clearing.coerceAtMost(0)
+        holder.thumb.scaleType = if (clearing < 0) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER
         val card = holder.itemView
         val params = card.layoutParams as? ViewGroup.MarginLayoutParams ?: return
         // Neighbors' halves add up to the spacing; the list's edges get a half.

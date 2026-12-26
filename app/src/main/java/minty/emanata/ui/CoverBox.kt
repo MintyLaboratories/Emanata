@@ -28,11 +28,18 @@ class CoverBox @JvmOverloads constructor(
             requestLayout()
         }
 
+    /** Its size as last measured in a grid, but for [shorter]. */
+    var fullWidth = 0
+        private set
+    var fullHeight = 0
+        private set
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (ratio <= 0f) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = ((width / ratio).roundToInt() - shorter).coerceAtLeast(0)
-        val fitting = if (shorter == 0) width else (height * ratio).roundToInt()
+        fullWidth = MeasureSpec.getSize(widthMeasureSpec)
+        fullHeight = (fullWidth / ratio).roundToInt()
+        val height = (fullHeight - shorter).coerceAtLeast(0)
+        val fitting = if (shorter == 0) fullWidth else (height * ratio).roundToInt()
         super.onMeasure(MeasureSpec.makeMeasureSpec(fitting, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 }

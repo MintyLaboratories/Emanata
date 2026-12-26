@@ -74,6 +74,9 @@ class JobAiTest {
     /** Runs as a tile of a side's model starts, given how many it ran on its page. */
     private var onTile: (who: String, tile: Int) -> Unit = { _, _ -> }
 
+    /** Runs as a side's model being opened is run on a probe, given how many it ran before. */
+    private var onProbe: (who: String, probe: Int) -> Unit = { _, _ -> }
+
     private fun say(what: String) = synchronized(log) { if (log.lastOrNull() != what) log += what }
 
     private fun runtime(who: String) = object : InferenceRuntime {
@@ -84,6 +87,7 @@ class JobAiTest {
             say("$who opens")
             val inner = FakeModel(onGpu = false, bytesPerPixel = heavy, onClose = { say("$who closes") })
             var tiles = 0
+            var probes = 0
             return object : TileModel by inner {
                 override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
                     // Probes run on small noise, pages into a whole page's output.
@@ -91,6 +95,8 @@ class JobAiTest {
                         say("$who runs")
                         onTile(who, tiles++)
                         if (fails) return null
+                    } else {
+                        onProbe(who, probes++)
                     }
                     return inner.run(src, input, dst, crop, dx, dy)
                 }
@@ -302,6 +308,37 @@ class JobAiTest {
         measuring = false
         assertNull(job.waitsFor())
         onTile = { _, _ -> }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Made)
+    }
+
+    @Test
+    fun aJobCanceledOrStoppedForAReaderWhileItsModelOpensEndsWithinARun() {
+        var canceled = false
+        var last = 0
+        fun during(stop: () -> Unit) {
+            log.clear()
+            onProbe = { who, probe ->
+                if (who == "job") last = probe
+                if (who == "job" && probe == 3) stop()
+            }
+        }
+        during { canceled = true }
+        assertThrows(CancellationException::class.java) { job.upscale(file, chain) { canceled } }
+        assertEquals("no run after the one under way", 3, last)
+        assertEquals(listOf("job opens", "job closes"), log.toList())
+
+        during { thread { turns.began { true } }.join() }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+        assertEquals(3, last)
+        assertEquals(listOf("job opens", "job closes"), log.toList())
+        turns.ended()
+        now.addAndGet(2 * AiTurns.QUIET_MS)
+
+        during { measuring = true }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+        assertEquals(3, last)
+        measuring = false
+        onProbe = { _, _ -> }
         assertTrue(job.upscale(file, chain) { false } is Upscaled.Made)
     }
 

@@ -1595,6 +1595,7 @@ internal class FileJobs(
                             unstored += dir.name
                         } else {
                             foldersKept += dir.name
+                            attempt { forgetGone(plan.folder) }
                             down.heard(packed.why, plan.folder)
                         }
                         continue
@@ -1699,6 +1700,7 @@ internal class FileJobs(
                     } else if (!keep && failure == null) {
                         failure = FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
                     }
+                    if (!removed && stored && !keep) attempt { forgetGone(plan.folder) }
                 } catch (e: CancellationException) {
                     return FileWork.Outcome.Canceled(done, plans.size, gone, summary())
                 } catch (e: NotWrittenBack) {
@@ -2381,12 +2383,16 @@ internal class FileJobs(
         FileClipboard.edit { items -> items.filterNot { Transfer.isWithin(it.path, path) } }
     }
 
-    /** Forgets what is kept for the books, and the folders of books, that went from folder [path] though it stays, as where one file in it could not be deleted. */
+    /** Forgets what is kept for the books and picks, and the folders of them, that went from folder [path] though it stays, as where one file in it could not be deleted. */
     private fun forgetGone(path: String) {
-        val space = FileSpaces.of(path)
-        fun isGone(at: String) = runCatching { space.stat(at) == null }.getOrDefault(false)
+        // Also right after its share failed, until that does not answer again.
+        var space = FileSpaces.of(path).insisting()
+        fun isGone(at: String) = runCatching { space.stat(at) == null }.getOrElse {
+            space = FileSpaces.of(path)
+            false
+        }
         val gone = HashSet<String>()
-        for (book in library.seenAt().values.map { it.path }) {
+        for (book in library.seenAt().values.map { it.path } + FileClipboard.clips.value.flatMap { it.items }.map { it.path }) {
             if (!Transfer.isWithin(book, path) || gone.any { Transfer.isWithin(book, it) } || !isGone(book)) continue
             // The folder it went with, when that is gone too.
             val top = generateSequence(book) { Transfer.parentOf(it) }.takeWhile { it != path && isGone(it) }.last()

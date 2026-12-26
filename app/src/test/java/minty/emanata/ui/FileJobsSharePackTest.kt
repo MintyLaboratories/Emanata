@@ -339,6 +339,29 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** Deleted before the rest was refused, or the answer lost: what waits to be pasted is what is still there. */
+    @Test
+    fun picksOfImagesDeletedBeforeTheFolderStayedAreLetGo() {
+        val faults = mapOf<String, (String, Boolean) -> Unit>(
+            "refused" to { what, done -> if (what == "remove Shelf/Loose/2.jpg" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) },
+            "answer lost" to { what, done -> if (what == "remove Shelf/Loose/1.jpg" && done) throw RemoteException(RemoteException.Reason.UNREACHABLE) }
+        )
+        for ((fault, step) in faults) {
+            on("Loose.cbz").delete()
+            val folder = folder()
+            FileClipboard.add(FileClipboard.Clip((1..3).map { FileClipboard.Item("$folder/$it.jpg", false) }, move = false))
+            try {
+                fake.step = step
+                assertEquals(fault, listOf("Loose"), (pack(folder) as FileWork.Outcome.Done).summary!!.originalsKept)
+                assertEquals(fault, listOf("2.jpg", "3.jpg"), FileClipboard.clips.value.single().items.map { it.name })
+            } finally {
+                fake.step = { _, _ -> }
+                FileClipboard.clear()
+                Remotes.retry("s1")
+            }
+        }
+    }
+
     @Test
     fun aShareLostWhileDeletingEndsItsTurn() {
         val first = folder("A")

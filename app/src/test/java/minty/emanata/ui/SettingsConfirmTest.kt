@@ -6,6 +6,7 @@ import minty.emanata.data.BookId
 import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
+import android.content.res.Configuration
 import android.os.Looper
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -38,6 +39,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
+import java.util.Locale
 import java.io.File
 
 /** Every Clear / Reset in Settings asks first and acts only when confirmed. */
@@ -301,5 +303,19 @@ class SettingsConfirmTest {
             assertEquals("system", Locales.chosen(context))
             assertEquals(tag, again, controller.get() !== shown)
         }
+    }
+
+    /** The device is in English, the app in Polish: its screens still are when the message shows. */
+    @Test
+    fun resetAllSettingsIsToldInTheLanguageItResetsTo() {
+        Locales.apply(context, "pl")
+        val dialog = tap("pref_reset")
+        val shown = controller.get().resources
+        @Suppress("DEPRECATION") // As the system does for the app's language.
+        shown.updateConfiguration(Configuration(shown.configuration).apply { setLocale(Locale.forLanguageTag("pl")) }, shown.displayMetrics)
+        assertEquals("Zresetowano ustawienia", controller.get().getString(R.string.pref_reset_done))
+        ShadowToast.reset()
+        dialog.press(DialogInterface.BUTTON_POSITIVE)
+        assertEquals("Settings reset", ShadowToast.getTextOfLatestToast())
     }
 }

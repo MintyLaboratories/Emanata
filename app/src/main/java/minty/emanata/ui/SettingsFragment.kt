@@ -507,9 +507,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         val remade = done && applyLook(app, remakeShown = !screen.isActive)
         if (!done) return tell(app, R.string.restore_failed)
-        if (!whole) tell(app, R.string.restore_partly)
+        if (!whole) tellAnew(context ?: app, R.string.restore_partly, Toast.LENGTH_LONG)
         if (!screen.isActive) return
-        if (whole) toast(R.string.restore_done)
+        if (whole) tellAnew(requireContext(), R.string.restore_done)
         if (!remade) activity?.recreate()
     }
 
@@ -808,7 +808,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 prefs.reset()
                 applyNetwork(requireContext(), prefs)
                 val remade = applyLook(requireContext().applicationContext, remakeShown = false)
-                toast(R.string.pref_reset_done)
+                tellAnew(requireContext(), R.string.pref_reset_done)
                 if (!remade) activity?.recreate()
             }
             true
@@ -1389,6 +1389,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
     /** Says [res], also once this screen is closed. */
     private fun tell(app: Context, res: Int) = Toast.makeText(context ?: Locales.localized(app), res, Toast.LENGTH_LONG).show()
+
+    /** Says [res] in the language stored now, in which the screens may still have to be made again ([applyLook]). */
+    private fun tellAnew(context: Context, res: Int, length: Int = Toast.LENGTH_SHORT) =
+        Toast.makeText(context, Locales.speaking(context, Prefs(context).localeTag).getText(res), length).show()
 
     private fun toast(res: Int) {
         val context = context ?: return

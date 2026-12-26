@@ -48,18 +48,25 @@ object Locales {
 
     /** True when putting the app in the language of [tag] ([apply]) changes the locales its texts are looked up in: its own before the device's. */
     fun changes(context: Context, tag: String): Boolean {
-        val device: LocaleList
-        val now: LocaleList
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val manager = context.getSystemService(LocaleManager::class.java)
-            device = manager.systemLocales
-            now = manager.applicationLocales
-        } else {
-            device = context.applicationContext.resources.configuration.locales
-            now = LocaleList.forLanguageTags(AppCompatDelegate.getApplicationLocales().toLanguageTags())
-        }
-        fun over(own: LocaleList) = listOf(own, device).flatMap { l -> List(l.size()) { l[it] } }.distinct()
-        return over(now) != over(localesOf(tag))
+        val device = ofDevice(context)
+        val now = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getSystemService(LocaleManager::class.java).applicationLocales
+        else LocaleList.forLanguageTags(AppCompatDelegate.getApplicationLocales().toLanguageTags())
+        return over(now, device) != over(localesOf(tag), device)
+    }
+
+    /** The app's [own] locales, then the [device]'s. */
+    private fun over(own: LocaleList, device: LocaleList): List<Locale> = listOf(own, device).flatMap { l -> List(l.size()) { l[it] } }.distinct()
+
+    /** The device's locales, whatever the app's. */
+    private fun ofDevice(context: Context): LocaleList =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getSystemService(LocaleManager::class.java).systemLocales
+        else context.applicationContext.resources.configuration.locales
+
+    /** [context] in the language of [tag], also before [apply] has put the app in it. */
+    fun speaking(context: Context, tag: String): Context {
+        val config = Configuration(context.resources.configuration)
+        config.setLocales(LocaleList(*over(localesOf(tag), ofDevice(context)).toTypedArray()))
+        return context.createConfigurationContext(config)
     }
 
     /** The app's own locales in the language of [tag]; none for the device's. */

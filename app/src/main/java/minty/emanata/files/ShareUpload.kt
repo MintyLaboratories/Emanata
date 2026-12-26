@@ -428,14 +428,11 @@ class ShareUpload(
         /**
          * [recover] for every folder at or below [path], about to be moved, renamed or copied:
          * the [journal] tells of its files by where they are now. Asks nothing when it tells of
-         * none there. A share failing at this counts as reachable again: what follows may still work.
+         * none there.
          */
         fun recoverUnder(journal: UploadJournal, path: String) {
-            val id = Remotes.idOf(path) ?: return
             val dirs = journal.entries().map { Transfer.parentOf(it.part) }.filter { Transfer.isWithin(it, path) }.distinct()
-            if (dirs.isEmpty() || Remotes.unreachable(id)) return
-            for (dir in dirs) recover(journal, ShareSpace(id), dir)
-            if (Remotes.unreachable(id)) Remotes.retry(id)
+            for (dir in dirs) recover(journal, FileSpaces.of(path), dir)
         }
 
         /** Forgets what the [journal] tells of the folders at or below [path], just deleted, but for uploads at work. Asks the share nothing. */

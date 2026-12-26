@@ -32,6 +32,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
+import minty.emanata.net.ServerFailure
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.SmbFs
@@ -51,6 +52,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.util.zip.CRC32
 
 /** Books on a share converted: fetched, rebuilt here, and written back or kept on the device, the book there whole whatever happens. */
@@ -791,30 +793,33 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertTrue("$stops", stops > 100)
     }
 
-    /** The same, the share lost for one call at each step of the renaming, which is then asked for again where it failed. */
+    /** The same, one call failing at each step of the renaming, the share lost for it or its server telling so, which is then asked for again where it failed. */
     @Test
-    fun aFolderRenamedAfterAStopAsItsShareIsLostKeepsBookAndData() {
+    fun aFolderRenamedAfterAStopAsACallFailsKeepsBookAndData() {
+        val whys = listOf<Pair<String, () -> IOException>>(
+            "share lost" to { RemoteException(RemoteException.Reason.UNREACHABLE, "lost") },
+            "file lost" to { RemoteException(RemoteException.Reason.UNREACHABLE, "503", oneFile = true) },
+            "failure" to { ServerFailure("500") }
+        )
         var renamed = 0
         var failed = 0
-        var stop = 0
-        while (true) {
+        for ((kind, why) in whys) for (after in listOf(false, true)) {
+            var stop = 0
             var stopped = true
-            for (after in listOf(false, true)) {
+            while (stopped) {
                 var step = 0
-                while (stopped) {
-                    fresh()
-                    BookIds.clear()
-                    on("Deep").mkdirs()
-                    val path = book("Deep/Book.cbz")
-                    val old = on("Deep/Book.cbz").readBytes()
-                    keepAlike(path)
-                    stopped = stoppedAt(stop, done = true) { run(path, inPlace = true) }
-                    if (!stopped) break
-                    val where = "stop $stop, then lost at $step, after $after"
+                while (true) {
+                    val old = stoppedInDeep(stop)
+                    stopped = old != null
+                    if (old == null) break
+                    val where = "stop $stop, then $kind at $step, after $after"
                     fun rename() = runCatching { jobs.rename(SHELF, "Named", jobs.look(listOf(SHELF))) }
                     var first: Result<FileWork.Outcome>? = null
-                    val lost = losing(step++, after) { first = rename() }
-                    if (first!!.isSuccess) renamed++ else failed++
+                    val lost = losing(step++, after, why = why) { first = rename() }
+                    val went = first!!.isSuccess
+                    if (went) renamed++ else failed++
+                    // Putting right what the stop left never stands in the way.
+                    if (!went) assertFalse("$where: $lostCall", "Deep" in lostCall)
                     clock += Remotes.QUIET_MS
                     val named = File(share, "Named/Deep")
                     if (!named.exists()) assertTrue(where, rename().isSuccess)
@@ -826,9 +831,8 @@ internal class FileJobsShareTest : ShareJobsCase() {
                     assertTrue("$where: favorite on the file there", library.isFavorite(BookIds.peek(books[0])))
                     if (!lost) break
                 }
+                stop++
             }
-            if (!stopped) break
-            stop++
         }
         assertTrue("$renamed, $failed", renamed > 0 && failed > 0)
     }
@@ -842,6 +846,33 @@ internal class FileJobsShareTest : ShareJobsCase() {
         val old = on("Deep/Book.cbz").readBytes()
         keepAlike(path)
         return old.takeIf { stoppedAt(stop, done = true) { run(path, inPlace = true) } }
+    }
+
+    /** The share gone for good as what a stop left is put right: tried once more in all. One known to be gone is not asked at all. */
+    @Test
+    fun aShareGoneAsAFolderIsMovedIsTriedOnceMore() {
+        val device = File(tmp.root, "Device").apply { mkdirs() }
+        fun copy() = FileClipboard.Item(SHELF, true).let { jobs.transfer(FileClipboard.Clip(listOf(it), false), device.path, listOf(FileJobs.Plan(it, "Shelf")), Heard()) }
+        var lost = 0
+        var stop = 0
+        while (stoppedInDeep(stop) != null) {
+            var step = 0
+            // Until the copying itself asks for the folder.
+            while (ShareUpload.journalIn(context).entries().isNotEmpty() || jobs.handovers.any()) {
+                var before = 0
+                val why = { RemoteException(RemoteException.Reason.UNREACHABLE, "gone").also { before = fake.tries } }
+                losing(step++, after = false, forGood = true, why = why) { copy() }
+                if ("Deep" !in lostCall) break
+                lost++
+                val where = "stop $stop, gone at $lostCall"
+                assertEquals(where, 1, fake.tries - before)
+                assertTrue(where, copy() is FileWork.Outcome.Failed)
+                assertEquals("$where, then known to be", 1, fake.tries - before)
+                stoppedInDeep(stop)
+            }
+            stop++
+        }
+        assertTrue("$lost", lost > 10)
     }
 
     /** The app stopping at any change of a conversion in place, the book's folder then deleted: nothing of it is remembered. */

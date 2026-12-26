@@ -651,7 +651,7 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 | --- | --- | --- |
 | Emanata Quick | Quick and passable JPEG cleanup with little blur | Texture half cleaned (step 3) |
 | Emanata Quick Manga | Quick and effective manga JPEG cleanup | Emanata Quick, then the level stretch (step 7) |
-| Emanata Quick Smooth | Quick and thorough JPEG cleanup for simple yet heavily artifacted sources | Step 2's output taken everywhere; step 3 left out |
+| Emanata Quick Strong | Quick and thorough JPEG cleanup for simple yet heavily artifacted sources | Step 2's output taken everywhere; step 3 left out |
 
 ### Which pages
 

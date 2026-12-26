@@ -1616,7 +1616,7 @@
     <string name="ai_blurb_descreen_v3">Für gescannte Drucke mit sichtbaren Punktmustern</string>
     <string name="ai_blurb_jpeg_quick">Für JPEG-Seiten: schnelle, brauchbare Bereinigung mit wenig Unschärfe; wird bei anderen Seiten übersprungen</string>
     <string name="ai_blurb_jpeg_quick_manga">Für Manga-Seiten im JPEG-Format: schnelle und wirksame Bereinigung, Weiß bleibt weiß; wird bei anderen Seiten übersprungen</string>
-    <string name="ai_blurb_jpeg_quick_smooth">Für einfache JPEG-Seiten mit starken Artefakten: schnelle und gründliche Bereinigung; wird bei anderen Seiten übersprungen</string>
+    <string name="ai_blurb_jpeg_quick_strong">Für einfache JPEG-Seiten mit starken Artefakten: schnelle und gründliche Bereinigung; wird bei anderen Seiten übersprungen</string>
     <string name="ai_blurb_quick_descreen">Schnelles klassisches Entrastern für gescannte Drucke mit sichtbaren Punktmustern; Zeichnungen außerhalb der Punktflächen bleiben, wie sie sind</string>
     <string name="ai_blurb_pixel_art">Für Pixel-Art, auch wenn sie in Blöcken vergrößert wurde: glatte Umrisse ohne Unschärfe; braucht verlustfreie Seiten, nicht für andere Zeichnungen gedacht</string>
     <string name="ai_blurb_waifu2x_art_auto">Für JPEG-Seiten: entfernt Blöcke und Ringing so stark, wie es die Komprimierung der jeweiligen Seite erfordert; andere Seiten erhalten Stärke 1</string>

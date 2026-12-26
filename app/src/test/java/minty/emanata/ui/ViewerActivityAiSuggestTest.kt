@@ -296,7 +296,7 @@ class ViewerActivityAiSuggestTest {
         quiet("AI off") { }
         prefs.aiEnabled = true
         // The chain it runs cleans up already.
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id)
         quiet("cleaned up") { }
         prefs.setAiModel(AiStep.ARTIFACTS, null)
         assertEquals("said without any of these", asked, said(open(book(dir = tmp.newFolder("plain"))).get()))
@@ -477,7 +477,7 @@ class ViewerActivityAiSuggestTest {
 
     @Test
     fun aDirectionFoundLateLeavesTheChainThatCleansUp() {
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id, ChainKind.OTHER)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id, ChainKind.OTHER)
         openFoundLate { c ->
             assertEquals(ChainKind.MANGA, c.get().aiKindRun())
             assertEquals(askedManga, said(c.get()))
@@ -486,7 +486,7 @@ class ViewerActivityAiSuggestTest {
 
     @Test
     fun aDirectionFoundLateMovesToAChainThatCleansUp() {
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id, ChainKind.MANGA)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id, ChainKind.MANGA)
         openFoundLate(::turnAPage) { c ->
             assertEquals(ChainKind.OTHER, c.get().aiKindRun())
             assertNull(said(c.get()))
@@ -536,7 +536,7 @@ class ViewerActivityAiSuggestTest {
         prefs.aiSuggest = AiSuggest.ASK
         goes("AI off") { prefs.aiEnabled = false }
         prefs.aiEnabled = true
-        goes("cleaned up") { prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id) }
+        goes("cleaned up") { prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_STRONG.id) }
         prefs.setAiModel(AiStep.ARTIFACTS, null)
         goes("another cleanup") { prefs.readingDir = "rtl" }
     }

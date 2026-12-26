@@ -132,7 +132,7 @@ There are two default chains:
 
 Each chain has a model per step, or none. The steps run in this order:
 
-1. Artifact removal (none by default in both chains; choices include [Emanata Quick, Emanata Quick Manga and Emanata Quick Smooth](ai-engine.md#emanata-quick), built in, [waifu2x art](ai-engine.md#waifu2x-art-by-jpeg-quality), its strength by each page's JPEG quality, and [Anime4K Restore and Restore Soft](ai-engine.md#anime4k-restore-alone), sizes S to UL)
+1. Artifact removal (none by default in both chains; choices include [Emanata Quick, Emanata Quick Manga and Emanata Quick Strong](ai-engine.md#emanata-quick), built in, [waifu2x art](ai-engine.md#waifu2x-art-by-jpeg-quality), its strength by each page's JPEG quality, and [Anime4K Restore and Restore Soft](ai-engine.md#anime4k-restore-alone), sizes S to UL)
 2. Descreening (none by default; choices include [Emanata Quick Descreen](ai-engine.md#emanata-quick-descreen), built in, on devices with OpenGL ES 3.1)
 3. Upscaling (waifu2x UpConv7 2× by default in both chains)
 

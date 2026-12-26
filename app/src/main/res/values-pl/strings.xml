@@ -1843,7 +1843,7 @@
     <string name="ai_blurb_descreen_v3">Do skanów druku z widocznym rastrem</string>
     <string name="ai_blurb_jpeg_quick">Do stron JPEG: szybkie, przyzwoite oczyszczanie z niewielkim rozmyciem; inne strony są pomijane</string>
     <string name="ai_blurb_jpeg_quick_manga">Do stron JPEG mangi: szybkie, skuteczne oczyszczanie z zachowaniem bieli; inne strony są pomijane</string>
-    <string name="ai_blurb_jpeg_quick_smooth">Do stron JPEG o prostych rysunkach, ale z silnymi artefaktami: szybkie, dokładne oczyszczanie; inne strony są pomijane</string>
+    <string name="ai_blurb_jpeg_quick_strong">Do stron JPEG o prostych rysunkach, ale z silnymi artefaktami: szybkie, dokładne oczyszczanie; inne strony są pomijane</string>
     <string name="ai_blurb_quick_descreen">Szybkie, klasyczne usuwanie rastra ze skanów druku; rysunki poza rastrem pozostają bez zmian</string>
     <string name="ai_blurb_pixel_art">Do pixel artu, także powiększonego w blokach: gładkie kontury bez rozmycia; wymaga stron bezstratnych i nie nadaje się do innych rysunków</string>
     <string name="ai_blurb_waifu2x_art_auto">Do stron JPEG: usuwa bloki i halo z siłą dobraną do kompresji każdej strony; dla innych stron siła wynosi 1</string>

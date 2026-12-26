@@ -1502,7 +1502,7 @@
     <string name="ai_blurb_descreen_v3">适合有明显网点的印刷扫描件</string>
     <string name="ai_blurb_jpeg_quick">适合 JPEG 页面：清理快速，效果尚可，几乎不会变模糊；跳过其他页面</string>
     <string name="ai_blurb_jpeg_quick_manga">适合日漫 JPEG 页面：清理快速有效，白色部分保持纯白；跳过其他页面</string>
-    <string name="ai_blurb_jpeg_quick_smooth">适合画面简单但伪影严重的 JPEG 页面：清理快速彻底；跳过其他页面</string>
+    <string name="ai_blurb_jpeg_quick_strong">适合画面简单但伪影严重的 JPEG 页面：清理快速彻底；跳过其他页面</string>
     <string name="ai_blurb_quick_descreen">快速的传统去网纹算法，适合有明显网点的印刷扫描件；网点以外的画面保持原样</string>
     <string name="ai_blurb_pixel_art">适合像素画，包括按色块放大过的像素画：轮廓平滑而不模糊；需要无损页面，不适合其他画面</string>
     <string name="ai_blurb_waifu2x_art_auto">适合 JPEG 页面：按每页的压缩程度，以相应强度去除块状伪影和振铃；其他页面使用强度 1</string>

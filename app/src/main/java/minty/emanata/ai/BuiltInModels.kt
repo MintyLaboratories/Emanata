@@ -42,7 +42,7 @@ object BuiltInModels {
     val QUICK_MANGA = BuiltInModel("quick-jpeg-manga", "Emanata Quick Manga", AiStep.ARTIFACTS, pageMs = 400, version = 2, blurb = ModelBlurb.JPEG_QUICK_MANGA, variant = DeJpeg.Variant.MANGA)
 
     /** Smooths everything: for simple, heavily artifacted art. */
-    val QUICK_SMOOTH = BuiltInModel("quick-jpeg-smooth", "Emanata Quick Smooth", AiStep.ARTIFACTS, pageMs = 400, version = 2, blurb = ModelBlurb.JPEG_QUICK_SMOOTH, variant = DeJpeg.Variant.SMOOTH)
+    val QUICK_STRONG = BuiltInModel("quick-jpeg-smooth", "Emanata Quick Strong", AiStep.ARTIFACTS, pageMs = 400, version = 2, blurb = ModelBlurb.JPEG_QUICK_STRONG, variant = DeJpeg.Variant.SMOOTH)
 
     /**
      * The classical descreen ([QuickDescreen]), GPU passes after a screen search on the CPU, at
@@ -56,7 +56,7 @@ object BuiltInModels {
     /** xBRZ to four times the page's size; [XBRZ_2X] where that passes the output cap. */
     val XBRZ_4X = BuiltInModel("xbrz-4x", "xBRZ 4×", AiStep.UPSCALE, pageMs = 1_000, version = 1, blurb = ModelBlurb.PIXEL_ART, scale = 4)
 
-    val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_SMOOTH, QUICK_DESCREEN, XBRZ_2X, XBRZ_4X)
+    val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_STRONG, QUICK_DESCREEN, XBRZ_2X, XBRZ_4X)
 
     fun byId(id: String?): BuiltInModel? = all.firstOrNull { it.id == id }
 

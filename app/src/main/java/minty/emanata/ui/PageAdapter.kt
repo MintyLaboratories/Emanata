@@ -111,7 +111,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * With an [enhancer], pages of a book with an AI chain go through it ([AiQueue]) once their
  * plain page shows: those of the item being read ([reading]), then, once the pages read ahead
- * have decoded, the next item's, one at a time; each processed page takes the plain one's
+ * have decoded, the next item's, one at a time, those kept on disk read back beside the
+ * models ([readsKept]); each processed page takes the plain one's
  * place in the cache and in its image, at the same size, so it swaps in without a jump
  * ([ZoomImageView.swapBitmap]), and its zooms draw from the model's full-size output
  * ([DetailStore.offer]), made again for a zoom once let go of ([wantDetail]). Turning pages
@@ -1907,6 +1908,7 @@ class PageAdapter(
                     made -= key
                     skips -= key
                     ai?.forget(key)
+                    keptAi?.forget(key)
                 }
                 if (error == null && entry.waiters > 0) shownOnce = true
                 if (preloadWaits && !released && pending.values.none { it.waiters > 0 && it.deferred.isActive } && !firstMeasuring()) {
@@ -2061,6 +2063,23 @@ class PageAdapter(
         if (aiPaused) it.pause()
     }
 
+    /** Reads pages kept on disk back, apart from [ai]: they wait for no model opening and no other page's tiles. Made with the first such page. */
+    private var keptAi: AiQueue<PageKey>? = null
+
+    private fun keptOf(e: PageEnhancer): AiQueue<PageKey> = keptAi ?: AiQueue<PageKey>(scope, e.keptWorker, { key, canceled, _ ->
+        aiPages[key]?.let { e.readKept(it.source, it.index, key.target, it.width, it.height, it.detailBytes, canceled) }
+            ?: AiOutcome.Skipped(Fallback.UNNEEDED)
+    }, ::enhanced, skipped = { _, _ ->
+        // Not kept after all, or it does not read: the models make it.
+        wantAi()
+    }).also {
+        keptAi = it
+        if (aiPaused) it.pause()
+    }
+
+    /** Counts [wantAi]'s calls: one made within another has the last word. */
+    private var aiAsks = 0
+
     /** A page whose output is being made: its processed detail will take about [bytes]. */
     private class Making(val key: PageKey, val bytes: Long)
 
@@ -2102,6 +2121,7 @@ class PageAdapter(
         aiPaused = true
         sample?.excluded = true
         ai?.pause()
+        keptAi?.pause()
         if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "paused")
     }
 
@@ -2109,6 +2129,7 @@ class PageAdapter(
     fun resumeAi() {
         aiPaused = false
         ai?.resume()
+        keptAi?.resume()
         if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "resumed")
     }
 
@@ -2244,6 +2265,7 @@ class PageAdapter(
         details.dropMade()
         madeFrom.clear()
         ai?.reset()
+        keptAi?.reset()
         notifyItemRangeChanged(0, itemCount, RESIZE)
         // Pages cached plain go through the new chain at once; those that were processed once decoded again.
         wantAi()
@@ -2273,6 +2295,7 @@ class PageAdapter(
         val dropped = processed.filter(::picked)
         // Asked while the processed bitmaps are still cached, as their pages were judged by their size.
         ai?.again(::picked)
+        keptAi?.again(::picked)
         skips.keys.removeAll(::picked)
         dropped.forEach(::forgetBitmap)
         processed -= dropped.toSet()
@@ -2305,11 +2328,13 @@ class PageAdapter(
      * is worked on until the item read has stayed up a while ([AiHold]) but pages kept on disk of
      * it and the next item, and the page under way while the reader has not passed it.
      * Otherwise the item read's pages wait while the next screen decodes ([aiRead]), and pages
-     * past it while the pages read ahead decode ([aiAhead]).
+     * past it while the pages read ahead decode ([aiAhead]). Of the pages asked for, those kept
+     * on disk go to [keptAi] ([readsKept]), the others to the models' queue.
      */
     private fun wantAi() {
         val e = enhancer ?: return
         if (released || readingAt < 0) return
+        val asks = ++aiAsks
         mainHandler.removeCallbacks(rethinkAi)
         val read = aiCandidates(e, readingAt)
         val keys = ArrayList<PageKey>()
@@ -2360,7 +2385,14 @@ class PageAdapter(
         // The processed details of pages now far from the item read are let go of.
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }
-        if (keys.isNotEmpty() || ai != null) queueOf(e).want(keys)
+        val back = keys.filter { readsKept(e, it) }
+        // Until the item read's kept pages show, or turn out not to read, the models start on none past it.
+        val readBack = back.any { it in read.orEmpty() }
+        val make = keys.filter { it !in back && (!readBack || it in read.orEmpty() || it == ai?.current) }
+        if (back.isNotEmpty() || keptAi != null) keptOf(e).want(back)
+        // A page read back within want has asked again, for what is left now.
+        if (asks != aiAsks) return
+        if (make.isNotEmpty() || ai != null) queueOf(e).want(make)
         if (BuildConfig.TRACES) traceAhead(e, keys)
     }
 
@@ -2380,6 +2412,7 @@ class PageAdapter(
             val state = when {
                 key == null -> "unkeyed"
                 key in processed -> "processed"
+                key == keptAi?.current -> "reading back"
                 key in cached -> "cached"
                 pending[key] != null -> "decoding"
                 else -> "absent"
@@ -2409,21 +2442,29 @@ class PageAdapter(
 
     /**
      * True when [key]'s page, noted in [aiPages], is kept on disk and may be read back now: not
-     * while a decode of it has ended but is not handled yet, as handling it has the page read back again.
+     * while a decode of it has ended but is not handled yet, as handling it has the page read back
+     * again, nor once it was tried in vain.
      */
     private fun readsBack(e: PageEnhancer, key: PageKey): Boolean =
-        key !in pending && aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
+        key !in pending && keptAi?.tried(key) != true && aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
+
+    /**
+     * True when [key]'s page goes to [keptAi] rather than to the models: it reads back
+     * ([readsBack]), or is being read; not one models work on by now, nor one they make again for a zoom.
+     */
+    private fun readsKept(e: PageEnhancer, key: PageKey): Boolean =
+        key !in remakes && key != ai?.modeled && (key == keptAi?.current || readsBack(e, key))
 
     /**
      * The pages of [items], past the item read, to process: none with [wait] or while a page read
-     * ahead of it decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page
-     * under way goes on. None either while a decode of theirs has ended but is not handled yet, as
+     * ahead of it decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the pages
+     * under way go on. None either while a decode of theirs has ended but is not handled yet, as
      * in [aiRead]: handling it has the page processed again.
      */
     private fun aiAhead(e: PageEnhancer, items: IntRange, wait: Boolean = false): List<PageKey> {
         val keys = items.flatMap { aiCandidates(e, it).orEmpty() }
         if (!wait && keys.none { it in pending } && !decodingAhead(readingAt)) return keys
-        return listOfNotNull(ai?.current?.takeIf { it in keys })
+        return keys.filter { it == ai?.current || it == keptAi?.current }
     }
 
     /** The source of the item read. */
@@ -2574,6 +2615,7 @@ class PageAdapter(
         AiTurns.shared.unwatch(moving)
         mainHandler.removeCallbacks(rethinkAi)
         ai?.release()
+        keptAi?.release()
         sample = null
         aiPages.clear()
         madeFrom.clear()

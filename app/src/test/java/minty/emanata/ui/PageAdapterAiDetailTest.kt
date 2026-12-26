@@ -129,16 +129,17 @@ class PageAdapterAiDetailTest {
         ): AiOutcome {
             asked += Ask(index, remake, detailBytes)
             if (later) return AiOutcome.Later
-            val readBack = index in kept && !remake
-            if (!readBack) {
-                models()
-                making(minOf(width.toLong() * times * height * times * 4, detailBytes))
-                heldAsMade[index] = pagesHeld()
-                slow[index]?.let { gate -> while (!gate.await(5, TimeUnit.MILLISECONDS)) if (canceled()) return AiOutcome.Later }
-            }
-            val output = if (detailBytes > 0 && !readBack) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
-            return AiOutcome.Done(filled(width, height, color), stored = readBack, detail = output?.let(::ProcessedDetail))
+            models()
+            making(minOf(width.toLong() * times * height * times * 4, detailBytes))
+            heldAsMade[index] = pagesHeld()
+            slow[index]?.let { gate -> while (!gate.await(5, TimeUnit.MILLISECONDS)) if (canceled()) return AiOutcome.Later }
+            val output = if (detailBytes > 0) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
+            return AiOutcome.Done(filled(width, height, color), detail = output?.let(::ProcessedDetail))
         }
+
+        override fun readKept(
+            source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long, canceled: () -> Boolean
+        ): AiOutcome.Done = AiOutcome.Done(filled(width, height, color), stored = true)
     }
 
     private val context get() = ApplicationProvider.getApplicationContext<Application>()

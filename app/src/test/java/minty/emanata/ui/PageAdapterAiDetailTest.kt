@@ -660,10 +660,44 @@ class PageAdapterAiDetailTest {
         idleUntil("the plain page's tile", step = { pass(50) }) { image.detailShown != null }
         enhancer.later = false
         adapter.aiWake()
-        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
-        pass(200)
-        assertEquals("the plain tile gone", null, image.detailShown)
+        // Panned without a rest: the view never settles.
+        var panned = 0f
+        fun pan() {
+            panned = 30f - panned
+            image.zoomTo(3f + panned / 100f, 300f, 450f)
+        }
+        idleUntil("page 0 shown processed", step = ::pan) { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        assertEquals("the plain tile went with the plain page", null, image.detailShown)
+        repeat(20) {
+            pan()
+            pass(50)
+            assertEquals("no tile while panned", null, image.detailShown)
+        }
+        pass(1_000)
+        assertEquals("nor at rest", null, image.detailShown)
         assertTrue(image.isZoomed)
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsPrintedSizeWhileZoomedTakesThePlainTilesPlace() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply {
+            small += 0
+            printed += 0
+            later = true
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        val image = image(rv, 0)!!
+        image.zoomTo(1.5f, 300f, 450f)
+        idleUntil("the plain page's tile", step = { pass(50) }) { image.detailShown != null }
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        assertEquals("the plain tile went with the plain page", null, image.detailShown)
+        idleUntil("a tile of its own output", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, processed) } == true }
         adapter.release()
     }
 

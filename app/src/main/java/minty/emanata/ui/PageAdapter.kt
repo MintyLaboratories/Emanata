@@ -1347,8 +1347,11 @@ class PageAdapter(
      * page's detail never shows over it, as it has the dots the model took away; so it stays
      * where the page is not made whole (refused, or failed).
      */
-    private fun enlargesPage(key: PageKey): Boolean {
-        if (key !in processed || details.made(detailKey(key))) return false
+    private fun enlargesPage(key: PageKey): Boolean = !details.made(detailKey(key)) && madeReduced(key)
+
+    /** True when [key]'s page shows as a model made it at its reading size ([PageEnhancer.readsReduced]). */
+    private fun madeReduced(key: PageKey): Boolean {
+        if (key !in processed) return false
         val e = enhancer ?: return false
         val page = aiPageOf(key) ?: return false
         return e.readsReduced(page.source, page.index, key.target, page.width, page.height)
@@ -1764,7 +1767,8 @@ class PageAdapter(
 
     /**
      * Shows [bitmap], made for [key]: in place of the same page at another size, where
-     * and as large as that one shows; otherwise fitted.
+     * and as large as that one shows; otherwise fitted. A page a model made at its reading size
+     * takes the plain page's zoom tile away with it: that has the dots the model took away.
      */
     private fun showBitmap(holder: PageHolder, slot: Int, key: PageKey, bitmap: Bitmap) {
         val image = holder.images[slot]
@@ -1772,11 +1776,12 @@ class PageAdapter(
         val fit = fitOf(key.page)
         when {
             holder.shown[slot] != key.code -> applyBitmap(holder, slot, key, bitmap, exact = true)
+        val plainBefore = image.sharpensPage
             (image.drawable as? BitmapDrawable)?.bitmap === bitmap -> takeFit(image, fit)
             else -> {
                 // A cached bitmap can arrive at once, before the stand-in took the new fit.
                 takeFit(image, fit)
-                image.swapBitmap(bitmap, slotDetail(holder, key, bitmap))
+                image.swapBitmap(bitmap, slotDetail(holder, key, bitmap), keepTile = !(plainBefore && madeReduced(key)))
             }
         }
         places.remove(key.part)

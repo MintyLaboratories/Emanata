@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.os.Environment
+import minty.emanata.compact.Handovers
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.Png
@@ -873,6 +874,19 @@ internal class FileJobsShareTest : ShareJobsCase() {
             stop++
         }
         assertTrue("$lost", lost > 10)
+    }
+
+    /** What a job is placing now is left to it. */
+    @Test
+    fun aFolderRenamedLeavesWhatIsBeingPlacedInItAlone() {
+        on("Deep").mkdirs()
+        val path = book("Deep/Book.cbz")
+        val id = idOf(path)
+        val entry = jobs.handovers.add(Handovers.Entry(id, BookId.parse("0".repeat(id.hex.length))!!, path, "$SHELF/Deep/New.cbz", false, intArrayOf(0, 1, 2), 3))
+        assertTrue(jobs.rename(SHELF, "Named", jobs.look(listOf(SHELF))) is FileWork.Outcome.Done)
+        assertTrue(jobs.handovers.any())
+        assertTrue(jobs.handovers.busy(entry))
+        jobs.handovers.remove(entry)
     }
 
     /** The app stopping at any change of a conversion in place, the book's folder then deleted: nothing of it is remembered. */

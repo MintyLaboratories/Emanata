@@ -353,6 +353,9 @@ class ShareUploadTest {
         File(share, "Quiet").mkdirs()
         for (dir in listOf("/net/s1/Gone", "/net/s1/Quiet")) upload().stage(local, dir, "New.cbz")
         val (gone, quiet) = journal.entries().sortedBy { it.part }
+        // Another share, without such a folder.
+        val second = FakeRemoteFs(tmp.newFolder())
+        Remotes.serve(listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2", "Share B"))) { if (it.id == "s2") second else fake }
         val other = quiet.copy(id = "other", part = "/net/s2/Gone/~New.cbz").also(journal::put)
         ShareUpload.stopped()
         File(share, "Gone").deleteRecursively()
@@ -369,6 +372,7 @@ class ShareUploadTest {
         assertFalse(recover())
         assertEquals(setOf(quiet.id, other.id), journal.entries().map { it.id }.toSet())
         assertFalse(gone.id in journal.entries().map { it.id })
+        assertEquals("another share is not asked", 0, second.tries)
         // What is there still waits for its own folder, and is asked about once.
         val asked = ArrayList<String>()
         fake.step = { what, _ -> asked += what }

@@ -1447,7 +1447,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (prefix != null && kind == null) {
                 val found = withContext(AppDispatchers.io) {
                     val time = dir.lastModified()
-                    // On a share it and its subfolders were listed just now ([refreshSubfolders]).
+                    // On a share by the listings its subfolders' counts go by ([refreshSubfolders]).
                     FavoriteClassifier.classify(dir, isRoot = atRoot, listed = 2).also { folderKinds.put(dir.absolutePath, time to it) }
                 }
                 if (found == FavoriteKind.SET) {

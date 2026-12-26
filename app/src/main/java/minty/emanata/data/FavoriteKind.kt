@@ -53,7 +53,7 @@ object FavoriteClassifier {
     /** How far below a child folder comics are looked for. */
     const val MAX_DEPTH = 4
 
-    /** The kind of [file]; a share's folder just browsed was [listed] with what it holds, that many levels down. */
+    /** The kind of [file]; a share's folder goes by its last listings [listed] levels down, where there are any. */
     fun classify(file: File, isRoot: Boolean, listed: Int = 0): FavoriteKind =
         if (file.isDirectory) classifyFolder(FileFolder(file, listed), isRoot) else FavoriteKind.COMIC
 

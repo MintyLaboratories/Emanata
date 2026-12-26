@@ -79,7 +79,7 @@
             android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
 
-        <LinearLayout
+        <minty.emanata.ui.SideRow
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_2"
@@ -100,9 +100,9 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/embed_review" />
-        </LinearLayout>
+        </minty.emanata.ui.SideRow>
 
-        <TextView
+        <minty.emanata.ui.WholeWordsText
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/embed_metadata_hint"

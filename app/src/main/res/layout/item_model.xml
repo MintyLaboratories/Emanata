@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A model: name, what it does, scale, its download state, and an action; tapped, its size, license and source. -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A model: name, what it does, scale, its download state, and an action beside or under them; tapped, its size, license and source. -->
+<minty.emanata.ui.SideRow xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -88,4 +88,4 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="@dimen/space_2"
         tools:text="Download" />
-</LinearLayout>
+</minty.emanata.ui.SideRow>

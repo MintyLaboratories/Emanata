@@ -102,13 +102,20 @@ class BookAdapter(
             notifyDataSetChanged()
         }
 
-    /** Grid cell width, 0 until the list is measured; a change rebinds the grid, whose covers follow the new view size. */
+    /** Grid cell width, 0 until the list is measured. */
     var cellWidth: Int = 0
-        set(value) {
-            if (field == value) return
-            field = value
-            if (grid) notifyDataSetChanged()
-        }
+        private set
+
+    /** By how many px grid rows are higher, a gap above each, or below 0 less high, with smaller covers ([GridSizing.clearing]). */
+    private var clearing = 0
+
+    /** Sets the grid's cells; a change rebinds the grid, whose covers follow the new view size. */
+    fun setCells(width: Int, clearing: Int) {
+        if (width == cellWidth && clearing == this.clearing) return
+        cellWidth = width
+        this.clearing = clearing
+        if (grid) notifyDataSetChanged()
+    }
 
     /** [BookEntry] and [SectionRow] rows, after the header. */
     private val items = ArrayList<Any>()
@@ -590,7 +597,8 @@ class BookAdapter(
 
     /**
      * Loads the cover of the entry [holder] shows at the cover view's size, so it is
-     * drawn 1:1. Runs after each bind and again whenever the view changes size; a
+     * drawn 1:1; in a box made [CoverBox.shorter], at its full size, drawn smaller, so one
+     * cover serves however short rows get. Runs after each bind and again whenever the view changes size; a
      * size already requested, or a view not laid out yet, asks for nothing. A cover
      * drawn meanwhile stays until the new one replaces it. One in memory shows at once,
      * one on disk without waiting for covers being made ([gate]).
@@ -607,9 +615,10 @@ class BookAdapter(
         if (redrawAll || holder.bindingAdapterPosition == RecyclerView.NO_POSITION) return
         val item = holder.entry ?: return
         val id = holder.wanted ?: return
-        val w = holder.thumb.width
-        val h = holder.thumb.height
-        if (!prefs.thumbnails || w <= 0 || h <= 0) return
+        if (!prefs.thumbnails || holder.thumb.width <= 0 || holder.thumb.height <= 0) return
+        val shrunk = holder.box.shorter > 0
+        val w = if (shrunk) holder.box.fullWidth else holder.thumb.width
+        val h = if (shrunk) holder.box.fullHeight else holder.thumb.height
         val size = (w.toLong() shl 32) or h.toLong()
         if (holder.requested == size) return
         holder.requested = size
@@ -749,12 +758,40 @@ class BookAdapter(
     /** A grid cell: the cover in the thumbnail shape, as wide as the cell lets it be, with its text below. */
     private fun sizeCell(holder: BookHolder) {
         holder.box.ratio = options.shape.ratio
+        holder.box.shorter = -clearing.coerceAtMost(0)
+        holder.thumb.scaleType = if (clearing < 0) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.CENTER
         val card = holder.itemView
         val params = card.layoutParams as? ViewGroup.MarginLayoutParams ?: return
         // Neighbors' halves add up to the spacing; the list's edges get a half.
         val half = halfSpacing(card.resources)
-        params.setMargins(half, half, half, half)
+        params.setMargins(half, half + clearing.coerceAtLeast(0), half, half)
         card.layoutParams = params
+    }
+
+    /** A grid cell for [naturalCell] to measure. */
+    private var cellProbe: View? = null
+
+    /** What a grid cell takes without any [clearing]: its [height] with its margins, and how far above its end its texts start ([high]) and end ([low]). */
+    class NaturalCell(val height: Int, val high: Int, val low: Int)
+
+    /** A cell [width] px wide in [parent], with the lines every cell keeps for its title and details. */
+    fun naturalCell(parent: ViewGroup, width: Int): NaturalCell {
+        val probe = cellProbe ?: LayoutInflater.from(parent.context).inflate(R.layout.item_book_grid, parent, false).also { cellProbe = it }
+        val dense = options.detail == DetailDisplay.DENSE
+        val title = probe.findViewById<TitleView>(R.id.title).apply {
+            mode = TitleMotion.effective(options.title, ValueAnimator.areAnimatorsEnabled())
+            reserve = true
+            detail = if (dense) "" else null
+            visibility = if (mode == TitleDisplay.HIDDEN && !dense) View.GONE else View.VISIBLE
+        }
+        val subtitle = probe.findViewById<TextView>(R.id.subtitle).apply { visibility = if (options.detail == DetailDisplay.COMFORTABLE) View.VISIBLE else View.GONE }
+        probe.findViewById<CoverBox>(R.id.box).ratio = options.shape.ratio
+        val half = halfSpacing(parent.resources)
+        val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        probe.measure(View.MeasureSpec.makeMeasureSpec((width - 2 * half).coerceAtLeast(0), View.MeasureSpec.EXACTLY), free)
+        val texts = listOf(title, subtitle).filter { it.visibility != View.GONE }.sumOf { it.measuredHeight }
+        val low = half + (title.parent as View).paddingBottom
+        return NaturalCell(probe.measuredHeight + 2 * half, low + texts, low)
     }
 
     /** Half the space between grid cells, in pixels. */

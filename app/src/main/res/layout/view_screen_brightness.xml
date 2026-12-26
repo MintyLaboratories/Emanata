@@ -7,7 +7,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <LinearLayout
+    <minty.emanata.ui.SideRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -30,7 +30,7 @@
             android:layout_marginStart="@dimen/space_3"
             android:minHeight="48dp"
             android:text="@string/screen_brightness_auto" />
-    </LinearLayout>
+    </minty.emanata.ui.SideRow>
 
     <minty.emanata.ui.SidewaysSlider
         android:id="@+id/screen_brightness"

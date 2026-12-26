@@ -6,7 +6,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <LinearLayout
+    <minty.emanata.ui.SideRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -26,7 +26,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/adjust_reset" />
-    </LinearLayout>
+    </minty.emanata.ui.SideRow>
 
     <TextView
         android:id="@+id/adjust_brightness_value"

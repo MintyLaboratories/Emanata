@@ -9,6 +9,9 @@ import android.content.res.Resources
 internal object Compact {
     const val LIMIT_DP = 600
 
+    /** The text scale over which two texts beside each other are too wide for a phone. */
+    const val LARGE_TEXT = 1.3f
+
     fun of(res: Resources): Boolean = res.configuration.smallestScreenWidthDp < LIMIT_DP
 
     /** How much larger than normal text shows; never less than 1. */

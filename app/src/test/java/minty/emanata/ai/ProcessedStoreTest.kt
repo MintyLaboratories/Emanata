@@ -17,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.Executor
 import kotlin.random.Random
 
@@ -91,6 +93,17 @@ class ProcessedStoreTest {
         store.put(key(), page(40, 60))
         assertNull(store.get(key(), 40, 61))
         assertFalse(store.has(key()))
+    }
+
+    @Test
+    fun aReadThatIsCanceledKeepsThePage() {
+        val stopped = object : PageCodec by PngPageCodec {
+            override fun decode(bytes: ByteArray, width: Int, height: Int, urgent: Boolean): Bitmap? = throw CancellationException("stopped")
+        }
+        val p = page(40, 60)
+        ProcessedStore(tmp.root, PngPageCodec, now).put(key(), p)
+        assertThrows(CancellationException::class.java) { ProcessedStore(tmp.root, stopped, now).get(key(), 40, 60) }
+        assertArrayEquals(pixels(p), pixels(ProcessedStore(tmp.root, PngPageCodec, now).get(key(), 40, 60)!!))
     }
 
     @Test

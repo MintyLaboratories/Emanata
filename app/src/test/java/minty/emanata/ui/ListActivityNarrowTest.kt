@@ -3,11 +3,16 @@ package minty.emanata.ui
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Insets
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
 import android.os.Environment
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.view.menu.MenuItemImpl
@@ -17,26 +22,35 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.chip.Chip
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookId
+import minty.emanata.data.CoverShape
 import minty.emanata.data.DetailDisplay
+import minty.emanata.data.EntryType
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
 import minty.emanata.data.LibraryFilter
 import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.data.TabView
+import minty.emanata.data.TitleDisplay
 import minty.emanata.data.ToolbarButton
 import minty.emanata.data.ToolbarButtons
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.toggleFavorite
 import minty.emanata.theme.UiFont
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,9 +62,10 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 
-/** The library on phones: everything shows whole, its end clear of the floating button; a tablet keeps its layout. */
+/** The library on phones: everything shows whole, clear of the floating button; a tablet keeps its layout. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -288,6 +303,171 @@ class ListActivityNarrowTest {
     }
 
     private fun ListActivity.button() = findViewById<View>(R.id.fab).onScreen()
+
+    /** The names and details shown now that the floating button covers. */
+    private fun ListActivity.covered(): List<String> = cells().filter { cell ->
+        listOf(cell.title, cell.subtitle).any { it.visibility != View.GONE && Rect.intersects(it.onScreen(), button()) }
+    }.map { it.entry!!.name }
+
+    /** The thumbnails' heights and the gaps above their cells. */
+    private fun ListActivity.rows(): Set<Pair<Int, Int>> = cells().map { it.box.height to (it.itemView.layoutParams as ViewGroup.MarginLayoutParams).topMargin }.toSet()
+
+    private fun coversNothing(screens: List<String>, scales: List<Float>, tab: String = Prefs.TAB_BROWSE) {
+        prefs.setGrid(tab, true)
+        for (screen in screens) for (scale in scales) for (shape in CoverShape.entries) {
+            prefs.coverShape = shape
+            val controller = screen(screen, scale)
+            val activity = controller.get()
+            assertTrue("$screen at $scale, $shape: cells", activity.cells().isNotEmpty())
+            assertEquals("$screen at $scale, $shape", emptyList<String>(), activity.covered())
+            for (cell in activity.cells()) {
+                assertEquals("$screen at $scale, $shape: the shape kept", cell.box.width / shape.ratio, cell.box.height.toFloat(), 2f)
+                assertEquals("$screen at $scale, $shape: centered", cell.itemView.onScreen().centerX().toFloat(), cell.box.onScreen().centerX().toFloat(), 1f)
+            }
+            controller.close()
+        }
+    }
+
+    /** Moving titles, one line like the still ones, never let the screen come to rest. */
+    @Test
+    fun norWithAnyTitlesAndDetails() {
+        for (detail in DetailDisplay.entries) for (title in TitleDisplay.entries.filterNot { it.animated }) {
+            prefs.setDetail(Prefs.TAB_BROWSE, detail)
+            prefs.titleDisplay = title
+            coversNothing(listOf(phones[0]), listOf(1f))
+        }
+    }
+
+    @Test
+    fun norOnceTheFilterChipOrTheButtonComesOrGoes() {
+        var chipMoved = 0
+        var buttonMoved = 0
+        for (phone in listOf(phones[0], "w360dp-h740dp-port-xhdpi")) for (shape in CoverShape.entries) {
+            prefs.coverShape = shape
+            prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter(types = setOf(EntryType.ARCHIVE)))
+            val controller = screen(phone)
+            val activity = controller.get()
+            fun check(state: String): Set<Pair<Int, Int>> {
+                activity.settle()
+                assertEquals("$phone, $shape, $state", emptyList<String>(), activity.covered())
+                return activity.rows()
+            }
+            val filtered = check("filtered")
+            activity.findViewById<Chip>(R.id.filter_chip).performCloseIconClick()
+            val all = check("the filter cleared")
+            assertFalse(activity.findViewById<View>(R.id.filter_chip).isShown)
+            if (all != filtered) chipMoved++
+            prefs.listQuickFab = false
+            activity.settle()
+            assertFalse(activity.findViewById<View>(R.id.fab).isShown)
+            val alone = activity.rows()
+            prefs.listQuickFab = true
+            val back = check("the button back")
+            assertEquals("$phone, $shape", all, back)
+            if (alone != all) buttonMoved++
+            controller.close()
+        }
+        assertTrue("rows follow the chip", chipMoved > 0)
+        assertTrue("rows follow the button", buttonMoved > 0)
+    }
+
+    /** The keyboard shrinks the list and lifts the button. */
+    @Test
+    fun rowsKeepTheirHeightWhileTheKeyboardShows() {
+        fun rowsAsTheListShrinks(keyboard: Boolean): List<Set<Pair<Int, Int>>> {
+            val controller = screen(phones[0])
+            val activity = controller.get()
+            val content = activity.findViewById<View>(android.R.id.content)
+            val rows = mutableListOf(activity.rows())
+            for (shorter in listOf(500, 540, 580)) {
+                if (keyboard) {
+                    @Suppress("DEPRECATION")
+                    val insets = WindowInsets.Builder().setSystemWindowInsets(Insets.of(0, 0, 0, shorter)).build()
+                    ReflectionHelpers.setField(content.rootView.parent, "mLastWindowInsets", insets)
+                }
+                content.layoutParams = content.layoutParams.apply { height = activity.window.decorView.height - shorter }
+                activity.settle()
+                rows += activity.rows()
+            }
+            controller.close()
+            return rows
+        }
+        assertTrue("another list height, other rows", rowsAsTheListShrinks(keyboard = false).distinct().size > 1)
+        assertEquals("the keyboard", 1, rowsAsTheListShrinks(keyboard = true).distinct().size)
+    }
+
+    /** A thumbnail made smaller to clear the button shows the cover made for its full size, whole. */
+    @Test
+    fun aSmallerThumbnailUsesTheSameCover() {
+        val page = TestImages.png(40, 60)
+        Fixtures.zip(File(dir, "Annual2013.cbz"), "1.png" to page)
+        fun cover(shrunk: Boolean): Bitmap {
+            val controller = screen(phones[0])
+            val activity = controller.get()
+            fun cell() = activity.cells().first { it.entry!!.name.startsWith("Annual2013") }
+            idleUntil("the cover drawn") { cell().drawn != null }
+            shadowOf(Looper.getMainLooper()).idle()
+            val cell = cell()
+            val cover = (cell.thumb.drawable as BitmapDrawable).bitmap
+            assertEquals("shrunk", shrunk, cell.box.width < cell.box.fullWidth)
+            assertEquals(cell.box.fullWidth to cell.box.fullHeight, cover.width to cover.height)
+            val drawn = RectF(0f, 0f, cover.width.toFloat(), cover.height.toFloat()).also { cell.thumb.imageMatrix.mapRect(it) }
+            assertEquals("$drawn", cell.thumb.width.toFloat(), drawn.width(), 2f)
+            assertEquals("$drawn", cell.thumb.height.toFloat(), drawn.height(), 2f)
+            controller.close()
+            return cover
+        }
+        prefs.listQuickFab = false
+        val full = cover(shrunk = false)
+        prefs.listQuickFab = true
+        val folder = File(dir.parentFile, "Read last").apply { mkdirs() }
+        val book = Fixtures.zip(File(folder, "Harbor 1.cbz"), "1.png" to page)
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 0, 1, 1L, BookId(0xa)))
+        assertSame("not made again", full, cover(shrunk = true))
+    }
+
+    @Test
+    fun theFloatingButtonCoversNoLabelOfAPhonesGridAtRest() = coversNothing(phones + "w360dp-h740dp-port-xhdpi" + "w384dp-h832dp-port-xhdpi", listOf(1f, 1.3f, 2f))
+
+    @Test
+    fun norOnItsSide() = coversNothing(listOf(land, "w780dp-h360dp-land-xhdpi", "w832dp-h384dp-land-xhdpi"), listOf(1f))
+
+    /** Under the Recent row, which moves every row down. */
+    @Test
+    fun norUnderTheRecentRow() {
+        val folder = File(dir.parentFile, "Read last").apply { mkdirs() }
+        val book = Fixtures.zip(File(folder, "Harbor 1.cbz"), "1.png" to TestImages.png(4, 6))
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 0, 1, 1L, BookId(0xa)))
+        val controller = screen(phones[0])
+        assertEquals("Recent shows", 1, (controller.get().findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).itemOffset)
+        controller.close()
+        coversNothing(phones + "w360dp-h740dp-port-xhdpi", listOf(1f, 2f))
+    }
+
+    /** Under the section headers of the favorites, which move the rows after them down. */
+    @Test
+    fun norInTheFavoritesSections() {
+        val library = Library(context)
+        for (n in 1..4) library.toggleFavorite(File(dir.parentFile, "Set $n").apply { mkdirs(); File(this, "x.cbz").createNewFile() })
+        for (n in 1..12) library.toggleFavorite(File(dir, "Harbor $n.cbz"))
+        prefs.startupTab = Prefs.TAB_FAVORITES
+        coversNothing(phones + "w360dp-h740dp-port-xhdpi", listOf(1f, 2f), Prefs.TAB_FAVORITES)
+    }
+
+    @Test
+    fun rowsKeepTheirHeightOnATabletAndWithoutTheButton() {
+        fun cells(screen: String): List<Pair<Int, Int>> {
+            val controller = screen(screen)
+            return controller.get().cells().map { (it.itemView.width - it.box.width) to (it.itemView.layoutParams as ViewGroup.MarginLayoutParams).run { topMargin - bottomMargin } }.distinct().also { controller.close() }
+        }
+        for (shape in CoverShape.entries) {
+            prefs.coverShape = shape
+            prefs.listQuickFab = true
+            assertEquals("$shape", listOf(8 to 0), cells(tablet))
+            prefs.listQuickFab = false
+            assertEquals("$shape", listOf(16 to 0), cells("w360dp-h740dp-port-xhdpi"))
+        }
+    }
 
     @Test
     fun theLastRowScrollsClearOfTheFloatingButton() {

@@ -5,10 +5,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.ContextThemeWrapper
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
-import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -273,7 +271,7 @@ class ThemeActivity : ThemedActivity() {
         val inflater = LayoutInflater.from(this)
         val light = current.palette(false)
         val darkPalette = current.palette(true)
-        val rows = ArrayList<View>()
+        val tight = Compact.of(resources) && Compact.textScale(resources) > Compact.LARGE_TEXT
         for (group in ThemeKey.Group.entries) {
             list.addView(TextView(this).apply {
                 setTextAppearance(R.style.TextAppearance_Emanata_Label)
@@ -288,25 +286,10 @@ class ThemeActivity : ThemedActivity() {
                 row.findViewById<TextView>(R.id.key_name).text = name
                 keyButton(row.findViewById(R.id.key_light), light[key], getString(R.string.theme_light_color, name, ThemeJson.hex(light[key]))) { edit(current, key, dark = false) }
                 keyButton(row.findViewById(R.id.key_dark), darkPalette[key], getString(R.string.theme_dark_color, name, ThemeJson.hex(darkPalette[key]))) { edit(current, key, dark = true) }
+                // Two buttons at the largest text just about fill a phone's width.
+                if (tight) for (id in listOf(R.id.key_light, R.id.key_dark)) row.findViewById<View>(id).updatePaddingRelative(start = dp(10), end = dp(10))
                 list.addView(row)
-                rows += row
             }
-        }
-        stackKeys(rows)
-    }
-
-    /** Puts every row's buttons under its name where the longest word of the names would lack the room beside them, as with large text on a phone. */
-    private fun stackKeys(rows: List<View>) {
-        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val buttons = rows.maxOf { it.findViewById<View>(R.id.key_colors).apply { measure(free, free) }.measuredWidth }
-        val word = rows.maxOf { row -> row.findViewById<TextView>(R.id.key_name).let { name -> name.text.split(' ').maxOf { name.paint.measureText(it) } } }
-        val room = resources.displayMetrics.widthPixels - 2 * resources.getDimensionPixelSize(R.dimen.space_4)
-        if (buttons + word <= room) return
-        for (row in rows) {
-            (row as LinearLayout).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.START }
-            row.findViewById<View>(R.id.key_name).updateLayoutParams<LinearLayout.LayoutParams> { width = LinearLayout.LayoutParams.MATCH_PARENT; weight = 0f }
-            // Two buttons at the largest text just about fill a phone's width.
-            for (id in listOf(R.id.key_light, R.id.key_dark)) row.findViewById<View>(id).updatePaddingRelative(start = dp(10), end = dp(10))
         }
     }
 

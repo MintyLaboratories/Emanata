@@ -6,6 +6,7 @@ import minty.emanata.compact.LibJxl
 import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.reader.BitmapDetail
+import minty.emanata.reader.Cancellation
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.JxlPages
@@ -20,6 +21,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.Collections
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -224,12 +226,21 @@ class ProcessedStore(
         return StoredDetail(file, codec, size[0], size[1], maxBytes)
     }
 
-    /** The [width] x [height] page stored for [key]; null when there is none or it does not read. Blocking. */
+    /**
+     * The [width] x [height] page stored for [key]; null when there is none or it does not read,
+     * its file deleted then. Blocking; throws [CancellationException] once its caller is canceled ([Cancellation]).
+     */
     fun get(key: String, width: Int, height: Int): Bitmap? {
         val file = fileOf(key)
         if (!file.isFile) return null
         val bitmap = Traces.section("processed read") {
-            runCatching { codec.decode(file.readBytes(), width, height) }.getOrNull()
+            try {
+                codec.decode(file.readBytes(), width, height)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                null
+            }
         }
         if (bitmap == null) {
             file.delete()

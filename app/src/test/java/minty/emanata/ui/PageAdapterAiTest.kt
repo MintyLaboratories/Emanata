@@ -72,11 +72,12 @@ class PageAdapterAiTest {
         override fun close() {}
     }
 
-    /** Makes every page [color] at the size asked, listing the pages asked for; [on] false makes it process none. */
+    /** Makes every page [color] at the size asked, or reads it back, listing the pages asked for; [on] false makes it process none. */
     private class Enhancer(
         private val color: Int,
         // On the main looper: the work runs as the tests idle it, with no thread of its own to wait for.
-        override val worker: CoroutineDispatcher = Dispatchers.Main
+        override val worker: CoroutineDispatcher = Dispatchers.Main,
+        override val keptWorker: CoroutineDispatcher = worker
     ) : PageEnhancer {
         val asked: MutableList<Int> = Collections.synchronizedList(ArrayList())
 
@@ -107,6 +108,15 @@ class PageAdapterAiTest {
 
         override fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = index in kept
 
+        override fun readKept(
+            source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long, canceled: () -> Boolean
+        ): AiOutcome.Done {
+            asked += index
+            this.canceled[index] = canceled
+            onEnhance(index)
+            return AiOutcome.Done(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }, stored = true)
+        }
+
         override fun enhance(
             source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
             making: (Long) -> Unit, detailBytes: Long, remake: Boolean, canceled: () -> Boolean
@@ -114,7 +124,7 @@ class PageAdapterAiTest {
             asked += index
             this.canceled[index] = canceled
             if (!on || unneeded) return AiOutcome.Skipped(Fallback.UNNEEDED)
-            if (index !in kept) models()
+            models()
             onEnhance(index)
             return AiOutcome.Done(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) })
         }
@@ -684,12 +694,20 @@ class PageAdapterAiTest {
     }
 
     @Test
-    fun aPageReadAheadDecodingAgainLetsTheNextPageUnderWayGoOn() {
+    fun aPageReadAheadDecodingAgainLetsTheNextPageUnderWayGoOn() = theNextPageUnderWayGoesOn(emptyList())
+
+    @Test
+    fun aPageReadAheadDecodingAgainLetsTheNextPageBeingReadBackGoOn() = theNextPageUnderWayGoesOn(listOf(1))
+
+    /** Page 1, made or, among [kept], read back, is under way as page 2 behind it decodes again: it goes on. */
+    private fun theNextPageUnderWayGoesOn(kept: List<Int>) {
         val worker = Executors.newSingleThreadExecutor()
+        val disk = Executors.newSingleThreadExecutor()
         val held = CountDownLatch(1)
         val going = CountDownLatch(1)
         try {
-            val enhancer = Enhancer(processed, worker.asCoroutineDispatcher())
+            val enhancer = Enhancer(processed, worker.asCoroutineDispatcher(), disk.asCoroutineDispatcher())
+            enhancer.kept += kept
             enhancer.onEnhance = { if (it == 1) going.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS) }
             val source = Source(5, plain)
             source.failing += listOf(2, 3)
@@ -707,7 +725,9 @@ class PageAdapterAiTest {
             // Pages 2 and 3 fail to read: nothing read ahead decodes.
             settled(adapter)
             adapter.reading(0)
-            idleUntil("page 1 under way") { enhancer.asked.toList() == listOf(0, 1) }
+            idleUntil("page 0 processed, page 1 under way") {
+                adapter.processedOf(adapter.decoded(source)).map { it.page } == listOf(0) && enhancer.asked.sorted() == listOf(0, 1)
+            }
             // Read ahead again: page 2 decodes, page 3 is still decoding as page 2's end is handled.
             source.held[3] = held
             loaded.clear()
@@ -717,12 +737,13 @@ class PageAdapterAiTest {
             held.countDown()
             going.countDown()
             idleUntil("page 1 processed") { adapter.processedOf(adapter.decoded(source)).size == 2 }
-            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            assertEquals("each asked for once", listOf(0, 1), enhancer.asked.sorted())
             adapter.release()
         } finally {
             held.countDown()
             going.countDown()
             worker.shutdownNow()
+            disk.shutdownNow()
         }
     }
 

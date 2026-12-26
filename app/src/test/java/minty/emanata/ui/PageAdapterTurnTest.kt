@@ -83,6 +83,60 @@ class PageAdapterTurnTest {
         adapter.release()
     }
 
+    /** A paged list of [source]'s pages, laid out in portrait before it has them, the screen turning for items [wide]. */
+    private fun laidOutList(source: PageSource, vararg wide: Int): RecyclerView {
+        val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 1)
+        adapter.turnsFor = { it in wide }
+        return RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            itemAnimator = null
+            layOut(this, 1200, 1800)
+            this.adapter = adapter
+        }
+    }
+
+    @Test
+    fun aScreenTurnedBeforeAnyPageIsAskedForDecodesEachOnce() {
+        val source = Recording(6)
+        val rv = laidOutList(source, 2)
+        val adapter = rv.adapter as PageAdapter
+        rv.scrollToPosition(2)
+        adapter.turned = true
+        settle(rv, 1800, 1200)
+        assertEquals(listOf(1800 to 1200), sizes(source.loads, 2))
+        assertEquals(listOf(1200 to 1800), sizes(source.loads, 3))
+        adapter.turned = false
+        rv.scrollToPosition(3)
+        settle(rv, 1200, 1800)
+        assertEquals(listOf(2, 3, 4), source.loads.map { it.first })
+        adapter.release()
+    }
+
+    @Test
+    fun aScreenTurnedAgainBeforeItCameBackStillKnowsItsPortraitSize() {
+        val source = Recording(8)
+        val rv = laidOutList(source, 2, 4)
+        val adapter = rv.adapter as PageAdapter
+        rv.scrollToPosition(2)
+        adapter.turned = true
+        settle(rv, 1800, 1200)
+        // Past the wide page and onto the next one, the screen in landscape all along.
+        adapter.turned = false
+        rv.scrollToPosition(3)
+        settle(rv, 1800, 1200)
+        rv.scrollToPosition(4)
+        adapter.turned = true
+        settle(rv, 1800, 1200)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2_000))
+        settle(rv, 1800, 1200)
+        adapter.turned = false
+        rv.scrollToPosition(5)
+        settle(rv, 1200, 1800)
+        assertEquals(listOf(2, 3, 4, 5, 6), source.loads.map { it.first })
+        assertEquals(listOf(1200 to 1800), sizes(source.loads, 5))
+        adapter.release()
+    }
+
     @Test
     fun aPageFoundWideAfterItsItemBoundTurnsAndDecodesTurned() {
         val source = Recording(6)

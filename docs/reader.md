@@ -196,6 +196,7 @@ The fit modes are fit screen, fit width, fit height and stretch.
 
 - Pinch to zoom, drag to pan, double-tap to zoom or reset. A reset keeps the place on a page larger than the screen.
 - Where tap zones turn pages, double-tap works only between them, so turning never waits for a second tap.
+- A zoomed page keeps its zoom and place as its bitmap is replaced: by the page after its preview, a processed page, or a decode for another size. Turning the screen or picking another fit fits it anew.
 - **Double-tap to zoom anywhere** (advanced, off by default) makes a tap in a turn zone wait to rule out a second tap (the system's double-tap timeout) before it turns; a double tap there zooms as in the middle. With tap zones off, double-tap zooms anywhere whatever this setting says.
 
 #### How zoom is rendered

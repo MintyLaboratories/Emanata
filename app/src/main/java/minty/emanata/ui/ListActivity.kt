@@ -50,6 +50,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -265,6 +266,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private lateinit var calibration: CalibrationBanner
     private lateinit var peek: PeekOverlay
     private lateinit var pinch: PinchPeek
+
+    /** Rows of the list that are never shown, by layout, to measure ([heightOf]). */
+    private val rowProbes = HashMap<Int, View>()
+
+    /** Cells in each Favorites section shown, 0 for a collapsed one; empty when not grouped. */
+    private var sectionItems: List<Int> = emptyList()
 
     /** The tab and view the list is laid out for ([applyView]); null before the first layout. */
     private var shownTab: Int? = null
@@ -610,9 +617,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 if (dy != 0 && placing == null) switchBack = null
             }
         })
-        recycler.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+        recycler.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             // Not from inside a layout pass: resizing cells rebinds them.
-            if (right - left != oldRight - oldLeft) recycler.post { updateCellWidth() }
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) recycler.post { updateCells() }
         }
 
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -890,6 +897,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (s.toolbarButtons != old.toolbarButtons) invalidateOptionsMenu()
         // Through the selection: with items selected the button shows what the bar allows.
         if (s.quickFab != old.quickFab || s.fabTap != old.fabTap || s.fabOne != old.fabOne || s.fabMany != old.fabMany) updateSelection()
+        if (s.quickFab != old.quickFab) updateCells()
         if (s.leftHanded != old.leftHanded) stack.setLeftHanded(s.leftHanded)
     }
 
@@ -1243,7 +1251,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         adapter.grid = v.grid
         adapter.options = options
         applyLayoutManager()
-        updateCellWidth()
+        updateCells()
         updateFab()
         // A new tab has other menu items; a new view only other view items, changed in place to keep a search open.
         if (tabChanged) invalidateOptionsMenu() else if (shownView?.grid != v.grid) menu?.let { updateViewItems(it) }
@@ -2055,6 +2063,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         filterChip.visibility = if (filter.isActive) View.VISIBLE else View.GONE
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
+        sectionItems = groups?.map { if (it.kind in collapsed) 0 else it.entries.size }.orEmpty()
         if (groups != null) {
             adapter.submit(FavoriteSections.rows(groups, collapsed) { sectionTitle(it) })
         } else {
@@ -2221,6 +2230,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             )
         }
         if (atTop && dir != null) recycler.scrollToPosition(0)
+        updateCells()
     }
 
     private fun updateEmptyState() {
@@ -3514,10 +3524,43 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return GridSizing.columns(view.columns, widthDp, if (upright && Compact.of(resources)) Compact.textScale(resources) else 1f)
     }
 
-    /** Tells the grid how wide its cells are; their height follows from it. */
-    private fun updateCellWidth() {
-        val inner = recycler.width - recycler.paddingLeft - recycler.paddingRight
-        adapter.cellWidth = if (view.grid) inner.coerceAtLeast(0) / columnCount() else 0
+    /** Tells the grid how wide its cells are; their height follows from it, on a phone kept clear of the floating button. */
+    private fun updateCells() {
+        if (!view.grid) return adapter.setCells(0, 0)
+        val inner = (recycler.width - recycler.paddingLeft - recycler.paddingRight).coerceAtLeast(0)
+        val width = inner / columnCount()
+        // The keyboard lifts the button while searching: cells keep their size.
+        if (width == adapter.cellWidth && ViewCompat.getRootWindowInsets(recycler)?.isVisible(WindowInsetsCompat.Type.ime()) == true) return
+        adapter.setCells(width, if (Compact.of(resources)) clearing(inner, width) else 0)
+    }
+
+    /** By how much rows of cells [width] px wide change so that the floating button covers no text before any scrolling ([GridSizing.clearing]). */
+    private fun clearing(inner: Int, width: Int): Int {
+        if (!prefs.listQuickFab || fab.height == 0 || recycler.height == 0 || width == 0) return 0
+        val gap = resources.getDimensionPixelSize(R.dimen.space_1)
+        val from = fab.top - recycler.top - gap
+        val cell = adapter.naturalCell(recycler, width)
+        val header = adapter.header?.let { h ->
+            heightOf(R.layout.item_book_header, inner) { row ->
+                row.findViewById<TextView>(R.id.title).text = h.title
+                row.findViewById<TextView>(R.id.subtitle).apply {
+                    text = h.subtitle
+                    isVisible = h.subtitle.isNotEmpty()
+                }
+            }
+        } ?: 0
+        val section = if (sectionItems.isEmpty()) 0 else heightOf(R.layout.item_section, inner) { it.findViewById<TextView>(R.id.title).text = sectionTitle(FavoriteKind.LIBRARY) }
+        return GridSizing.clearing(cell.height, cell.high, cell.low, from, from + fab.height + 2 * gap) { row ->
+            recycler.paddingTop + header + section * GridSizing.headersAbove(row, sectionItems, columnCount())
+        }
+    }
+
+    /** The height with its margins of a list row of [layout], [width] px wide, as [fill] fills it. */
+    private fun heightOf(layout: Int, width: Int, fill: (View) -> Unit): Int {
+        val row = rowProbes.getOrPut(layout) { layoutInflater.inflate(layout, recycler, false) }.also(fill)
+        val margins = row.layoutParams as ViewGroup.MarginLayoutParams
+        row.measure(View.MeasureSpec.makeMeasureSpec(width - margins.leftMargin - margins.rightMargin, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        return row.measuredHeight + margins.topMargin + margins.bottomMargin
     }
 
     /** Adds folder [path] to the favorites, or removes it, and says which. */

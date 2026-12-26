@@ -44,6 +44,9 @@ interface PageEnhancer {
     /** The thread [enhance] runs on. */
     val worker: CoroutineDispatcher
 
+    /** The thread [readKept] runs on, so pages kept on disk need not wait for the models on [worker]. */
+    val keptWorker: CoroutineDispatcher get() = worker
+
     /** True when the pages of the book [source] reads go through AI: a chain is chosen for it. Cheap; any thread. */
     fun enhances(source: PageSource): Boolean
 
@@ -62,6 +65,15 @@ interface PageEnhancer {
      * is not kept. Blocking; any thread but [worker], so it never waits on a page under way.
      */
     fun readBack(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): AiOutcome.Done? = null
+
+    /**
+     * Page [index] of [source] read back from disk, no model opened or run: [enhance]'s outcome
+     * for a page kept, with its zoom detail if that is kept too and [detailBytes] is above 0;
+     * null when the page is not kept or does not read. Blocking; stops once [canceled].
+     */
+    fun readKept(
+        source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long, canceled: () -> Boolean
+    ): AiOutcome.Done? = null
 
     /** The chain the pages of [source] go through, as a key that changes with any of its models; null for none. Cheap; main thread. */
     fun chainKey(source: PageSource): String? = null
@@ -173,6 +185,8 @@ class ReaderAi internal constructor(
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
+
+    override val keptWorker: CoroutineDispatcher get() = KEPT
 
     /** True once [close]d: no model opens any more. */
     @Volatile
@@ -472,22 +486,48 @@ class ReaderAi internal constructor(
     }
 
     override fun readBack(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): AiOutcome.Done? {
+        val done = fromDisk(source, index, target, width, height, detailBytes, detailToo = true) ?: return null
+        Log.d(TAG, "page $index: read back with its detail in ${done.ms} ms")
+        return done
+    }
+
+    override fun readKept(
+        source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long, canceled: () -> Boolean
+    ): AiOutcome.Done? {
         val chain = chainFor(source.bookKey)
-        if (chain.isEmpty() || source.isVector || detailBytes <= 0) return null
+        val judged = Judgment()
+        val done = Cancellation.during(canceled) { fromDisk(source, index, target, width, height, detailBytes, detailToo = false, chain, judged) } ?: return null
+        if (!canceled()) noteOf(chain, judged, done)?.let { notes[placeOf(source, index)] = it }
+        Log.d(TAG, "page $index: read back in ${done.ms} ms")
+        return done
+    }
+
+    /** Page [index] of [source] as [chain] made it, read back from disk ([keptAs]); null when it is not kept. What its key was judged by goes to [judged]. */
+    private fun fromDisk(
+        source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long, detailToo: Boolean,
+        chain: List<AiModel> = chainFor(source.bookKey), judged: Judgment = Judgment()
+    ): AiOutcome.Done? {
+        if (chain.isEmpty() || source.isVector) return null
         val t0 = clock()
         val plain = target.copy(scaling = target.scaling.unsharpened)
-        val keyed = keyed(source, index, plain, width, height, chain, modelsOf(source.bookKey, chain), thresholds(), readSize(source.bookKey))
-        val key = keyed.key ?: return null
-        if (keyed.planned?.isEmpty() == true) return null
-        val detail = store.detail(key, detailBytes) ?: return null
-        val page = store.get(key, width, height)
+        judged.models = modelsOf(source.bookKey, chain)
+        val keyed = keyed(source, index, plain, width, height, chain, judged.models, thresholds(), readSize(source.bookKey))
+        judged.sizes = keyed.sizes
+        judged.steps = keyed.planned
+        judged.skipped = keyed.skipped
+        if (keyed.key == null || keyed.planned?.isEmpty() == true) return null
+        return keptAs(keyed.key, width, height, detailBytes, detailToo, t0)
+    }
+
+    /** The page [store] keeps by [key], begun at [t0], with its zoom detail within [detailBytes] if that is kept; null when it is not, or with [detailToo] its detail is not. */
+    private fun keptAs(key: String, width: Int, height: Int, detailBytes: Long, detailToo: Boolean, t0: Long): AiOutcome.Done? {
+        val detail = if (detailBytes > 0) store.detail(key, detailBytes) else null
+        val page = if (detail != null || !detailToo) store.get(key, width, height) else null
         if (page == null) {
-            detail.release()
+            detail?.release()
             return null
         }
-        val ms = clock() - t0
-        Log.d(TAG, "page $index: read back with its detail in $ms ms")
-        return AiOutcome.Done(page, stored = true, ms = ms, detail = ProcessedDetail(detail))
+        return AiOutcome.Done(page, stored = true, ms = clock() - t0, detail = detail?.let(::ProcessedDetail))
     }
 
     /**
@@ -630,13 +670,7 @@ class ReaderAi internal constructor(
         val key = keyed.key
         // Kept pages show even while paused, as those processed in memory do: a read costs about a plain decode, no GPU.
         // One kept with its zoom detail, read at its first zoom, serves a remake too.
-        if (key != null) {
-            val kept = if (detailBytes > 0) store.detail(key, detailBytes) else null
-            if (!remake || kept != null) {
-                store.get(key, width, height)?.let { return AiOutcome.Done(it, stored = true, ms = clock() - t0, detail = kept?.let(::ProcessedDetail)) }
-            }
-            kept?.release()
-        }
+        if (key != null) keptAs(key, width, height, detailBytes, detailToo = remake, t0)?.let { return it }
         if (gate() != null) return stopped()
         // The file's tables, read once before any decode where a model needs them: the JPEG filter runs on JPEG pages coarse
         // enough and decoded at full size only, and models in levels run the level the file's quality calls for.
@@ -1240,6 +1274,19 @@ class ReaderAi internal constructor(
         }
 
         private val WORKER: CoroutineDispatcher by lazy { EXECUTOR.asCoroutineDispatcher() }
+
+        /**
+         * One thread reads every reader's kept pages back ([readKept]), started on first use, below
+         * the reader's own decodes as [EXECUTOR] is: libjxl's threads for it take its priority.
+         */
+        private val KEPT: CoroutineDispatcher by lazy {
+            Executors.newSingleThreadExecutor { r ->
+                Thread({
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+                    r.run()
+                }, "ai-kept-pages").apply { isDaemon = true }
+            }.asCoroutineDispatcher()
+        }
 
         /** Models every reader lets go, held for the next ([HeldModels]); made with the first reader ([held]), set by tests. */
         @Volatile

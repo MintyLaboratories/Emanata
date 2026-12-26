@@ -362,6 +362,26 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         }
     }
 
+    /** Another device deletes the rest of the folder as this one's deletion of it is refused. */
+    @Test
+    fun picksOfAFolderGoneMeanwhileAreLetGo() {
+        val folder = folder()
+        FileClipboard.add(FileClipboard.Clip((1..3).map { FileClipboard.Item("$folder/$it.jpg", false) }, move = false))
+        try {
+            fake.step = { what, done ->
+                if (what == "remove Shelf/Loose/2.jpg" && !done) {
+                    on("Loose").deleteRecursively()
+                    throw ChangeRefused(ChangeRefused.Why.IN_USE)
+                }
+            }
+            pack(folder)
+            assertEquals(emptyList<FileClipboard.Item>(), FileClipboard.clips.value.flatMap { it.items })
+        } finally {
+            fake.step = { _, _ -> }
+            FileClipboard.clear()
+        }
+    }
+
     @Test
     fun aShareLostWhileDeletingEndsItsTurn() {
         val first = folder("A")

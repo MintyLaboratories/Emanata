@@ -19,9 +19,10 @@ import java.util.concurrent.CancellationException
  * back and compared, then renamed into place ([Staged.commit]); what it replaces is set aside
  * until then and deleted last, so the old book or the new one is whole on the share at every
  * step. Each file made is in the [journal] first: what the app stopping, or the share going,
- * leaves behind is put right when its folder is next listed or written to ([recover]). Only
- * files the journal names and whose bytes match it are ever deleted. Blocking; [alive] going
- * false cancels an upload, never a commit; [progress] hears bytes written and read back.
+ * leaves behind is put right when its folder is next listed or written to ([recover]), or
+ * about to go elsewhere ([recoverUnder]). Only files the journal names and whose bytes match
+ * it are ever deleted. Blocking; [alive] going false cancels an upload, never a commit;
+ * [progress] hears bytes written and read back.
  */
 class ShareUpload(
     private val journal: UploadJournal,
@@ -422,6 +423,19 @@ class ShareUpload(
                 }
             }
             return changed
+        }
+
+        /**
+         * [recover] for every folder at or below [path], about to be moved, renamed or copied:
+         * the [journal] tells of its files by where they are now. Asks nothing when it tells of
+         * none there. A share failing at this counts as reachable again: what follows may still work.
+         */
+        fun recoverUnder(journal: UploadJournal, path: String) {
+            val id = Remotes.idOf(path) ?: return
+            val dirs = journal.entries().map { Transfer.parentOf(it.part) }.filter { Transfer.isWithin(it, path) }.distinct()
+            if (dirs.isEmpty() || Remotes.unreachable(id)) return
+            for (dir in dirs) recover(journal, ShareSpace(id), dir)
+            if (Remotes.unreachable(id)) Remotes.retry(id)
         }
 
         /** Forgets those of [old] of which nothing is left, as when their folder was moved or deleted; each is asked about once while the app runs, the others staying until their folder is listed. */

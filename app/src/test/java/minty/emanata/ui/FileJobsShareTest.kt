@@ -18,6 +18,7 @@ import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.ShareSpace
 import minty.emanata.files.ShareUpload
+import minty.emanata.files.UploadJournal
 import minty.emanata.files.WorkRates
 import minty.emanata.meta.BookMetadata
 import minty.emanata.net.ChangeRefused
@@ -738,6 +739,116 @@ internal class FileJobsShareTest : ShareJobsCase() {
         val journaled = journals().flatMap { dir -> dir.listFiles().orEmpty().map { "${dir.name} ${it.readText()}" } }
         val kept = prefsOfLibrary().all.map { (k, v) -> "$k $v" }
         return (shelf.sorted() + journaled.sorted() + kept.sorted()).map { it.replace(MADE_AT, "").replace(ASIDE_STAMP, ".") }
+    }
+
+    /** The app stopping at any step of a conversion in place, then renaming, moving or copying a folder that holds the book's, not listed since: the book alone is there, whole, with what is kept for it. */
+    @Test
+    fun aFolderMovedAfterAStopTakesNothingOfTheUploadAlong() {
+        fun item(path: String) = FileClipboard.Item(path, true)
+        fun transfer(dir: String, move: Boolean): FileWork.Outcome =
+            jobs.transfer(FileClipboard.Clip(listOf(item(SHELF)), move), dir, listOf(FileJobs.Plan(item(SHELF), "Shelf")), Heard())
+        val device = File(tmp.root, "Device")
+        val ways = listOf<Pair<List<() -> File>, () -> FileWork.Outcome>>(
+            listOf({ File(share, "Named") }) to { jobs.rename(SHELF, "Named", jobs.look(listOf(SHELF))) },
+            listOf({ File(share, "Top/Shelf") }) to { transfer("/net/s1/Top", move = true) },
+            listOf({ File(device, "Shelf") }) to { transfer(device.path, move = true) },
+            listOf({ File(device, "Shelf") }, { File(share, "Shelf") }) to { transfer(device.path, move = false) }
+        )
+        var stops = 0
+        for ((way, places) in ways.withIndex()) for (done in listOf(false, true)) {
+            var at = 0
+            while (true) {
+                fresh()
+                BookIds.clear()
+                device.deleteRecursively()
+                device.mkdirs()
+                File(share, "Top").mkdirs()
+                on("Deep").mkdirs()
+                val path = book("Deep/Book.cbz")
+                val old = on("Deep/Book.cbz").readBytes()
+                keepAlike(path)
+                if (!stoppedAt(at, done) { run(path, inPlace = true) }) break
+                stops++
+                val where = "way $way, step $at, done $done"
+                val outcome = places.second()
+                assertTrue("$where: $outcome", outcome is FileWork.Outcome.Done)
+                for (place in places.first) {
+                    val left = File(place(), "Deep").listFiles()!!
+                    assertEquals(where, listOf("Book.cbz"), left.map { it.name })
+                    assertTrue(where, left[0].readBytes().contentEquals(old) || pagesOf(left[0]) == listOf("1.jxl", "2.jxl", "3.jxl"))
+                }
+                jobs.recoverOn("s1")
+                val now = BookIds.peek(File(places.first[0](), "Deep/Book.cbz"))
+                assertTrue("$where: favorite on the file there", library.isFavorite(now))
+                assertEquals("$where: history", 1, library.historyFor(now)?.page)
+                assertFalse(where, jobs.handovers.any())
+                // What was journaled but never made is forgotten in time.
+                ShareUpload.recover(ShareUpload.journalIn(context), ShareSpace("s1"), "/net/s1/Top", now = System.currentTimeMillis() + ShareUpload.FORGET_MS + 1)
+                assertEquals(where, 0, ShareUpload.journalIn(context).entries().size)
+                at++
+            }
+        }
+        assertTrue("$stops", stops > 100)
+    }
+
+    /** The same, the share lost for one call at each step of the renaming, which is then asked for again where it failed. */
+    @Test
+    fun aFolderRenamedAfterAStopAsItsShareIsLostKeepsBookAndData() {
+        var renamed = 0
+        var failed = 0
+        var stop = 0
+        while (true) {
+            var stopped = true
+            for (after in listOf(false, true)) {
+                var step = 0
+                while (stopped) {
+                    fresh()
+                    BookIds.clear()
+                    on("Deep").mkdirs()
+                    val path = book("Deep/Book.cbz")
+                    val old = on("Deep/Book.cbz").readBytes()
+                    keepAlike(path)
+                    stopped = stoppedAt(stop, done = true) { run(path, inPlace = true) }
+                    if (!stopped) break
+                    val where = "stop $stop, then lost at $step, after $after"
+                    fun rename() = runCatching { jobs.rename(SHELF, "Named", jobs.look(listOf(SHELF))) }
+                    var first: Result<FileWork.Outcome>? = null
+                    val lost = losing(step++, after) { first = rename() }
+                    if (first!!.isSuccess) renamed++ else failed++
+                    clock += Remotes.QUIET_MS
+                    val named = File(share, "Named/Deep")
+                    if (!named.exists()) assertTrue(where, rename().isSuccess)
+                    ShareUpload.recover(ShareUpload.journalIn(context), ShareSpace("s1"), "/net/s1/Named/Deep", named.list()!!.toList())
+                    jobs.recoverOn("s1")
+                    val books = named.listFiles()!!.filter { it.name == "Book.cbz" }
+                    assertEquals("$where: ${named.list()!!.toList()}", 1, books.size)
+                    assertTrue(where, books[0].readBytes().contentEquals(old) || pagesOf(books[0]) == listOf("1.jxl", "2.jxl", "3.jxl"))
+                    assertTrue("$where: favorite on the file there", library.isFavorite(BookIds.peek(books[0])))
+                    if (!lost) break
+                }
+            }
+            if (!stopped) break
+            stop++
+        }
+        assertTrue("$renamed, $failed", renamed > 0 && failed > 0)
+    }
+
+    /** The server ends the connection at each delete, as it does nothing else: what an upload left stays, and the folder goes where it is told. */
+    @Test
+    fun aFolderWhoseLeftoverCannotGoIsMovedAllTheSame() {
+        on("~Book.cbz").writeBytes(ByteArray(2_000) { 7 })
+        val content = UploadJournal.Content(4_000, ByteArray(1024) { 7 }, ByteArray(1024) { 7 })
+        ShareUpload.journalIn(context).put(UploadJournal.Entry("e", "$SHELF/~Book.cbz", content, System.currentTimeMillis()))
+        var asked = 0
+        fake.step = { what, _ ->
+            if (what.startsWith("delete")) {
+                asked++
+                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+            }
+        }
+        assertTrue(jobs.rename(SHELF, "Named", jobs.look(listOf(SHELF))) is FileWork.Outcome.Done)
+        assertEquals(1, asked)
+        assertEquals(listOf("~Book.cbz"), File(share, "Named").list()!!.toList())
     }
 
     /**

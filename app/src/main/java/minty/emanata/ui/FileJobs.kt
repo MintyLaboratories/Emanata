@@ -353,6 +353,7 @@ internal class FileJobs(
         val target = Transfer.child(Transfer.parentOf(path), name)
         val was = settled(chosen)?.firstOrNull()
         changed(path, was, itself = true)?.let { throw it }
+        putRightUnder(path)
         val moving = if (was?.getOrNull()?.isDirectory != false) moves.add(path, target, replaces = false) else null
         try {
             OpenBooks.unlessOpenUnder(listOf(path)) { Transfer().rename(path, name) }
@@ -482,6 +483,7 @@ internal class FileJobs(
             if (plan.replace && names == null) names = namesIn(targetDir)
             val over = if (plan.replace) spellings(target, names) else emptySet()
             val taking = listOfNotNull(source.takeIf { move }) + over
+            putRightUnder(source)
             val moving = if (move && plan.item.isDir) moves.add(source, target, plan.replace) else null
             val result = try {
                 // Before all of it is copied, and again as it goes.
@@ -2167,6 +2169,20 @@ internal class FileJobs(
         synchronized(RECOVERY) {
             for (e in handovers.entries()) if (Remotes.idOf(e.target) == id && !handovers.busy(e)) handOver(e)
             followMoved { on -> id in on && on.none(Remotes::unreachable) }
+        }
+    }
+
+    /**
+     * Before the item at [path] on a share is moved, renamed or copied: puts right what uploads that never
+     * finished left at or below it, and hands the data still on its way to new files there over, as both
+     * are found by the paths of now. Never fails; asks the share nothing when there is neither.
+     */
+    private fun putRightUnder(path: String) {
+        if (!Remotes.isRemote(path)) return
+        attempt {
+            ShareUpload.recoverUnder(ShareUpload.journalIn(app), path)
+            fun waits(e: Handovers.Entry) = Transfer.isWithin(e.target, path) && !handovers.busy(e)
+            if (handovers.any()) synchronized(RECOVERY) { handovers.entries().filter(::waits).forEach(::handOver) }
         }
     }
 

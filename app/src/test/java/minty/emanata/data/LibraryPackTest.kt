@@ -314,6 +314,23 @@ class LibraryPackTest {
         }
     }
 
+    /** The bookmark of a page hidden in the book goes to the next page, where the book may have its own. */
+    @Test
+    fun aFolderKeptKeepsABookmarkTheBookHasAnotherInPlaceOf() {
+        library.setHiddenPages(book, setOf(0), images.size)
+        library.addBookmark(Bookmark(book.path, "Loose.cbz", 0, "book's", 10, book.id))
+        library.addBookmark(Bookmark(images[0].path, "1.jpg", 0, "folder's", 20, images[0].id))
+        repeat(2) {
+            library.carryFolder(folder, images, book, images.size, keep = true)
+            assertEquals(listOf(0 to "book's"), library.bookmarksFor(book.id).map { it.page to it.note })
+            assertEquals(listOf("folder's"), library.bookmarksFor(images[0].id).map { it.note })
+        }
+        // Once the folder goes, both are the book's.
+        carry()
+        assertEquals(listOf(0 to setOf("book's", "folder's")), library.bookmarksFor(book.id).map { it.page to it.note.lines().toSet() })
+        assertEquals(emptyList<Bookmark>(), library.bookmarksFor(images[0].id))
+    }
+
     @Test
     fun aFolderThatGoesJoinsItsDataToThatOfTheBook() {
         keepBook()

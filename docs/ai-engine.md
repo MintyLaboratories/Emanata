@@ -81,7 +81,7 @@ A descreen model (OpenComic Descreen v2 and v3, an imported 1x model at Descreen
 - It must run last on the page. With an upscaler after it that runs too, it takes the whole page, so no upscaler sees a reduced one. Artifact removal before it takes the whole page; its output is what is reduced.
 - The page is reduced by the app's resampler, unsharpened, on its 8-bit values even where pages are shrunk in linear light, as the test below did. In linear light, dots too fine to stay apart would turn into a lighter tone.
 - The output is resampled to the shown size as any other. At a reading size that is the shown size, that changes nothing.
-- A zoom enlarges the descreened page through the zoom filter, softer but without dots, and has the page made again, every model on the whole page ([Zoom details](#zoom-details)). That starts with the zoom. Its result takes over in place, at the same zoom and spot. The plain page never shows over a descreened one.
+- A zoom enlarges the descreened page through the zoom filter, softer but without dots, and has the page made again, every model on the whole page ([Zoom details](#zoom-details)). That starts with the zoom. Its result takes over in place, at the same zoom and spot. The plain page never shows over a descreened one: a page zoomed while still plain gives up its sharp tile as its descreened version arrives.
 - Where the page is not made whole (past its time limit, or a model failed), it stays enlarged: the plain page would bring the dots back. Put off for heat, battery saver or a download, it is made once that ends.
 - A page made at its printed size has more pixels than it shows. That output is its zoom detail, held in memory only, so a zoom up to that size is sharp with no model run. Only a zoom past it has the page made whole. Read back from disk, such a page zooms as the others do.
 - At a new fit or rotation the page is made anew for its new size, or read back from disk, unless a zoom's detail of it is still held.
@@ -330,6 +330,7 @@ On disk:
 - A page read back from disk brings its detail along. The detail is read from disk at its first zoom (reduced again if its share is smaller now) and counted in the budget from the start.
 - A zoomed processed page whose detail was let go of reads it back from disk at once, off the models' thread, so it never waits on a page being made (`PageEnhancer.readBack`).
 - A zoomed processed page with no detail on disk zooms from the plain page (one descreened at its reading size: from itself, enlarged) while its detail is made again, every model on the whole page. It goes before the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there. When the models skip it, the zoom keeps what it shows and the page read ahead runs again; the detail is tried again like any skipped page.
+- Turning on stops making a zoomed page's detail; turning back starts it again. In a continuous column, a zoomed page still in view beside the page read has its detail made once no other page waits.
 - A detail on disk that no longer reads is deleted and made again at the next zoom.
 
 ### Processed-page cache

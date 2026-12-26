@@ -187,7 +187,7 @@ object Decoders {
 
     /**
      * Streams [file] to the platform decoder; JPEG XL, AVIF, JPEG 2000, a PNG for [PngPages], and any
-     * image below API 28, is read whole first, as is one on a share.
+     * image below API 28, is read whole first, as is one on a share. A PNG memory is too short for is streamed.
      */
     fun decode(file: File, target: Target): Bitmap = Calibrator.working { decodeFile(file, target) }
 
@@ -205,7 +205,7 @@ object Decoders {
             return file.inputStream().use { decode(it, target) }
         }
         if (kind == ImageKind.PNG && file.length() <= BitmapUtils.MAX_ENTRY_BYTES && PngPages.takes(head, sampled.capPixels)) {
-            return decode(file.inputStream().use { BitmapUtils.readCapped(it, file.length()) }, target)
+            PngPages.read(file)?.let { return decode(it, target) }
         }
         return reported(kind) {
             val full = Traces.section({ "decode ${kind?.name ?: "unknown"} file ${file.length() / 1024} KB" }) {

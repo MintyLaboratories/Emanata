@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.annotation.VisibleForTesting
+import java.io.File
 import java.util.concurrent.CancellationException
 
 /**
@@ -86,7 +88,7 @@ internal object LibPng : PngKernel {
  * PNG pages decoded natively, whole, on one thread, straight into the bitmap that holds them, of the
  * kinds this is the faster way for ([faster]). It inflates the image at once (libdeflate), at the end
  * of the bitmap itself, then makes each row's pixels from the start, so an 8-bit page takes no memory
- * but the bitmap and its compressed bytes.
+ * but the bitmap and its compressed bytes, those twice until they are inflated.
  *
  * Pixels, alpha and color space are the platform decoder's. An image not known to come out so
  * returns null, for the platform to decode: a damaged or cut one, one with an
@@ -149,6 +151,20 @@ object PngPages {
             PALETTE -> bits < 8
             else -> false
         }
+    }
+
+    /** Reads a file whole, into one array of its length. */
+    @VisibleForTesting
+    internal var whole: (File) -> ByteArray = { file ->
+        val size = file.length()
+        file.inputStream().use { BitmapUtils.readCapped(it, size, minOf(size, BitmapUtils.MAX_ENTRY_BYTES).toInt()) }
+    }
+
+    /** [file]'s bytes, for [decode]; null when memory is too short for them, so the caller streams it to the platform. */
+    internal fun read(file: File): ByteArray? = try {
+        whole(file)
+    } catch (e: OutOfMemoryError) {
+        null
     }
 
     /**

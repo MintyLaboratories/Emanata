@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.CancellationException
 
@@ -63,8 +64,11 @@ class PngPagesTest {
     @get:Rule
     val temp = TemporaryFolder()
 
+    private val whole = PngPages.whole
+
     @After
     fun restore() {
+        PngPages.whole = whole
         PngPages.use = PngPages.Use.FASTER
         PngPages.kernel = null
         PlatformPages.pin = null
@@ -123,9 +127,24 @@ class PngPagesTest {
         assertEquals(2, k.opened)
     }
 
-    /** One longer than is read into memory still shows: neither kind is read whole. */
     @Test
-    fun aFileLeftToThePlatformIsStreamed() {
+    fun aFileMemoryIsTooShortForIsStreamed() {
+        val k = candidate(FakeKernel())
+        val file = temp.newFile().apply { writeBytes(png) }
+        val want = platform { Decoders.decode(file, Target.NATIVE) }
+        var asked = 0
+        PngPages.whole = {
+            asked++
+            throw OutOfMemoryError()
+        }
+        assertTrue(want.sameAs(Decoders.decode(file, Target.NATIVE)))
+        assertEquals(1, asked)
+        assertNull(k.read)
+    }
+
+    /** One longer than is read into memory still shows, of either kind. */
+    @Test
+    fun aFileTooLongToReadWholeIsStreamed() {
         val k = candidate(FakeKernel())
         for (page in listOf(left, png)) {
             val file = temp.newFile().apply { writeBytes(page) }

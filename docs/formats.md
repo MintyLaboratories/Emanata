@@ -98,20 +98,31 @@ Archives inside an archive open up to two levels deep. They sort by file name am
 
 ### Platform formats
 
-The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
+The platform decodes JPEG, WebP and HEIF pages, and the PNG pages [libdeflate](#png) does not, on one thread each.
 
-- In the reader these decodes, for pages shown or read ahead, run with their thread pinned to the large cores (`PlatformPages`). Left to the system, such a decode often starts on a little core and stays slower there.
+- In the reader these decodes, and libdeflate's, for pages shown or read ahead, run with their thread pinned to the large cores (`PlatformPages`). Left to the system, such a decode often starts on a little core and stays slower there.
 - Thumbnails, previews and scans stay with the system.
 
-### PNG candidate decoder
+### PNG
 
-`PngPages` decodes PNG pages with libdeflate and libspng (`src/main/cpp/png_page.c`). It is off in every build; debug and bench builds can turn it on to compare it with the platform's ([PNG check](development.md#png-check)).
+From Android 9 on, `PngPages` decodes most PNG pages with libdeflate and libspng (`src/main/cpp/png_page.c`). The kind decides, by the header, before anything else is read:
 
+| Kind | Decoder |
+|---|---|
+| Gray of 1 to 16 bits | libdeflate |
+| RGB and RGBA of 8 bits | libdeflate |
+| Palette of 1, 2 or 4 bits | libdeflate |
+| Palette of 8 bits | platform |
+| Gray with alpha | platform |
+| RGB and RGBA of 16 bits | platform |
+
+- On the reference tablet libdeflate took 40 to 60% less time for most kinds, and 20% less for gray with alpha. But shown at exactly its own size a page is copied once more. There 4 of 13 pages of gray with alpha and 2 of 12 with a palette of 8 bits were 1 to 5 ms slower in run after run, so the platform keeps both kinds. Of 42 gray pages of 8 bits one was, by 1 ms.
+- Debug and bench builds can give it every kind, or none, to compare the two ([PNG check](development.md#png-check)).
 - libdeflate inflates the image at once, at the end of the page's own bitmap; libspng undoes the row filters, and pixels are written from the bitmap's start; below 8 bits a table gives the pixels of each byte. Beside the bitmap an 8-bit page takes only its compressed bytes. Interlaced images take a buffer for the inflated image besides.
 - It inflates in one go because libdeflate cannot stop halfway. So a decode stops before inflating or between rows, not during it.
 - Pixels, alpha and color space are the platform's: premultiplied, palette indices past the end the last color, 16-bit gray cut to its high byte. An image with gAMA or cHRM of its own gets its color space from the platform's header pass.
 - Of an image with an ICC profile the platform is asked for the colors (`PngColors`), by a small PNG with the same color chunks. Of gray up to 8 bits and palettes it has every sample value, so its pixels are a table for the page's. The platform leaves samples under a gray gamma or sRGB's curve as they are, and converts those under a curve such as dot gain. Of 8-bit RGB it has 4352 colors: the page is taken when they come out as stored, as with sRGB and Adobe RGB, and refused when the platform converts them. The answer is kept for the next page, as the pages of a book mostly share a profile; not for palettes, which differ by page. The compressed pixels are read only after that, so a refused page costs little.
-- The platform decodes what it refuses: damaged and cut files, images with an ICC profile and alpha, a color key in RGB or 16 bits, images with CICP, EXIF, animation or unknown chunks, 16-bit color (the platform rounds it through color math of its own), and every image decoded sampled down, which the platform reads a row at a time.
+- The platform also decodes what it refuses: damaged and cut files, files over 96 MB that are not in an archive, images with an ICC profile and alpha, a color key in RGB or 16 bits, images with CICP, EXIF, animation or unknown chunks, and every image decoded sampled down, which the platform reads a row at a time.
 
 ### JPEG XL
 

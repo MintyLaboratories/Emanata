@@ -339,7 +339,15 @@ class ZoomImageView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        // Only its height changed, as a column's item takes its page's shape: a zoomed page stays where it shows.
+        val kept = if (w == oldw && zoomed && startPlace == null) place() else null
+        if (kept == null) {
+            fit(fitMode)
+            return
+        }
+        startPlace = kept
         fit(fitMode)
+        startPlace = null
     }
 
     fun setFitMode(mode: FitMode) {

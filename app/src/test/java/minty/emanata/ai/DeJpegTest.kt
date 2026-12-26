@@ -13,6 +13,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.Target
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -192,6 +193,23 @@ class DeJpegTest {
         val enlarged = Decoders.decode(bytes, Target(W * 3 / 2, 0))
         assertNull(DeJpeg.filter(enlarged, q, gray = false))
         assertNull("the clean drawing itself", DeJpeg.filter(clean, q, gray = false))
+    }
+
+    @Test
+    fun aFileOfFineStepsIsToldFromItsTableAlone() {
+        val clean = art()
+        for ((quality, cleans) in listOf(50 to true, 90 to true, 97 to false)) {
+            val bytes = jpeg(clean, quality)
+            val q = JpegTables.parse(bytes)!!
+            assertEquals("q$quality", cleans, DeJpeg.cleans(q.luma))
+            assertEquals("q$quality", cleans, DeJpeg.filter(Decoders.decode(bytes, Target()), q, gray = false) != null)
+        }
+        // The mean of the four lowest-frequency steps: 2 is enough, whatever the others are.
+        val q = FloatArray(64) { 99f }
+        for ((i, s) in listOf(0 to 1f, 1 to 2f, 8 to 2f, 9 to 3f)) q[i] = s
+        assertTrue(DeJpeg.cleans(q))
+        q[9] = 2f
+        assertFalse(DeJpeg.cleans(q))
     }
 
     @Test

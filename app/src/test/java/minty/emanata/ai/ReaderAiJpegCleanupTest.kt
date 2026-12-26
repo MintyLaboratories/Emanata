@@ -204,6 +204,19 @@ class ReaderAiJpegCleanupTest {
     }
 
     @Test
+    fun aPageOfFineStepsSkipsTheFilterUndecodedAsAJpegAndCompacted() {
+        val fine = DeJpegTest.jpeg(compacted.pixels, 97)
+        compacted.rebuild = { fine }
+        installUpscaler()
+        val (loads, book) = small(fine, compacted.jxl)
+        for (i in 0..1) assertEquals("page $i", Fallback.UNNEEDED, (enhanceSmall(book, i) as AiOutcome.Skipped).why)
+        assertEquals("not decoded", 0, loads.loads.get())
+        // Shown enlarged, the upscaler still runs on them.
+        val (w, h) = CompactedPage.W * 2 to CompactedPage.H * 2
+        for (i in 0..1) assertTrue("page $i", ai.enhance(book, i, Target(w, h), w, h) { false } is AiOutcome.Done)
+    }
+
+    @Test
     fun aCompactedPageTurnedPastWhileItsJpegIsRebuiltIsNotDecoded() {
         prefs.setAiModel(AiStep.UPSCALE, null)
         var past = false

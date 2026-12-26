@@ -1511,7 +1511,7 @@ class PageAdapter(
                 val standIn = entry.standIn.await() ?: return@launch
                 if (!entry.deferred.isActive || holder.shown[slot] == key.code && !holder.rough[slot]) return@launch
                 val image = holder.images[slot]
-                if (image.isZoomed) {
+                if (image.isZoomed && holder.shown[slot] == key.code) {
                     image.swapBitmap(standIn, slotDetail(holder, key, standIn))
                     holder.rough[slot] = false
                 } else {

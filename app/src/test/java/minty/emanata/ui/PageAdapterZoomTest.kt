@@ -30,6 +30,7 @@ import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,25 +195,32 @@ class PageAdapterZoomTest {
         adapter.release()
     }
 
+    /** A 1200 x 1800 AVIF page whose first layer is red and whose full image is blue, once [layerTurns] is set up. */
+    private val layered = byteArrayOf(0, 0, 0, 16) + "ftypavif".toByteArray() + ByteArray(4) + ByteArray(64)
+
+    /** Decodes [layered]: its first layer, then its full image, each once its turn is released. */
+    private fun layerTurns(): List<CountDownLatch> {
+        val file = FakeAvifCodec.info(1200, 1800)
+        val inner = FakeAvifCodec(file, listOf(FakeAvifCodec.info(300, 450), file), listOf(Color.RED, Color.BLUE))
+        val turns = List(2) { CountDownLatch(1) }
+        val renders = AtomicInteger()
+        Avif.codec = object : AvifCodec by inner {
+            override fun render(handle: Long, bitmap: Bitmap, sample: Int, threads: Int) {
+                turns.getOrNull(renders.getAndIncrement())?.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+                inner.render(handle, bitmap, sample, threads)
+            }
+        }
+        return turns
+    }
+
     @Test
     fun aPagesFirstLayerTakingOverFromItsPreviewKeepsTheZoom() {
         for (mode in listOf(paged, column)) {
-            val file = FakeAvifCodec.info(1200, 1800)
-            val inner = FakeAvifCodec(file, listOf(FakeAvifCodec.info(300, 450), file), listOf(Color.RED, Color.BLUE))
-            // The first layer, then the full image, each once its turn is released.
-            val turns = List(2) { CountDownLatch(1) }
-            val renders = AtomicInteger()
-            Avif.codec = object : AvifCodec by inner {
-                override fun render(handle: Long, bitmap: Bitmap, sample: Int, threads: Int) {
-                    turns.getOrNull(renders.getAndIncrement())?.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
-                    inner.render(handle, bitmap, sample, threads)
-                }
-            }
-            val bytes = byteArrayOf(0, 0, 0, 16) + "ftypavif".toByteArray() + ByteArray(4) + ByteArray(64)
+            val turns = layerTurns()
             val source = object : PageSource {
                 override val pageCount: Int get() = 1
 
-                override fun loadPage(index: Int, target: Target): Bitmap = Decoders.decode(bytes, target)
+                override fun loadPage(index: Int, target: Target): Bitmap = Decoders.decode(layered, target)
 
                 override fun keptPreview(index: Int): Bitmap = filled(20, 30, Color.GREEN)
 
@@ -238,6 +246,40 @@ class PageAdapterZoomTest {
             list.assertKept("$mode, page", before)
             adapter.release()
         }
+    }
+
+    @Test
+    fun aFirstLayerInAViewAnotherPageLeftZoomedIsFitted() {
+        val turns = layerTurns()
+        val source = object : PageSource {
+            override val pageCount: Int get() = 3
+
+            override fun loadPage(index: Int, target: Target): Bitmap = if (index == 2) Decoders.decode(layered, target) else filled(100, 150, Color.LTGRAY)
+
+            override fun pageSize(index: Int): IntArray = if (index == 2) intArrayOf(1200, 1800) else intArrayOf(100, 150)
+
+            override fun close() {}
+        }
+        val adapter = adapter(source, paged)
+        adapter.tallPages = setOf(0)
+        val list = show(adapter)
+        // Views off screen are used again at once.
+        list.setItemViewCacheSize(0)
+        idleUntil("the first page shown") { list.bitmap() != null && list.image()!!.width > 0 }
+        val image = list.image()!!
+        assertEquals(ZoomImageView.FitMode.WIDTH, image.fitMode)
+        list.zoomIn()
+        list.scrollToPosition(1)
+        idleUntil("the second page shown") { list.bitmap(1) != null }
+        list.scrollToPosition(2)
+        idleUntil("the third page bound") { list.image(2) != null }
+        assertSame("the first page's view used again", image, list.image(2))
+        turns[0].countDown()
+        idleUntil("the first layer shown") { list.bitmap(2)?.let { it.getPixel(it.width / 2, it.height / 2) } == Color.RED }
+        assertEquals(ZoomImageView.FitMode.SCREEN, image.fitMode)
+        assertFalse(image.isZoomed)
+        turns[1].countDown()
+        adapter.release()
     }
 
     @Test

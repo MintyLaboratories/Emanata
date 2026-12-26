@@ -380,7 +380,7 @@ A spread prints at the height of the book's pages.
 
 ### Suggest models
 
-**Suggest models** (Settings → Image processing; needs image processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
+**Suggest models** (Settings → Image processing; needs image processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet, also once Losslessly compact made them JPEG XL. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
 
 - **Ask** (default): a bar at the bottom of the reader offers the model with three buttons.
   - **Use** picks it for the book's folder at Artifact removal. The other steps still follow the default chain.
@@ -392,7 +392,7 @@ A spread prints at the height of the book's pages.
 Good to know:
 
 - The answer holds for every book in the folder without its own models. **This folder** in the reader sheet shows and changes it.
-- Three pages from the middle of the book are judged by their first 64 KB, once its first page shows. At least two must be JPEGs below quality 90 (in a book of one or two pages, all of them).
+- Three pages from the middle of the book are judged by their first 64 KB, once its first page shows; a compacted JPEG page is read whole. At least two must be JPEGs below quality 90 (in a book of one or two pages, all of them).
 - Nothing is suggested when the book or its folder has models of its own, or for PDFs, solid archives and documents opened from another app.
 - Nothing is read for it while battery saver pauses scans, or from a share whose background reads are held back ([Metered connections and slow shares](locations.md#metered-connections-and-slow-shares)).
 - The bar leaves after 8 s. A folder left unanswered is asked about again the next time you open the reader.

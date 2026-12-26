@@ -5917,7 +5917,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Once a late finding of [book]'s direction settled which default chain it runs, judges it by
-     * the starts of a few of its pages ([AiSuggestion]) and suggests cleaning them up. Nothing is
+     * a few of its pages ([AiSuggestion]) and suggests cleaning them up. Nothing is
      * read where nothing may be suggested ([suggestionFolder]).
      */
     private fun suggestAi(book: File, src: PageSource) {
@@ -5926,16 +5926,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         suggestJob = lifecycleScope.launch {
             directionSettled()
             if (source !== src || file != book || suggestionFolder(book, src) == null) return@launch
-            val heads = withContext(AppDispatchers.io) {
-                AiSuggestion.pages(src.pageCount).map { page ->
-                    ensureActive()
-                    src.pageHead(page)
-                }
-            }
+            val worth = withContext(AppDispatchers.io) { AiSuggestion.worthCleaning(src) { !isActive } }
             // Detected again meanwhile ([redetect]).
             directionSettled()
             if (source !== src || file != book) return@launch
-            if (!AiSuggestion.worthCleaning(heads)) return@launch
+            if (!worth) return@launch
             suggestFor = suggestionFolder(book, src)
             showSuggestion()
         }

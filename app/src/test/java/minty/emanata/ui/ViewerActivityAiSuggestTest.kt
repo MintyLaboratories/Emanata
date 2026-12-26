@@ -45,6 +45,7 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.CompactedPage
 import minty.emanata.testing.CoverLooks
 import minty.emanata.testing.idleUntil
 import org.junit.After
@@ -80,6 +81,9 @@ class ViewerActivityAiSuggestTest {
 
     @get:Rule
     val downloads = OfflineDownloads()
+
+    @get:Rule
+    internal val compacted = CompactedPage()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var prefs: Prefs
@@ -247,6 +251,13 @@ class ViewerActivityAiSuggestTest {
         val png = TestImages.png(64, 96)
         val pngs = Fixtures.zip(File(folder, "Sample v02.cbz"), *Array(6) { Fixtures.entry("p%02d.png".format(it), png) })
         assertNull(said(open(pngs).get()))
+    }
+
+    @Test
+    fun aCompactedBookIsOfferedTheCleanupItsJpegsWere() {
+        fun pages(name: String, page: ByteArray) = Fixtures.zip(File(folder, name), *Array(6) { Fixtures.entry("p%02d.jxl".format(it), page) })
+        assertNull("no JPEG inside", said(open(pages("Sample v01.cbz", compacted.without)).get()))
+        assertEquals(asked, said(open(pages("Sample v02.cbz", compacted.jxl)).get()))
     }
 
     @Test

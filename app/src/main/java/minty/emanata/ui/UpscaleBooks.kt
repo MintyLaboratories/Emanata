@@ -119,7 +119,7 @@ internal class UpscaleBooks(context: Context, private val library: Library, priv
 
     /** What pages through [chain] at [quality] and [effort] take and come to here. */
     fun estimate(chain: UpscaleChain, quality: Int, effort: Int): UpscaleEstimate =
-        UpscaleEstimate(ConvertRates.get(app), chain, quality, effort, PageTimes.of(app)::alone, finished.keys())
+        UpscaleEstimate(ConvertRates.get(app), chain, quality, effort, PageTimes.of(app)::estimate, finished.keys())
 
     /** What to expect of [books], each through its chain in [chains]; those whose pages are not read are taken to be like the others, by bytes. */
     fun forecast(books: List<UpscaleBook>, chains: List<UpscaleChain>, quality: Int, effort: Int, skipHidden: Boolean): UpscaleForecast {

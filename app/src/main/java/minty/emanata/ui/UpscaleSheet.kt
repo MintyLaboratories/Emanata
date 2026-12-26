@@ -142,7 +142,7 @@ internal class UpscaleSheet(
     /** The books to be upscaled: those that were not before. */
     private fun ahead(): List<UpscaleBook> = books.filterNot { it.done }
 
-    /** Shows each step's model, or that the books' differ, the load of the heaviest chain in a job ([PageTimes.alone]), and whether AI redraws the pages. */
+    /** Shows each step's model, or that the books' differ, the load of the heaviest chain, and whether AI redraws the pages. */
     private fun syncModels() {
         val states = ModelDownloads.state.value.states
         for ((step, ids) in STEPS) {
@@ -155,14 +155,14 @@ internal class UpscaleSheet(
         }
         val neural = ahead().map { it.chain(prefs, changed) }.any { c -> (c.models + c.alternates).any { it.neural } }
         view.findViewById<TextView>(R.id.dialog_message).setText(if (neural) R.string.upscale_warning_neural else R.string.upscale_warning)
-        view.findViewById<AiLoadBar>(R.id.ai_load_bar).pageMs = chains().maxOfOrNull { AiLoad.pageMs(it.models, times::alone) } ?: 0
+        view.findViewById<AiLoadBar>(R.id.ai_load_bar).pageMs = chains().maxOfOrNull { AiLoad.pageMs(it.models, times::estimate) } ?: 0
     }
 
     /** Opens [step]'s picker: what is picked runs for every book, this time alone; nothing is downloaded yet. */
     private fun pick(step: AiStep) {
         val current = books.map { it.chain(prefs, changed).models.firstOrNull { m -> m.step == step }?.id }.distinct().singleOrNull()
         var picking: AlertDialog? = null
-        val picker = ModelPicker.of(activity, step, prefs.keepSimple, current, pageMs = times::alone) { id, done ->
+        val picker = ModelPicker.of(activity, step, prefs.keepSimple, current) { id, done ->
             if (done) picking?.dismiss()
             changed[step] = Models.byId(id)?.id
             syncModels()

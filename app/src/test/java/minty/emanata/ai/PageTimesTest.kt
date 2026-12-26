@@ -138,17 +138,16 @@ class PageTimesTest {
 
     @Test
     fun aTimeWhileReadingIsStatedFromTheStartAndNoSlowerPaceLengthensIt() {
-        // Page times learned in the reader of the reference tablet, of 1000 x 1500: each alone, then together.
-        val lsdir = ModelCatalog.byId("4x-lsdir-compact-c3")!!
-        val learned = listOf(upscale to 5_200L, lsdir to 26_300L, openComic to 15_700L)
+        // Page times learned in the reader of the reference tablet, of 1000 x 1500: each alone, then together; 1.1 to 2.2 times the catalog's.
+        val learned = listOf(
+            upscale to 5_200L, ModelCatalog.byId("4x-lsdir-compact-c3")!! to 26_300L, openComic to 15_700L,
+            ModelCatalog.byId("artcnn-c4f16-ds")!! to 1_500L, ModelCatalog.byId("realesr-animevideov3-x4")!! to 31_256L
+        )
         for (known in listOf(emptyList(), learned) + learned.map { listOf(it) }) {
             val times = PageTimes(File(tmp.newFolder(), "times"))
             for ((m, ms) in known) times.keep(m, ms)
             assertEquals("${known.map { it.first.id }}", 22_000L, times.estimate(nomosUni))
             assertEquals("${known.map { it.first.id }}", 15_700L, times.estimate(openComic))
-            // In a job, as timed alone.
-            assertEquals(9_800L, times.alone(nomosUni))
-            assertEquals(10_000L, times.alone(openComic))
         }
     }
 
@@ -167,19 +166,16 @@ class PageTimesTest {
         val times = PageTimes(File(tmp.root, "times"))
         times.keep(upscale, upscale.pageMs / 2)
         assertEquals(11_000L, times.estimate(nomosUni))
-        assertEquals(4_900L, times.alone(nomosUni))
     }
 
     @Test
-    fun aLearnedTimeReplacesTheOneWhileReadingAndAJobsFollows() {
+    fun aLearnedTimeReplacesTheOneWhileReading() {
         val times = PageTimes(File(tmp.root, "times"))
-        times.keep(nomosUni, 11_000)
-        assertEquals(11_000L, times.estimate(nomosUni))
-        assertEquals(4_900L, times.alone(nomosUni))
-        // A model timed one way takes its one time in both.
-        times.keep(upscale, 5_200)
-        assertEquals(5_200L, times.alone(upscale))
-        assertEquals(times.estimate(descreen), times.alone(descreen))
+        for (ms in listOf(11_000L, 30_000L)) {
+            times.clear()
+            times.keep(nomosUni, ms)
+            assertEquals(ms, times.estimate(nomosUni))
+        }
     }
 
     @Test

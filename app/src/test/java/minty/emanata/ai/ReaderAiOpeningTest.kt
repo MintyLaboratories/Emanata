@@ -257,14 +257,44 @@ class ReaderAiOpeningTest {
         assertTrue("closed after the page", made.all { it.closed })
     }
 
-    @Test
-    fun aSecondModelOfTheChainOpensAcrossATurnToo() {
+    /** Puts a cleanup model before the upscaler; the file names of both. */
+    private fun chainOfTwo(): Pair<String, String> {
         val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).filterIsInstance<CatalogModel>().first { it.scale == 1 }
         prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
         install(cleanup)
         fresh()
-        val first = cleanup.files.first { it.name.endsWith(".param") }.name
-        val second = upscale.files.first { it.name.endsWith(".param") }.name
+        fun param(m: CatalogModel) = m.files.first { it.name.endsWith(".param") }.name
+        return param(cleanup) to param(upscale)
+    }
+
+    @Test
+    fun aSecondModelLetGoAsTheFirstOpenedStopsOnceItsPageIsTurnedPast() {
+        val (_, second) = chainOfTwo()
+        val runsIt = ai.runsFor(book.bookKey)
+        // What lets go of the models, and whether the second one still opens to its end.
+        val cases = listOf<Pair<() -> Unit, Boolean>>(
+            { ai.closeModels() } to false,
+            { ai.releaseModels() } to false,
+            { ai.closeModels(); ai.closeModels(runsIt) } to false,
+            { ai.closeModels(runsIt) } to true
+        )
+        for ((i, case) in cases.withIndex()) {
+            val (letGo, goesOn) = case
+            fresh()
+            onRun = { n -> if (n == stages.first()) letGo() }
+            var at = -1
+            assertEquals(null, page(0) { opened.any { second in it }.also { if (it && at < 0) at = runs } })
+            runBlocking(ai.worker) {}
+            assertEquals("case $i: runs of the second model", goesOn, runs - at > 0)
+            assertEquals("case $i: closed", !goesOn, made.all { it.closed })
+            onRun = {}
+            assertTrue(page(1) is AiOutcome.Done)
+        }
+    }
+
+    @Test
+    fun aSecondModelOfTheChainOpensAcrossATurnToo() {
+        val (first, second) = chainOfTwo()
         assertEquals(null, page(0) { opened.isNotEmpty() })
         assertEquals("a page turned past opens nothing more", listOf("$first CPU", "$first GPU"), opened.toList())
         assertEquals(null, page(1) { opened.any { second in it } })

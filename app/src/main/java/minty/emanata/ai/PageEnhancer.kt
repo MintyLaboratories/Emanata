@@ -214,13 +214,21 @@ class ReaderAi internal constructor(
     /** Models opened so far by model id; a model that would not open maps to none. Worker thread only. */
     private val sessions = HashMap<String, Session?>()
 
-    /** Model [id] while it opens; [letGo] once no book runs it any more or the reader let its models go. */
-    private class Underway(val id: String) {
+    /** A page under way, and the models let go of since it began. */
+    private class Underway {
+        /** The models kept (ids) by every [closeModels] and [releaseModels] since; null before the first. */
         @Volatile
-        var letGo = false
+        private var kept: Set<String>? = null
+
+        fun keepOnly(ids: Set<String>) {
+            kept = kept?.intersect(ids) ?: ids
+        }
+
+        /** True once no book runs model [id] any more or the reader let its models go. */
+        fun letGo(id: String): Boolean = kept?.let { id !in it } == true
     }
 
-    /** The model opening now; null for none. Set on the worker thread, read on any. */
+    /** The reader's page under way; null for none, and for a job's. Set on the worker thread, read on any. */
     @Volatile
     private var underway: Underway? = null
 
@@ -530,6 +538,7 @@ class ReaderAi internal constructor(
         var started = false
         var first = false
         val judged = Judgment()
+        underway = Underway()
         val outcome = try {
             enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake, making) {
                 if (!started) {
@@ -540,6 +549,7 @@ class ReaderAi internal constructor(
                 }
             }
         } finally {
+            underway = null
             if (first) turns.ended()
         }
         noteOf(chainFor(source.bookKey), judged, outcome)?.let { notes[placeOf(source, index)] = it }
@@ -1061,22 +1071,16 @@ class ReaderAi internal constructor(
         shortOfMemoryAt[m.id]?.let { if (clock() - it < AiQueue.BACKOFF_MS) return null }
         opening()
         val free = memory()
-        val under = Underway(m.id)
-        underway = under
-        val o = try {
-            // Read once it can be let go of: a model let go of before has had its page canceled.
-            if (canceled()) throw CancellationException("AI page canceled")
-            val stop = { canceled() && (forJob || closed || under.letGo) }
-            // A page turned past may be of a list gone: the readers there are now say whether one moves.
-            val hold = { if (canceled()) turns.moving else held() }
-            when (m) {
-                is ShaderModel -> models.shaderFiles(m)?.let { files ->
-                    ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = free, cache = programs, canceled = stop, hold = hold)
-                }
-                else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = free, canceled = stop, tuning = tuningOf(m), clock = clock, hold = hold, untiled = (m as? CatalogModel)?.untiled) }
+        if (canceled()) throw CancellationException("AI page canceled")
+        val page = underway
+        val stop = { canceled() && (forJob || closed || page?.letGo(m.id) == true) }
+        // A page turned past may be of a list gone: the readers there are now say whether one moves.
+        val hold = { if (canceled()) turns.moving else held() }
+        val o = when (m) {
+            is ShaderModel -> models.shaderFiles(m)?.let { files ->
+                ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = free, cache = programs, canceled = stop, hold = hold)
             }
-        } finally {
-            underway = null
+            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = free, canceled = stop, tuning = tuningOf(m), clock = clock, hold = hold, untiled = (m as? CatalogModel)?.untiled) }
         } ?: Opening.refused(ModelRefusal.NOT_LOADED)
         val s = o.session?.let { opened(m, it) } ?: refused(m, o, free)
         if (canceled()) {
@@ -1136,7 +1140,7 @@ class ReaderAi internal constructor(
      * Closes the models open but those of [keep] (model ids), after any page in progress,
      * freeing their native and GPU memory; they open again when next needed, those that
      * would not open tried afresh; so do those [held] from a reader before ([HeldModels.keepOnly]).
-     * One of them still opening for a page canceled stops within a run.
+     * One of them still opening for a page canceled, or opened later by the page in progress and that canceled, stops within a run.
      * The first call ends this reader's wait for its book ([HeldModels.done]).
      */
     fun closeModels(keep: Set<String> = emptySet()) {
@@ -1145,9 +1149,9 @@ class ReaderAi internal constructor(
         val keep = keep + keep.flatMap(::levelsOf)
         held?.keepOnly(keep)
         if (waiting.getAndSet(false)) held?.done()
+        underway?.keepOnly(keep)
         // No model was ever asked for: nothing is open, and no thread need start.
         if (!used) return
-        underway?.let { if (it.id !in keep) it.letGo = true }
         onThread {
             val gone = sessions.keys.filter { it !in keep }
             for (id in gone) sessions.remove(id)?.close()
@@ -1167,8 +1171,8 @@ class ReaderAi internal constructor(
      */
     fun releaseModels() {
         if (waiting.getAndSet(false)) held?.done()
+        underway?.keepOnly(emptySet())
         if (!used) return
-        underway?.letGo = true
         onThread {
             for ((id, s) in sessions) {
                 if (s == null) continue

@@ -64,7 +64,7 @@ When the thresholds move, the reader shows its pages again through the models th
 
 ### Descreen at the reading size
 
-A descreen model (OpenComic Descreen v2 and v3, an imported 1x model at Descreen) takes the page at its reading size when that is smaller than the page (`AiPages.atReading`). A 3456 x 4921 page fit to 1848 x 2632 has 3.5 times fewer pixels to work through.
+A descreen model (OpenComic Descreen v2 and v3, an imported 1x model at Descreen) takes the page at its reading size when that is smaller than the page (`AiPages.atReading`). A 3456 x 4921 page fit to 1848 x 2631 has 3.5 times fewer pixels to work through.
 
 - The reading size is the one the thresholds judge the page at (`Judged`), so it follows the layout:
 
@@ -81,7 +81,7 @@ A descreen model (OpenComic Descreen v2 and v3, an imported 1x model at Descreen
 - It must run last on the page. With an upscaler after it that runs too, it takes the whole page, so no upscaler sees a reduced one. Artifact removal before it takes the whole page; its output is what is reduced.
 - The page is reduced by the app's resampler, unsharpened, on its 8-bit values even where pages are shrunk in linear light, as the test below did. In linear light, dots too fine to stay apart would turn into a lighter tone.
 - The output is resampled to the shown size as any other. At a reading size that is the shown size, that changes nothing.
-- It is too small to zoom into, so the page keeps no zoom detail. The first zoom shows the plain page and has the page made again, every model on the whole page ([Zoom details](#zoom-details)).
+- It is too small to zoom into, so the page keeps no zoom detail. The first zoom shows the plain page and has the page made again, every model on the whole page ([Zoom details](#zoom-details)). This holds at any zoom, also up to a printed size the page was made at: a page zoomed in to be read is made twice.
 - At a new fit or rotation the page is made anew for its new size, or read back from disk, unless a zoom's detail of it is still held.
 - Its time limit, expected time and learned pace go by the reduced pixels. The page made for a zoom goes by the whole page's and does not count as the pace of pages read (`ReaderAi.pageMs`). One that would pass its time is not made: the zoom stays on the plain page, and the page as it fits stays processed.
 - Whole books have no reading size: every model takes the whole page.

@@ -1266,8 +1266,8 @@ internal class RandomFileOperationsTest {
                     strange.filter { s -> ask.items.any { within(s.path, it) } }.forEach { may += it.new }
                 }
                 ask.items.forEach { item -> before[item]?.let { may += hiddenIn(it) } }
-                // Written over in the very moment it is written.
-                if (ask.op == Op.EMBED) strange.filter { it.at.startsWith("did embed") && !it.at.endsWith("SAVED") }.forEach { may += it.new + held(before, listOf(it.path)) }
+                // Written over in the very moment it is written: both wrote to it.
+                if (ask.op == Op.EMBED) strange.filter { it.at.substringAfter("did embed ") in setOf("RENAMED", "PART_WRITTEN", "WRITTEN") }.forEach { may += it.new + held(before, listOf(it.path)) }
                 for (plan in ask.packs) if (!plan.unusualToo) for (file in plan.unusual.map { Transfer.child(plan.folder, it) }) {
                     may += held(before, listOf(file))
                     strange.filter { it.path == file }.forEach { may += it.new }

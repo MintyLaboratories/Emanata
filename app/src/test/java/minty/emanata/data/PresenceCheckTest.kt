@@ -62,6 +62,17 @@ class PresenceCheckTest {
             }
         }
         override fun exists(path: String) = path in files
+
+        /** Files whose names show, though the app may not read them. */
+        val closed = HashSet<String>()
+        var sees = true
+        var accessChecks = 0
+
+        override fun readable(path: String) = path !in closed
+        override fun seesFiles(): Boolean {
+            accessChecks++
+            return sees
+        }
         override fun mounted(root: String): Boolean {
             mountChecks++
             return root in mountedRoots
@@ -81,6 +92,29 @@ class PresenceCheckTest {
         assertEquals(found(Presence.PRESENT, true), check.quick("/storage/emulated/0/Comics/a.cbz"))
         assertEquals(found(Presence.MISSING, true), check.quick("/storage/emulated/0/Comics/b.cbz"))
         assertTrue(check.quick("/storage/emulated/0/Comics/b.cbz").missing)
+    }
+
+    /** Without all files access Android still tells that a book is there, not what is in it. */
+    @Test
+    fun withoutAccessABookIsThereOnlyWhenItCanBeRead() {
+        val closed = "/storage/emulated/0/Comics/a.cbz"
+        val own = "/data/user/0/app/files/own.cbz"
+        world.files += listOf(closed, own)
+        world.closed += closed
+        world.sees = false
+        assertEquals(found(Presence.UNREACHABLE, true), check.quick(closed))
+        assertEquals(found(Presence.PRESENT, true), check.quick(own))
+        assertEquals(found(Presence.UNREACHABLE, true), check.quick("/storage/emulated/0/Comics/b.cbz"))
+        world.sees = true
+        assertEquals(found(Presence.PRESENT, true), check.quick(closed))
+    }
+
+    @Test
+    fun oneListAsksForTheAccessOnce() {
+        world.files += "/storage/emulated/0/Comics/1.cbz"
+        val seen = PresenceCheck.Seen()
+        for (i in 1..5) check.quick("/storage/emulated/0/Comics/$i.cbz", seen)
+        assertEquals(1, world.accessChecks)
     }
 
     private fun askAll(paths: List<String>): Map<String, PresenceCheck.Found> =

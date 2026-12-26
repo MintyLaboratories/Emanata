@@ -11,7 +11,7 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 - There are tabs for **Browse**, **Favorites**, **History** and **Bookmarks**.
 - Each tab keeps its own view. Menu → View changes the current tab; Settings → Library has one entry per tab.
 - Browse and Favorites start as grids, History and Bookmarks as lists.
-- Each tab comes back where you left it, while the app runs. The row at the top stays there when the list changed meanwhile; a list left at its top opens at its top.
+- Each tab comes back where you left it, while the app runs. The row at the top stays there when the list or its view changed meanwhile; a list left at its top opens at its top.
 - Another folder, and a list sorted, filtered or searched, starts at its top.
 
 ### Toolbar buttons
@@ -54,6 +54,7 @@ Browse the device, shares and other [locations](locations.md) by folder, in list
 
 - Options: Name, Year, Added, Accessed, Size, Length, File type or Reading direction.
 - Each is named by its direction (`newest first`); tap the selected option to flip it. The [view ring](file-operations.md#view-ring) flips it too, its icon showing the direction.
+- A direction too long for its option's line stands under the option.
 - Changes apply live; tap outside to close.
 - Year, File type and Reading direction take a **Then by** level.
 - Name A → Z breaks every tie. It uses natural order, so `page2` sorts before `page10`.
@@ -295,7 +296,7 @@ Below the duplicates, the finder lists **similar books** in other files, such as
 - Matches are shown side by side with format, size and page dimensions, never preselected.
 - Pages are read once per book and kept by Book ID.
 - The search shows its progress and can be stopped.
-- When the share searched is out of reach, it says so; **Compare** searches it again.
+- When the share searched is out of reach, or turns the sign-in down, it says so; **Compare** searches it again.
 - It reads up to 20 new books unasked, more on **Compare**, and none unasked while battery saver pauses scans.
 - It reads fewer at once as the device warms up or saves power.
 

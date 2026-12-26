@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import minty.emanata.catalog.CatalogStore
 import minty.emanata.data.BookIds
+import minty.emanata.data.LocationSpace
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -16,8 +17,9 @@ import java.util.UUID
  * never stored in the clear. Each change tells [Remotes], which drops what it held.
  */
 class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
-    private val files = context.applicationContext.filesDir
-    private val sp = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val files = app.filesDir
+    private val sp = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** The list could not be written to the device's storage, as with no space left. */
     class NotStored : IOException("The shares could not be stored")
@@ -67,7 +69,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
     /**
      * Adds [share], or replaces the one with its id in place; the others stay as stored, also while their
      * secrets cannot be opened, as does what [share] itself lost ([keepLost]). What is kept of a catalog's
-     * books goes when it becomes another one ([another]). Throws, changing nothing: [NotStored], or what sealing its secrets failed with.
+     * books goes when it becomes another one ([another]), and the free space told of the share ([LocationSpace]) in any case. Throws, changing nothing: [NotStored], or what sealing its secrets failed with.
      */
     fun put(share: Share) {
         synchronized(LOCK) {
@@ -84,6 +86,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                 BookIds.removed(Remotes.rootOf(share.id))
             }
         }
+        LocationSpace(app).remove(Remotes.rootOf(share.id))
         Remotes.changed(share.id)
     }
 

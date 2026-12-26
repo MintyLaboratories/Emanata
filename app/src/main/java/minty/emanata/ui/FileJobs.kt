@@ -85,6 +85,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
+import java.text.Normalizer
 import java.time.LocalDate
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -401,11 +402,12 @@ internal class FileJobs(
             val space = FileSpaces.of(path)
             val error = attempt { OpenBooks.unlessOpenUnder(listOf(path)) { space.delete(path) } }
             // Even a partial failure may have removed it, or only its answer was lost.
-            val removed = runCatching { space.insisting().stat(path) == null }.getOrDefault(error == null)
+            val asked = runCatching { space.insisting().stat(path) == null }
+            val removed = asked.getOrDefault(error == null)
             if (removed) {
                 forget(path, covers)
                 gone += path
-            } else if (item.isDir) {
+            } else if (item.isDir && asked.isSuccess) {
                 attempt { forgetGone(path) }
             }
             if (error is CancellationException) return ended(FileWork.Outcome.Canceled(done + (if (removed) 1 else 0), items.size, gone))
@@ -1595,6 +1597,7 @@ internal class FileJobs(
                             unstored += dir.name
                         } else {
                             foldersKept += dir.name
+                            attempt { forgetGone(plan.folder) }
                             down.heard(packed.why, plan.folder)
                         }
                         continue
@@ -1699,6 +1702,7 @@ internal class FileJobs(
                     } else if (!keep && failure == null) {
                         failure = FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
                     }
+                    if (!removed && stored && !keep) attempt { forgetGone(plan.folder) }
                 } catch (e: CancellationException) {
                     return FileWork.Outcome.Canceled(done, plans.size, gone, summary())
                 } catch (e: NotWrittenBack) {
@@ -2381,18 +2385,35 @@ internal class FileJobs(
         FileClipboard.edit { items -> items.filterNot { Transfer.isWithin(it.path, path) } }
     }
 
-    /** Forgets what is kept for the books, and the folders of books, that went from folder [path] though it stays, as where one file in it could not be deleted. */
+    /** Forgets what is kept for the books and picks, and the folders of them, that went from folder [path] though it stays, as where one file in it could not be deleted. */
     private fun forgetGone(path: String) {
-        val space = FileSpaces.of(path)
-        fun isGone(at: String) = runCatching { space.stat(at) == null }.getOrDefault(false)
-        val gone = HashSet<String>()
-        for (book in library.seenAt().values.map { it.path }) {
-            if (!Transfer.isWithin(book, path) || gone.any { Transfer.isWithin(book, it) } || !isGone(book)) continue
-            // The folder it went with, when that is gone too.
-            val top = generateSequence(book) { Transfer.parentOf(it) }.takeWhile { it != path && isGone(it) }.last()
-            gone += top
-            forget(top)
+        // Also right after its share failed, until that does not answer again.
+        var space = FileSpaces.of(path).insisting()
+        // Servers may list a name in another case or form of accents than it is kept in.
+        fun plain(name: String) = Normalizer.normalize(name, Normalizer.Form.NFC).lowercase(Locale.ROOT)
+        // One listing for each folder still there that holds any of [kept], however many it does.
+        fun look(folder: String, kept: List<String>) {
+            val there = HashSet<String>()
+            try {
+                // An item the share lists without telling what it is, is there.
+                space.listWhole(folder) { there += plain(it) }.mapTo(there) { plain(it.name) }
+            } catch (e: IOException) {
+                if (e is RemoteException && e.reason == RemoteException.Reason.UNREACHABLE) space = FileSpaces.of(path)
+                if (space.stat(folder) != null) return
+                there.clear()
+            }
+            val children = kept.groupBy { item -> generateSequence(item) { Transfer.parentOf(it) }.takeWhile { it.length > folder.length }.last() }
+            for ((child, items) in children) {
+                if (plain(Transfer.nameOf(child)) !in there) {
+                    forget(child)
+                    continue
+                }
+                val inside = items.filter { it != child }
+                if (inside.isNotEmpty()) attempt { look(child, inside) }
+            }
         }
+        val kept = (library.seenAt().values.map { it.path } + FileClipboard.clips.value.flatMap { it.items }.map { it.path }).filter { it != path && Transfer.isWithin(it, path) }
+        if (kept.isNotEmpty()) look(path, kept.distinct())
     }
 
     private companion object {

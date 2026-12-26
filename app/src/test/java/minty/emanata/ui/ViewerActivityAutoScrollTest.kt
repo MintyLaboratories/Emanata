@@ -875,7 +875,8 @@ class ViewerActivityAutoScrollTest {
         val image = shownImage(viewer)
         val node = image.createAccessibilityNodeInfo()
         assertTrue(image.isImportantForAccessibility)
-        assertEquals("Page ${page(viewer) + 1}", node.contentDescription)
+        // Pages here do not decode, which is said after the name.
+        assertEquals("Page ${page(viewer) + 1}", node.contentDescription.toString().substringBefore(", " + viewer.getString(R.string.error_load)))
         assertTrue(node.isClickable)
         assertTrue(image.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
         assertEquals(listOf(true, true), barsShown(viewer))

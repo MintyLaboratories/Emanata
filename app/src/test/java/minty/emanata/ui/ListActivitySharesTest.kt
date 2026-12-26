@@ -640,6 +640,38 @@ class ListActivitySharesTest {
     }
 
     @Test
+    fun aShareKnownToFailIsNotShownWithTheFreeSpaceItHad() {
+        val activity = launch()
+        fun detail(): String {
+            openSheet(activity)
+            return row("Share A").findViewById<TextView>(R.id.location_detail).text.toString().also {
+                ShadowDialog.getLatestDialog().dismiss()
+                idle()
+            }
+        }
+        val free = activity.getString(R.string.location_free, "3.0 GB", "8.0 GB")
+        assertEquals(free, detail())
+        var later = 0L
+        Remotes.clock = { System.nanoTime() / 1_000_000 + later }
+        for ((reason, text) in listOf(null to R.string.share_unreachable, RemoteException.Reason.NO_ENCRYPTION to R.string.share_no_encryption)) {
+            fake.offline = reason == null
+            fake.refuse = reason
+            openSheet(activity)
+            row("Share A").performClick()
+            idle()
+            assertEquals(activity.getString(text), detail())
+            // Also once it would be asked again.
+            later += Remotes.QUIET_MS
+            assertEquals(activity.getString(text), detail())
+        }
+        fake.refuse = null
+        openSheet(activity)
+        row("Share A").performClick()
+        idle()
+        assertEquals(free, detail())
+    }
+
+    @Test
     fun theFormClearsAPasswordAndTurnsThumbnailsOff() {
         val activity = launch()
         openSheet(activity)
@@ -927,6 +959,24 @@ class ListActivitySharesTest {
         activity.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
         idle()
         assertEquals(listOf("Added.cbz", "Loose.cbz", "Series"), rows(recycler).sorted())
+    }
+
+    /** Its kind, by which titles are shortened, goes by the listings its subfolders are counted from. */
+    @Test
+    fun aShareFolderOfASeriesListsItselfAndItsSubfoldersOnce() {
+        Prefs(context).thumbnails = false
+        for (i in 1..3) File(tmp.root, "share/Series/Saga $i/Saga $i.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(10))
+        File(tmp.root, "share/Series/001.cbz").delete()
+        val activity = launch()
+        comeBack(activity)
+        val listed = ArrayList<String>()
+        fake.step = { what, done -> if (what.startsWith("list ") && !done) synchronized(listed) { listed += what } }
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        rows(recycler)
+        (0 until recycler.childCount).map { recycler.getChildAt(it) }.first { (it.findViewById<View>(R.id.title) as? TitleView)?.text?.toString() == "Series" }.performClick()
+        idle()
+        assertEquals(listOf("Saga 1", "Saga 2", "Saga 3"), rows(recycler).sorted())
+        assertEquals(listOf("list Series") + (1..3).map { "list Series/Saga $it" }, synchronized(listed) { listed.sorted() })
     }
 
     /** Goes to the device, then to the share, its folder listed anew. */

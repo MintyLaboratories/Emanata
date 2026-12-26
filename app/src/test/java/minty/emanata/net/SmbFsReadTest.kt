@@ -62,6 +62,22 @@ class SmbFsReadTest {
 
     private fun RemoteInput.at(position: Long, count: Int) = ByteArray(count).also { assertEquals(count, readFully(position, it, 0, count)) }
 
+    /** A server keeps a folder deleted, moved away too, until whoever has it open closes it. */
+    @Test
+    fun aFolderListedIsNotKeptOpen() {
+        File(dir, "Shelf").mkdirs()
+        put("Shelf/a.cbz", ByteArray(3))
+        FakeSmbServer(listOf(FakeSmbServer.SMB_3_0_2), sessions = { Answer() }, files = files, canLease = true).use { leasing ->
+            val fs = SmbFs(Share("s2", "Share B", SharePath("127.0.0.1", leasing.port, "books", ""), "user", "secret"))
+            try {
+                repeat(2) { assertEquals(listOf("a.cbz"), fs.list("Shelf").map { it.name }) }
+                assertEquals(0, files.handles)
+            } finally {
+                fs.close()
+            }
+        }
+    }
+
     @Test
     fun aFileIsReadOnAfterTheConnectionDrops() {
         val bytes = Random(1).nextBytes(10_000)

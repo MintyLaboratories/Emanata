@@ -380,6 +380,31 @@ class ShareUploadTest {
         assertEquals(listOf("other"), journal.entries().map { it.id })
     }
 
+    /** Its disk away for long, other folders listed meanwhile: a book set aside is put right once its folder is there again. */
+    @Test
+    fun aBookSetAsideInAFolderLongAwayIsPutRightOnceItIsBack() {
+        val away = File(share.parentFile, "away")
+        var at = 0
+        var aside = 0
+        while (true) {
+            fresh()
+            File(share, "Other").mkdirs()
+            val over = original()
+            if (!stoppedAt(at++, done = true) { upload().stage(local, SHELF, "Book.cbz").commit(over) }) break
+            if (journal.entries().none { it.aside != null }) continue
+            aside++
+            assertTrue(File(share, "Shelf").renameTo(away))
+            clock += 2 * ShareUpload.FORGET_MS
+            assertFalse(ShareUpload.recover(journal, ShareSpace("s1"), "/net/s1/Other", emptyList(), clock))
+            assertTrue(away.renameTo(File(share, "Shelf")))
+            recover()
+            Transfer.sweep(ShareSpace("s1"), SHELF, names(), clock)
+            assertEquals("step $at", listOf("Book.cbz", "~Own.cbz"), names())
+            assertTrue("step $at", journal.entries().isEmpty())
+        }
+        assertTrue("$aside", aside > 1)
+    }
+
     @Test
     fun aRefusalIsKnownBeforeAnythingIsUploaded() {
         for (change in listOf(Change.CREATE, Change.RENAME)) {

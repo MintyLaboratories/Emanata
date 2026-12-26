@@ -396,12 +396,12 @@ class ShareUpload(
          * tells: an upload is deleted, and a book set aside goes back under its name unless the new
          * one took it whole. With [names], the folder as just listed, entries of which nothing is
          * there cost nothing. True when anything changed there. Old entries of other folders on that
-         * share go too once nothing is left of them. Blocking; never fails: what cannot be put right
-         * now is left for later.
+         * share go too once nothing is left of them, but for those with a book set aside: their
+         * folder may only be away. Blocking; never fails: what cannot be put right now is left for later.
          */
         fun recover(journal: UploadJournal, space: FileSpace, dir: String, names: Collection<String>? = null, now: Long = System.currentTimeMillis()): Boolean {
             val (here, elsewhere) = journal.entries().partition { Transfer.parentOf(it.part) == dir.trimEnd('/') }
-            forgetElsewhere(journal, space, elsewhere.filter { Remotes.idOf(it.part) == Remotes.idOf(dir) && now - it.made > FORGET_MS })
+            forgetElsewhere(journal, space, elsewhere.filter { it.aside == null && Remotes.idOf(it.part) == Remotes.idOf(dir) && now - it.made > FORGET_MS })
             if (here.isEmpty()) return false
             val there = names?.toHashSet()
             var changed = false

@@ -200,7 +200,7 @@ class LanguageFitTest : EveryDialogCase() {
     private companion object {
         /** The languages with the longest texts in each place. */
         val LONGEST = mapOf(
-            Place.LAYOUTS to listOf("uk", "ja"), Place.SETTINGS to listOf("uk", "fr"), Place.DIALOGS to listOf("fr", "ja"), Place.SCREENS to listOf("de", "ja"),
+            Place.LAYOUTS to listOf("uk", "ja"), Place.SETTINGS to listOf("uk", "fr"), Place.DIALOGS to listOf("fr", "ja"), Place.LISTS to listOf("fr", "ja"), Place.SCREENS to listOf("de", "ja"),
             Place.LIBRARY to listOf("de", "uk"), Place.RING to listOf("es", "pl"), Place.READER to listOf("fr", "uk")
         )
     }

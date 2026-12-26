@@ -6,6 +6,7 @@ import android.widget.ListAdapter
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.view.menu.MenuBuilder
+import androidx.core.view.children
 import minty.emanata.R
 import minty.emanata.data.Library
 import minty.emanata.net.NetSkip
@@ -21,13 +22,15 @@ import org.robolectric.annotation.GraphicsMode
  * No line ends inside a word at the largest text size on a 360 dp phone, in any language: on the
  * app's screens and in its layouts, dialogs, lists and menus. Nor would one in a title,
  * button, list or menu yet to come: each holds the longest words of the app's texts.
+ * Lists of choices are as high as their rows, at normal text size too.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WholeWordsEverywhereTest : EveryDialogCase() {
 
-    override fun looks(place: Place): List<Look> = Languages.shipped.map { look(it.tag, PHONE, LARGEST) }
+    override fun looks(place: Place): List<Look> =
+        Languages.shipped.flatMap { language -> (if (place == Place.LISTS) listOf(1f, LARGEST) else listOf(LARGEST)).map { look(language.tag, PHONE, it) } }
 
     override fun faults(root: View): List<String> = root.brokenWords().filter(::fromApp)
 
@@ -91,7 +94,7 @@ class WholeWordsEverywhereTest : EveryDialogCase() {
 
     /** Those that no setting's own list shows. */
     @Test
-    fun noWordOfTheOtherChoicesIsBroken() = everywhere(Place.DIALOGS) { found ->
+    fun theOtherChoicesShowWhole() = everywhere(Place.LISTS) { found ->
         val activity = open(AboutActivity::class.java)
         for (kind in NetSkipDialog.Kind.entries) NetSkipDialog.show(activity, kind, setOf(NetSkip.COVERS)) {}.look("$kind", found)
         val charsets = NameCharsetDialog.builder(activity, Library(activity), null, prefs.charset) {}.show()
@@ -99,6 +102,25 @@ class WholeWordsEverywhereTest : EveryDialogCase() {
         rows(charsets).flatMap(::faults).mapTo(found) { "charsets: $it" }
         charsets.look("charsets", found)
         BackupDialogs.askExport(activity, saved = true, sealable = true) { _, _ -> }.look("backup", found)
+        activity.finish()
+    }
+
+    /** Actions, one choice and several choices, each on more than one line. */
+    @Test
+    fun aListOfAnyKindIsAsHighAsItsRows() = everywhere(Place.LISTS) { found ->
+        val activity = open(AboutActivity::class.java)
+        val texts = Array<CharSequence>(3) { activity.getString(R.string.about_tagline).let { "$it $it $it $it" } }
+        fun builder() = AlertDialog.Builder(activity).setTitle("x")
+        val lists = listOf(
+            "actions" to builder().setItems(texts) { _, _ -> }, "one choice" to builder().setSingleChoiceItems(texts, 1) { _, _ -> },
+            "several choices" to builder().setMultiChoiceItems(texts, null) { _, _, _ -> }
+        )
+        for ((name, list) in lists) {
+            val dialog = list.show()
+            idle()
+            assertTrue(name, dialog.listView.children.all { (it as TextView).lineCount > 1 })
+            dialog.look(name, found)
+        }
         activity.finish()
     }
 

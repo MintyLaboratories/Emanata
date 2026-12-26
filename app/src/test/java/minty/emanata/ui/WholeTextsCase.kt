@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -58,7 +59,7 @@ abstract class WholeTextsCase {
     protected data class Look(val name: String, val qualifiers: String, val scale: Float = 1f)
 
     /** What a test looks at, as each may have looks of its own. */
-    protected enum class Place { LAYOUTS, SETTINGS, DIALOGS, SCREENS, LIBRARY, RING, READER }
+    protected enum class Place { LAYOUTS, SETTINGS, DIALOGS, LISTS, SCREENS, LIBRARY, RING, READER }
 
     protected abstract fun looks(place: Place): List<Look>
 
@@ -166,9 +167,17 @@ abstract class WholeTextsCase {
 
     protected fun Dialog.look(what: String, found: MutableList<String>) {
         idle()
-        faults(window!!.decorView).mapTo(found) { "$what: $it" }
+        (faults(window!!.decorView) + listOfNotNull(lowList(this))).mapTo(found) { "$what: $it" }
         dismiss()
         idle()
+    }
+
+    /** That the list [dialog] was built with scrolls although its window could be higher; null when it does not. */
+    private fun lowList(dialog: Dialog): String? {
+        val list = (dialog as? AlertDialog)?.listView ?: return null
+        val window = dialog.window!!.decorView.height
+        val screen = list.resources.displayMetrics.heightPixels
+        return "the list scrolls in ${list.height}, the window is $window of $screen high".takeIf { window < screen && (list.canScrollVertically(-1) || list.canScrollVertically(1)) }
     }
 
     // ------------------------------------------------------------------ layouts

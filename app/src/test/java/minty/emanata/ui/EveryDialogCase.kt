@@ -62,7 +62,7 @@ abstract class EveryDialogCase : WholeTextsCase() {
     }
 
     @Test
-    fun everyListSettingsDialogShowsWhole() = everywhere(Place.DIALOGS) { found ->
+    fun everyListSettingsDialogShowsWhole() = everywhere(Place.LISTS) { found ->
         val activity = open(SettingsActivity::class.java)
         val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
         val screen = fragment.preferenceScreen

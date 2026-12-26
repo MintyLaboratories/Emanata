@@ -2,6 +2,8 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Environment
@@ -274,6 +276,38 @@ class ViewRingHintTest {
                 assertEquals("$option: waiting for a layout", emptyList<View>(), waiting)
             }
         }
+    }
+
+    /** Each option's hint under a finger: its words and how it looks. */
+    private fun ListActivity.hints(options: List<RingOption>): List<Pair<String, Bitmap>> = options.map { o ->
+        finger(MotionEvent.ACTION_DOWN, o)
+        val hint = viewRing.hint()!!
+        val look = Bitmap.createBitmap(hint.width, hint.height, Bitmap.Config.ARGB_8888).also { hint.draw(Canvas(it)) }
+        val text = hint.text
+        finger(MotionEvent.ACTION_CANCEL, o)
+        text to look
+    }
+
+    @Test
+    fun afterEachTapTheHintsAreThoseOfARingOpenedAnew() {
+        prefs.setDensity(Prefs.TAB_BROWSE, ListDensity.LARGE)
+        val list = open("w360dp-h800dp-xxhdpi", 1f)
+        val options = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions)
+        val seen = HashSet<String>()
+        // Larger more often than it goes: a section turns gray and, with Smaller, colored again.
+        for (tapped in options + List(4) { RingOption.LARGER } + RingOption.SMALLER) {
+            list.finger(MotionEvent.ACTION_DOWN, tapped)
+            list.finger(MotionEvent.ACTION_UP, tapped)
+            val now = list.hints(options)
+            list.viewRing.close(animate = false)
+            assertTrue(list.findViewById<FloatingActionButton>(R.id.fab).performLongClick())
+            idle()
+            val anew = list.hints(options)
+            assertEquals("after $tapped", anew.map { it.first }, now.map { it.first })
+            for ((i, o) in options.withIndex()) assertTrue("$o after $tapped", now[i].second.sameAs(anew[i].second))
+            now.mapTo(seen) { it.first }
+        }
+        assertTrue("$seen", seen.size > options.size + 6)
     }
 
     @Test

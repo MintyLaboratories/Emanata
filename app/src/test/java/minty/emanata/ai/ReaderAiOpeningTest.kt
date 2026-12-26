@@ -187,12 +187,12 @@ class ReaderAiOpeningTest {
         var read = 0
         var shown = now
         onRun = {
-            // The reader turns three times while the model opens.
+            // The reader turns three times while the model opens, flipping past the second page: none is wanted there.
             if (now - shown >= TURN_MS / 4 && read < 3) {
                 val turned = CountDownLatch(1)
                 main.post {
                     shown = now
-                    queue.want(listOf(++read))
+                    queue.want(if (++read == 2) emptyList() else listOf(read))
                     turned.countDown()
                 }
                 assertTrue(turned.await(20, TimeUnit.SECONDS))

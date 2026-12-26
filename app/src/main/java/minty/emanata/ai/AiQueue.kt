@@ -82,6 +82,9 @@ internal class AiQueue<K : Any>(
     /** The page that ended last had said its models started, or the one stopped last counted as [working]; read once by the [next] that follows. */
     private var lastReported = false
 
+    /** The page stopped last while its models still work on: a model opening or a tile ends later than its page. */
+    private var ending: Job? = null
+
     /** What [busy] heard last. */
     private var told = false
 
@@ -98,8 +101,8 @@ internal class AiQueue<K : Any>(
     fun describe(keys: Collection<K>, name: (K) -> Any): String =
         "queue paused=$paused waiting=$waiting running=${running?.let(name)} done=${keys.filter { it in finished }.map(name)}"
 
-    /** True while models work on a page: not while idle, put off, paused, or reading a kept page back. */
-    val working: Boolean get() = running != null && (reported || carried)
+    /** True while models work on a page, one stopped until they end: not while idle, put off, paused, or reading a kept page back. */
+    val working: Boolean get() = !paused && !released && (ending != null || running != null && (reported || carried))
 
     /** Tells [busy] when [working] changed since it last heard. */
     private fun tell() {
@@ -112,8 +115,22 @@ internal class AiQueue<K : Any>(
 
     /** The work of [self] said its models started. */
     private fun modelsStarted(self: Job) {
-        if (job !== self || reported) return
-        reported = true
+        if (job === self) {
+            if (reported) return
+            reported = true
+        } else {
+            // Stopped before this report arrived, its work still going.
+            if (!self.isCancelled || self.isCompleted) return
+            ending = self
+            carried = running != null
+        }
+        tell()
+    }
+
+    /** The work of [self] ended. */
+    private fun workEnded(self: Job) {
+        if (ending !== self) return
+        ending = null
         tell()
     }
 
@@ -203,6 +220,7 @@ internal class AiQueue<K : Any>(
 
     private fun stop() {
         val worked = working
+        if (reported) ending = job
         job?.cancel()
         job = null
         ended()
@@ -219,7 +237,7 @@ internal class AiQueue<K : Any>(
     }
 
     private fun next() {
-        val carry = lastReported
+        val carry = lastReported || ending != null
         lastReported = false
         if (released || paused || job != null || waiting) return
         val key = wanted.firstOrNull { it !in finished } ?: return
@@ -242,6 +260,8 @@ internal class AiQueue<K : Any>(
                 return@launch
             } catch (t: Throwable) {
                 AiOutcome.Skipped(Fallback.FAILED)
+            } finally {
+                workEnded(queued)
             }
             // A page no longer wanted: its bitmap may still be on its way to disk, so the GC frees it; its detail is freed here.
             if (job !== queued) {

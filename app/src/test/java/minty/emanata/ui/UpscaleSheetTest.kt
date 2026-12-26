@@ -22,8 +22,10 @@ import minty.emanata.ai.ModelStore
 import minty.emanata.ai.OfflineDownloads
 import minty.emanata.ai.Oversize
 import minty.emanata.ai.PageTimes
+import minty.emanata.ai.UpscaleChain
 import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
+import minty.emanata.compact.UpscalePage
 import minty.emanata.data.BookIds
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
@@ -289,6 +291,31 @@ class UpscaleSheetTest {
         repeat(3) { PageTimes.of(context).keep(two, 600_000) }
         val dialog = sheet(listOf(book))
         assertTrue(dialog.text(R.id.convert_estimate)!!, dialog.text(R.id.convert_estimate)!!.startsWith("Takes about 20 min"))
+    }
+
+    @Test
+    fun aModelTimedWhileReadingCountsAsAlone() {
+        prefs.keepSimple = false
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        install(nomosUni)
+        prefs.setAiModel(AiStep.UPSCALE, nomosUni.id, ChainKind.MANGA)
+        prefs.setAiModel(AiStep.UPSCALE, nomosUni.id, ChainKind.OTHER)
+        val book = zip("Book.cbz", 1000 to 1500)
+        val page = UpscalePage("1.png", 1_000_000, 1000, 1500, animated = false)
+        // Before the reader ran it, then as it learned: 9.8 s a page, and 0.58 s a megapixel for the encoder.
+        for (learned in listOf(false, true)) {
+            if (learned) PageTimes.of(context).keep(nomosUni, 22_000)
+            assertEquals(9.8 + 6 * 0.58, jobs.upscales.estimate(UpscaleChain(listOf(nomosUni)), 90, 7).of(page).seconds, 0.01)
+            val dialog = sheet(listOf(book))
+            assertEquals(9_800L, dialog.findViewById<AiLoadBar>(R.id.ai_load_bar)!!.pageMs)
+            dialog.line(R.id.upscale_upscale).performClick()
+            val picker = ShadowDialog.getLatestDialog() as AlertDialog
+            val row = ModelPickerTest.rows(picker).first { ModelPickerTest.name(it) == "NomosUni 2×" }
+            row.findViewById<View>(R.id.ai_model_info).performClick()
+            assertEquals(ModelText.description(context, nomosUni), row.findViewById<TextView>(R.id.ai_model_description).text.toString())
+            picker.dismiss()
+            dialog.dismiss()
+        }
     }
 
     @Test

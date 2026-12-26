@@ -375,19 +375,17 @@ class ModelPicker(
         }
 
         /**
-         * The picker of [step]'s models, fastest first on this device ([PageTimes.estimate]),
+         * The picker of [step]'s models, fastest first by [pageMs], their times on this device,
          * [current] picked (null: none); [openKeys] and [startY] as [ModelPicker] takes them.
          */
         fun of(
             context: Context, step: AiStep, keepSimple: Boolean, current: String?,
             openKeys: Collection<String> = emptySet(), startY: Int? = null,
+            pageMs: (AiModel) -> Long = PageTimes.of(context)::estimate,
             onPick: (id: String?, done: Boolean) -> Unit
-        ): ModelPicker {
-            val pageMs = PageTimes.of(context)::estimate
-            return ModelPicker(
-                context, step, PickerRows.of(step, keepSimple, current, context.getString(R.string.ai_none), pageMs),
-                pageMs, current, openKeys, startY, onPick
-            )
-        }
+        ): ModelPicker = ModelPicker(
+            context, step, PickerRows.of(step, keepSimple, current, context.getString(R.string.ai_none), pageMs),
+            pageMs, current, openKeys, startY, onPick
+        )
     }
 }

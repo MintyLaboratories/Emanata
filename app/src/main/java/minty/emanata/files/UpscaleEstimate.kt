@@ -12,7 +12,7 @@ import kotlin.math.sqrt
  * How long pages take through [chain], then as JPEG XL at [quality] and [effort], and how large
  * they come out, from this device's [rates]: pages that run through the same models
  * ([UpscaleRun.key]) take alike per megapixel, and grow alike. Before any was made the time is
- * the models' own ([pageMs], each one's page time here) and the encoder's ([encodeSeconds]);
+ * the models' own ([pageMs], each one's page time here in a job) and the encoder's ([encodeSeconds]);
  * the bytes grow by the models' scale, as pixels grow by its square and take about that much
  * less each (assumed). A page among those [finished] is only copied.
  */

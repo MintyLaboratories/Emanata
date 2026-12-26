@@ -16,11 +16,12 @@
         android:orientation="vertical"
         android:padding="4dp">
 
-        <!-- As high as the thumbnail shape makes it. -->
+        <!-- As high as the thumbnail shape makes it; centered where it is narrower than the cell. -->
         <minty.emanata.ui.CoverBox
             android:id="@+id/box"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
             android:background="@drawable/bg_cover_placeholder">
 
             <com.google.android.material.imageview.ShapeableImageView

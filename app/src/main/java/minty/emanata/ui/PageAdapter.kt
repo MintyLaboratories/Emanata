@@ -115,7 +115,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * models ([readsKept]); each processed page takes the plain one's
  * place in the cache and in its image, at the same size, so it swaps in without a jump
  * ([ZoomImageView.swapBitmap]), and its zooms draw from the model's full-size output
- * ([DetailStore.offer]), made again for a zoom once let go of ([wantDetail]). Turning pages
+ * ([DetailStore.offer]), made again for a zoom once let go of ([wantDetail]); a page made at
+ * its reading size is itself enlarged until then ([enlargesPage]). Turning pages
  * faster than they are processed, the work skips ahead to pages the reader reaches once they
  * are done ([AiLead]), and holds off until a page is dwelt on ([AiHold]). Each item read tells
  * [onAiSample] whether AI kept up with it ([AiSample]).
@@ -1307,15 +1308,22 @@ class PageAdapter(
     private val readBacks = HashMap<PageKey, Job>()
 
     /**
-     * Gets [key]'s processed detail again, the zoom falling back to the plain page's meanwhile,
+     * Gets [key]'s processed detail again, the zoom falling back to the plain page's meanwhile
+     * (to the page as shown where [enlargesPage] says),
      * when its page shows processed but its processed detail was let go of (or it was read back
-     * from disk without one): read back from disk at once when kept there, off the AI thread,
+     * from disk without one, or made at its reading size, which leaves none, or one too small for
+     * a zoom that shows the page [width] px wide): read back from disk at once when kept there, off the AI thread,
      * else made again by the models ahead of the pages read ahead ([wantAi]); once per page
-     * until it comes or the page leaves AI work's reach.
+     * until it comes or the page leaves AI work's reach and is no longer [zoomedOnScreen].
      */
-    private fun wantDetail(key: PageKey) {
+    private fun wantDetail(key: PageKey, width: Double = 0.0) {
         val e = enhancer ?: return
-        if (released || key !in processed || details.made(detailKey(key)) || key in remakes || key in readBacks) return
+        if (released || key !in processed || key in remakes || key in readBacks) return
+        if (details.made(detailKey(key))) {
+            val holds = readWidth(detailKey(key))
+            // A tile's sides are rounded to whole pixels.
+            if (holds == 0 || width <= holds + 1) return
+        }
         val page = aiPageOf(key)
         if (page != null && e.keepsDetail(page.source, page.index, key.target, page.width, page.height)) {
             readBack(e, key, page)
@@ -1323,6 +1331,35 @@ class PageAdapter(
         }
         remake(key)
     }
+
+    /** How wide the processed detail held by [detailKey] is when made at its page's reading size ([ProcessedDetail.readWidth]); 0 for any other, or none. */
+    private fun readWidth(detailKey: PageKey): Int = (details.madeFor(detailKey) as? ProcessedDetail)?.readWidth ?: 0
+
+    /** Lets go of the processed detail held for [key]'s page if it was made at the reading size of another fit. */
+    private fun dropOtherReading(key: PageKey) {
+        val held = detailKey(key)
+        if (readWidth(held) > 0 && madeFrom[held]?.key != key) details.dropMade(listOf(held))
+    }
+
+    /**
+     * True when a zoom on [key]'s page enlarges the page as it shows: a model made it at its
+     * reading size ([PageEnhancer.readsReduced]) and no processed detail of it is held. The plain
+     * page's detail never shows over it, as it has the dots the model took away; so it stays
+     * where the page is not made whole (refused, or failed).
+     */
+    private fun enlargesPage(key: PageKey): Boolean = !details.made(detailKey(key)) && madeReduced(key)
+
+    /** True when [key]'s page shows as a model made it at its reading size ([PageEnhancer.readsReduced]). */
+    private fun madeReduced(key: PageKey): Boolean {
+        if (key !in processed) return false
+        val e = enhancer ?: return false
+        val page = aiPageOf(key) ?: return false
+        return e.readsReduced(page.source, page.index, key.target, page.width, page.height)
+    }
+
+    /** True while a view on screen, or one a swipe brings in, shows [key]'s page zoomed in. */
+    private fun zoomedOnScreen(key: PageKey): Boolean =
+        images.any { it.isAttachedToWindow && it.isZoomed && (it.detailSource as? SlotDetail)?.key == key }
 
     /** Tells [enhancer] that [key]'s page was zoomed in: its book's zoom details are kept on disk from now on ([PageEnhancer.zoomed]). */
     private fun zoomedIn(key: PageKey) {
@@ -1400,18 +1437,25 @@ class PageAdapter(
 
         override fun prepare() {
             if (released) return
-            details.prepare(detailKey, keptKeys(holder), loader())
+            dropOtherReading(key)
+            if (enlargesPage(key)) details.zoom(detailKey, keptKeys(holder)) else details.prepare(detailKey, keptKeys(holder), loader())
             wantDetail(key)
         }
 
-        override fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): () -> Unit {
+        override fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): (() -> Unit)? {
             if (released) return {}
-            val job = details.render(
-                detailKey, keptKeys(holder), loader(), { frozen(it.render(region, width, height, linear, zoomScaling)) }, zoom = true, done = done
-            )
-            wantDetail(key)
+            dropOtherReading(key)
+            val job = if (enlargesPage(key)) {
+                details.zoom(detailKey, keptKeys(holder))
+                null
+            } else {
+                details.render(
+                    detailKey, keptKeys(holder), loader(), { frozen(it.render(region, width, height, linear, zoomScaling)) }, zoom = true, done = done
+                )
+            }
+            wantDetail(key, width / region.width)
             zoomedIn(key)
-            return { job.cancel() }
+            return job?.let { { it.cancel() } }
         }
 
         override fun renderBand(region: Region, width: Int, height: Int, dropped: () -> Unit, done: (Bitmap?) -> Unit): () -> Unit {
@@ -1491,6 +1535,8 @@ class PageAdapter(
             if (standIn != null) applyBitmap(holder, slot, standIn.key, standIn.value, exact = false) else clearImage(holder, slot)
         }
         if (holder.shown[slot] == code) timing.standIn(image)
+        // An output made at another fit's reading size may be too small for this one.
+        dropOtherReading(key)
         if (holder.shown[slot] == code && details.loaded(detailKey(key))) {
             renderFromDetail(holder, slot, key)
             return
@@ -1725,10 +1771,12 @@ class PageAdapter(
 
     /**
      * Shows [bitmap], made for [key]: in place of the same page at another size, where
-     * and as large as that one shows; otherwise fitted.
+     * and as large as that one shows; otherwise fitted. A page a model made at its reading size
+     * takes the plain page's zoom tile away with it: that has the dots the model took away.
      */
     private fun showBitmap(holder: PageHolder, slot: Int, key: PageKey, bitmap: Bitmap) {
         val image = holder.images[slot]
+        val plainBefore = image.sharpensPage
         image.sharpensPage = key !in processed
         val fit = fitOf(key.page)
         when {
@@ -1737,7 +1785,7 @@ class PageAdapter(
             else -> {
                 // A cached bitmap can arrive at once, before the stand-in took the new fit.
                 takeFit(image, fit)
-                image.swapBitmap(bitmap, slotDetail(holder, key, bitmap))
+                image.swapBitmap(bitmap, slotDetail(holder, key, bitmap), keepTile = !(plainBefore && madeReduced(key)))
             }
         }
         places.remove(key.part)
@@ -2407,6 +2455,9 @@ class PageAdapter(
      * Otherwise the item read's pages wait while the next screen decodes ([aiRead]), and pages
      * past it while the pages read ahead decode ([aiAhead]). Of the pages asked for, those kept
      * on disk go to [keptAi] ([readsKept]), the others to the models' queue.
+     * A page zoomed on screen keeps its remake asked for while another item is read, to run once
+     * it is read again; in a column, where it stays in view beside the item read, also once
+     * nothing else is left to do.
      */
     private fun wantAi() {
         val e = enhancer ?: return
@@ -2445,7 +2496,7 @@ class PageAdapter(
             }
         }
         // A zoomed page's processed detail made again goes first; the page read ahead under way stops for it, to run again after.
-        // A remake skipped waits like any skipped page (AiQueue.tried), the zoom keeping the plain detail.
+        // A remake skipped waits like any skipped page (AiQueue.tried), the zoom keeping what it shows.
         // None for a page whose decode's end is not handled yet: that end has it processed again.
         if (read != null && remakes.isNotEmpty()) {
             val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && it !in pending && ai?.tried(it) != true }
@@ -2455,10 +2506,18 @@ class PageAdapter(
                 keys.addAll(0, urgent)
             }
         }
+        // As above, none whose page is being decoded anew: it is processed again first.
+        val beside = remakes.filter { it !in keys && it !in pending && zoomedOnScreen(it) }
+        if (mode == Mode.CONTINUOUS && read != null && beside.isNotEmpty() &&
+            (keys + read + aiCandidates(e, readingAt + 1).orEmpty()).all { ai?.tried(it) == true }
+        ) {
+            keys += beside.flatMap { aiCandidates(e, strip.positionOf(it.part)).orEmpty() }.filter { it in beside }.distinct()
+        }
         // Before want: a page done at once is delivered within it, and the wantAi it calls keeps its own pages.
         val wanted = keys.toSet()
         aiPages.keys.retainAll(wanted)
-        remakes.retainAll(wanted)
+        // One skipped is let go of, so its next zoom tries it again.
+        remakes.retainAll(wanted + beside.filter { ai?.tried(it) != true })
         // The processed details of pages now far from the item read are let go of.
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }

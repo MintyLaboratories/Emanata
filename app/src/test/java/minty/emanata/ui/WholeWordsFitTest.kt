@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.View.MeasureSpec
@@ -241,19 +242,102 @@ class WholeWordsFitTest {
     @Test
     fun aTextShrinksToItsWidestWordAndGrowsBack() {
         RuntimeEnvironment.setQualifiers("w360dp-h780dp-port-mdpi")
+        RuntimeEnvironment.setFontScale(2f)
         val activity = open(AboutActivity::class.java)
-        val text = WholeWordsText(activity).apply { text = "Few Incomprehensibilities" }
-        val size = text.textSize
-        val word = WholeWords.widest(text)
-        for (width in listOf(word, word * 2 / 3, word / 2, word * 3)) {
-            layOut(text, width)
-            assertEquals("$width", null, text.brokenWord())
-            assertEquals("$width", width >= word, text.textSize == size)
-            assertTrue("$width: no smaller than it must be", text.textSize >= size * minOf(1f, width.toFloat() / word) * 0.95f)
+        for (view in listOf(WholeWordsText(activity), WholeWordsChoice(activity), WholeWordsButton(activity))) {
+            view.text = "Few Incomprehensibilities"
+            val size = view.textSize
+            val word = WholeWords.widest(view)
+            val padding = view.compoundPaddingLeft + view.compoundPaddingRight
+            for (width in listOf(word, word * 2 / 3, word * 3 / 5, word * 3)) {
+                layOut(view, width + padding)
+                assertEquals("$width", null, view.brokenWord())
+                assertEquals("$width", width >= word, view.textSize == size)
+                assertTrue("$width: no smaller than it must be", view.textSize >= size * minOf(1f, width.toFloat() / word) * 0.95f)
+            }
+            layOut(view, word * 2 / 3 + padding)
+            view.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+            assertEquals("free to be as wide as it likes", size, view.textSize, 0f)
+            view.textSize = 30f
+            layOut(view, 2000)
+            assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 30f, activity.resources.displayMetrics), view.textSize, 0f)
         }
-        text.textSize = 30f
-        layOut(text, 2000)
-        assertEquals(30f, text.textSize, 0f)
+        activity.finish()
+    }
+
+    /** Also where the new text is as high as the last, for which a text view asks for no new measuring. */
+    @Test
+    fun aNewTextIsFittedAnew() {
+        RuntimeEnvironment.setQualifiers("w360dp-h780dp-port-mdpi")
+        RuntimeEnvironment.setFontScale(2f)
+        val activity = open(AboutActivity::class.java)
+        for (view in listOf(WholeWordsText(activity), WholeWordsChoice(activity), WholeWordsButton(activity))) {
+            view.text = "Incomprehensibilities"
+            val width = WholeWords.widest(view) * 2 / 3 + view.compoundPaddingLeft + view.compoundPaddingRight
+            view.layoutParams = ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+            val size = view.textSize
+            view.text = "a b"
+            layOut(view, width)
+            for ((text, whole) in listOf("Incomprehensibilities" to false, "a b" to true, "Few Incomprehensibilities" to false, "Incomprehensibilities Few" to false, "a" to true)) {
+                view.text = text
+                layOut(view, width)
+                assertEquals(text, null, view.brokenWord())
+                assertEquals(text, whole, view.textSize == size)
+            }
+        }
+        activity.finish()
+    }
+
+    /** Neither at normal text size nor for a word too long at that size too, as a file name is; the words beside such a name stay whole. */
+    @Test
+    fun aTextShrinksToItsNormalSizeAtMost() {
+        RuntimeEnvironment.setQualifiers("w360dp-h780dp-port-mdpi")
+        val name = "a".repeat(200)
+        for (scale in listOf(0.85f, 1f, 1.3f, 2f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val activity = open(AboutActivity::class.java)
+            val normal = 14 * activity.resources.displayMetrics.density
+            val view = WholeWordsText(activity).apply { layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
+            view.textSize = 14f
+            val size = view.textSize
+            val word = WholeWords.widest(view, "Incomprehensibilities")
+            view.text = "$name Incomprehensibilities"
+            for (width in word / 3..word step 7) {
+                layOut(view, width)
+                assertTrue("$width at $scale", view.textSize == size || scale > 1f && view.textSize >= normal * 0.93f)
+                if (width > word * normal / size + 2) assertEquals("$width at $scale", null, view.brokenWords().firstOrNull { "Incomp" in it.substringBefore(" in ") })
+            }
+            view.text = name
+            layOut(view, word)
+            assertEquals("a name alone at $scale", size, view.textSize, 0f)
+            activity.finish()
+            idle()
+        }
+    }
+
+    /** With every text the two buttons under Clean up and Missing books have. */
+    @Test
+    fun noWordOfTheButtonsUnderAListIsBroken() = inEveryLanguage(PHONE_AND_TABLET) { found ->
+        val activity = open(AboutActivity::class.java)
+        val screen = activity.layoutInflater.inflate(R.layout.activity_cleanup, FrameLayout(activity), false)
+        val left = screen.findViewById<TextView>(R.id.cleanup_select)
+        val right = screen.findViewById<TextView>(R.id.cleanup_delete)
+        val pairs = listOf(R.string.select_extras to R.string.delete_selected, R.string.missing_select_all to R.string.missing_forget, R.string.missing_select_none to R.string.missing_forget)
+            .map { (l, r) -> activity.getString(l) to activity.getString(r) } +
+            (activity.getString(R.string.select_extras) to activity.getString(R.string.delete_selected_n, 128, "1.02 GB")) +
+            (activity.getString(R.string.missing_select_none) to activity.getString(R.string.missing_forget_n, 128))
+        val width = activity.resources.displayMetrics.widthPixels
+        // Each name after each other: one no higher than the last is measured too.
+        for ((l, r) in pairs + pairs.reversed() + pairs.flatMap { listOf(it, pairs[3]) }) {
+            left.text = l
+            right.text = r
+            layOut(screen, width)
+            val row = left.parent as View
+            found += row.brokenWords() + row.cutTexts()
+            val room = width - row.paddingLeft - row.paddingRight
+            val share = if (right.top >= left.bottom) room else room / 2
+            if (listOf(left, right).any { it.width !in share..share + 1 }) found += "$l is ${left.width} wide, $r ${right.width}, of $room"
+        }
         activity.finish()
     }
 

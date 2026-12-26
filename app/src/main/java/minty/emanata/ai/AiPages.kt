@@ -17,6 +17,7 @@ import minty.emanata.reader.Calibration
 import minty.emanata.reader.Cancellation
 import minty.emanata.reader.Plan
 import minty.emanata.reader.Scaling
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -171,18 +172,21 @@ internal fun interface PageFilter {
 internal class PageRefused(val why: Fallback) : RuntimeException("Page refused: $why")
 
 /**
- * A model of a chain that runs on a page: [index] in the chain, on an input of [pixels], never
- * reduced. Where its output would pass the output cap ([PageLimits.maxOutputPixels]): [half],
+ * A model of a chain that runs on a page: [index] in the chain, on an input of [pixels]. Only a
+ * descreen model's input is ever reduced: to [reading], the page at its reading size, when it
+ * runs last on it ([AiPages.atReading]). Where its output would pass the output cap ([PageLimits.maxOutputPixels]): [half],
  * its 2x choice ([Models.twoX]) runs in its place; [fallback], the fallback 2x model
  * ([Oversize.TwoX]); [shrunk], its output is reduced evenly to the cap as it is made
  * ([TileEngine.Shrink]).
  */
-data class ChainStep(val index: Int, val pixels: Long, val half: Boolean = false, val fallback: Boolean = false, val shrunk: Boolean = false)
+data class ChainStep(
+    val index: Int, val pixels: Long, val half: Boolean = false, val fallback: Boolean = false, val shrunk: Boolean = false, val reading: Dims? = null
+)
 
 /**
  * What runs in place of an upscaler whose output would pass the output cap even as its 2x
  * choice, or that has none to step down to: the fallback setting
- * ([minty.emanata.data.Prefs.aiFallback]). No model ever runs on a reduced input.
+ * ([minty.emanata.data.Prefs.aiFallback]). No upscaler ever runs on a reduced input.
  */
 sealed interface Oversize {
     /** Nothing: the upscaler is left out; Page info says why. */
@@ -206,10 +210,13 @@ sealed interface Oversize {
 
 /**
  * A model of a chain as the step decisions ([AiPages.steps]) see it: what it does ([step]),
- * times larger out than in ([scale]), whether a 2x choice may run in its place ([half]), and
- * what runs where even that would pass the output cap ([over]).
+ * times larger out than in ([scale]), whether a 2x choice may run in its place ([half]),
+ * what runs where even that would pass the output cap ([over]), and whether it may take the
+ * page at its reading size ([reading], [AiPages.atReading]).
  */
-data class ChainModel(val step: AiStep, val scale: Int, val half: Boolean = false, val over: Oversize = Oversize.Skip) {
+data class ChainModel(
+    val step: AiStep, val scale: Int, val half: Boolean = false, val over: Oversize = Oversize.Skip, val reading: Boolean = false
+) {
     /**
      * The step whose rule ([AiThresholds.runs]) decides it: Upscale for any enlarging model,
      * Artifacts for any 1x one (descreen included, and one picked as Upscale).
@@ -218,11 +225,14 @@ data class ChainModel(val step: AiStep, val scale: Int, val half: Boolean = fals
         get() = if (scale > 1) AiStep.UPSCALE else AiStep.ARTIFACTS
 
     companion object {
-        fun of(m: AiModel) = ChainModel(m.step, m.scale, Models.twoX(m) != null)
+        fun of(m: AiModel) = ChainModel(m.step, m.scale, Models.twoX(m) != null, reading = readsReduced(m))
 
         /** [m] with [over] in its oversize: its 2x choice where it has one that is not [blocked] ([ReaderAi]). */
         fun of(m: AiModel, over: Oversize, blocked: (AiModel) -> Boolean): ChainModel =
-            ChainModel(m.step, m.scale, Models.twoX(m)?.let { !blocked(it) } == true, over)
+            ChainModel(m.step, m.scale, Models.twoX(m)?.let { !blocked(it) } == true, over, readsReduced(m))
+
+        /** True for the descreen models, slow and as good on a reduced page; not the built-in descreen, quick and finding its dot screens at full size only. */
+        private fun readsReduced(m: AiModel) = m.step == AiStep.DESCREEN && m.scale == 1 && m.neural
     }
 }
 
@@ -285,7 +295,8 @@ internal object AiPages {
      * expected to take on an input of so many pixels (0: unknown): a chain expected to take
      * longer than the limit falls back at once, and each model stops as soon as it would leave
      * the models after it too little time. A [ChainStep.shrunk] step's output is reduced evenly
-     * to [limits]' output cap as it is made ([outputSize]); no input is ever reduced. [sessions]
+     * to [limits]' output cap as it is made ([outputSize]); a [ChainStep.reading] step's input is
+     * reduced to that size first ([toReading]), and no other is. [sessions]
      * hold, at each step's index, the session that runs it (a [ChainStep.half] step's 2x choice,
      * a [ChainStep.fallback] step's fallback model), null for a filter. With [consume], [src] is
      * recycled as soon as the first model's output replaces it, to hold one page less.
@@ -363,6 +374,12 @@ internal object AiPages {
                     continue
                 }
                 val session = sessions[step.index] ?: return ChainRun(null, Fallback.FAILED, ran, clock() - start)
+                step.reading?.let { size ->
+                    TileEngine.held(hold, canceled, clock)
+                    val t0 = clock()
+                    replace(Cancellation.during(canceled) { toReading(page, size, scaling) })
+                    spent += clock() - t0
+                }
                 val shrinkTo = if (step.shrunk) outputSize(page.width, page.height, session.geometry.scale, limits.maxOutputPixels) else null
                 val run = TileEngine.run(
                     session, page, limits.copy(timeoutMs = left), canceled, gate, clock, hold, gray, shrinkTo = shrinkTo, scaling = scaling.unsharpened,
@@ -415,6 +432,14 @@ internal object AiPages {
         }
     }
 
+    /**
+     * [page] whole at [size], as [scaling] resamples without sharpening: a descreen model's
+     * input ([ChainStep.reading]). Never in linear light, which would lighten the dots' tone
+     * before the model evens them out.
+     */
+    private fun toReading(page: Bitmap, size: Dims, scaling: Scaling): Bitmap =
+        BitmapUtils.resample(page, Plan(size.width, size.height, 0.0, 0.0, page.width.toDouble(), page.height.toDouble()), false, scaling.unsharpened)
+
     /** The size [reduced] makes of a [width] x [height] page holding [bytes] (ARGB by default) to fit [maxBytes]: its own when it fits. */
     fun reducedSize(width: Int, height: Int, maxBytes: Long, bytes: Long = width.toLong() * height * 4): IntArray {
         if (bytes <= maxBytes) return intArrayOf(width, height)
@@ -428,8 +453,8 @@ internal object AiPages {
      * their input ([AiThresholds.shownPercent]), the models before them having enlarged it.
      * [width] x [height] is the chain's input: the page as decoded ([ReaderAi.inputOf]), as
      * [plan] is in its pixels. [read] scales the shown size to
-     * the size the page is read at, against the page's own pixels ([Judged.steps]). Every model
-     * runs on its whole input; one whose output would pass [maxOutput] runs as its 2x choice
+     * the size the page is read at, against the page's own pixels ([Judged.steps]). Every model here
+     * runs on its whole input ([atReading] reduces a descreen model's); one whose output would pass [maxOutput] runs as its 2x choice
      * where that fits ([ChainModel.half]), else as its [ChainModel.over] says: left out, or the
      * fallback 2x model or the upscaler itself, its output reduced to fit as it is made
      * ([ChainStep.shrunk]). With [skipped], the indices of upscalers left out so go to it.
@@ -492,6 +517,22 @@ internal object AiPages {
     }
 
     /**
+     * [steps] of [models] on a [width] x [height] page read at [scale] times its side, the last
+     * one on the page reduced to that size where it may be ([ChainModel.reading]) and the page is
+     * read smaller than it is. A model with another after it takes the whole page, so that no
+     * other sees a reduced one. The larger axis decides, as for the thresholds
+     * ([AiThresholds.shownPercent]); a page read just as it shows is reduced to exactly its
+     * [shown] size, so that its output is not resampled again.
+     */
+    fun atReading(steps: List<ChainStep>, models: List<ChainModel>, width: Int, height: Int, scale: Double, shown: Dims? = null): List<ChainStep> {
+        val last = steps.lastOrNull() ?: return steps
+        if (!models[last.index].reading || scale >= 1 || last.pixels != width.toLong() * height) return steps
+        val to = shown ?: Dims((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
+        if (to.width == width && to.height == height) return steps
+        return steps.dropLast(1) + last.copy(pixels = to.width.toLong() * to.height, reading = to)
+    }
+
+    /**
      * The size of the output of a model [scale] times larger out than in on a [w] x [h] input:
      * its full size, or that reduced evenly to at most [maxOutput] pixels.
      */
@@ -539,19 +580,25 @@ internal object AiPages {
      */
     const val MEASURE = "@own"
 
+    /** What a step on the page at its reading size ends in, in [runKey]. */
+    const val READING = "@"
+
     /** The models that run, [run] (indices into the chain), as part of a processed page's key: "r" and the indices, as "r0,2". */
     fun runKey(run: List<Int>): String = run.joinTo(StringBuilder("r"), ",").toString()
 
     /**
      * [runKey] of [steps] of a chain of [models], each in place of a model past the output cap
      * named as it runs: a fallback 2x model's id after "~", the upscaler itself shrunk "!", as
-     * "r0~id,1"; such steps follow the fallback setting, which other pages kept do not.
+     * "r0~id,1"; such steps follow the fallback setting, which other pages kept do not. A step on
+     * the page at its reading size ([ChainStep.reading]) ends in [READING]; the size is not
+     * named, as the page shows alike whichever it was.
      */
     fun runKey(steps: List<ChainStep>, models: List<ChainModel>): String = steps.joinTo(StringBuilder("r"), ",") { s ->
         val over = models.getOrNull(s.index)?.over
         when {
             s.fallback && over is Oversize.TwoX -> "${s.index}~${over.model.id}"
             s.shrunk && !s.fallback && over is Oversize.Main -> "${s.index}!"
+            s.reading != null -> "${s.index}$READING"
             else -> "${s.index}"
         }
     }.toString()

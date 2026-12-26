@@ -46,8 +46,12 @@ class CalibrationScreenActivityTest {
         Prefs(ApplicationProvider.getApplicationContext()).onboarded = true
     }
 
+    /** The screens opened. Nothing closes them after a test without the app, and a later test's app would make them again. */
+    private val screens = ArrayList<ActivityController<CalibrationScreenActivity>>()
+
     @After
     fun tearDown() {
+        screens.forEach { it.close() }
         CalibrationScreenActivity.control = Calibrator
         CalibrationScreenActivity.readings = Calibrator::readings
     }
@@ -55,7 +59,7 @@ class CalibrationScreenActivityTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun launch(): ActivityController<CalibrationScreenActivity> =
-        Robolectric.buildActivity(CalibrationScreenActivity::class.java).setup().also { idle() }
+        Robolectric.buildActivity(CalibrationScreenActivity::class.java).also(screens::add).setup().also { idle() }
 
     private fun CalibrationScreenActivity.shows(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
     private fun CalibrationScreenActivity.text(id: Int) = findViewById<TextView>(id).text.toString()

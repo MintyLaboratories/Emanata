@@ -63,6 +63,35 @@ class AiChainRunTest {
     }
 
     @Test
+    fun aModelAtTheReadingSizeRunsOnTheOutputBeforeItReducedAsDrawn() {
+        val clean = FakeModel(scale = 1, reach = 1)
+        val descreen = FakeModel(scale = 1, reach = 2)
+        val src = page(60, 90)
+        val steps = listOf(ChainStep(0, 5_400), ChainStep(1, 2_400, reading = Dims(40, 60)))
+        val fit = Plan(40, 60, 0.0, 0.0, 60.0, 90.0)
+        val heard = ArrayList<Long>()
+        for (linear in listOf(false, true)) {
+            heard.clear()
+            val run = AiPages.chain(listOf(session(clean), session(descreen)), src, fit, linear = linear, steps = steps, onStep = { _, px, _ -> heard += px })
+            assertNull(run.fallback)
+            val once = bitmapOf(FakeModel.reference(src, 1, 1), 60, 90)
+            // In the page's own values, also where pages are shrunk in linear light.
+            val small = BitmapUtils.resample(once, fit, false, Scaling.DEFAULT.unsharpened)
+            assertArrayEquals("shown as the model made it", FakeModel.reference(small, 1, 2), pixels(run.bitmap!!))
+            assertEquals("each paced by its own input", listOf(5_400L, 2_400L), heard)
+        }
+        assertFalse("the page itself is only read", src.isRecycled)
+        assertNull(AiPages.chain(listOf(null, session(descreen)), src, fit, steps = steps.drop(1), consume = true).fallback)
+        assertTrue("reduced, the whole page is let go of", src.isRecycled)
+    }
+
+    @Test
+    fun aPageKeptWholeIsNeverReducedFirst() {
+        val models = listOf(ChainModel(AiStep.DESCREEN, 1, reading = true), ChainModel(AiStep.UPSCALE, 2))
+        assertEquals(listOf(ChainStep(0, 6_000_000), ChainStep(1, 6_000_000)), AiPages.wholeSteps(models, 2000, 3000))
+    }
+
+    @Test
     fun withoutAPlanTheLastModelsOutputComesOutWholeAndUnresampled() {
         val src = page(60, 90)
         val alone = AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 2))), src, null)

@@ -184,6 +184,50 @@ class AiStepsTest {
         assertEquals("u80~${two.id}c0@own", AiPages.handles(models, AiThresholds(upscalePct = 80, cleanupPct = AiThresholds.ALWAYS)))
     }
 
+    /** A descreen model, which may take the page at its reading size. */
+    private val reading = descreen.copy(reading = true)
+
+    private fun atReading(models: List<ChainModel>, scale: Double, w: Int = 1000, h: Int = 1500) =
+        AiPages.atReading(AiPages.stepsOf(models.indices.toList(), models, w, h), models, w, h, scale)
+
+    @Test
+    fun aDescreenModelThatRunsLastTakesThePageAtItsReadingSize() {
+        assertEquals(listOf(ChainStep(0, 540_000, reading = Dims(600, 900))), atReading(listOf(reading), 0.6))
+        assertEquals("artifact removal before it on the whole page", listOf(ChainStep(0, 1_500_000), ChainStep(1, 540_000, reading = Dims(600, 900))), atReading(listOf(clean, reading), 0.6))
+        // An upscaler after it is never given a reduced page.
+        assertEquals(listOf(ChainStep(0, 1_500_000), ChainStep(1, 1_500_000)), atReading(listOf(reading, up), 0.6))
+        assertEquals("nor is one it enlarged reduced", listOf(ChainStep(0, 1_500_000), ChainStep(1, 6_000_000)), atReading(listOf(up, reading), 0.6))
+        assertEquals("no other model", listOf(ChainStep(0, 1_500_000)), atReading(listOf(clean), 0.6))
+        assertEquals("nor one that is not to", listOf(ChainStep(0, 1_500_000)), atReading(listOf(descreen), 0.6))
+        assertEquals(emptyList<ChainStep>(), atReading(emptyList(), 0.6))
+    }
+
+    @Test
+    fun aPageReadNoSmallerThanItIsStaysWhole() {
+        for (scale in listOf(1.0, 1.4, 0.9999)) assertEquals("$scale", listOf(ChainStep(0, 1_500_000)), atReading(listOf(reading), scale))
+        assertEquals(Dims(999, 1499), atReading(listOf(reading), 0.999).single().reading)
+        assertEquals("never empty", Dims(1, 300), atReading(listOf(reading), 0.1, 2, 3000).single().reading)
+    }
+
+    @Test
+    fun onlyDescreenModelsTakeAPageAtItsReadingSize() {
+        fun imported(step: AiStep, scale: Int) = UserModel("user-1", "Mine", step, scale, 1_000, 1, 1, "a", "b")
+        val all = BuiltInModels.all + ModelCatalog.all + ShaderCatalog.all +
+            listOf(imported(AiStep.DESCREEN, 1), imported(AiStep.ARTIFACTS, 1), imported(AiStep.UPSCALE, 2))
+        val may = all.filter { ChainModel.of(it).reading }
+        assertEquals(listOf("opencomic-ai-descreen-hard-compact-v2", "opencomic-ai-descreen-hard-fast-v3-256", "user-1"), may.map { it.id })
+        assertEquals(AiStep.DESCREEN, may.last().step)
+        for (m in all) assertEquals(m.id, ChainModel.of(m).reading, ChainModel.of(m, Oversize.Skip) { false }.reading)
+    }
+
+    @Test
+    fun aRunKeyTellsAPageDescreenedAtItsReadingSizeFromAWholeOne() {
+        val models = listOf(clean, reading)
+        assertEquals("r0,1@", AiPages.runKey(atReading(models, 0.6), models))
+        assertEquals("whatever that size", "r0,1@", AiPages.runKey(atReading(models, 0.5), models))
+        assertEquals("r0,1", AiPages.runKey(atReading(models, 1.0), models))
+    }
+
     @Test
     fun aRunKeyNamesTheModelsThatRanAndTheirStepsFollowFromIt() {
         assertEquals("r0,2", AiPages.runKey(listOf(0, 2)))

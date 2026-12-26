@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -50,7 +51,7 @@ import kotlin.math.ceil
 
 /**
  * The app's screens and dialogs, laid out in each of a test's [looks]: a language, a screen size and
- * a text size. No text of the app may be cut or leave its place.
+ * a text size. No text of the app may be cut or leave its place, or what else a test looks for ([faults]).
  */
 @Config(sdk = [34])
 abstract class WholeTextsCase {
@@ -58,12 +59,15 @@ abstract class WholeTextsCase {
     protected data class Look(val name: String, val qualifiers: String, val scale: Float = 1f)
 
     /** What a test looks at, as each may have looks of its own. */
-    protected enum class Place { LAYOUTS, SETTINGS, DIALOGS, SCREENS, LIBRARY, RING, READER }
+    protected enum class Place { LAYOUTS, SETTINGS, DIALOGS, LISTS, SCREENS, LIBRARY, RING, READER }
 
     protected abstract fun looks(place: Place): List<Look>
 
     /** True for a text of the app: names, addresses and what else is the user's may be cut. */
     protected abstract fun fromApp(text: CharSequence): Boolean
+
+    /** What is wrong with the texts under [root]: those that do not show whole. */
+    protected open fun faults(root: View): List<String> = cut(root)
 
     /** What else is wrong with the texts of [pref]. */
     protected open fun wrong(pref: Preference): List<String> = emptyList()
@@ -163,9 +167,17 @@ abstract class WholeTextsCase {
 
     protected fun Dialog.look(what: String, found: MutableList<String>) {
         idle()
-        cut(window!!.decorView).mapTo(found) { "$what: $it" }
+        (faults(window!!.decorView) + listOfNotNull(lowList(this))).mapTo(found) { "$what: $it" }
         dismiss()
         idle()
+    }
+
+    /** That the list [dialog] was built with scrolls although its window could be higher; null when it does not. */
+    private fun lowList(dialog: Dialog): String? {
+        val list = (dialog as? AlertDialog)?.listView ?: return null
+        val window = dialog.window!!.decorView.height
+        val screen = list.resources.displayMetrics.heightPixels
+        return "the list scrolls in ${list.height}, the window is $window of $screen high".takeIf { window < screen && (list.canScrollVertically(-1) || list.canScrollVertically(1)) }
     }
 
     // ------------------------------------------------------------------ layouts
@@ -193,7 +205,7 @@ abstract class WholeTextsCase {
             val screen = activity.resources.configuration.screenWidthDp
             val dp = if (name.startsWith("dialog_")) minOf(screen - DIALOG_MARGINS_DP, DIALOG_DP) else screen
             layOut(holder, (dp * activity.resources.displayMetrics.density).toInt())
-            cut(holder).mapTo(found) { "$name: $it" }
+            faults(holder).mapTo(found) { "$name: $it" }
         }
         activity.finish()
     }
@@ -203,7 +215,7 @@ abstract class WholeTextsCase {
     @Test
     fun everySettingShowsWhole() = everywhere(Place.SETTINGS) { found ->
         val activity = open(SettingsActivity::class.java)
-        cut(activity.findViewById(R.id.settings_toolbar)).mapTo(found) { "toolbar: $it" }
+        faults(activity.findViewById(R.id.settings_toolbar)).mapTo(found) { "toolbar: $it" }
         val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
         val list = fragment.listView
         val adapter = list.adapter as PreferenceGroupAdapter
@@ -213,7 +225,7 @@ abstract class WholeTextsCase {
             (fragment as SettingsFragment).showWhole(holder.itemView)
             layOut(holder.itemView, activity.resources.displayMetrics.widthPixels)
             val pref = adapter.getItem(i)!!
-            cut(holder.itemView).mapTo(found) { "${pref.key}: $it" }
+            faults(holder.itemView).mapTo(found) { "${pref.key}: $it" }
             wrong(pref).mapTo(found) { "${pref.key}: $it" }
         }
         assertTrue(adapter.itemCount > 80)
@@ -248,7 +260,7 @@ abstract class WholeTextsCase {
     fun otherScreensShowWhole() = everywhere(Place.SCREENS) { found ->
         for (type in listOf(AboutActivity::class.java, ThemeActivity::class.java, ModelsActivity::class.java, CleanupActivity::class.java, MissingBooksActivity::class.java)) {
             val activity = open(type)
-            cut(activity.window.decorView).mapTo(found) { "${type.simpleName}: $it" }
+            faults(activity.window.decorView).mapTo(found) { "${type.simpleName}: $it" }
             activity.finish()
             idle()
         }
@@ -262,7 +274,7 @@ abstract class WholeTextsCase {
         val activity = open(CalibrationScreenActivity::class.java)
         fake.move(CalibrationProgress())
         idle()
-        cut(activity.window.decorView).mapTo(found) { "running: $it" }
+        faults(activity.window.decorView).mapTo(found) { "running: $it" }
         activity.finish()
         idle()
     }
@@ -283,11 +295,11 @@ abstract class WholeTextsCase {
             val activity = open(ListActivity::class.java)
             idleUntil("the library listed") { activity.listJob?.isCompleted == true }
             idle()
-            cut(activity.window.decorView).mapTo(found) { "library: $it" }
+            faults(activity.window.decorView).mapTo(found) { "library: $it" }
             val list = activity.findViewById<RecyclerView>(R.id.recycler)
             list.children.first { list.getChildViewHolder(it) is BookAdapter.BookHolder }.performLongClick()
             idle()
-            cut(activity.window.decorView).mapTo(found) { "selection: $it" }
+            faults(activity.window.decorView).mapTo(found) { "selection: $it" }
             wrongInSelection(activity).mapTo(found) { "selection: $it" }
             awaitLeftoverWork()
             activity.finish()
@@ -309,7 +321,7 @@ abstract class WholeTextsCase {
             viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
             val chip = viewer.findViewById<View>(R.id.auto_chip)
             idleUntil("the chip laid out") { chip.height > 0 && !chip.isLayoutRequested }
-            cut(viewer.window.decorView).mapTo(found) { "reader: $it" }
+            faults(viewer.window.decorView).mapTo(found) { "reader: $it" }
             // The pages do not decode: each shows the card that says so.
             idleUntil("a page's failure") { card(viewer.window.decorView) != null }
             val (title, _, reason) = card(viewer.window.decorView)!!.layouts

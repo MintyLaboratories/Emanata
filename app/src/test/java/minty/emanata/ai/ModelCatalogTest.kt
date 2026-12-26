@@ -219,6 +219,9 @@ class ModelCatalogTest {
     @Test
     fun everyModelTakesAPageWithinTheBudget() {
         for (m in ModelCatalog.all) assertTrue("${m.id}: ${m.pageMs} ms", m.pageMs in 1..ModelCatalog.MAX_PAGE_MS)
+        // The medians measured of the built-in filters: 207 to 223 ms and 183 ms, rounded up.
+        assertEquals(listOf(230L, 230L, 230L), listOf(BuiltInModels.QUICK, BuiltInModels.QUICK_MANGA, BuiltInModels.QUICK_STRONG).map { it.pageMs })
+        assertEquals(190L, BuiltInModels.QUICK_DESCREEN.pageMs)
         // While reading one is past it, yet within the time the reader gives its pages.
         assertEquals(listOf("2x-nomosuni-compact-multijpg"), ModelCatalog.all.filter { it.statedMs > ModelCatalog.MAX_PAGE_MS }.map { it.id })
         for (m in ModelCatalog.all) assertTrue(m.id, m.statedMs <= m.pageMs * ReaderAi.WARM)

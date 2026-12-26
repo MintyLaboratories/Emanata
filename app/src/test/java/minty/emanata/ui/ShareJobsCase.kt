@@ -32,6 +32,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -250,15 +251,22 @@ internal abstract class ShareJobsCase {
         jobs.recoverOn("s1")
     }
 
-    /** Runs [block] with the share lost at its call [at], before it or, for those that change it, once it was made ([after]), for that call or [forGood]; false when [block] made fewer. */
-    protected fun losing(at: Int, after: Boolean, forGood: Boolean = false, block: () -> Unit): Boolean {
+    /** The call [losing] failed last. */
+    protected var lostCall = ""
+
+    /** Runs [block] with the share lost at its call [at], or that call failing with [why], before it or, for those that change it, once it was made ([after]), for that call or [forGood]; false when [block] made fewer. */
+    protected fun losing(
+        at: Int, after: Boolean, forGood: Boolean = false, why: () -> IOException = { RemoteException(RemoteException.Reason.UNREACHABLE, "lost") }, block: () -> Unit
+    ): Boolean {
         var n = 0
         var lost = false
+        lostCall = ""
         fake.step = { what, done ->
             if (done == after && (!after || FakeRemoteFs.changes(what)) && n++ == at) {
                 lost = true
+                lostCall = what
                 fake.offline = forGood
-                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+                throw why()
             }
         }
         block()

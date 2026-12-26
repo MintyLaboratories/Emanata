@@ -204,7 +204,7 @@ The fit modes are fit screen, fit width, fit height and stretch.
 - While moving, the page is drawn through a Lanczos3 GPU shader with an anti-ringing clamp (Android 13+; bilinear before).
 - 150 ms after it stops, the visible part is re-rendered with Lanczos3 from the full-resolution page (vector for PDF) at exact screen resolution and swapped in pixel for pixel.
 - Plain pages are kept at full resolution only for the zoomed page or spread.
-- A processed page zooms from the models' own output at full size, not the plain page.
+- A processed page zooms from the models' own output at full size, not the plain page. A page a Descreen model took [at its reading size](ai-engine.md#descreen-at-the-reading-size) is itself enlarged at first, softer but without dots, and is made again at full size meanwhile. Where that fails or would take too long, it stays enlarged. One made at its printed size, as on phones, is sharp up to that size at once.
 - That output is kept for the item read, the one before it and up to five after it.
 - All of it shares one memory budget and is freed when the reader is hidden.
 - Leaving the reader frees all its pages 2 s after the page being processed ends: a garbage collection runs then, as an idle library would not start one.

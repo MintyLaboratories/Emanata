@@ -13,7 +13,7 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<!-- AppCompat's row of a menu, but its title takes a second and third line where one would be cut. -->
+<!-- AppCompat's row of a menu, but its title takes a second and third line where one would be cut, its words whole. -->
 <androidx.appcompat.view.menu.ListMenuItemView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -46,7 +46,7 @@
             android:layout_weight="1"
             android:duplicateParentState="true">
 
-            <TextView
+            <minty.emanata.ui.WholeWordsText
                 android:id="@id/title"
                 style="@style/RtlOverlay.Widget.AppCompat.PopupMenuItem.Text"
                 android:layout_width="match_parent"

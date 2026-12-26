@@ -250,13 +250,14 @@ What a model takes for a 1000x1500 page, in the order `PageTimes.estimate` looks
 
 1. The time the reader learned on this device.
 2. For an imported model, its time at import.
-3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it. On a device whose pace is under 1 it is shortened.
+3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it: on the reference tablet itself, single models ran at 0.7 to 2.3 times their catalog time, most above 1. Under a pace of 1 it is shortened. So a device slower than that tablet, or only a little faster, is told the tablet's time until it has run the model.
 4. The catalog's time alone (`pageMs`), times that pace: the median of learned over catalog time, of the models learned on the same engine.
 
 - The pickers, the load bar and the "Slow" line go by it. Keep it simple hides a model from 16 s by the catalog alone (`AiModel.slow`): 2xNomosUni.
-- The skip-ahead starts from the catalog's time while reading too, until a page is measured.
+- The skip-ahead starts from the same estimate, until the reader has measured a page itself.
 - The [time limit](#time-limits) goes by the time alone.
-- Upscaling a whole book waits for no page turn. Its sheet and estimates use `PageTimes.alone`: for the two models timed both ways, the estimate scaled back to the time alone (9.8 and 10 s on the reference tablet). No whole book was timed with them: its tiles are the size the reader's pages chose, so 2xNomosUni may take longer than that until the job's own pages are measured.
+- The Upscale sheet and its estimates go by `PageTimes.estimate` too: a job opens models with the reader's tile choices, 200 ms bound and background priority. Upscaling books with waifu2x 2x took about 5 s a page in the models: its time while reading (5.2 s), not its time alone (3.4 s). No job was timed with 2xNomosUni or OpenComic 2x.
+- Only these two have a time while reading. Until this device has learned a pace, other models show their time alone, so one listed as faster can be slower in the reader: LSDIR shows 14 s and took 26 s.
 
 ### Heat, battery saver and downloads
 

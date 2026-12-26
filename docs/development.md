@@ -487,7 +487,7 @@ Findings:
   | 2xNomosUni compact multijpg | 9.8 s | 21.9 and 22.2 s | 48 of 256 px | 99 of 192 px |
   | OpenComic AI Upscale Fast v2 2x | 10.0 s | 15.7 s | 192 px | 192 px |
 
-  - The reader keeps to tiles of at most 200 ms, so a page turn waits no longer: 2xNomosUni's 256 px ones pass that. The rest is likely the GPU's clock, not measured page by page.
+  - The reader keeps to tiles of at most 200 ms, so a page turn waits no longer: 2xNomosUni's 256 px ones pass that. Upscale jobs take the same tiles. The rest is likely the GPU's clock, not measured page by page.
   - OpenComic's 10.0 s alone is slower than the 5.5 s of the table above. The catalog takes the slower one. Its 15.7 s over 10.0 is a pace of 1.57, near what waifu2x 2x (5.2 s against 3.4) and LSDIR (26.3 against 14.0) ran at while reading.
   - The other models have no time while reading in the catalog ([Page times](ai-engine.md#page-times)).
 - 2xNomosUni's margin:

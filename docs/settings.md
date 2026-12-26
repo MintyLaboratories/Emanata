@@ -165,11 +165,11 @@ Under each chain's pickers a load estimate bar sums its models' page times on a 
 Where a model's page time comes from:
 
 - **A model the reader has run:** this device's time as the reader measured it. Each page moves the model's time a quarter of the way.
-- **NomosUni and OpenComic 2×, not run yet:** the reference tablet's time while reading, 22 and 15.7 s. It is shortened on a device that runs the measured models faster than their times there, never lengthened.
+- **NomosUni and OpenComic 2×, not run yet:** the reference tablet's time while reading, 22 and 15.7 s. It is shortened on a device that runs the measured models faster than the reference tablet's cool times outside the reader, never lengthened: a slower or slightly faster device shows these times until it has run the model.
 - **Any other model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's.
 - **An imported model not run yet:** its own time, measured on this device at import.
 
-Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary. The [Upscale](file-operations.md#the-sheet) sheet takes the time a model needs outside the reader.
+Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary. The [Upscale](file-operations.md#the-sheet) sheet uses it too.
 
 ### Picking a model
 

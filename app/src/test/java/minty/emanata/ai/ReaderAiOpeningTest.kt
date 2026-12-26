@@ -19,6 +19,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.util.AppDispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -257,6 +258,17 @@ class ReaderAiOpeningTest {
         assertTrue("closed after the page", made.all { it.closed })
     }
 
+    @Test
+    fun aPageTurnedPastAsItsModelIsAboutToOpenOpensNothing() {
+        var turned = false
+        runBlocking(ai.worker) {
+            assertThrows(CancellationException::class.java) { ai.enhance(book, 0, target, 40, 60, models = { turned = true }) { turned } }
+        }
+        assertTrue(turned)
+        assertEquals(emptyList<String>(), opened.toList())
+        assertTrue(page(1) is AiOutcome.Done)
+    }
+
     /** Puts a cleanup model before the upscaler; the file names of both. */
     private fun chainOfTwo(): Pair<String, String> {
         val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).filterIsInstance<CatalogModel>().first { it.scale == 1 }
@@ -314,8 +326,8 @@ class ReaderAiOpeningTest {
         assertEquals("opened once", 2, opened.size)
     }
 
-    @Test
-    fun aShaderChainOpensAcrossATurnTooAndEndsWithItsReader() {
+    /** Makes a shader chain the upscaler. */
+    private fun shaderChain() {
         val chain = ShaderCatalog.byId("anime4k-a-ul")!!
         models.dir(chain).mkdirs()
         for (f in chain.files) {
@@ -325,6 +337,11 @@ class ReaderAiOpeningTest {
         }
         prefs.setAiModel(AiStep.UPSCALE, chain.id)
         fresh()
+    }
+
+    @Test
+    fun aShaderChainOpensAcrossATurnTooAndEndsWithItsReader() {
+        shaderChain()
         assertTrue(turnedAt(stages.first()) > 0)
         assertTrue(page(1) is AiOutcome.Done)
         assertEquals("compiled once", 1, made.size)
@@ -334,7 +351,15 @@ class ReaderAiOpeningTest {
     }
 
     @Test
-    fun anOpeningGoesOnByTheReadersMovingNowNotByThePageTurnedPasts() {
+    fun anOpeningGoesOnByTheReadersMovingNowNotByThePageTurnedPasts() = goesOnByTheReadersMovingNow()
+
+    @Test
+    fun soDoesAShaderChains() {
+        shaderChain()
+        goesOnByTheReadersMovingNow()
+    }
+
+    private fun goesOnByTheReadersMovingNow() {
         var moves = 0
         val moving = { moves in 1..5 && moves++ > 0 }
         var asked = 0

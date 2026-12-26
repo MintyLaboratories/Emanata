@@ -6,9 +6,9 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.testing.CompactedPage
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.awaitUntil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -113,14 +113,12 @@ class PageTablesTest {
         val read = AtomicInteger()
         fun reads() = thread { if (PageTables.of(page.jxl) != null) read.incrementAndGet() }
         val first = reads()
-        entered.await()
+        awaitUntil("the first rebuild") { entered.count == 0L || !first.isAlive }
+        assertEquals("under way", 1, page.rebuilds.get())
         val second = reads()
         try {
-            while (second.state != Thread.State.BLOCKED) {
-                assertFalse("it went ahead", second.state == Thread.State.TERMINATED || running.get() > 1)
-                Thread.onSpinWait()
-            }
-            assertEquals(1, page.rebuilds.get())
+            awaitUntil("the second to wait") { second.state == Thread.State.BLOCKED || !second.isAlive || running.get() > 1 }
+            assertEquals("it went ahead", 1, page.rebuilds.get())
         } finally {
             go.countDown()
         }

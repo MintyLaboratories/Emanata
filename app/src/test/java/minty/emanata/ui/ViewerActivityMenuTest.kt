@@ -133,6 +133,42 @@ class ViewerActivityMenuTest {
         assertEquals(R.drawable.ic_bookmark, ribbon())
     }
 
+    private fun ViewerActivity.turn(button: Int, shown: String) {
+        findViewById<View>(button).performClick()
+        idle()
+        assertEquals(shown, findViewById<TextView>(R.id.viewer_page_text).text.toString())
+    }
+
+    @Test
+    fun aPageTurnKeepsTheToolbarItHas() {
+        val viewer = launch(book())
+        val item = viewer.menu().findItem(R.id.menu_bookmark)
+        val button = viewer.findViewById<View>(R.id.menu_bookmark)
+        val icon = item.icon
+        for (page in 2..4) {
+            viewer.turn(R.id.btn_next_page, "$page / 4")
+            assertSame("the item on page $page", item, viewer.menu().findItem(R.id.menu_bookmark))
+            assertSame("the button on page $page", button, viewer.findViewById(R.id.menu_bookmark))
+            assertSame("the icon on page $page", icon, item.icon)
+        }
+    }
+
+    @Test
+    fun theRibbonFollowsThePageTurnedTo() {
+        val viewer = launch(book())
+        viewer.turn(R.id.btn_next_page, "2 / 4")
+        shadowOf(viewer).clickMenuItem(R.id.menu_bookmark)
+        idle()
+        val ribbon = { shadowOf(viewer.menu().findItem(R.id.menu_bookmark).icon).createdFromResId }
+        assertEquals(R.drawable.ic_bookmark, ribbon())
+        viewer.turn(R.id.btn_next_page, "3 / 4")
+        assertEquals(R.drawable.ic_bookmark_border, ribbon())
+        assertEquals(context.getString(R.string.menu_bookmark_add), viewer.menu().findItem(R.id.menu_bookmark).title.toString())
+        viewer.turn(R.id.btn_prev_page, "2 / 4")
+        assertEquals(R.drawable.ic_bookmark, ribbon())
+        assertEquals(context.getString(R.string.menu_bookmark_remove), viewer.menu().findItem(R.id.menu_bookmark).title.toString())
+    }
+
     @Test
     fun bookInfoShowsTheFileItsContentsAndTheDirection() {
         val book = book()

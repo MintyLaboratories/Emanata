@@ -2321,6 +2321,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun scrollToHighlight(path: String) {
         val position = adapter.positionOf(path)
         if (position < 0) return
+        placing = null
         held = null
         unlaid = true
         recycler.scrollToPosition(position)

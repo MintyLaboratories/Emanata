@@ -505,6 +505,40 @@ class ListActivityViewLiveTest {
         assertEquals(emptyList<String>(), wrong)
     }
 
+    /** Browse was left partly into a row, and its rows have another height as a book of its folder is shown there. */
+    @Test
+    fun aBookShownInItsFolderIsWholeThoughRowsGotAnotherHeight() {
+        for (i in 1..40) read(i, i.toLong())
+        prefs.setGrid(Prefs.TAB_HISTORY, false)
+        val wrong = ArrayList<String>()
+        for (columns in listOf(3, 6)) for (item in 12..15) {
+            prefs.setGridColumns(Prefs.TAB_BROWSE, 4)
+            val list = launch()
+            list.scrollTo(12, 0)
+            list.recycler().scrollBy(0, list.firstRow().third * 4 / 5)
+            settle()
+            assertEquals(12, list.firstRow().first)
+            list.select(2)
+            prefs.setGridColumns(Prefs.TAB_BROWSE, columns)
+            val name = "Book %02d.cbz".format(item + 1)
+            val history = list.recycler().adapter as BookAdapter
+            val row = (0 until history.itemCount).first { history.entryAt(it)?.name == name }
+            (list.recycler().layoutManager as LinearLayoutManager).scrollToPositionWithOffset(row, 0)
+            settle()
+            list.recycler().findViewHolderForAdapterPosition(row)!!.itemView.performLongClick()
+            settle()
+            list.findViewById<View>(R.id.selection_more).performClick()
+            settle()
+            tapText(list.moreMenu!!, context.getString(R.string.menu_open_location))
+            list.awaitShown()
+            assertEquals(columns, (list.recycler().layoutManager as GridLayoutManager).spanCount)
+            val r = list.recycler()
+            val shown = r.findViewHolderForAdapterPosition((r.adapter as BookAdapter).positionOf(File(dir, name).absolutePath))?.itemView
+            if (shown == null || shown.top < 0 || shown.bottom > r.height) wrong += "$name in $columns columns: ${shown?.top} to ${shown?.bottom} of ${r.height}"
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
+
     @Test
     fun aListSortedFilteredOrSearchedStartsAtItsTop() {
         for (grid in listOf(true, false)) {

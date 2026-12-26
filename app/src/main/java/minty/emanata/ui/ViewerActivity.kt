@@ -4233,7 +4233,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
             }
         }
-        invalidateOptionsMenu()
+        // Only when it shows something else: a rebuild takes milliseconds of the turn.
+        if (menuState() != menuShown) invalidateOptionsMenu()
     }
 
     /** Names the chapter on screen beside the slider; a book without chapters shows nothing there. */
@@ -4879,41 +4880,70 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return true
     }
 
+    /** What the menu shows of the page and book on screen. */
+    private data class MenuState(
+        val marked: Boolean,
+        val autoScrolling: Boolean,
+        val favorites: Boolean,
+        val favoriteFolders: Boolean,
+        val favoriteBook: Boolean,
+        val favoriteFolder: Boolean,
+        val drawer: Boolean,
+        val unhide: Boolean,
+        val drop: Boolean,
+        val dropped: Boolean
+    )
+
+    /** The state the menu was last prepared with; null before that. */
+    private var menuShown: MenuState? = null
+
+    private fun menuState(): MenuState {
+        val id = bookId
+        // Favorites and Drop are hidden for a document another app handed over, which only has a copy in the cache.
+        val f = favoriteFile()
+        return MenuState(
+            marked = id != null && library.isBookmarked(id, currentIndex),
+            autoScrolling = autoScrolling,
+            favorites = f != null,
+            favoriteFolders = f?.parentFile != null,
+            favoriteBook = favoriteBook,
+            favoriteFolder = favoriteFolder,
+            drawer = ChapterDrawer.hasEntries(bookChapters, chapters),
+            unhide = handHidden() > 0,
+            drop = id != null && f != null,
+            dropped = id != null && library.isDropped(id)
+        )
+    }
+
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        val marked = bookId?.let { library.isBookmarked(it, currentIndex) } == true
+        val state = menuState()
+        menuShown = state
         menu.findItem(R.id.menu_bookmark)?.apply {
-            setIcon(if (marked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
-            setTitle(if (marked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add)
+            setIcon(if (state.marked) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
+            setTitle(if (state.marked) R.string.menu_bookmark_remove else R.string.menu_bookmark_add)
         }
-        menu.findItem(R.id.menu_auto_scroll)?.isChecked = autoScrolling
-        prepareFavorites(menu)
-        val drawer = ChapterDrawer.hasEntries(bookChapters, chapters)
-        menu.findItem(R.id.menu_book_chapters)?.isVisible = drawer
-        menu.findItem(R.id.menu_chapters)?.isVisible = drawer
-        menu.findItem(R.id.menu_unhide_pages)?.isEnabled = handHidden() > 0
-        // Hidden, as favorites are, for a copy another app handed over.
+        menu.findItem(R.id.menu_auto_scroll)?.isChecked = state.autoScrolling
+        prepareFavorites(menu, state)
+        menu.findItem(R.id.menu_book_chapters)?.isVisible = state.drawer
+        menu.findItem(R.id.menu_chapters)?.isVisible = state.drawer
+        menu.findItem(R.id.menu_unhide_pages)?.isEnabled = state.unhide
         menu.findItem(R.id.menu_drop)?.apply {
-            val id = bookId
-            isVisible = id != null && favoriteFile() != null
-            setTitle(if (id != null && library.isDropped(id)) R.string.more_undrop else R.string.more_drop)
+            isVisible = state.drop
+            setTitle(if (state.dropped) R.string.more_undrop else R.string.more_drop)
         }
         return super.onPrepareOptionsMenu(menu)
     }
 
-    /**
-     * Favorites ▸ This book and This folder, each checked while it is a favorite; hidden
-     * for a document another app handed over, which only has a copy in the cache.
-     */
-    private fun prepareFavorites(menu: Menu) {
-        val f = favoriteFile()
-        menu.findItem(R.id.menu_favorites)?.isVisible = f != null
+    /** Favorites ▸ This book and This folder, each checked while it is a favorite. */
+    private fun prepareFavorites(menu: Menu, state: MenuState) {
+        menu.findItem(R.id.menu_favorites)?.isVisible = state.favorites
         menu.findItem(R.id.menu_favorite)?.apply {
-            isVisible = f != null
-            isChecked = favoriteBook
+            isVisible = state.favorites
+            isChecked = state.favoriteBook
         }
         menu.findItem(R.id.menu_favorite_folder)?.apply {
-            isVisible = f?.parentFile != null
-            isChecked = favoriteFolder
+            isVisible = state.favoriteFolders
+            isChecked = state.favoriteFolder
         }
     }
 

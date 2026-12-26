@@ -117,6 +117,13 @@ class ViewerActivitySpreadsTest {
     private fun numbered(from: Int, to: Int) = (from..to).map { "Tale 001-%03d".format(it) }
 
     @Test
+    fun twoPagesPairWhereALetterJoinsChapterAndPage() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = launch(book((1..8).map { "E06P%02d".format(it) }))
+        assertEquals("[1] [2|3] [4|5] [6|7] [8]", 5, viewer.items())
+    }
+
+    @Test
     fun twoPagesPairByPageNumberAroundAFilenameSpread() {
         prefs.twoPage = TwoPage.ON
         val names = numbered(0, 5) + "Tale 001-006-007" + numbered(8, 11)

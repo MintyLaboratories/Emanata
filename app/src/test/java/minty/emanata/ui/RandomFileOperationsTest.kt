@@ -336,6 +336,9 @@ internal class RandomFileOperationsTest {
         /** Those of [estranged] that may be on a share: the app takes them for still there. */
         private val away = HashSet<BookId>()
 
+        /** By the bytes of a file others put on the device in the place of a book, that book: until the app lists the file, it takes it for the book, also once moved. */
+        private val takenFor = HashMap<String, Set<BookId>>()
+
         /** What is kept for books, and the favorite folders. */
         private val marks = HashMap<BookId, Mark>()
         private val folders = world.byPath<Boolean>()
@@ -679,6 +682,10 @@ internal class RandomFileOperationsTest {
             val now = heldAt(file)
             if (trace) println("    -> another program at $path: $was, now $now")
             if (rawsAt(file) == raws) return
+            if (!Remotes.isRemote(path) && file.isFile) {
+                val raw = FileWorld.rawOf(file.readBytes())
+                takenFor[raw] = takenFor[raw].orEmpty() + ids + raws[file]?.let(takenFor::get).orEmpty()
+            }
             whole += rawsAt(file).values
             estranged += ids + library.seenUnder(path)
             if (Remotes.isRemote(path)) away += ids
@@ -983,6 +990,7 @@ internal class RandomFileOperationsTest {
             val all = world.scan()
             learn(all)
             unheard.clear()
+            takenFor.clear()
             for ((path, thing) in all) {
                 if (thing.dir || side(path) || !Formats.isOpenable(path) && !Formats.isImageName(path)) continue
                 val id = BookIds.find(Remotes.file(path)) ?: continue
@@ -1047,6 +1055,8 @@ internal class RandomFileOperationsTest {
                     thread.uncaughtExceptionHandler = handler
                 }
                 world.full = false
+                // Moved to a share, one taken for a book has the app take the book for there.
+                if (ask.move && Remotes.isRemote(ask.into!!) && takenFor.isNotEmpty()) for ((path, thing) in world.scan()) if (Transfer.isWithin(path, ask.into)) away += takenFor[thing.raw].orEmpty()
                 val outcome = FileWork.operations.value.firstOrNull { it.id == ask.id }?.outcome
                 val killed = stopped
                 stopped = false
@@ -1588,8 +1598,8 @@ internal class RandomFileOperationsTest {
         /** A folder among files' hashes. */
         val FOLDER = FileWorld.FOLDER.raw
 
-        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, or another book is taken for a copy; the odd ones where a copy is refused for one item, a move leaves one behind, or a file changed half read counts as copied. */
-        val SEEDS = listOf(1L, 3L, 5L, 18L, 19L, 36L, 38L, 44L, 144L)
+        /** The worlds of a full suite, and the steps of each. The aimed ones notice where data no longer follows a conversion or a folder's move the app stopped in, a changed item is deleted, another book is taken for a copy, or one others replaced goes to a share; the odd ones where a copy is refused for one item, a move leaves one behind, or a file changed half read counts as copied. */
+        val SEEDS = listOf(1L, 3L, 5L, 18L, 19L, 36L, 38L, 44L, 144L, 23400150L)
         const val STEPS = 30
         const val SHRINK_MS = 90_000L
 

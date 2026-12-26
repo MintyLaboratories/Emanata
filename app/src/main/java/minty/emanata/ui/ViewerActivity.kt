@@ -4084,9 +4084,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * Moves [delta] items (pages, spreads, or halves of a page) from the current one; a tall
      * page shown alone scrolls by most of a screen first, until its bottom (top going back).
      */
-    private fun turn(delta: Int) {
-        if (mode == MODE_PAGED && delta != 0 && adapter?.scrollTall(shownItem(), delta > 0) == true) return
-        goToItem(shownItem() + delta, back = delta < 0)
+    private fun turn(delta: Int) = Traces.section("turn") {
+        val scrolled = mode == MODE_PAGED && delta != 0 && adapter?.scrollTall(shownItem(), delta > 0) == true
+        if (!scrolled) goToItem(shownItem() + delta, back = delta < 0)
     }
 
     /** Called when the reader is told to move past the last page. */
@@ -4189,7 +4189,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return if (itemNumbers()) getString(R.string.page_indicator, item + 1, layout.itemCount(count)) else getString(R.string.page_indicator, page + 1, count)
     }
 
-    private fun onPageChanged() {
+    private fun onPageChanged() = Traces.section("page changed") { pageChanged() }
+
+    private fun pageChanged() {
         if (pairedPage >= 0 && pageToItem(pairedPage) != shownItem()) pairedPage = -1
         if (secondHalfOf >= 0 && (secondHalfOf != currentIndex || layout.lastItemOf(currentIndex) != shownItem())) secondHalfOf = -1
         val moved = currentIndex != backPage
@@ -4261,7 +4263,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * the chapter buttons, the toolbar's bookmark. In paged reading it runs once the turn's frame is drawn
      * ([onPageChanged]), once for the turns made before that frame.
      */
-    private fun followPage() {
+    private fun followPage() = Traces.section("follow page") { followPageNow() }
+
+    private fun followPageNow() {
         followDue = false
         if (source == null) return
         adapter?.reading(listItem())

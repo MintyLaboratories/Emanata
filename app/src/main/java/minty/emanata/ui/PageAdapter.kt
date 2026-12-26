@@ -261,6 +261,8 @@ class PageAdapter(
     var turned = false
         set(value) {
             if (field == value) return
+            // The size laid out until now is the one to come back to; no page may have asked for it yet.
+            if (value && (recycler?.width ?: 0) > 0) learnSize()
             field = value
             if (value) {
                 away = true
@@ -289,6 +291,14 @@ class PageAdapter(
             away = false
         }
         home = if (w < h) intArrayOf(w, h) else null
+    }
+
+    /** Takes in the item size now ([laidOut]), when it is another than last known. */
+    private fun learnSize() {
+        val (w, h) = itemSize()
+        if (w != sizedW || h != sizedH) laidOut(w, h)
+        sizedW = w
+        sizedH = h
     }
 
     /**
@@ -1599,11 +1609,7 @@ class PageAdapter(
      * one height; null until both pages are measured ([measureItem]).
      */
     private fun keyFor(part: PageLayout.Part): PageKey? {
-        itemSize().let { (w, h) ->
-            if (w != sizedW || h != sizedH) laidOut(w, h)
-            sizedW = w
-            sizedH = h
-        }
+        learnSize()
         val (w, h) = sizeFor(part)
         val slot = slotOf(part)
         val view = PageTargets.viewSize(mode, spread && !merged, w, h, spacingPx, slot)

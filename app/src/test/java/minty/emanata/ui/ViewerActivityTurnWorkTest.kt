@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
@@ -20,6 +21,7 @@ import minty.emanata.ai.PageEnhancer
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.TwoPage
+import minty.emanata.data.WidePages
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
@@ -29,6 +31,7 @@ import minty.emanata.util.ReadProbe
 import minty.emanata.util.ReadProbes
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -36,6 +39,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -56,6 +60,9 @@ class ViewerActivityTurnWorkTest {
 
     /** The items the reader said it moved to, in order. */
     private val moved = ArrayList<Int>()
+
+    /** The pages decoded, in order. */
+    private val decoded = ArrayList<Int>()
 
     /** The pages AI was told are read, in order. */
     private val read = ArrayList<Int>()
@@ -87,6 +94,10 @@ class ViewerActivityTurnWorkTest {
         ReadProbes.current = object : ReadProbe {
             override fun moved(item: Int) {
                 moved += item
+            }
+
+            override fun decoded(page: Int) {
+                decoded += page
             }
         }
     }
@@ -156,6 +167,48 @@ class ViewerActivityTurnWorkTest {
         idle()
         assertEquals(listOf(1, 2, 3), moved)
         assertEquals(listOf(3), read)
+    }
+
+    @Test
+    fun turningTheScreenForAWidePageOpenedOnAndBackDecodesEachPageOnce() {
+        Prefs(context).widePages = WidePages.ORIENTATION
+        // Opened from another book, it comes into a pager laid out already.
+        val viewer = flat()
+        val pages = Array(8) { Fixtures.entry("p%02d.png".format(it), if (it == 3) TestImages.png(80, 60) else TestImages.png(40, 60)) }
+        val book = Fixtures.zip(File(tmp.newFolder(), "wide.cbz"), *pages)
+        decoded.clear()
+        open.last().newIntent(Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 3))
+        fun settle(page: String) {
+            idleUntil("page $page shown") { viewer.findViewById<TextView>(R.id.viewer_page_text).text.toString() == page && viewer.openSettled() }
+            idle()
+            idleUntil("its neighbors decoded") { viewer.openSettled() }
+        }
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        val (across, down) = pager.width to pager.height
+        assertTrue("$across x $down", across in 1 until down)
+        // The window keeps its size here, so the pager is given the one it has on a turned screen.
+        fun turnScreen(way: String, width: Int, height: Int) {
+            RuntimeEnvironment.setQualifiers(way)
+            viewer.onConfigurationChanged(viewer.resources.configuration)
+            pager.layoutParams = pager.layoutParams.also {
+                it.width = width
+                it.height = height
+            }
+            idle()
+            assertEquals(width to height, pager.width to pager.height)
+        }
+        try {
+            settle("4 / 8")
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, viewer.requestedOrientation)
+            turnScreen("land", down, across)
+            settle("4 / 8")
+            viewer.next()
+            turnScreen("port", across, down)
+            settle("5 / 8")
+            assertEquals(decoded.distinct(), decoded)
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
     }
 
     @Test

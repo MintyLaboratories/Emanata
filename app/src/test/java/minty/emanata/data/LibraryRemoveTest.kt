@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.ChainKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -115,6 +116,22 @@ class LibraryRemoveTest {
         assertEquals(listOf(new), library.favorites())
         assertEquals("rtl", library.folderLayout(new)?.dir)
         assertEquals(listOf(true, false), listOf(new, folder).map(library::isFolderRead))
+    }
+
+    /** Another program had changed the case of its name. */
+    @Test
+    fun aFolderThatGetsItsNameBackKeepsItsData() {
+        library.toggleFavoriteFolder(folder)
+        library.toggleFavoriteFolder("$folder/Extras")
+        for (f in listOf(folder, "$folder/Extras")) library.setFolderLayout(f, FolderLayout.Direction("rtl"))
+        val upper = "/storage/emulated/0/Comics/SERIES"
+        library.toggleFavoriteFolder(upper)
+        library.setFolderLayout(upper, FolderLayout.Direction("ttb"))
+        library.replacePath(upper, folder)
+        assertEquals(listOf(folder, "$folder/Extras"), library.favorites().filter { "/Series" in it }.sorted())
+        assertFalse(library.isFavoriteFolder(upper))
+        // Of both, what was set by its name last.
+        assertEquals(listOf("ttb", "rtl"), listOf(folder, "$folder/Extras").map { library.folderLayout(it)?.dir })
     }
 
     @Test

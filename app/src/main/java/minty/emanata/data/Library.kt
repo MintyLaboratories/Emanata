@@ -854,22 +854,23 @@ class Library(context: Context) {
     /**
      * Re-points what is kept by path after a file or folder was renamed or moved by the app:
      * favorite folders, folder layouts, where books inside were last seen, and their known IDs.
-     * What was kept for a folder at [new] before goes: nothing was there any more, or it was replaced.
+     * What was kept for a folder at [new] before goes: nothing was there any more, or it was replaced; unless [new] is but [old] in other case.
      * [again] where all or some of it may have been re-pointed already: that stays.
      */
     fun replacePath(old: String, new: String, again: Boolean = false) {
         change {
             fun remap(p: String) = if (under(p, old)) new + p.removePrefix(old) else p
-            fun stale(p: String) = under(p, new) && !under(p, old)
+            fun stale(p: String) = under(p, new) && !under(p, old) && !new.equals(old, ignoreCase = true)
             val favorites = readStringList(KEY_FAVORITES)
             if (!again || favorites.any { isFolderToken(it) && under(it, old) }) {
-                writeStringList(KEY_FAVORITES, favorites.filterNot { isFolderToken(it) && stale(it) }.map { if (isFolderToken(it)) remap(it) else it })
+                writeStringList(KEY_FAVORITES, favorites.filterNot { isFolderToken(it) && stale(it) }.map { if (isFolderToken(it)) remap(it) else it }.distinct())
             }
             for (key in FOLDER_KEYS) {
                 val all = readObject(key)
                 if (again && all.keys().asSequence().none { under(it, old) }) continue
                 val moved = JSONObject()
-                all.keys().forEach { k -> if (!stale(k)) moved.put(remap(k), all.get(k)) }
+                // The last one put stays.
+                all.keys().asSequence().sortedBy { under(it, old) }.forEach { k -> if (!stale(k)) moved.put(remap(k), all.get(k)) }
                 sp.edit().putString(key, moved.toString()).apply()
             }
             val books = readObject(KEY_BOOKS)

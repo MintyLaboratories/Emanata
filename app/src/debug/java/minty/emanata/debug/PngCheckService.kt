@@ -43,17 +43,18 @@ import kotlin.math.max
  * the same pages, both as the reader calls them ([Decoders.decodeOther]). Only the shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.PngCheckService
- *  [--es do check,time,memory,cancel|on|off] --es from /folder,/book.cbz [--ei pages 40] [--ei reps 9]
+ *  [--es do check,time,memory,cancel|on|off|app] [--es kinds app|all] --es from /folder,/book.cbz [--ei pages 40] [--ei reps 9]
  *  [--es cores big|any|prime] [--ei gap 0]`
  *
  * Pages: the first `pages` PNG files by name of each folder, ZIP or CBZ of `from`, each read whole
  * into memory in its turn; the log names them by number alone. A `source` line tells how many each
  * has, an `other` line names one that is no PNG. Decodes run on one thread, pinned to `cores` (the
- * large ones by default, as the reader's pages are).
+ * large ones by default, as the reader's pages are). The candidate gets the kinds of PNG the app gives it,
+ * and leaves the others by their header; with `--es kinds all` it gets every kind.
  *
  * - check: each page by both: whether the candidate took it (else `refused` says why, and both ran
- *   the platform's), whether size, pixels, alpha, color space and density are equal, whether the
- *   page's pixels are `gray`, and whether it is `profiled`.
+ *   the platform's; "kind" is one the app does not give it), whether size, pixels, alpha, color space
+ *   and density are equal, whether the page's pixels are `gray`, and whether it is `profiled`.
  * - time: each page by both in turns (A B, B A...), one warm-up round and `reps` timed ones, `gap` ms
  *   of rest before each: the median and spread of the wall time to a finished bitmap and of the
  *   thread's CPU time, and `ratio`, the candidate's median wall time over the platform's. `shown` is
@@ -64,7 +65,8 @@ import kotlin.math.max
  * - memory: each page by all three in turns, three times: the most resident memory over what the
  *   process held before (median), in MB.
  * - cancel: each page by the candidate, no longer wanted 3 ms in: how long it took to stop.
- * - on, off: sends the reader's PNG pages through the candidate until the process ends, or not; nothing else runs.
+ * - on, off, app: sends every kind of the reader's PNG pages through the candidate, none, or those the app
+ *   gives it, until the process ends; nothing else runs.
  *
  * Timings are valid only from a bench build with the app in front (see ResampleCheckService); each
  * time line's "valid" also needs the thermal status to have stayed below light.
@@ -77,9 +79,9 @@ class PngCheckService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         val what = (intent?.getStringExtra("do") ?: "check,time,memory,cancel").split(',').map { it.trim() }.toSet()
-        if ("on" in what || "off" in what) {
-            PngPages.enabled = "on" in what
-            log(JSONObject().put("candidate", if (PngPages.enabled) "on" else "off"))
+        SWITCHES.entries.firstOrNull { it.key in what }?.let { (name, use) ->
+            PngPages.use = use
+            log(JSONObject().put("candidate", name))
             Log.i(TAG, "done")
             stopSelfResult(startId)
             return START_NOT_STICKY
@@ -89,13 +91,15 @@ class PngCheckService : Service() {
         val reps = intent?.getIntExtra("reps", 9)?.coerceIn(1, 100) ?: 9
         val gap = intent?.getIntExtra("gap", 0)?.coerceIn(0, 10_000) ?: 0
         val cores = Cores.of(intent?.getStringExtra("cores") ?: "big")
+        val kinds = PngRuns.kinds(intent?.getStringExtra("kinds"))
         thread(name = "png-check") { Calibrator.hold {
-            val kept = PngPages.enabled
+            val kept = PngPages.use
             try {
                 out.parentFile?.mkdirs()
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) error("needs Android 9 (ImageDecoder)")
                 if (cores == null) error("unreadable cores")
-                log(JSONObject().put("cores", cores.key).put("reps", reps).put("gapMs", gap).put("conditions", conditions()))
+                given = kinds ?: error("unreadable kinds")
+                log(JSONObject().put("kinds", if (given == PngPages.Use.ALL) "all" else "app").put("cores", cores.key).put("reps", reps).put("gapMs", gap).put("conditions", conditions()))
                 for ((n, path) in from.withIndex()) {
                     val mask = ResampleRuns.mask(cores, CpuCores.device)
                     PngRuns.pages(File(path), most) { count, read ->
@@ -117,7 +121,7 @@ class PngCheckService : Service() {
             } catch (t: Throwable) {
                 log(JSONObject().put("failed", "${t.javaClass.simpleName}: ${t.message}"))
             } finally {
-                PngPages.enabled = kept
+                PngPages.use = kept
                 Log.i(TAG, "done")
                 stopSelfResult(startId)
             }
@@ -126,6 +130,9 @@ class PngCheckService : Service() {
     }
 
     private val out: File get() = File(getExternalFilesDir(null), "bench/png.jsonl")
+
+    /** The kinds of PNG the candidate gets in this run. */
+    private var given = PngPages.Use.FASTER
 
     private fun thermal(): Int =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getSystemService(PowerManager::class.java).currentThermalStatus else -1
@@ -140,7 +147,7 @@ class PngCheckService : Service() {
     /** [page] by [arm], decoded on the cores of [mask] as the reader does. */
     @RequiresApi(Build.VERSION_CODES.P)
     private fun decode(page: Page, arm: Arm, mask: Long): Bitmap {
-        PngPages.enabled = arm != Arm.PLATFORM
+        PngPages.use = if (arm == Arm.PLATFORM) PngPages.Use.NONE else given
         val bitmap = PlatformPages.on(mask) { Decoders.decodeOther(page.bytes, ImageKind.PNG, Target.DEFAULT_CAP_PIXELS) }
         return if (arm == Arm.SHOWN) PageAdapter.frozen(bitmap) else bitmap
     }
@@ -148,7 +155,8 @@ class PngCheckService : Service() {
     @RequiresApi(Build.VERSION_CODES.P)
     private fun check(page: Page, mask: Long, line: JSONObject): JSONObject {
         val want = decode(page, Arm.PLATFORM, mask)
-        PngPages.refusal.set("sampled")
+        // What stands when the candidate is not asked.
+        PngPages.refusal.set(if (given == PngPages.Use.FASTER && !PngPages.faster(page.bytes)) "kind" else "sampled")
         val got = decode(page, Arm.LIBDEFLATE, mask)
         val refused = PngPages.refusal.get()
         try {
@@ -223,8 +231,8 @@ class PngCheckService : Service() {
     /** The median time in ms the candidate takes to refuse [page]; null when it takes the page. */
     @RequiresApi(Build.VERSION_CODES.P)
     private fun tried(page: Page, mask: Long, reps: Int): Double? {
-        PngPages.enabled = true
-        if (!PngPages.takes(Target.DEFAULT_CAP_PIXELS) { intArrayOf(page.width, page.height) }) return 0.0
+        PngPages.use = given
+        if (!PngPages.takes(page.bytes, Target.DEFAULT_CAP_PIXELS)) return 0.0
         val times = List(reps + 1) {
             val t0 = System.nanoTime()
             val bitmap = PlatformPages.on(mask) { PngPages.decode(page.bytes) }
@@ -299,5 +307,6 @@ class PngCheckService : Service() {
         const val TAG = "PngCheck"
         const val CHANNEL = "png_check"
         const val NOTIFICATION_ID = 7313
+        val SWITCHES = mapOf("on" to PngPages.Use.ALL, "off" to PngPages.Use.NONE, "app" to PngPages.Use.FASTER)
     }
 }

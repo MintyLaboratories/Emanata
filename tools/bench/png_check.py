@@ -1,11 +1,12 @@
 """Compares the candidate PNG decoder (libdeflate and libspng) with Android's on a device, against the bound
-for adopting it, set beforehand (CRITERIA).
+for adopting it, set beforehand (CRITERIA). It gets the kinds of PNG the app gives it; `--kinds all` gives it every one.
 
 Run from the repository root with Python 3.10+ (standard library only):
 
     py tools/bench/png_check.py make --out <dir>               # synthetic pages (needs magick)
     py tools/bench/png_check.py run --out <dir>                # all of it on them
     py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<folder or .cbz>,...
+    py tools/bench/png_check.py run --out <dir> --kinds all    # also the kinds the app leaves to Android
     py tools/bench/png_check.py judge --out <dir>              # the kept results again, no device
 
 Manga is what most PNG pages are, so gray pages (`gray_pages`) are judged on their own and first: the candidate is
@@ -60,8 +61,10 @@ MOST_ANY = 1.05
 MOST_GRAY = 1.0
 TYPICAL_PIXELS = (1000 * 1500, 2000 * 3000)
 
-# What the candidate leaves to Android by design among the synthetic pages.
+# What the candidate refuses by design among the synthetic pages...
 LEFT = "16-bit color"
+# ...and the kinds the app leaves to Android by their header ("kind"), these among them: PngPages.faster.
+KINDS_LEFT = (("gray+alpha", "8"), ("gray+alpha", "16"), ("palette", "8"), ("RGB", "16"), ("RGBA", "16"))
 
 # Why it leaves a page with a color profile to Android: RGB the platform converts, an unusual color space, or a kind it takes no profile for.
 PROFILE_REFUSALS = ("profile", "color space", "chunk iCCP")
@@ -485,6 +488,11 @@ def profiles(f: dict) -> str | None:
     return f"your pages: {len(own)}, with a color profile {len(having)}, left to Android for it {len(left)} ({sum(bool(c.get('gray')) for c in left)} gray)"
 
 
+def left_by_design(c: dict) -> bool:
+    """True of a page the candidate did not take because of its kind, one that is to be left."""
+    return c["refused"] == LEFT or c["refused"] == "kind" and tuple(c["kind"].split()[:2]) in KINDS_LEFT
+
+
 def missing(f: dict) -> list[str]:
     """What was to be compared and was not."""
     seen = {kind: [line[kind].split("/")[0] for line in f[kind]] for kind in ("check", "time", "other")}
@@ -503,13 +511,13 @@ def missing(f: dict) -> list[str]:
 def judge(f: dict) -> list[dict]:
     """Each criterion with whether the results meet it, and what they told; those of gray pages first."""
     absent = missing(f)
-    left = [[c["check"], c["kind"], c["refused"]] for c in f["check"] if is_sent(f, c["check"]) and c["refused"] not in (None, LEFT)]
+    left = [[c["check"], c["kind"], c["refused"]] for c in f["check"] if is_sent(f, c["check"]) and c["refused"] is not None and not left_by_design(c)]
     taken = {c["check"] for c in f["check"] if c["taken"]}
     unequal = [c["check"] for c in f["check"] if not c["equal"]]
     gray = {t["time"] for times in gray_pages(f).values() for t in times}
     ratios = [t["ratio"] for t in f["time"] if typical(t) and t["time"] in taken and t["time"] not in gray]
     median = round(statistics.median(ratios), 3) if ratios else None
-    slowest, slowest_shown = (max(f["time"], key=lambda t: t[key], default=None) for key in ("ratio", "shownRatio"))
+    slowest, slowest_shown = (max(f["time"], key=lambda t: share(t, key), default=None) for key in ("ratio", "shownRatio"))
     invalid = [t["time"] for t in f["time"] if not t["valid"]]
     checks = [
         ("it ran to its end without a failure", not f["failed"], [o["failed"] for o in f["failed"]]),
@@ -518,10 +526,10 @@ def judge(f: dict) -> list[dict]:
         ("the pages of both are equal", bool(f["check"]) and not unequal, unequal),
         ("every timing is valid", bool(f["time"]) and not invalid, invalid),
         (f"typical color pages take at most {MOST_TYPICAL:.0%} of the time at the median", median is not None and median <= MOST_TYPICAL, median),
-        (f"no page takes over {MOST_ANY:.0%} of the time", slowest is not None and slowest["ratio"] <= MOST_ANY,
-         slowest and [slowest["time"], slowest["kind"], slowest["ratio"]]),
-        (f"nor over {MOST_ANY:.0%} shown at its own size, which copies its bitmap", slowest_shown is not None and slowest_shown["shownRatio"] <= MOST_ANY,
-         slowest_shown and [slowest_shown["time"], slowest_shown["kind"], slowest_shown["shownRatio"]]),
+        (f"no page takes over {MOST_ANY:.0%} of the time", slowest is not None and share(slowest) <= MOST_ANY,
+         slowest and [slowest["time"], slowest["kind"], share(slowest)]),
+        (f"nor over {MOST_ANY:.0%} shown at its own size, which copies its bitmap", slowest_shown is not None and share(slowest_shown, "shownRatio") <= MOST_ANY,
+         slowest_shown and [slowest_shown["time"], slowest_shown["kind"], share(slowest_shown, "shownRatio")]),
     ]
     return judge_gray(f) + [{"criterion": name, "pass": bool(ok), "found": found} for name, ok, found in checks]
 
@@ -553,7 +561,7 @@ def run(args) -> None:
     shell("rm", "-f", RESULTS)
     bench.adb("logcat", "-c")
     shell("am", "start-foreground-service", "-n", SERVICE, "--es", "do", args.checks, "--es", "from", ",".join(sources),
-          "--ei", "pages", str(max(args.pages, len(pages))), "--ei", "reps", str(args.reps), "--ei", "gap", str(args.gap), "--es", "cores", args.cores)
+          "--ei", "pages", str(max(args.pages, len(pages))), "--ei", "reps", str(args.reps), "--ei", "gap", str(args.gap), "--es", "cores", args.cores, "--es", "kinds", args.kinds)
     end = time.time() + args.timeout
     while not any(line.rstrip().endswith(": done") for line in bench.adb("logcat", "-d", "-s", "PngCheck:*", capture=True).splitlines()):
         if time.time() > end:
@@ -619,6 +627,7 @@ def main() -> None:
     p.add_argument("--reps", type=int, default=9)
     p.add_argument("--gap", type=int, default=0, help="ms of rest before each timed decode")
     p.add_argument("--cores", default="big", choices=("big", "any", "prime"))
+    p.add_argument("--kinds", default="app", choices=("app", "all"), help="the kinds of PNG the candidate gets: those the app gives it, or all")
     p.add_argument("--device-dir", default=bench.DEVICE_DIR)
     p.add_argument("--timeout", type=float, default=3600, help="seconds the run may take")
     p.add_argument("--min-battery", type=int, default=bench.MIN_BATTERY)

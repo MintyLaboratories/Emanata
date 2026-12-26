@@ -4,6 +4,7 @@ import android.graphics.ColorSpace
 import minty.emanata.compact.PageProbe
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
+import minty.emanata.reader.PngPages
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.zip.ZipFile
@@ -11,8 +12,15 @@ import kotlin.math.abs
 
 /** Parts of [PngCheckService] that need no device: the decoders it compares, and the pages it takes. */
 internal object PngRuns {
+    /** What [name] of the `kinds` extra gives the candidate: `app`, the kinds the app gives it, also when absent, or `all`; null for another. */
+    fun kinds(name: String?): PngPages.Use? = when (name) {
+        null, "app" -> PngPages.Use.FASTER
+        "all" -> PngPages.Use.ALL
+        else -> null
+    }
+
     /**
-     * What is compared: Android's own decoder, the candidate ([minty.emanata.reader.PngPages]), and
+     * What is compared: Android's own decoder, the candidate ([PngPages]), and
      * the candidate with the copy the reader makes of its mutable bitmap for a page shown at its own size.
      */
     enum class Arm(val key: String) {

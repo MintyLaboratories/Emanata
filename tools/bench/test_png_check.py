@@ -234,6 +234,17 @@ class Criteria(unittest.TestCase):
         # The user's own may be anything.
         self.assertEqual([], failed(page(0), page(1, taken=False, refused="damaged")))
 
+    def test_the_kinds_the_app_leaves_are_left(self):
+        for kind in ("gray+alpha 8", "gray+alpha 16", "palette 8", "RGB 16", "palette 8 interlaced"):
+            self.assertEqual([], failed(page(0), page(1, 1.0, kind=kind, taken=False, refused="kind", tried=0.0), sent=2), kind)
+        for kind in ("gray 8", "gray 16", "palette 4", "RGB 8", "RGBA 8"):
+            self.assertEqual(["the candidate took each synthetic page it is to take"], failed(page(0), page(1, kind=kind, taken=False, refused="kind", tried=0.0), sent=2), kind)
+
+    def test_two_decodes_by_android_are_no_slower_page(self):
+        self.assertEqual([], failed(page(0), page(1, 1.2, taken=False, refused="kind", tried=0.0)))
+        # What it took to refuse one counts, of 10 ms.
+        self.assertEqual(2, len(failed(page(0), page(1, 1.0, taken=False, refused="profile", tried=0.6))))
+
     def test_unequal_pages_invalid_timings_and_failures(self):
         self.assertEqual(1, len(failed(page(0), page(1, equal=False))))
         self.assertEqual(1, len(failed(page(0), page(1, valid=False))))

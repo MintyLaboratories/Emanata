@@ -62,12 +62,12 @@ class BenchPlanTest {
     @Test
     fun thePngDecoderIsReadAndRecorded() {
         val on = BenchPlan.of(read().putExtra("png", "libdeflate"))!!
-        assertEquals(true, on.pngCandidate)
+        assertEquals(true, on.pngNative)
         assertEquals("libdeflate", on.toJson().getString("png"))
         val off = BenchPlan.of(read().putExtra("png", "platform"))!!
-        assertEquals(false, off.pngCandidate)
+        assertEquals(false, off.pngNative)
         assertEquals("platform", off.toJson().getString("png"))
-        assertNull(BenchPlan.of(read())!!.pngCandidate)
+        assertNull(BenchPlan.of(read())!!.pngNative)
         assertNull(BenchPlan.of(read().putExtra("png", "libpng")))
     }
 

@@ -2,6 +2,7 @@ package minty.emanata.debug
 
 import android.app.Application
 import android.graphics.ColorSpace
+import minty.emanata.reader.PngPages
 import minty.emanata.reader.TestImages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +35,14 @@ class PngRunsTest {
         assertTrue(PngRuns.page(TestImages.png(8, 9, extra = listOf(TestImages.iccp(ByteArray(9)))))!!.profiled)
         assertNull(PngRuns.page(TestImages.bmp(4, 4, 0)))
         assertNull(PngRuns.page(TestImages.png(4, 4).copyOf(20)))
+    }
+
+    @Test
+    fun theCandidateGetsTheAppsKindsUnlessAllAreAskedFor() {
+        assertEquals(PngPages.Use.FASTER, PngRuns.kinds(null))
+        assertEquals(PngPages.Use.FASTER, PngRuns.kinds("app"))
+        assertEquals(PngPages.Use.ALL, PngRuns.kinds("all"))
+        assertNull(PngRuns.kinds("gray"))
     }
 
     private val files = mapOf("b.png" to TestImages.png(2, 1), "a.PNG" to TestImages.png(1, 1), "c.jpg" to ByteArray(9), "d.png" to TestImages.png(3, 1), "e.png" to ByteArray(40))

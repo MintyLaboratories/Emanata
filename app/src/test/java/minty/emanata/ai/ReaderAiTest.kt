@@ -15,6 +15,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Cancellation
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Half
 import minty.emanata.reader.PageSource
@@ -45,6 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Duration
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
@@ -331,6 +333,32 @@ class ReaderAiTest {
             assertNull(fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { false })
             assertEquals("no model opened", opened, runtime.opened.size)
             assertEquals("each page decoded once, to be made", 2, b.loads.get())
+        } finally {
+            fresh.close()
+        }
+    }
+
+    @Test
+    fun aKeptPageNoLongerWantedStopsDecodingAndStaysKept() {
+        install(upscale)
+        val b = bookOf()
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        // Turned past as its decode starts; the decode looks whether it was, as the JPEG XL one does.
+        var turnsPast = true
+        var passed = false
+        val codec = object : PageCodec by PngPageCodec {
+            override fun decode(bytes: ByteArray, width: Int, height: Int, urgent: Boolean): Bitmap? {
+                passed = turnsPast
+                if (Cancellation.current()()) throw CancellationException("stopped")
+                return PngPageCodec.decode(bytes, width, height, urgent)
+            }
+        }
+        val fresh = reader(store = ProcessedStore(store.dir, codec, Executor { it.run() }))
+        try {
+            assertThrows(CancellationException::class.java) { fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { passed } }
+            assertNull("nothing said of it", fresh.note(b, 0))
+            turnsPast = false
+            assertNotNull("read back when wanted again", fresh.readKept(b, 0, target, 40, 60, Long.MAX_VALUE) { passed })
         } finally {
             fresh.close()
         }

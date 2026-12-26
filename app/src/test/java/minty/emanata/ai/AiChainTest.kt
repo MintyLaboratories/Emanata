@@ -190,4 +190,10 @@ class AiChainTest {
         // Pages kept from version 2 and below ran pages over 8 MP reduced, under the same run keys.
         assertTrue(AiChain.ENGINE >= 4)
     }
+
+    @Test
+    fun theEngineVersionCoversDescreenModelsAtTheReadingSize() {
+        // Pages whose size is not known before their decode have the same key whichever size they were descreened at.
+        assertTrue(AiChain.ENGINE >= 5)
+    }
 }

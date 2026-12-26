@@ -480,11 +480,12 @@ class ZoomImageView @JvmOverloads constructor(
      * pixels. Unzoomed, it lands at
      * its fitted scale, 1:1 for a bitmap decoded for the view. [detail] serves its settled
      * zooms; a detail tile already drawn stays until the next settle renders it from [detail],
-     * also where the view has not moved (a processed page arriving replaces a plain tile).
+     * also where the view has not moved (a processed page arriving replaces a plain tile), or
+     * goes at once without [keepTile].
      */
-    fun swapBitmap(bitmap: Bitmap, detail: DetailSource?) {
+    fun swapBitmap(bitmap: Bitmap, detail: DetailSource?, keepTile: Boolean = true) {
         leader?.let {
-            swapFollowing(it, bitmap, detail)
+            swapFollowing(it, bitmap, detail, keepTile)
             return
         }
         val oldW = drawable?.intrinsicWidth ?: 0
@@ -519,7 +520,7 @@ class ZoomImageView @JvmOverloads constructor(
         } finally {
             keepGeometry = false
         }
-        swapDetail(detail)
+        swapDetail(detail, keepTile)
         val w = contentW()
         val h = contentH()
         val scaleX: Float
@@ -662,7 +663,7 @@ class ZoomImageView @JvmOverloads constructor(
     }
 
     /** [swapBitmap] for a view [lead] lays out: the new bitmap goes where [lead] puts the page. */
-    private fun swapFollowing(lead: ZoomImageView, bitmap: Bitmap, detail: DetailSource?) {
+    private fun swapFollowing(lead: ZoomImageView, bitmap: Bitmap, detail: DetailSource?, keepTile: Boolean) {
         if (drawable !is BitmapDrawable || bitmap.width <= 0 || bitmap.height <= 0) {
             setImageBitmap(bitmap)
             detailSource = detail
@@ -678,7 +679,7 @@ class ZoomImageView @JvmOverloads constructor(
         } finally {
             keepGeometry = false
         }
-        swapDetail(detail)
+        swapDetail(detail, keepTile)
         // The tile follows the page's new pixels.
         val next = Matrix()
         if (followMatrix(lead, next) > 0f) {
@@ -757,9 +758,10 @@ class ZoomImageView @JvmOverloads constructor(
 
         /**
          * Starts rendering [region] of the shown bitmap's page at [width] x [height]; [done]
-         * receives it on the main thread. Returns what cancels it.
+         * receives it on the main thread. Returns what cancels it; null when there is no more
+         * detail than the shown bitmap has, which then shows enlarged, with no tile over it.
          */
-        fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): () -> Unit
+        fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): (() -> Unit)?
 
         /** True when the page shows in bands ([updateBands]): its bitmap is a stand-in smaller than the page. */
         val bands: Boolean get() = false
@@ -789,9 +791,9 @@ class ZoomImageView @JvmOverloads constructor(
     /** True once the detail tile shown came from a source swapped out since ([swapDetail]): the next settle renders it again. */
     private var tileStale = false
 
-    /** Takes [detail] as the source of settled zooms, the tile shown kept until the next settle renders it from [detail]. */
-    private fun swapDetail(detail: DetailSource?) {
-        if (details !== detail) tileStale = true
+    /** Takes [detail] as the source of settled zooms, the tile shown kept, with [keepTile], until the next settle renders it from [detail]. */
+    private fun swapDetail(detail: DetailSource?, keepTile: Boolean) {
+        if (!keepTile) dropDetail(copy = false) else if (details !== detail) tileStale = true
         details = detail
     }
 
@@ -913,7 +915,17 @@ class ZoomImageView @JvmOverloads constructor(
             detailMatrix.set(toBitmap)
             invalidate()
         }
-        if (!delivered && request == detailRequest) detailCancel = cancel
+        if (cancel == null) {
+            showPageAlone()
+        } else if (!delivered && request == detailRequest) {
+            detailCancel = cancel
+        }
+    }
+
+    /** Shows the page bitmap with no detail over it, drawn with [zoomScaling]'s own filter, as [still] left that to the detail. */
+    private fun showPageAlone() {
+        if (detail != null) dropDetail(copy = false)
+        if (shadedFilter != null && shadedFilter != zoomScaling.filter) invalidate()
     }
 
     override fun setImageDrawable(drawable: Drawable?) {

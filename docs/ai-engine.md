@@ -37,7 +37,7 @@ Classes: `ReaderAi`, `AiQueue`.
 - A page none of whose models would run is skipped before it is decoded.
 - Vector books and pages drawn in bands are not processed. A zoom renders their detail from the plain page.
 - Pages must be readable `ARGB_8888` and opaque. The pixels are read when the bitmap says it has alpha.
-- No model runs on a reduced page. Pages over 32 MP (what the page shows of it, after a box or half) are not processed; Page info says they are too large.
+- Only a descreen model runs on a reduced page, at its [reading size](#descreen-at-the-reading-size). Pages over 32 MP (what the page shows of it, after a box or half) are not processed; Page info says they are too large.
 - Output is capped at 32 MP. See [Output over 32 MP](#output-over-32-mp).
 
 ### Which models run at which size
@@ -52,7 +52,7 @@ Classes: `ReaderAi`, `AiQueue`.
 The display size is the side of the reading size over the side of the page, times the scale of the models before it (`Judged`).
 
 - The reading size (`ReadSize`) is the shown size, or the printed size of the book's `PageClass` past a 1.15x zoom.
-- The page's side is its own, after any crop: the models get the page at full size, as the plain page is drawn from every source pixel.
+- The page's side is its own, after any crop: the page is decoded at full size, as the plain page is drawn from every source pixel.
 - The size is decided for each render at its size.
 
 The reader tells each open book's class (`BookShape`) as its direction, ComicInfo and page sizes become known. When the class changes:
@@ -62,9 +62,38 @@ The reader tells each open book's class (`BookShape`) as its direction, ComicInf
 
 When the thresholds move, the reader shows its pages again through the models their sizes call for.
 
+### Descreen at the reading size
+
+A descreen model (OpenComic Descreen v2 and v3, an imported 1x model at Descreen) takes the page at its reading size when that is smaller than the page (`AiPages.atReading`). A 3456 x 4921 page fit to 1848 x 2631 has 3.5 times fewer pixels to work through.
+
+- The reading size is the one the thresholds judge the page at (`Judged`), so it follows the layout:
+
+  | Layout | Reading size |
+  | --- | --- |
+  | Fit screen, width or height | The page as fitted |
+  | Stretched | The larger of the two axes' scales, for both |
+  | A page of a pair | The page as it fits its half of the screen |
+  | Half of a spread in one file, a crop | That part as it fits |
+  | Continuous | The page at the column's width |
+  | A turned screen or image | The page as it fits then |
+  | Any, where reading needs more than a 1.15x zoom | The printed size |
+
+- It must run last on the page. With an upscaler after it that runs too, it takes the whole page, so no upscaler sees a reduced one. Artifact removal before it takes the whole page; its output is what is reduced.
+- The page is reduced by the app's resampler, unsharpened, on its 8-bit values even where pages are shrunk in linear light, as the test below did. In linear light, dots too fine to stay apart would turn into a lighter tone.
+- The output is resampled to the shown size as any other. At a reading size that is the shown size, that changes nothing.
+- A zoom enlarges the descreened page through the zoom filter, softer but without dots, and has the page made again, every model on the whole page ([Zoom details](#zoom-details)). That starts with the zoom. Its result takes over in place, at the same zoom and spot. The plain page never shows over a descreened one: a page zoomed while still plain gives up its sharp tile as its descreened version arrives.
+- Where the page is not made whole (past its time limit, or a model failed), it stays enlarged: the plain page would bring the dots back. Put off for heat, battery saver or a download, it is made once that ends.
+- A page made at its printed size has more pixels than it shows. That output is its zoom detail, held in memory only, so a zoom up to that size is sharp with no model run. Only a zoom past it has the page made whole. Read back from disk, such a page zooms as the others do.
+- At a new fit or rotation the page is made anew for its new size, or read back from disk, unless a zoom's detail of it is still held.
+- Its time limit, expected time and learned pace go by the reduced pixels. The page made for a zoom goes by the whole page's and does not count as the pace of pages read (`ReaderAi.pageMs`). One that would pass its time is not made, and the page as it fits stays processed.
+- Whole books have no reading size: every model takes the whole page.
+- [Emanata Quick Descreen](#emanata-quick-descreen) always takes the whole page: it is quick, and it finds dot screens by their period at full size.
+
+Tested on a PC with v2: synthetic 45° dot screens of 2.5 to 7.5 px at 40 to 80% of the page. At the reading size at most 2.2 levels of the screen were left (8-bit, standard deviation), 3.5 for the 2.5 px one; from the whole page 2.0 and 2.2. Moiré was within 0.5 levels of descreening the whole page in 28 of 30 cases, and at most 2.0 in the other two. Not tested: v3, imported models, other screen angles, and sizes outside 40 to 80%.
+
 ### Output over 32 MP
 
-No model runs on a reduced input. A model whose output of the page would pass 32 MP (`AiPages.steps`, `PageLimits.maxOutputPixels`) runs as follows:
+No upscaler runs on a reduced input. A model whose output of the page would pass 32 MP (`AiPages.steps`, `PageLimits.maxOutputPixels`) runs as follows:
 
 | Model | Runs |
 | --- | --- |
@@ -88,7 +117,7 @@ The fallback upscaler, one for the manga chain and one for everything else (Sett
 ### How a page is processed
 
 1. The page is decoded again at full size.
-2. It runs through the models its display size calls for, in turn (`AiPages.steps`, `AiPages.chain`). Each model's output replaces its input, which is let go of at once.
+2. It runs through the models its display size calls for, in turn (`AiPages.steps`, `AiPages.chain`), a last descreen model on the page [at its reading size](#descreen-at-the-reading-size). Each model's output replaces its input, which is let go of at once.
 3. The result is resampled to exactly the plain page's size and crop, so it swaps in without a jump.
 4. It replaces the plain page in the page cache.
 
@@ -284,7 +313,7 @@ The reader sheet says which model did not open and why.
 
 ### Zoom details
 
-A processed page keeps the last model's output at full size as its zoom detail (`DetailStore.offer`). Zooms render from it with the same resampler, never sharpened.
+A processed page keeps the last model's output at full size as its zoom detail (`DetailStore.offer`). Zooms render from it with the same resampler, never sharpened. A page descreened [at its reading size](#descreen-at-the-reading-size) has none until it is zoomed, unless it was made at its printed size.
 
 Held details:
 
@@ -300,7 +329,8 @@ On disk:
 - At most two writes wait, each holding its bitmap. One past that, or one that fails, is not kept.
 - A page read back from disk brings its detail along. The detail is read from disk at its first zoom (reduced again if its share is smaller now) and counted in the budget from the start.
 - A zoomed processed page whose detail was let go of reads it back from disk at once, off the models' thread, so it never waits on a page being made (`PageEnhancer.readBack`).
-- A zoomed processed page with no detail on disk zooms from the plain page while its detail is made again. It goes before the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there. When the models skip it, the zoom stays on the plain page and the page read ahead runs again; the detail is tried again like any skipped page.
+- A zoomed processed page with no detail on disk zooms from the plain page (one descreened at its reading size: from itself, enlarged) while its detail is made again, every model on the whole page. It goes before the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there. When the models skip it, the zoom keeps what it shows and the page read ahead runs again; the detail is tried again like any skipped page.
+- Turning on stops making a zoomed page's detail; turning back starts it again. In a continuous column, a zoomed page still in view beside the page read has its detail made once no other page waits.
 - A detail on disk that no longer reads is deleted and made again at the next zoom.
 
 ### Processed-page cache
@@ -318,7 +348,7 @@ A page is keyed by:
 
 - Book ID, page, size and crop.
 - The chain with its models' checksums.
-- Which of its models ran. This is decided from the page's size before its decode, so thresholds that run the same models share a page. Where the size is not known before, the handles, book class and ppi are used instead.
+- Which of its models ran, and whether a descreen model ran at the reading size. This is decided from the page's size before its decode, so thresholds that run the same models share a page. Where the size is not known before, the handles, book class and ppi are used instead.
 
 Trimming:
 
@@ -694,6 +724,7 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 7. Emanata Quick Manga only: each color channel stretched so levels 0 to 246 span 0 to 255 (v becomes min(255, v x 255 / 246, rounded half up)): artifacts blurred into a light gray become white again.
 
 - Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
+- On the reference tablet: 207 to 223 ms for a 1000 x 1500 page (medians). All three are listed at 230 ms (`BuiltInModel.pageMs`), so pickers keep them in the order above.
 - Each choice's pages are keyed by its own version, so a change to a filter never shows pages made the old way.
 - Reference: `tools/dejpeg/reference.py` (numpy, every variant); `tools/dejpeg/fixtures.py` writes the parity fixtures the tests compare with.
 
@@ -726,7 +757,7 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 - The context and all it holds are let go of when the reader closes, after a minute without a page, and once the app hides or memory runs low. The next page makes it again, shaders included.
 - About 20 passes a screen, half-float textures, masks as bit sets; a page past 256 MB of textures runs in tiles of full rows with 13 P + 24 px of overlap.
 - The upload and the luma pass run while the CPU looks for screens, on pages that run as one tile with any one screen. A page whose screens need tiles drops that upload.
-- On the reference tablet: about 0.2 s for a 1000 x 1500 page, 0.5 s for 2000 x 2700, 1.5 s for 3450 x 4913, about a quarter of it the screen search.
+- On the reference tablet: about 0.2 s for a 1000 x 1500 page, 0.5 s for 2000 x 2700, 1.5 s for 3450 x 4913, about a quarter of it the screen search. It is listed at 190 ms, from a median of 183 ms.
 - Its pages are keyed by its version.
 
 ### When it cannot run

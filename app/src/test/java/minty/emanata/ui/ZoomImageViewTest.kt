@@ -347,11 +347,15 @@ class ZoomImageViewTest {
         val requests = ArrayList<Request>()
         var prepared = 0
 
+        /** True: no more detail than the page has. */
+        var none = false
+
         override fun prepare() {
             prepared++
         }
 
-        override fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): () -> Unit {
+        override fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): (() -> Unit)? {
+            if (none) return null
             val request = Request(region, width, height, done)
             requests += request
             return { request.canceled = true }
@@ -678,6 +682,36 @@ class ZoomImageViewTest {
             assertEquals(listOf(page), v.shadersHold)
             v.setImageDrawable(null)
             assertTrue(v.shadersHold.isEmpty())
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPageWithNoMoreDetailShowsAloneThroughTheZoomFilterOnceStill() {
+        ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
+        try {
+            val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+            val detail = RecordingDetail()
+            v.detailSource = detail
+            v.zoomScaling = Scaling(ScaleFilter.LANCZOS6)
+            v.zoomTo(2f, 150f, 200f)
+            pass(160)
+            detail.deliver()
+            assertNotNull(v.detailShown)
+            detail.none = true
+            v.zoomTo(2.2f, 150f, 200f)
+            draw(v)
+            pass(160)
+            assertNull("the tile gone", v.detailShown)
+            v.zoomTo(2.4f, 150f, 200f)
+            draw(v)
+            assertEquals(ScaleFilter.LANCZOS3, v.shadedFilter)
+            pass(160)
+            draw(v)
+            assertEquals(ScaleFilter.LANCZOS6, v.shadedFilter)
+            assertEquals(1, detail.requests.size)
         } finally {
             ZoomImageView.shaderDialect = { it }
         }

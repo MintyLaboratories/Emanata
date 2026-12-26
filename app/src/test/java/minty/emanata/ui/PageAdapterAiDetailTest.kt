@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
 import android.graphics.Bitmap
@@ -7,6 +8,7 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import android.view.View
+import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -14,8 +16,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import minty.emanata.ai.AiOutcome
+import minty.emanata.ai.Fallback
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.BitmapDetail
+import minty.emanata.reader.Half
 import minty.emanata.reader.PageDetail
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.ProcessedDetail
@@ -29,6 +33,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -49,6 +54,9 @@ import kotlin.math.abs
 class PageAdapterAiDetailTest {
     private val plain = Color.rgb(200, 200, 200)
     private val processed = Color.rgb(10, 120, 30)
+
+    /** A page every model ran on whole, told from one made at its reading size. */
+    private val whole = Color.rgb(30, 40, 160)
 
     private fun filled(w: Int, h: Int, color: Int): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
 
@@ -93,12 +101,14 @@ class PageAdapterAiDetailTest {
     /**
      * A model stand-in: every page [color], its output at twice the size kept as its detail when
      * asked for ([times] the size); pages [kept] read back from disk with none, unless remade; [later] puts pages off.
+     * Pages remade take [remadeColor]; none is with [refused].
      * Pages with a gate in [slow] run until it opens or they are stopped, off the main thread ([worker]).
      */
     private inner class Enhancer(
         private val color: Int, private val times: Int = 2, private val pageMs: Long = 0,
         // On the main looper: the work runs as the tests idle it.
-        override val worker: CoroutineDispatcher = Dispatchers.Main
+        override val worker: CoroutineDispatcher = Dispatchers.Main,
+        private val remadeColor: Int = color
     ) : PageEnhancer {
         val asked: MutableList<Ask> = Collections.synchronizedList(ArrayList())
         val outputs: MutableList<Output> = Collections.synchronizedList(ArrayList())
@@ -107,12 +117,24 @@ class PageAdapterAiDetailTest {
         /** The pages whose outputs were held as each page's was made, by its index. */
         val heldAsMade: MutableMap<Int, Set<Int>> = Collections.synchronizedMap(HashMap())
 
+        /** Pages made with no detail unless remade, as those a model takes at their reading size. */
+        val small: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
+        /** Pages whose output, made at their printed size, is kept as their detail. */
+        val printed: MutableSet<Int> = Collections.synchronizedSet(HashSet())
+
         val slow = ConcurrentHashMap<Int, CountDownLatch>()
 
         @Volatile
         var later = false
 
+        /** Why pages are not remade; null: they are. */
+        @Volatile
+        var refused: Fallback? = null
+
         override fun enhances(source: PageSource): Boolean = true
+
+        override fun readsReduced(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = index in small
 
         override fun chainKey(source: PageSource): String = "chain"
 
@@ -129,12 +151,14 @@ class PageAdapterAiDetailTest {
         ): AiOutcome {
             asked += Ask(index, remake, detailBytes)
             if (later) return AiOutcome.Later
+            if (remake) refused?.let { return AiOutcome.Skipped(it) }
+            val color = if (remake) remadeColor else color
             models()
             making(minOf(width.toLong() * times * height * times * 4, detailBytes))
             heldAsMade[index] = pagesHeld()
             slow[index]?.let { gate -> while (!gate.await(5, TimeUnit.MILLISECONDS)) if (canceled()) return AiOutcome.Later }
-            val output = if (detailBytes > 0) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
-            return AiOutcome.Done(filled(width, height, color), detail = output?.let(::ProcessedDetail))
+            val output = if (detailBytes > 0 && (remake || index !in small || index in printed)) Output(index, filled(width * times, height * times, color)).also { outputs += it } else null
+            return AiOutcome.Done(filled(width, height, color), detail = output?.let { ProcessedDetail(it, if (index in printed && !remake) width * times else 0) })
         }
 
         override fun readKept(
@@ -398,12 +422,399 @@ class PageAdapterAiDetailTest {
     }
 
     @Test
+    fun aPageMadeAtItsReadingSizeIsMadeAgainWholeAtItsFirstZoom() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply { small += 0 }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        idleUntil("page 1 processed") { enhancer.outputs.any { it.page == 1 } }
+        assertTrue("not made again while it is read as it fits", enhancer.asked.none { it.remake })
+        val image = image(rv, 0)!!
+        image.zoomTo(3f, 300f, 450f)
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { image.detailShown?.let { near(middle(it)!!, processed) } == true }
+        assertEquals(listOf(Ask(0, remake = true, detailBytes = budget)), enhancer.asked.filter { it.remake })
+        assertTrue(near(tileColor(image), processed))
+        assertEquals("once", 1, enhancer.asked.count { it.remake })
+        adapter.release()
+    }
+
+    /** Item 0 of [adapter] laid out as [name], [w] x [h]; its pages are in [slots], and [zoomed] of them take the zoom. */
+    private class Layout(val name: String, val adapter: PageAdapter, val w: Int, val h: Int, val slots: IntRange = 0..0, val zoomed: IntRange = slots)
+
+    private fun layouts(source: PageSource, enhancer: Enhancer): List<() -> Layout> {
+        fun adapter(mode: PageAdapter.Mode = PageAdapter.Mode.PAGED, twoPage: Boolean = false, layout: PageLayout? = null) = PageAdapter(
+            source = source, mode = mode, onTap = { _, _ -> }, doubleTapZoom = true, twoPage = twoPage, preload = 1, enhancer = enhancer, pageLayout = layout
+        )
+        return listOf(
+            { Layout("paged", adapter(), 600, 900) },
+            { Layout("continuous", adapter(PageAdapter.Mode.CONTINUOUS), 600, 900) },
+            { Layout("a pair", adapter(twoPage = true), 1200, 900, 0..1) },
+            {
+                val halves = PageLayout.of(listOf(intArrayOf(0, 1), intArrayOf(2, 3)), spread = true, rtl = false, joined = setOf(0))
+                Layout("a picture in two files", adapter(layout = halves), 1200, 900, 0..1, zoomed = 0..0)
+            },
+            {
+                val split = PageLayout(false, views = listOf(listOf(PageLayout.Part(0, Half.LEFT)), listOf(PageLayout.Part(0, Half.RIGHT)), listOf(PageLayout.Part(1))))
+                Layout("half a page", adapter(layout = split), 600, 900)
+            },
+            { Layout("a turned picture", adapter().also { it.turnsImage = { true } }, 600, 900) }
+        )
+    }
+
+    private fun show(layout: Layout): RecyclerView = RecyclerView(context).apply {
+        layoutManager = LinearLayoutManager(context, if (layout.name == "continuous") LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL, false)
+        itemAnimator = null
+        adapter = layout.adapter
+        layOut(layout.w, layout.h)
+    }
+
+    /** What item 0 shows in [slots]: each page's bitmap and the zoom's tile over it, if any. */
+    private fun shown(rv: RecyclerView, slots: IntRange): List<Int> =
+        slots.flatMap { slot -> listOfNotNull(shownColor(rv, 0, slot), middle(image(rv, 0, slot)!!.detailShown)) }
+
+    @Test
+    fun aZoomOnAPageMadeAtItsReadingSizeNeverShowsThePlainPage() {
+        val count = layouts(Source(4), Enhancer(processed)).size
+        for (i in 0 until count) {
+            val source = Source(4)
+            val enhancer = Enhancer(processed, remadeColor = whole).apply { small += 0..3 }
+            val layout = layouts(source, enhancer)[i]()
+            val name = layout.name
+            val rv = show(layout)
+            fun images() = layout.zoomed.map { image(rv, 0, it)!! }
+            fun assertNeverPlain() {
+                val colors = shown(rv, layout.slots)
+                assertTrue("$name: a page in each slot", colors.size >= layout.slots.count())
+                assertTrue("$name shows ${colors.map(Integer::toHexString)}", colors.all { near(it, processed) || near(it, whole) })
+                assertEquals("$name: no plain page loaded", 0, source.detailLoads.get())
+            }
+            idleUntil("$name shown plain") { layout.slots.all { shownColor(rv, 0, it) == plain } }
+            layout.adapter.reading(0)
+            idleUntil("$name shown processed") { layout.slots.all { s -> shownColor(rv, 0, s)?.let { near(it, processed) } == true } }
+
+            // The whole page is put off: zoomed, still, panned and zoomed further, the page made shows, enlarged.
+            enhancer.later = true
+            // Two pages as one picture are zoomed where they meet, so both show.
+            val across = if (layout.zoomed == layout.slots) 100f else layout.w / 2f
+            for (image in images()) {
+                image.detailSource!!.prepare()
+                image.zoomTo(3f, across, 200f)
+            }
+            for (step in 1..20) {
+                pass(40)
+                if (step == 10) images().forEach { it.zoomTo(4f, across, 500f) }
+                assertNeverPlain()
+            }
+            assertTrue("$name: no tile yet", layout.slots.all { image(rv, 0, it)!!.detailShown == null })
+            assertEquals("$name: made whole for the zoom", 0, enhancer.asked.last { it.remake }.page)
+
+            val places = images().map { it.place()!! }
+            enhancer.later = false
+            layout.adapter.aiWake()
+            idleUntil("$name zoomed into the page made whole", step = {
+                pass(20)
+                assertNeverPlain()
+            }) { layout.slots.all { s -> middle(image(rv, 0, s)!!.detailShown)?.let { near(it, whole) } == true } }
+            for ((image, before) in images().zip(places)) {
+                val now = image.place()!!
+                assertEquals("$name: zoom", before.zoom, now.zoom, 0.01f)
+                assertEquals("$name: across", before.x, now.x, 0.01f)
+                assertEquals("$name: down", before.y, now.y, 0.01f)
+            }
+            // Panned on, and back to fit.
+            images().forEach { it.zoomTo(3.5f, 50f, 50f) }
+            repeat(10) {
+                pass(40)
+                assertNeverPlain()
+            }
+            images().forEach { it.zoomTo(0f, 50f, 50f) }
+            pass(400)
+            assertNeverPlain()
+            layout.adapter.release()
+        }
+    }
+
+    @Test
+    fun aPageMadeAtItsReadingSizeStaysEnlargedWhereItIsNotMadeWhole() {
+        for (why in listOf(Fallback.TIMEOUT, Fallback.FAILED, Fallback.UNOPENED)) {
+            val source = Source(4)
+            val enhancer = Enhancer(processed).apply {
+                small += 0
+                refused = why
+            }
+            val (adapter, rv) = reader(source, enhancer)
+            idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+            adapter.reading(0)
+            idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+            val image = image(rv, 0)!!
+            image.zoomTo(3f, 300f, 450f)
+            idleUntil("asked for whole", step = { pass(50) }) { enhancer.asked.any { it.remake } }
+            for (step in 1..10) {
+                image.zoomTo(3f + step % 2, 60f * step, 450f)
+                pass(300)
+                assertEquals("$why", null, image.detailShown)
+                assertTrue(near(shownColor(rv, 0)!!, processed))
+            }
+            assertEquals("asked for once", 1, enhancer.asked.count { it.remake })
+            assertEquals("no plain page loaded", 0, source.detailLoads.get())
+            adapter.release()
+        }
+    }
+
+    @Test
+    fun aPageMadeAtItsReadingSizeAndReadBackFromDiskIsEnlargedUntilMadeWhole() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed, remadeColor = whole).apply {
+            small += 0
+            kept += 0
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        enhancer.later = true
+        val image = image(rv, 0)!!
+        image.zoomTo(3f, 300f, 450f)
+        pass(1_000)
+        assertEquals(null, image.detailShown)
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, whole) } == true }
+        assertEquals(0, source.detailLoads.get())
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsPrintedSizeZoomsFromThatOutputUpToItsSize() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed, remadeColor = whole).apply {
+            small += 0
+            printed += 0
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        val image = image(rv, 0)!!
+        for (zoom in listOf(1.5f, 2f)) {
+            image.detailSource!!.prepare()
+            image.zoomTo(zoom, 300f, 450f)
+            pass(1_000)
+            idleUntil("a tile at $zoom", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, processed) } == true }
+            assertTrue("sharp at $zoom, no model run", enhancer.asked.none { it.remake })
+        }
+        // Past it: enlarged until the page is made whole.
+        enhancer.later = true
+        image.zoomTo(3f, 300f, 450f)
+        pass(1_000)
+        assertTrue(near(middle(image.detailShown)!!, processed))
+        assertTrue(enhancer.asked.any { it.page == 0 && it.remake })
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, whole) } == true }
+        // Let go of, the page as it shows is enlarged.
+        enhancer.later = true
+        adapter.trimMemory()
+        image.zoomTo(3.5f, 100f, 100f)
+        pass(1_000)
+        assertEquals(null, image.detailShown)
+        assertEquals(0, source.detailLoads.get())
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsPrintedSizeIsMadeAnewAtANewFit() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply {
+            small += 0
+            printed += 0
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        enhancer.later = true
+        rv.layOut(900, 600)
+        idleUntil("page 0 plain at the turned screen's size", step = { rv.layOut(900, 600) }) { shownColor(rv, 0) == plain }
+        assertTrue("its output of the other fit let go of", enhancer.outputs.single { it.page == 0 }.released)
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("page 0 processed anew", step = { rv.layOut(900, 600) }) { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        assertTrue("for no zoom", enhancer.asked.none { it.remake })
+        assertEquals("its own output kept", 1, enhancer.outputs.count { it.page == 0 && !it.released })
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsReadingSizeWhileZoomedTakesThePlainTilesPlace() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply {
+            small += 0
+            refused = Fallback.TIMEOUT
+            later = true
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        val image = image(rv, 0)!!
+        image.zoomTo(3f, 300f, 450f)
+        idleUntil("the plain page's tile", step = { pass(50) }) { image.detailShown != null }
+        enhancer.later = false
+        adapter.aiWake()
+        // Panned without a rest: the view never settles.
+        var panned = 0f
+        fun pan() {
+            panned = 30f - panned
+            image.zoomTo(3f + panned / 100f, 300f, 450f)
+        }
+        idleUntil("page 0 shown processed", step = ::pan) { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        assertEquals("the plain tile went with the plain page", null, image.detailShown)
+        repeat(20) {
+            pan()
+            pass(50)
+            assertEquals("no tile while panned", null, image.detailShown)
+        }
+        pass(1_000)
+        assertEquals("nor at rest", null, image.detailShown)
+        assertTrue(image.isZoomed)
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAtItsPrintedSizeWhileZoomedTakesThePlainTilesPlace() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed).apply {
+            small += 0
+            printed += 0
+            later = true
+        }
+        val (adapter, rv) = reader(source, enhancer)
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        val image = image(rv, 0)!!
+        image.zoomTo(1.5f, 300f, 450f)
+        idleUntil("the plain page's tile", step = { pass(50) }) { image.detailShown != null }
+        enhancer.later = false
+        adapter.aiWake()
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        assertEquals("the plain tile went with the plain page", null, image.detailShown)
+        idleUntil("a tile of its own output", step = { pass(50) }) { middle(image.detailShown)?.let { near(it, processed) } == true }
+        adapter.release()
+    }
+
+    /** Attaches [rv] to a window. */
+    private fun putOnScreen(rv: RecyclerView, w: Int, h: Int) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.setContentView(FrameLayout(activity).apply { addView(rv, FrameLayout.LayoutParams(w, h)) })
+    }
+
+    /** Item 0 of a reader on screen, [h] px high, made at its reading size and zoomed, its page made whole put off so far. */
+    private fun zoomedOnScreen(enhancer: Enhancer, mode: PageAdapter.Mode, h: Int, check: (PageAdapter, RecyclerView, () -> Unit) -> Unit) {
+        enhancer.small += 0..5
+        val source = Source(6)
+        val adapter = PageAdapter(source = source, mode = mode, onTap = { _, _ -> }, doubleTapZoom = true, preload = 1, enhancer = enhancer)
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, if (mode == PageAdapter.Mode.CONTINUOUS) LinearLayoutManager.VERTICAL else LinearLayoutManager.HORIZONTAL, false)
+            itemAnimator = null
+            this.adapter = adapter
+        }
+        putOnScreen(rv, 600, h)
+        fun layOut() = rv.layOut(600, h)
+        layOut()
+        idleUntil("page 0 shown plain", step = ::layOut) { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("pages 0 and 1 processed", step = ::layOut) {
+            shownColor(rv, 0)?.let { near(it, processed) } == true && enhancer.asked.any { it.page == 1 }
+        }
+        enhancer.later = true
+        image(rv, 0)!!.zoomTo(3f, 300f, 450f)
+        idleUntil("asked for whole", step = { pass(50) }) { enhancer.asked.any { it.page == 0 && it.remake } }
+        check(adapter, rv, ::layOut)
+        assertEquals("no plain page loaded", 0, source.detailLoads.get())
+        adapter.release()
+    }
+
+    /** Waits, the view left alone, until item 0's zoom is drawn from the page made whole. */
+    private fun awaitWhole(rv: RecyclerView) =
+        idleUntil("the zoom drawn from the page made whole", step = { pass(50) }) { middle(image(rv, 0)?.detailShown)?.let { near(it, whole) } == true }
+
+    @Test
+    fun aZoomedPageSwipedBackToIsMadeWholeWithoutBeingMoved() {
+        // Dragged back in for that long before the pager says it is read.
+        for (dragMs in listOf(0L, 50L, 1_000L)) {
+            val enhancer = Enhancer(processed, remadeColor = whole)
+            zoomedOnScreen(enhancer, PageAdapter.Mode.PAGED, 900) { adapter, rv, layOut ->
+                rv.scrollToPosition(1)
+                layOut()
+                adapter.reading(1)
+                enhancer.later = false
+                adapter.aiWake()
+                idleUntil("page 2 made ahead", step = { pass(50) }) { enhancer.asked.any { it.page == 2 } }
+                pass(1_000)
+                assertTrue("not made while turned away from", enhancer.outputs.none { it.page == 0 })
+
+                rv.scrollToPosition(0)
+                layOut()
+                assertTrue("zoomed still", image(rv, 0)!!.isZoomed)
+                pass(dragMs)
+                assertTrue("not made before it is read", enhancer.outputs.none { it.page == 0 })
+                adapter.reading(0)
+                awaitWhole(rv)
+                assertEquals("made whole once", 1, enhancer.outputs.count { it.page == 0 })
+            }
+        }
+    }
+
+    @Test
+    fun aZoomedPageOfAColumnIsMadeWholeWhileAnotherIsRead() {
+        val enhancer = Enhancer(processed, remadeColor = whole)
+        zoomedOnScreen(enhancer, PageAdapter.Mode.CONTINUOUS, 1400) { adapter, rv, layOut ->
+            // Its lower part stays on screen above page 1, which is read now.
+            rv.scrollBy(0, 500)
+            layOut()
+            adapter.reading(1)
+            assertTrue(image(rv, 0)!!.isAttachedToWindow)
+            enhancer.later = false
+            adapter.aiWake()
+            awaitWhole(rv)
+            val asked = enhancer.asked.toList()
+            assertTrue("after the page read ahead", asked.indexOfFirst { it.page == 2 } in 0 until asked.indexOfLast { it.page == 0 && it.remake })
+            assertEquals("made whole once", 1, enhancer.outputs.count { it.page == 0 })
+        }
+    }
+
+    @Test
+    fun aZoomedPageOfAColumnNotMadeWholeIsAskedForOnce() {
+        val enhancer = Enhancer(processed)
+        zoomedOnScreen(enhancer, PageAdapter.Mode.CONTINUOUS, 1400) { adapter, rv, layOut ->
+            rv.scrollBy(0, 500)
+            layOut()
+            adapter.reading(1)
+            enhancer.refused = Fallback.TIMEOUT
+            enhancer.later = false
+            adapter.aiWake()
+            idleUntil("page 2 made ahead", step = { pass(50) }) { enhancer.asked.any { it.page == 2 } }
+            pass(1_000)
+            val asks = enhancer.asked.count { it.page == 0 && it.remake }
+            repeat(5) {
+                image(rv, 0)!!.zoomTo(3f + it % 2, 300f, 450f)
+                pass(300)
+            }
+            assertEquals("not again while it stays on screen", asks, enhancer.asked.count { it.page == 0 && it.remake })
+            assertEquals(null, image(rv, 0)!!.detailShown)
+        }
+    }
+
+    @Test
     fun aZoomBeforeTheEndOfThePagesNewDecodeIsHandledHasItProcessedOnce() {
         val source = Source(40)
         // Each page is done at once, before anything queued on the main thread runs.
         val enhancer = Enhancer(processed, worker = Dispatchers.Unconfined)
         val (adapter, rv) = reader(source, enhancer, preload = 0)
-        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        putOnScreen(rv, 600, 900)
+        idleUntil("page 0 shown plain", step = { rv.layOut(600, 900) }) { shownColor(rv, 0) == plain }
         adapter.reading(0)
         idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
         adapter.trimMemory()
@@ -418,6 +829,7 @@ class PageAdapterAiDetailTest {
         bind(0)
         awaitUntil("page 0 decoded again") { adapter.running == 0 }
         assertTrue("page 0 cached, its decode's end not handled", cached(0) && adapter.decoding)
+        image(rv, 0)!!.zoomTo(3f, 300f, 450f)
         image(rv, 0)!!.detailSource!!.prepare()
         idleUntil("the decodes handled") { !adapter.decoding }
         assertEquals(listOf(Ask(0, remake = false, detailBytes = budget)), enhancer.asked.drop(asks))

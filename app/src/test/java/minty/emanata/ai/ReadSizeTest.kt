@@ -145,6 +145,24 @@ class ReadSizeTest {
     }
 
     @Test
+    fun aDescreenModelTakesThePageAtTheSizeItIsReadAt() {
+        val models = listOf(ChainModel(AiStep.DESCREEN, 1, reading = true))
+        // A 3000 x 4500 page fit at 1200 x 1800.
+        val shown = Plan(1200, 1800, 0.0, 0.0, 3000.0, 4500.0)
+        val asShown = Judged.of(3000, 4500, shown, 3000.0, 4500.0, null)
+        val always = AiThresholds(cleanupPct = AiThresholds.ALWAYS)
+        assertEquals(listOf(ChainStep(0, 2_160_000, reading = Dims(1200, 1800))), asShown.steps(models, always))
+        // A US page printed 1680 px wide on a 254 ppi screen: 1.4x the fit, so read at that size.
+        val printed = Judged.of(3000, 4500, shown, 3000.0, 4500.0, ReadSize(BookShape(PageClass.US), 254.0))
+        val steps = printed.steps(models, always)
+        assertEquals(Dims(1680, 2520), steps.single().reading)
+        assertEquals("whole again", listOf(ChainStep(0, 13_500_000)), printed.whole(steps))
+        // Decoded smaller than its size told: still made for the same screen pixels.
+        assertEquals(Dims(1200, 1800), asShown.atReading(listOf(ChainStep(0, 3_375_000)), models, 1500, 2250).single().reading)
+        assertEquals(null, asShown.atReading(listOf(ChainStep(0, 540_000)), models, 600, 900).single().reading)
+    }
+
+    @Test
     fun aReducedPageIsJudgedAgainstItsOwnPixels() {
         // A 3800 x 6000 page read reduced to 2250 x 3553 (8 MP), fit to a 1848 x 2960 screen.
         val shown = Plan(1848, 2918, 0.0, 0.0, 2250.0, 3553.0)

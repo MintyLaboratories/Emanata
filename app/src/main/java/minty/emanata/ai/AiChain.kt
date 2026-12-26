@@ -44,7 +44,7 @@ object AiChain {
      * Version of how a chain renders a page ([AiPages.chain]); part of every processed page's
      * key ([signature]), so a change to it never shows pages processed the old way.
      */
-    const val ENGINE = 4
+    const val ENGINE = 5
 
     /** [prefs]' chosen models of [kind]'s default chain, one per step at most; empty while image processing is off. */
     fun chosen(prefs: Prefs, kind: ChainKind = ChainKind.OTHER): List<AiModel> =

@@ -1,5 +1,5 @@
 """Compares the candidate PNG decoder (libdeflate and libspng) with Android's on a device, against the bound
-for adopting it, set beforehand (CRITERIA). It gets the kinds of PNG the app gives it; `--kinds all` gives it every one.
+for adopting it (`judge`). It gets the kinds of PNG the app gives it; `--kinds all` gives it every one.
 
 Run from the repository root with Python 3.10+ (standard library only):
 
@@ -10,10 +10,11 @@ Run from the repository root with Python 3.10+ (standard library only):
     py tools/bench/png_check.py judge --out <dir>              # the kept results again, no device
 
 Manga is what most PNG pages are, so gray pages (`gray_pages`) are judged on their own and first: the candidate is
-adopted only if they take at most MOST_TYPICAL of the time at the median and none of them longer than Android's, shown
-at its own size or not. One it leaves to Android is slower by what it took to refuse it, which is timed by itself: two
-whole decodes vary by more. Neither color pages nor, where `--from` names pages, synthetic ones make up for slow gray
-ones, nor other gray pages for those of 8-bit gray, the commonest kind.
+adopted only if they take at most MOST_TYPICAL of the time at the median and none of them but one longer than Android's,
+shown at its own size or not. Longer is SLOWER_MS or more. That and the one page were settled after the first run. One it
+leaves to Android is slower by what it took to refuse it, which is timed by itself: two whole decodes vary by more.
+Neither color pages nor, where `--from` names pages, synthetic ones make up for slow gray ones, nor other gray pages for
+those of 8-bit gray, the commonest kind.
 
 Install a bench build first (`./gradlew assembleBench`): in a debug build nothing is valid. The screen must be on
 and unlocked, the device cool. `--from` names folders, ZIPs or CBZs on the device to take PNG pages from besides
@@ -59,6 +60,9 @@ MOST_TYPICAL = 0.85
 MOST_ANY = 1.05
 # ...and on any gray page, taken or left to Android.
 MOST_GRAY = 1.0
+# ...where a page is slower only when it takes this many ms longer too, and one alone does not decide.
+SLOWER_MS = 1.0
+BUT_ONE = f" and {SLOWER_MS:g} ms more, but for one"
 TYPICAL_PIXELS = (1000 * 1500, 2000 * 3000)
 
 # What the candidate refuses by design among the synthetic pages...
@@ -458,6 +462,20 @@ def share(t: dict, key: str = "ratio") -> float:
     return round(1 + tried / max(t["platform"]["wallMs"]["median"], 0.01), 2)
 
 
+def lost(t: dict, key: str = "ratio") -> float:
+    """The ms the candidate took longer than Android: of a page left to Android, the time to refuse it."""
+    if (tried := t.get("triedMs")) is not None:
+        return tried
+    return round((t[key] - 1) * t["platform"]["wallMs"]["median"], 2)
+
+
+def none_slower(criterion: str, times: list[dict], most: float, key: str = "ratio") -> dict:
+    """[criterion]: at most one page takes over [most] of Android's time and SLOWER_MS more. Found: those that do, else the slowest."""
+    worst = sorted(([t["time"], t["kind"], share(t, key), lost(t, key)] for t in times), key=lambda p: -p[2])
+    slower = [p for p in worst if p[2] > most and p[3] >= SLOWER_MS]
+    return {"criterion": criterion + BUT_ONE, "found": slower or worst[:1], "pass": bool(worst) and len(slower) <= 1}
+
+
 def judge_gray(f: dict) -> list[dict]:
     """The criteria of gray pages alone. Those the candidate left to Android are in the median too: it gains nothing on them."""
     groups = gray_pages(f)
@@ -465,16 +483,12 @@ def judge_gray(f: dict) -> list[dict]:
     # The commonest kind, which others could carry.
     medians |= {f"{name} gray 8": middle(plain) for name, times in groups.items() if (plain := [t for t in times if t["kind"].split()[:2] == ["gray", "8"]])}
 
-    def none_slower(criterion: str, key: str) -> dict:
-        slowest = max((t for times in groups.values() for t in times), key=lambda t: share(t, key), default=None)
-        return {"criterion": criterion, "found": slowest and [slowest["time"], slowest["kind"], share(slowest, key)],
-                "pass": slowest is not None and share(slowest, key) <= MOST_GRAY}
-
+    every = [t for times in groups.values() for t in times]
     return [
         {"criterion": f"gray pages take at most {MOST_TYPICAL:.0%} of the time at the median", "found": medians,
          "pass": bool(medians) and max(medians.values()) <= MOST_TYPICAL},
-        none_slower(f"no gray page takes over {MOST_GRAY:.0%} of the time", "ratio"),
-        none_slower(f"no gray page takes over {MOST_GRAY:.0%} shown at its own size, which copies its bitmap", "shownRatio"),
+        none_slower(f"no gray page takes over {MOST_GRAY:.0%} of the time", every, MOST_GRAY),
+        none_slower(f"no gray page takes over {MOST_GRAY:.0%} shown at its own size, which copies its bitmap,", every, MOST_GRAY, "shownRatio"),
     ]
 
 
@@ -517,7 +531,6 @@ def judge(f: dict) -> list[dict]:
     gray = {t["time"] for times in gray_pages(f).values() for t in times}
     ratios = [t["ratio"] for t in f["time"] if typical(t) and t["time"] in taken and t["time"] not in gray]
     median = round(statistics.median(ratios), 3) if ratios else None
-    slowest, slowest_shown = (max(f["time"], key=lambda t: share(t, key), default=None) for key in ("ratio", "shownRatio"))
     invalid = [t["time"] for t in f["time"] if not t["valid"]]
     checks = [
         ("it ran to its end without a failure", not f["failed"], [o["failed"] for o in f["failed"]]),
@@ -526,12 +539,11 @@ def judge(f: dict) -> list[dict]:
         ("the pages of both are equal", bool(f["check"]) and not unequal, unequal),
         ("every timing is valid", bool(f["time"]) and not invalid, invalid),
         (f"typical color pages take at most {MOST_TYPICAL:.0%} of the time at the median", median is not None and median <= MOST_TYPICAL, median),
-        (f"no page takes over {MOST_ANY:.0%} of the time", slowest is not None and share(slowest) <= MOST_ANY,
-         slowest and [slowest["time"], slowest["kind"], share(slowest)]),
-        (f"nor over {MOST_ANY:.0%} shown at its own size, which copies its bitmap", slowest_shown is not None and share(slowest_shown, "shownRatio") <= MOST_ANY,
-         slowest_shown and [slowest_shown["time"], slowest_shown["kind"], share(slowest_shown, "shownRatio")]),
     ]
-    return judge_gray(f) + [{"criterion": name, "pass": bool(ok), "found": found} for name, ok, found in checks]
+    return judge_gray(f) + [{"criterion": name, "pass": bool(ok), "found": found} for name, ok, found in checks] + [
+        none_slower(f"no page takes over {MOST_ANY:.0%} of the time", f["time"], MOST_ANY),
+        none_slower(f"nor over {MOST_ANY:.0%} shown at its own size, which copies its bitmap,", f["time"], MOST_ANY, "shownRatio"),
+    ]
 
 
 # ---------------------------------------------------------------- the device

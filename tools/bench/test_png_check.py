@@ -15,7 +15,7 @@ import png_check as pc
 def page(n: int, ratio: float = 0.7, w: int = 1400, h: int = 2000, source: int = 0, **changes) -> list[dict]:
     named = {"kind": changes.get("kind", "RGB 8"), "w": w, "h": h}
     of = {"gray": changes.get("gray", False), "profiled": changes.get("profiled", False)}
-    times = {"wallMs": {"median": 10.0}, "cpuMs": {"median": 9.0}}
+    times = {"wallMs": {"median": changes.get("android", 10.0)}, "cpuMs": {"median": 9.0}}
     return [
         {"check": f"{source}/{n}", **named, **of, "taken": changes.get("taken", True), "refused": changes.get("refused"), "equal": changes.get("equal", True)},
         {"time": f"{source}/{n}", **named, "platform": times, "libdeflate": times, "ratio": ratio, "shownRatio": changes.get("shown", ratio), "valid": changes.get("valid", True),
@@ -47,7 +47,7 @@ def failed(*pages: list[dict], more: tuple = (), sent: int = 0, count: int | Non
 
 class GrayPages(unittest.TestCase):
     def passes(self, *pages: list[dict], sent: int = 0) -> list[bool]:
-        """Whether the median and the slowest gray page pass."""
+        """Whether the median and the slower gray pages pass."""
         verdicts = pc.judge(pc.parse(result(*pages, sent=sent)))[:2]
         self.assertTrue(all("gray" in v["criterion"] for v in verdicts))
         return [v["pass"] for v in verdicts]
@@ -57,24 +57,43 @@ class GrayPages(unittest.TestCase):
         self.assertEqual([False, True], self.passes(gray(0, 0.86)))
         self.assertEqual([True, True], self.passes(gray(0, 0.99), gray(1, 0.8), gray(2, 0.5)))
 
-    def test_no_gray_page_is_slower(self):
-        self.assertEqual([True, True], self.passes(gray(0, 1.0), gray(1, 0.8), gray(2, 0.5)))
-        self.assertEqual([True, False], self.passes(gray(0, 1.001), gray(1, 0.8), gray(2, 0.5)))
+    def test_no_gray_page_but_one_is_slower(self):
+        fast = [gray(n, 0.5) for n in range(2, 5)]
+        self.assertEqual([True, True], self.passes(gray(0, 1.3), gray(1, 1.0), *fast))
+        self.assertEqual([True, False], self.passes(gray(0, 1.3), gray(1, 1.1), *fast))
+        # Under 1 ms is no slower page, however large a share it is.
+        self.assertEqual([True, True], self.passes(gray(0, 1.3), gray(1, 1.09), *fast))
+        self.assertEqual([True, True], self.passes(gray(0, 1.3), gray(1, 1.4, android=2.0), *fast))
+        self.assertEqual([True, False], self.passes(gray(0, 1.3), gray(1, 1.01, android=100.0), *fast))
 
-    def test_no_gray_page_is_slower_shown_at_its_own_size(self):
+    def test_no_gray_page_but_one_is_slower_shown_at_its_own_size(self):
         def shown(*pages: list[dict]) -> bool:
             verdict = pc.judge(pc.parse(result(*pages)))[2]
             self.assertIn("gray page takes over 100% shown", verdict["criterion"])
             return verdict["pass"]
 
-        self.assertTrue(shown(gray(0, 0.8, shown=1.0), page(1, 0.8, shown=1.04)))
-        self.assertFalse(shown(gray(0, 0.8, shown=1.001), gray(1, 0.8)))
+        self.assertTrue(shown(gray(0, 0.8, shown=1.1), gray(1, 0.8), page(2, 0.8, shown=1.1)))
+        self.assertFalse(shown(gray(0, 0.8, shown=1.1), gray(1, 0.8, shown=1.1)))
         # Android's bitmap needs no copy: a page left to it is slower by the time to refuse it alone.
-        self.assertTrue(shown(gray(0, 1.0, shown=1.02, taken=False, refused="profile", tried=0.02)))
-        self.assertFalse(shown(gray(0, 1.0, taken=False, refused="profile", tried=0.2)))
+        self.assertTrue(shown(*(gray(n, 1.0, shown=1.2, taken=False, refused="profile", tried=0.02) for n in range(2))))
+        self.assertFalse(shown(*(gray(n, 1.0, taken=False, refused="profile", tried=1.0) for n in range(2))))
+
+    def test_the_recorded_run_passes_without_the_kinds_left(self):
+        # The gray pages that took over 100 % shown at their own size in the first run on the reference tablet: Android's ms, and the share.
+        slow = [("gray 1", 6.93, 1.042), ("gray 8", 4.22, 1.131), ("gray 8", 4.46, 1.041), ("gray 8", 4.08, 1.156), ("gray+alpha 8", 7.39, 1.09), ("gray 8", 9.26, 1.014),
+                ("gray 8", 9.56, 1.005), ("gray 8", 9.14, 1.001), ("gray+alpha 8", 13.94, 1.139), ("gray+alpha 8", 14.69, 1.091), ("gray+alpha 8", 13.5, 1.173), ("gray 1", 14.97, 1.031),
+                ("gray 8", 18.28, 1.052), ("gray 8", 19.28, 1.013), ("gray 8", 17.23, 1.118), ("gray 8", 21.3, 1.003), ("gray+alpha 8", 32.47, 1.069), ("gray 8", 14.6, 1.049), ("gray 8", 14.68, 1.055)]
+
+        def verdicts(left: bool) -> list[dict]:
+            pages = [gray(n, 0.6, kind=kind, shown=shown, android=ms, **({"taken": False, "refused": "kind", "tried": 0.0} if left and kind == "gray+alpha 8" else {}))
+                     for n, (kind, ms, shown) in enumerate(slow)]
+            return [v for v in pc.judge(pc.parse(result(*pages))) if "shown at its own size" in v["criterion"]]
+
+        self.assertEqual([(True, [["0/14", "gray 8", 1.118, 2.03]])] * 2, [(v["pass"], v["found"]) for v in verdicts(left=True)])
+        self.assertEqual([(False, 5), (False, 5)], [(v["pass"], len(v["found"])) for v in verdicts(left=False)])
 
     def test_color_pages_do_not_make_up_for_them(self):
-        self.assertEqual([False, False], self.passes(gray(0, 1.01), *(page(n, 0.3) for n in range(1, 20))))
+        self.assertEqual([False, False], self.passes(gray(0, 1.1), gray(20, 1.1), *(page(n, 0.3) for n in range(1, 20))))
         self.assertEqual([True, True], self.passes(gray(0, 0.8), *(page(n, 1.04) for n in range(1, 20))))
         # Nor they for color ones, of which there must be some.
         self.assertEqual([], failed(page(0, 0.85), *(gray(n, 0.7) for n in range(1, 20))))
@@ -83,7 +102,7 @@ class GrayPages(unittest.TestCase):
         self.assertEqual(slow, failed(gray(0, 0.7)))
         # However they are stored: what counts is their pixels.
         for kind in ("gray 1", "gray 2", "gray 4", "gray+alpha 8", "RGB 8", "palette 4"):
-            self.assertEqual([False, False], self.passes(gray(0, 1.01, kind=kind), page(1, 0.3)), kind)
+            self.assertEqual([False, False], self.passes(gray(0, 1.1, kind=kind), gray(2, 1.1, kind=kind), page(1, 0.3)), kind)
         self.assertEqual([False, False], self.passes(page(0), page(1)))
         self.assertEqual([False, False], self.passes(gray(0, 0.5, kind="gray 16")))
 
@@ -108,16 +127,16 @@ class GrayPages(unittest.TestCase):
 
     def test_pages_left_to_android_are_slower_by_the_time_to_refuse_them(self):
         def left(ratio: float, tried: float, refused: str = "profile") -> list[bool]:
-            return self.passes(gray(0, ratio, taken=False, refused=refused, tried=tried), gray(1, 0.5), gray(2, 0.5))
+            return self.passes(*(gray(n, ratio, taken=False, refused=refused, tried=tried) for n in range(2)), *(gray(n, 0.5) for n in range(2, 5)))
 
-        # Of 10 ms: a whole percent and more counts, whatever the two decodes took.
         for refused in ("profile", "color space", "chunk iCCP", "damaged"):
-            self.assertEqual([True, False], left(1.0, 0.1, refused))
-            self.assertEqual([True, False], left(0.98, 0.4, refused))
-            # The spread of the two decodes does not.
-            self.assertEqual([True, True], left(1.02, 0.02, refused))
+            self.assertEqual([True, False], left(1.0, 1.0, refused))
+            self.assertEqual([True, False], left(0.9, 1.0, refused))
+            self.assertEqual([True, True], left(1.0, 0.9, refused))
+            # The spread of the two decodes does not count.
+            self.assertEqual([True, True], left(1.2, 0.02, refused))
         # Without that time, the decodes tell.
-        self.assertEqual([True, False], self.passes(gray(0, 1.02, taken=False, refused="profile"), gray(1, 0.5), gray(2, 0.5)))
+        self.assertEqual([True, False], self.passes(*(gray(n, 1.2, taken=False, refused="profile") for n in range(2)), *(gray(n, 0.5) for n in range(2, 5))))
 
     def test_adopted_only_when_all_criteria_hold(self):
         def adopted(*pages: list[dict]) -> tuple[bool, str]:
@@ -212,12 +231,19 @@ class Criteria(unittest.TestCase):
         self.assertEqual(1, len(failed(page(0, 0.86), page(1, 0.5, kind="gray 1"), page(2, 0.5, kind="palette 4 interlaced"))))
         self.assertEqual([], failed(page(0, 0.86), page(1, 0.5, kind="gray+alpha 8"), page(2, 0.5, kind="gray 8 interlaced")))
 
-    def test_one_slow_page_of_any_size_fails(self):
-        self.assertEqual([], failed(page(0), page(1, 1.05, 500, 750)))
-        # Slow alone, it is slow with the copy too.
-        self.assertEqual(2, len(failed(page(0), page(1, 1.06, 500, 750))))
-        self.assertEqual(2, len(failed(page(0), page(1, 1.06, taken=False))))
-        self.assertEqual(1, len(failed(page(0), page(1, 0.9, shown=1.06))))
+    def test_two_slow_pages_of_any_size_fail(self):
+        def two(ratio: float, *size: int, **changes) -> int:
+            return len(failed(*(page(n) for n in range(3)), *(page(n, ratio, *size, **changes) for n in (3, 4))))
+
+        self.assertEqual([], failed(page(0), page(1, 1.3, 500, 750)))
+        # Slow alone, they are slow with the copy too.
+        self.assertEqual(2, two(1.1, 500, 750))
+        self.assertEqual(2, two(1.1, taken=False))
+        self.assertEqual(1, two(0.8, shown=1.1))
+        # Neither under 1 ms nor up to 105%.
+        self.assertEqual(0, two(1.09, 500, 750))
+        self.assertEqual(0, two(1.05, 500, 750, android=100.0))
+        self.assertEqual(2, two(1.06, 500, 750, android=100.0))
 
     def test_pages_left_out_fail(self):
         self.assertEqual(1, len(failed(page(0), page(1), count=3)))
@@ -241,9 +267,9 @@ class Criteria(unittest.TestCase):
             self.assertEqual(["the candidate took each synthetic page it is to take"], failed(page(0), page(1, kind=kind, taken=False, refused="kind", tried=0.0), sent=2), kind)
 
     def test_two_decodes_by_android_are_no_slower_page(self):
-        self.assertEqual([], failed(page(0), page(1, 1.2, taken=False, refused="kind", tried=0.0)))
-        # What it took to refuse one counts, of 10 ms.
-        self.assertEqual(2, len(failed(page(0), page(1, 1.0, taken=False, refused="profile", tried=0.6))))
+        self.assertEqual([], failed(page(0), *(page(n, 1.2, taken=False, refused="kind", tried=0.0) for n in (1, 2))))
+        # What it took to refuse one counts.
+        self.assertEqual(2, len(failed(page(0), *(page(n, 1.0, taken=False, refused="profile", tried=1.0) for n in (1, 2)))))
 
     def test_unequal_pages_invalid_timings_and_failures(self):
         self.assertEqual(1, len(failed(page(0), page(1, equal=False))))

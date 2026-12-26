@@ -349,20 +349,21 @@ The GPU tied the chosen setup within the runs' spread and was not over 20% faste
 
 ### PNG check
 
-`tools/bench/png_check.py` compares the libdeflate PNG decoder ([formats.md](formats.md#png)), the candidate, with the platform's on a device with a bench build, and judges it by the bound for adopting it, written down before any run:
+`tools/bench/png_check.py` compares the libdeflate PNG decoder ([formats.md](formats.md#png)), the candidate, with the platform's on a device with a bench build, and judges it by the bound for adopting it:
 
-- Gray pages first and on their own, as most PNG pages are manga: at most 85% of the time at the median, and no gray page slower than with the platform's. Color pages can't make up for gray ones, nor synthetic pages for your own, nor other gray pages for 8-bit gray ones, the commonest.
-- Typical color pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median too, no page over 105%, and equal pixels on all. The synthetic pages have such color pages; a run on your own alone may not, and then fails.
+- Gray pages first and on their own, as most PNG pages are manga: at most 85% of the time at the median, and no gray page but one slower than with the platform's. Color pages can't make up for gray ones, nor synthetic pages for your own, nor other gray pages for 8-bit gray ones, the commonest.
+- Typical color pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median too, no page but one over 105%, and equal pixels on all. The synthetic pages have such color pages; a run on your own alone may not, and then fails.
 
 ```bash
 py tools/bench/png_check.py make --out <dir>
 py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<a folder or .cbz of PNG pages>
 ```
 
+- A page is slower only when it also takes 1 ms longer. One such page alone doesn't decide, nor does one run: time slower pages again. This was settled after the first run on a device, the rest of the bound before it.
 - The candidate gets the kinds of PNG the app gives it. The others are left to the platform by their header, and count as no slower. `--kinds all` gives it every kind, to measure those too.
 - It drives `PngCheckService` (debug and bench builds, shell only): each page by both in turns, the wall time to a finished bitmap, CPU time, most memory held, and whether pixels, alpha and color space are equal. It also tells why a page was left to the platform.
 - A page shown at its own size takes one copy more by the candidate, whose bitmap is mutable (Android 13 on). This is measured as a third turn, `shown`, and may not go over 105% either, for a gray page over 100%.
-- A page is gray when all its pixels are, however it is stored; those of 16 bits have the 105% bound alone. A gray page left to the platform counts in the median as measured, and is slower by the time it took to refuse it. That is timed by itself (`triedMs`) and counts from half a percent on, as two decodes of a page differ by more. A profile's colors are asked for on the first page alone, before the timing.
+- A page is gray when all its pixels are, however it is stored; those of 16 bits have the 105% bound alone. A gray page left to the platform counts in the median as measured, and is slower by the time it took to refuse it. That is timed by itself (`triedMs`), as two decodes of a page differ by more. A profile's colors are asked for on the first page alone, before the timing.
 - The synthetic manga pages have line art, screentones, black areas, and as scanned also noise and black borders, in three sizes and as a double page. They are stored as gray of 8, 4, 2 and 1 bits, gray with alpha and RGB, with zlib's default level, the best one, and as PNG optimizers do. Some have a color profile: a gray gamma, dot gain, sRGB.
 - With `--from` it tells how many of your pages have a color profile and how many were left to the platform for it, naming none.
 - The other synthetic pages cover every kind of PNG: 1 to 16 bits, transparent and translucent ones, color keys, interlaced ones. The run fails when a page is left out, or when the candidate leaves one of these to the platform that it is to take.

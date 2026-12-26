@@ -3,13 +3,19 @@ package minty.emanata.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.AiOutcome
+import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
 import minty.emanata.testing.idleUntil
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 /** At rest, a turn is readied: the GPU has the pages beside the one read before they are drawn. */
 @RunWith(RobolectricTestRunner::class)
@@ -25,9 +32,30 @@ class PageAdapterReadyTurnTest {
 
     /** Pages as wide as their number and 10 more, so a bitmap tells its page. */
     private class Numbered(override val pageCount: Int) : PageSource {
-        override fun loadPage(index: Int, target: Target): Bitmap = Bitmap.createBitmap(10 + index, 60, Bitmap.Config.ARGB_8888)
+        val loads = AtomicInteger()
+
+        override fun loadPage(index: Int, target: Target): Bitmap {
+            loads.incrementAndGet()
+            return Bitmap.createBitmap(10 + index, 60, Bitmap.Config.ARGB_8888)
+        }
 
         override fun close() {}
+    }
+
+    /** Makes each page [PROCESSED_HEIGHT] high, at the width that tells it. */
+    private object Heightening : PageEnhancer {
+        override val worker: CoroutineDispatcher = Dispatchers.Main
+
+        override fun enhances(source: PageSource): Boolean = true
+
+        override fun enhance(
+            source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
+            making: (Long) -> Unit, detailBytes: Long, remake: Boolean, canceled: () -> Boolean
+        ): AiOutcome = AiOutcome.Done(Bitmap.createBitmap(width, PROCESSED_HEIGHT, Bitmap.Config.ARGB_8888))
+    }
+
+    private companion object {
+        const val PROCESSED_HEIGHT = 61
     }
 
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
@@ -37,8 +65,8 @@ class PageAdapterReadyTurnTest {
     /** The page of each bitmap uploaded since last asked, in order. */
     private fun uploaded(): List<Int> = uploads.toList().also { uploads.clear() }
 
-    private fun adapter(mode: PageAdapter.Mode = PageAdapter.Mode.PAGED) =
-        PageAdapter(source = Numbered(8), mode = mode, onTap = { _, _ -> }, doubleTapZoom = false, preload = 2, behind = true).also { a ->
+    private fun adapter(mode: PageAdapter.Mode = PageAdapter.Mode.PAGED, source: Numbered = Numbered(8), enhancer: PageEnhancer? = null) =
+        PageAdapter(source = source, mode = mode, onTap = { _, _ -> }, doubleTapZoom = false, preload = 2, behind = true, enhancer = enhancer).also { a ->
             a.heapBytes = 1L shl 30
             a.upload = { uploads += it.width - 10 }
         }
@@ -91,6 +119,60 @@ class PageAdapterReadyTurnTest {
         turn(rv, 4)
         settle(rv)
         assertEquals(listOf(5, 3), uploaded().take(2))
+        adapter.release()
+    }
+
+    @Test
+    fun aTurnAmongPagesDecodedAlreadyReadiesTheNextToo() {
+        val source = Numbered(3)
+        val adapter = adapter(source = source)
+        val rv = list(adapter)
+        turn(rv, 0)
+        settle(rv)
+        assertEquals(listOf(1), uploaded().distinct())
+        val loads = source.loads.get()
+        turn(rv, 1)
+        settle(rv)
+        assertEquals("nothing decoded", loads, source.loads.get())
+        assertEquals(listOf(2, 0), uploaded())
+        adapter.release()
+    }
+
+    @Test
+    fun aSwipeReadiesTheNextTurnOnceTheListRests() {
+        val adapter = adapter()
+        val rv = list(adapter)
+        // A drag tells the list's parent.
+        FrameLayout(context).addView(rv)
+        turn(rv, 0)
+        settle(rv)
+        uploads.clear()
+        fun send(action: Int, x: Float) = MotionEvent.obtain(0, 0, action, x, 200f, 0).let {
+            rv.onTouchEvent(it)
+            it.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 280f)
+        send(MotionEvent.ACTION_MOVE, 80f)
+        assertEquals(RecyclerView.SCROLL_STATE_DRAGGING, rv.scrollState)
+        // Told of the page swiped to, and page 3 decoded, with the finger still down.
+        adapter.reading(1)
+        settle(rv)
+        assertEquals(emptyList<Int>(), uploaded())
+        send(MotionEvent.ACTION_CANCEL, 80f)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(2, 0), uploaded())
+        adapter.release()
+    }
+
+    @Test
+    fun aPageProcessedAheadIsUploadedInPlaceOfThePlainOne() {
+        val adapter = adapter(enhancer = Heightening)
+        val processed = ArrayList<Int>()
+        adapter.upload = { if (it.height == PROCESSED_HEIGHT) processed += it.width - 10 }
+        val rv = list(adapter)
+        turn(rv, 0)
+        settle(rv)
+        assertEquals(listOf(1), processed)
         adapter.release()
     }
 

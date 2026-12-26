@@ -83,10 +83,10 @@ internal object LibPng : PngKernel {
 }
 
 /**
- * PNG pages decoded natively, whole, on one thread, straight into the bitmap that holds them: a
- * candidate beside the platform's decoder, off ([enabled]) until measured faster on devices. It
- * inflates the image at once (libdeflate), at the end of the bitmap itself, then makes each row's
- * pixels from the start, so an 8-bit page takes no memory but the bitmap and its compressed bytes.
+ * PNG pages decoded natively, whole, on one thread, straight into the bitmap that holds them, of the
+ * kinds this is the faster way for ([faster]). It inflates the image at once (libdeflate), at the end
+ * of the bitmap itself, then makes each row's pixels from the start, so an 8-bit page takes no memory
+ * but the bitmap and its compressed bytes.
  *
  * Pixels, alpha and color space are the platform decoder's. An image not known to come out so
  * returns null, for the platform to decode: a damaged or cut one, one with an
@@ -96,9 +96,26 @@ internal object LibPng : PngKernel {
  * would take more memory.
  */
 object PngPages {
-    /** On sends PNG pages through this decoder. For debug and bench builds. */
+    /** Which PNG pages this decoder is given. */
+    enum class Use {
+        /** Those of the kinds it is the faster for ([faster]). */
+        FASTER,
+
+        /** Every kind. For debug and bench builds. */
+        ALL,
+
+        /** None. For debug and bench builds. */
+        NONE
+    }
+
     @Volatile
-    var enabled: Boolean = false
+    var use: Use = Use.FASTER
+
+    // Color types of a PNG header; the one left is gray with alpha.
+    private const val GRAY = 0
+    private const val RGB = 2
+    private const val PALETTE = 3
+    private const val RGBA = 6
 
     internal var kernel: PngKernel? = null
         get() = field ?: loaded
@@ -108,18 +125,40 @@ object PngPages {
     /** Why this thread's last [decode] returned null; null after one that decoded. For benchmarks. */
     internal val refusal = ThreadLocal<String?>()
 
-    /** True when a PNG of [size] (width, height), asked for only when on, is this decoder's to try under [capPixels]: at full size. */
-    fun takes(capPixels: Long, size: () -> IntArray?): Boolean =
-        enabled && size()?.let { Decoders.capSample(it[0], it[1], capPixels) == 1 } == true
+    /**
+     * True when the PNG starting with [head], its first 26 bytes at least, is this decoder's to try under
+     * [capPixels]: of a kind [use] gives it, and decoded at full size.
+     */
+    fun takes(head: ByteArray, capPixels: Long): Boolean {
+        if (use == Use.NONE || use == Use.FASTER && !faster(head)) return false
+        val size = ImageHeaders.pngSize(head) ?: return false
+        return Decoders.capSample(size[0], size[1], capPixels) == 1 && kernel != null
+    }
 
     /**
-     * [bytes], a PNG, decoded whole into a new ARGB_8888 bitmap; null when off or refused, so the
+     * True when the PNG starting with [head] is of a kind this decoder takes less time for, as measured on a
+     * device: not gray with alpha nor a palette of 8 bits, of which several pages took longer when shown at their
+     * own size, copied once more ([minty.emanata.ui.PageAdapter.frozen]); nor 16-bit color, which it refuses.
+     */
+    internal fun faster(head: ByteArray): Boolean {
+        if (head.size < 26) return false
+        val bits = head[24].toInt()
+        return when (head[25].toInt()) {
+            GRAY -> true
+            RGB, RGBA -> bits == 8
+            PALETTE -> bits < 8
+            else -> false
+        }
+    }
+
+    /**
+     * [bytes], a PNG of any kind, decoded whole into a new ARGB_8888 bitmap; null when off or refused, so the
      * caller decodes it another way. Throws [CancellationException] once [canceled] returns true.
      */
     @RequiresApi(Build.VERSION_CODES.P)
     fun decode(bytes: ByteArray, canceled: () -> Boolean = Cancellation.current()): Bitmap? {
         refusal.set("off")
-        if (!enabled) return null
+        if (use == Use.NONE) return null
         val k = kernel ?: return null
         val head = k.open(bytes, PixelLimits.WHOLE)
         if (head.handle == 0L) return refuse(head.result, head.chunk)

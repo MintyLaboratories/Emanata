@@ -1,4 +1,4 @@
-# The PNG candidate decoder: libspng (rows: filters, Adam7, palettes, with NEON and SSE2) on data
+# The PNG decoder: libspng (rows: filters, Adam7, palettes, with NEON and SSE2) on data
 # libdeflate inflated whole, both from pinned sources. libspng asks zlib for a row's bytes at a
 # time: png_zlib/zlib.h stands in for zlib's header and png_spng.c for its inflate. The app's
 # library and the host tests (src/test/cpp) build the same target, png_page.

@@ -19,9 +19,11 @@ object TestImages {
         return pngOf(width, height, bitDepth, 6, raw.toByteArray(), extra)
     }
 
-    /** A [width] x [height] PNG of [color] type holding [rows], each after its filter byte; [extra] chunks go before IDAT. */
-    fun pngOf(width: Int, height: Int, bitDepth: Int, color: Int, rows: ByteArray, extra: List<Pair<String, ByteArray>> = emptyList()): ByteArray {
-        val ihdr = be32(width.toLong()) + be32(height.toLong()) + byteArrayOf(bitDepth.toByte(), color.toByte(), 0, 0, 0)
+    /** A [width] x [height] PNG of [color] type holding [rows], each after its filter byte, those of each pass in turn when [interlaced]; [extra] chunks go before IDAT. */
+    fun pngOf(
+        width: Int, height: Int, bitDepth: Int, color: Int, rows: ByteArray, extra: List<Pair<String, ByteArray>> = emptyList(), interlaced: Boolean = false
+    ): ByteArray {
+        val ihdr = be32(width.toLong()) + be32(height.toLong()) + byteArrayOf(bitDepth.toByte(), color.toByte(), 0, 0, if (interlaced) 1 else 0)
         val out = ByteArrayOutputStream()
         out.write(PNG_SIG)
         chunk(out, "IHDR", ihdr)

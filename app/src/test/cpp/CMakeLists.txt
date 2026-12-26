@@ -2,7 +2,7 @@
 # (jxl_runner.c), the GPU resampler's chunk order (resample_chunks.c), RCAS's plain C
 # path (rcas.c) and libarchive's RAR readers, as the app builds them, on the CC0 RAR test files
 # (rar4_solid_test.c, rar5_solid_test.c); the plan of a model's shared GPU buffers (buffer_plan.h) and the
-# allocator that hands them out (gpu_buffers.h), on a stand-in for ncnn's pool (ncnn_fake); the PNG candidate
+# allocator that hands them out (gpu_buffers.h), on a stand-in for ncnn's pool (ncnn_fake); the PNG
 # decoder against libpng, with sanitizers (png_page.c); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
 # Linux (or WSL) with a C and C++ compiler and zlib:
 #
@@ -100,7 +100,7 @@ target_compile_options(rar5_solid_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(rar5_solid_test PRIVATE archive_static ZLIB::ZLIB)
 add_test(NAME rar5_solid COMMAND rar5_solid_test "${CMAKE_CURRENT_LIST_DIR}/../resources/rar")
 
-# The PNG candidate decoder against libpng and zlib. png_page_test takes folders of PNG files to check
+# The PNG decoder against libpng and zlib. png_page_test takes folders of PNG files to check
 # besides, as PngSuite; png_page_bench, built without sanitizers, times the two on files.
 include("${MAIN}/Png.cmake")
 FetchContent_Declare(

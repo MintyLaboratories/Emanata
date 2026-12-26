@@ -110,7 +110,8 @@ class DecodeException(
  * with libavif ([Avif]) on every API level,
  * TIFF with the built-in [Tiff] (its cap reduction is point sampling, DCT scaling for
  * JPEG strips and tiles), JPEG 2000 with OpenJPEG ([Jp2], whose cap reduction skips
- * resolution levels). Other formats use [ImageDecoder] on API 28+, with
+ * resolution levels), most kinds of PNG with libdeflate on API 28+ ([PngPages]). Other
+ * formats, and a PNG that leaves alone, use [ImageDecoder] on API 28+, with
  * [BitmapFactory] below that, a JPEG turned as its EXIF orientation shows it here, the
  * reader's pages on [PlatformPages]' cores.
  */
@@ -185,14 +186,15 @@ object Decoders {
     fun decode(input: InputStream, target: Target): Bitmap = decode(BitmapUtils.readCapped(input), target)
 
     /**
-     * Streams [file] to the platform decoder; JPEG XL, AVIF, JPEG 2000, and any image below
-     * API 28, is read whole first, as is one on a share.
+     * Streams [file] to the platform decoder; JPEG XL, AVIF, JPEG 2000, a PNG for [PngPages], and any
+     * image below API 28, is read whole first, as is one on a share.
      */
     fun decode(file: File, target: Target): Bitmap = Calibrator.working { decodeFile(file, target) }
 
     private fun decodeFile(file: File, target: Target): Bitmap {
         if (file is RemoteFile) return decode(Remotes.readBytes(file.path), target)
-        val kind = ImageKind.sniff(readPrefix(file, ImageKind.HEADER_BYTES))
+        val head = readPrefix(file, ImageKind.HEADER_BYTES)
+        val kind = ImageKind.sniff(head)
         val size = if (kind != ImageKind.JXL && kind != ImageKind.AVIF && (measuresCrop(target) || target.banded)) size(file) else null
         val sampled = sampledFor(target, size)
         val source = size.takeIf { measuresCrop(target) }
@@ -202,7 +204,9 @@ object Decoders {
         if (kind == ImageKind.JXL || kind == ImageKind.AVIF || kind == ImageKind.JP2 || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return file.inputStream().use { decode(it, target) }
         }
-        if (kind == ImageKind.PNG && PngPages.takes(sampled.capPixels) { size(file) }) return file.inputStream().use { decode(it, target) }
+        if (kind == ImageKind.PNG && file.length() <= BitmapUtils.MAX_ENTRY_BYTES && PngPages.takes(head, sampled.capPixels)) {
+            return decode(file.inputStream().use { BitmapUtils.readCapped(it, file.length()) }, target)
+        }
         return reported(kind) {
             val full = Traces.section({ "decode ${kind?.name ?: "unknown"} file ${file.length() / 1024} KB" }) {
                 PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
@@ -1096,11 +1100,11 @@ object Decoders {
 
     /**
      * [bytes] of a [kind] without a decoder of the app's own, decoded under [capPixels]: by the
-     * platform, or a PNG by the candidate decoder where that is on and takes it ([PngPages]).
+     * platform, or a PNG by [PngPages] where that takes it.
      */
     @RequiresApi(Build.VERSION_CODES.P)
     internal fun decodeOther(bytes: ByteArray, kind: ImageKind?, capPixels: Long): Bitmap {
-        if (kind == ImageKind.PNG && PngPages.takes(capPixels) { ImageHeaders.pngSize(bytes) }) PngPages.decode(bytes)?.let { return it }
+        if (kind == ImageKind.PNG && PngPages.takes(bytes, capPixels)) PngPages.decode(bytes)?.let { return it }
         return decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), capPixels, kind) { bytes }
     }
 

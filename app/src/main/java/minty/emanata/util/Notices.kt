@@ -182,6 +182,8 @@ object Notices {
             "xxHash", BSD_2, "https://github.com/Cyan4973/xxHash", listOf("xxhash.txt"),
             note = "Built from source; its XXH3-64 hash makes Book IDs."
         ),
+        Notice("libspng", BSD_2, "https://github.com/randy408/libspng", listOf("libspng.txt", "libpng.txt")),
+        Notice("libdeflate", MIT, "https://github.com/ebiggers/libdeflate", listOf("libdeflate.txt")),
         Notice(
             "libarchive", BSD_2, "https://github.com/libarchive/libarchive", listOf("libarchive.txt"),
             note = "Built from source, from commit $LIBARCHIVE_COMMIT of branch \"emanata\" of the fork " +

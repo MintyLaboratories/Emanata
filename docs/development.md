@@ -78,7 +78,7 @@ Requirements:
 - The Android SDK (platform 37, build-tools 36.0.0; the build installs both once the SDK licenses are accepted), with NDK 30.0.16248370 and CMake 4.1.2.
 - Memory: up to 3 GB for Gradle and 5 GB for the Kotlin compiler (`gradle.properties`), 2 GB for each test JVM.
 
-The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
+The first build downloads the pinned libavif, dav1d, xxHash, libdeflate, libspng, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
 - libarchive comes from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4, at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests below build the same commit. `PatchLibarchive.cmake` there mends it: stored entries are checked too, as compressed ones are, a solid RAR 5 may begin with stored entries, and an entry in a RAR 5 volume that ends early fails.
 - ncnn adds 8.6 MB to the APK for arm64-v8a and 7.5 MB for x86_64 (native libraries are stored uncompressed).
@@ -111,7 +111,8 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 - the GPU resampler's chunk order,
 - RCAS's plain C path,
 - the plan of a model's shared GPU buffers, and their allocator on a stand-in for ncnn's pool (its barriers on a real GPU are not covered),
-- libarchive's RAR readers on the CC0 RAR test files.
+- libarchive's RAR readers on the CC0 RAR test files,
+- the PNG decoder against libpng and zlib, under the address and undefined behavior sanitizers: every color type, depth and interlacing, and files cut and damaged at every byte. `png_page_test <folder>` also checks the PNG files of a folder, such as [PngSuite](http://www.schaik.com/pngsuite/).
 
 ```bash
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -345,6 +346,29 @@ The GPU tied the chosen setup within the runs' spread and was not over 20% faste
 - The cause (the page, the screen's other UI or composition) is not known.
 - As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open.
 - Under that rule the verdict was the same behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) was slower than 8 unpinned threads (24.5 to 26.6 ms).
+
+### PNG check
+
+`tools/bench/png_check.py` compares the libdeflate PNG decoder ([formats.md](formats.md#png)), the candidate, with the platform's on a device with a bench build, and judges it by the bound for adopting it:
+
+- Gray pages first and on their own, as most PNG pages are manga: at most 85% of the time at the median, and no gray page but one slower than with the platform's. Color pages can't make up for gray ones, nor synthetic pages for your own, nor other gray pages for 8-bit gray ones, the commonest.
+- Typical color pages (1000×1500 to 2000×3000, 8 bits) at most 85% of the time at the median too, no page but one over 105%, and equal pixels on all. The synthetic pages have such color pages; a run on your own alone may not, and then fails.
+
+```bash
+py tools/bench/png_check.py make --out <dir>
+py tools/bench/png_check.py run --out <dir> --from /storage/emulated/0/<a folder or .cbz of PNG pages>
+```
+
+- A page is slower only when it also takes 1 ms longer. One such page alone doesn't decide, nor does one run: time slower pages again. This was settled after the first run on a device, the rest of the bound before it.
+- The candidate gets the kinds of PNG the app gives it. The others are left to the platform by their header, and count as no slower. `--kinds all` gives it every kind, to measure those too.
+- It drives `PngCheckService` (debug and bench builds, shell only): each page by both in turns, the wall time to a finished bitmap, CPU time, most memory held, and whether pixels, alpha and color space are equal. It also tells why a page was left to the platform.
+- A page shown at its own size takes one copy more by the candidate, whose bitmap is mutable (Android 13 on). This is measured as a third turn, `shown`, and may not go over 105% either, for a gray page over 100%.
+- A page is gray when all its pixels are, however it is stored; those of 16 bits have the 105% bound alone. A gray page left to the platform counts in the median as measured, and is slower by the time it took to refuse it. That is timed by itself (`triedMs`), as two decodes of a page differ by more. A profile's colors are asked for on the first page alone, before the timing.
+- The synthetic manga pages have line art, screentones, black areas, and as scanned also noise and black borders, in three sizes and as a double page. They are stored as gray of 8, 4, 2 and 1 bits, gray with alpha and RGB, with zlib's default level, the best one, and as PNG optimizers do. Some have a color profile: a gray gamma, dot gain, sRGB.
+- With `--from` it tells how many of your pages have a color profile and how many were left to the platform for it, naming none.
+- The other synthetic pages cover every kind of PNG: 1 to 16 bits, transparent and translucent ones, color keys, interlaced ones. The run fails when a page is left out, or when the candidate leaves one of these to the platform that it is to take.
+- `--es do on` sends every kind of the reader's PNG pages through the candidate until the app's process ends, `off` none, `app` those the app gives it; the bench script's `"png"` does the first two for a session (`plans/png.json`).
+- On a PC, `png_page_bench <rounds> <file.png>...` times the same native code against libpng and zlib; it is built with the host tests, for this configured with `-DCMAKE_BUILD_TYPE=Release`.
 
 ### Sharpening check
 

@@ -16,15 +16,28 @@ object TestImages {
             raw.write(0) // filter: none
             raw.write(ByteArray(width * bytesPerPixel) { 0x80.toByte() })
         }
-        val ihdr = be32(width.toLong()) + be32(height.toLong()) + byteArrayOf(bitDepth.toByte(), 6, 0, 0, 0)
+        return pngOf(width, height, bitDepth, 6, raw.toByteArray(), extra)
+    }
+
+    /** A [width] x [height] PNG of [color] type holding [rows], each after its filter byte, those of each pass in turn when [interlaced]; [extra] chunks go before IDAT. */
+    fun pngOf(
+        width: Int, height: Int, bitDepth: Int, color: Int, rows: ByteArray, extra: List<Pair<String, ByteArray>> = emptyList(), interlaced: Boolean = false
+    ): ByteArray {
+        val ihdr = be32(width.toLong()) + be32(height.toLong()) + byteArrayOf(bitDepth.toByte(), color.toByte(), 0, 0, if (interlaced) 1 else 0)
         val out = ByteArrayOutputStream()
         out.write(PNG_SIG)
         chunk(out, "IHDR", ihdr)
         for ((type, data) in extra) chunk(out, type, data)
-        chunk(out, "IDAT", deflate(raw.toByteArray()))
+        chunk(out, "IDAT", deflate(rows))
         chunk(out, "IEND", ByteArray(0))
         return out.toByteArray()
     }
+
+    /**
+     * The `iCCP` chunk of [profile], for [png]'s or [pngOf]'s extra chunks. Under the longest name there
+     * may be: libpng drops chunks of less than 92 bytes, and these profiles hold no text as real ones do.
+     */
+    fun iccp(profile: ByteArray): Pair<String, ByteArray> = "iCCP" to ByteArray(79) { 'p'.code.toByte() } + byteArrayOf(0, 0) + deflate(profile)
 
     /** The APP1 segment of a JPEG holding its EXIF [orientation]. */
     private fun exif(orientation: Int, little: Boolean = true): ByteArray {

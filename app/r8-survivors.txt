@@ -18,7 +18,7 @@ minty.emanata.data.SettingsRepository prefs
 # The library screen holds the handle that holds its lists' listener (Library.watchLists).
 minty.emanata.ui.ListActivity listWatch
 
-# Called back by name from jxl_jni.c and resample_jni.c.
+# Called back by name from jxl_jni.c, resample_jni.c and png_jni.c.
 minty.emanata.compact.LibJxl$Stop stop same-name
 minty.emanata.reader.PixelKernels$Stop stop same-name
 # Called back by name from archive_jni.c.

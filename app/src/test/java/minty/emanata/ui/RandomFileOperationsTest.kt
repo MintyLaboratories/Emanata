@@ -687,8 +687,10 @@ internal class RandomFileOperationsTest {
                 takenFor[raw] = takenFor[raw].orEmpty() + ids + raws[file]?.let(takenFor::get).orEmpty()
             }
             whole += rawsAt(file).values
-            estranged += ids + library.seenUnder(path)
-            if (Remotes.isRemote(path)) away += ids
+            // Put where the app had just deleted one, it is taken for that one.
+            val known = BookIds.knownUnder(path)
+            estranged += ids + known + library.seenUnder(path)
+            if (Remotes.isRemote(path)) away += ids + known
             strange += Strange(path, was, now, step)
         }
 

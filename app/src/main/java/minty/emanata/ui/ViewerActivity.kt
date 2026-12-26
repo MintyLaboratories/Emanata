@@ -874,6 +874,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 currentIndex = itemToPage(position)
                 seek.progress = position
                 onPageChanged()
+                pageTold = true
             }
         })
         vertical.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -4027,16 +4028,25 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         currentIndex = layout.shownPage(page)
         val item = pageToItem(currentIndex)
         currentItem = item
-        if (mode == MODE_PAGED) showItem(item) else showInStrip(listItem())
+        val told = mode == MODE_PAGED && showItem(item)
+        if (mode != MODE_PAGED) showInStrip(listItem())
         seek.progress = item
-        onPageChanged()
+        if (!told) onPageChanged()
         pairedPage = if (mode == MODE_PAGED && currentIndex != page && pageToItem(page) == item) page else -1
     }
 
-    /** Shows [item] in the pager; a tall page there from its top, or its bottom when turned [back] to. */
-    private fun showItem(item: Int, back: Boolean = false) {
+    /** True once the pager told of a page selected ([onPageChanged]), since [showItem] last sent it to one. */
+    private var pageTold = false
+
+    /**
+     * Shows [item] in the pager; a tall page there from its top, or its bottom when turned [back] to.
+     * True when the pager told of it, so [onPageChanged] ran; one already at [item] tells nothing.
+     */
+    private fun showItem(item: Int, back: Boolean = false): Boolean {
+        pageTold = false
         pager.setCurrentItem(item, false)
         adapter?.landTall(item, back)
+        return pageTold
     }
 
     /**
@@ -4061,9 +4071,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             else -> {
                 currentItem = item
                 currentIndex = itemToPage(item)
-                if (mode == MODE_PAGED) showItem(item, back) else showInStrip(listItem())
+                val told = mode == MODE_PAGED && showItem(item, back)
+                if (mode != MODE_PAGED) showInStrip(listItem())
                 seek.progress = item
-                onPageChanged()
+                if (!told) onPageChanged()
                 pairedPage = -1
             }
         }

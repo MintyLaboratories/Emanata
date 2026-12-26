@@ -1422,14 +1422,16 @@ internal class RandomFileOperationsTest {
 
             /** Finds the new books of the books and folders they were made of, each beside or in place of its own, or in the Output location. */
             private fun booksMade() {
-                val left = new.keys.filterTo(ArrayList()) { !isStrange(it) }
+                // Where others only took a file away, the one there now is the app's.
+                fun freed(path: String) = strange.any { path.equals(it.path, ignoreCase = world.caseless) && it.gone.isNotEmpty() } && strange.none { within(path, it.path) && it.new.isNotEmpty() }
+                val left = new.keys.filterTo(ArrayList()) { !isStrange(it) || freed(it) }
                 // Those changed first: one left as it was may hold the same.
                 for (item in ask.items.sortedBy { after[it]?.raw == before[it]?.raw }) {
                     val was = before[item] ?: continue
                     val holds = if (was.dir) held(before, listOf(item)) else was.holds.orEmpty().toSet()
                     val stem = if (was.dir) Transfer.nameOf(item) else FlatNames.stem(Transfer.nameOf(item))
                     val mine = left.filter { path ->
-                        (path !in ask.items || path !in before || path.equals(item, ignoreCase = world.caseless)) && (if (ask.op == Op.EMBED) path.equals(item, ignoreCase = world.caseless) else isIn(path, Transfer.parentOf(item)) || isIn(path, out) && Remotes.isRemote(item)) && Transfer.nameOf(path).startsWith(stem, ignoreCase = true) && new.getValue(path).holds.orEmpty().let { it.isNotEmpty() && holds.containsAll(it) }
+                        (path !in ask.items || path !in before || freed(path) || path.equals(item, ignoreCase = world.caseless)) && (if (ask.op == Op.EMBED) path.equals(item, ignoreCase = world.caseless) else isIn(path, Transfer.parentOf(item)) || isIn(path, out) && Remotes.isRemote(item)) && Transfer.nameOf(path).startsWith(stem, ignoreCase = true) && new.getValue(path).holds.orEmpty().let { it.isNotEmpty() && holds.containsAll(it) }
                     }
                     val at = mine.firstOrNull { it.equals(item, ignoreCase = true) } ?: mine.minWithOrNull(compareBy({ isIn(it, out) }, { it.length }))
                     if (at != null) {

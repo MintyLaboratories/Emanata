@@ -215,7 +215,10 @@ object Spreads {
         val prefix: Char?,
         val suffix: String,
         val second: Int = -1
-    )
+    ) {
+        /** True when its letter may join two numbers (`06P04`): not `a`, `b` or `v`, which mark variants (`000a1`). */
+        val joinsTwo: Boolean get() = second >= 0 && suffix[0] !in "abv"
+    }
 
     private val NUM = Regex("""([0-9]+)(?:([A-Za-z])(?:([0-9]+)|(?![A-Za-z]))|(_)(?=\s|$))?""")
     private val SEP = Regex("""^\s*[-+&,_~]\s*([A-Za-z])?$""")
@@ -422,18 +425,25 @@ object Spreads {
     /**
      * Splits the numbers of [names] joined by a letter ([Name.split]) where, of those with the same
      * text before them, most are joined and the first number alone is not mostly distinct; one a
-     * name at most. False when there are none.
+     * name at most, and none where another number is the page's. False when there are none.
      */
     private fun splitJoined(names: List<Name>): Boolean {
-        if (names.none { n -> n.tokens.any { it.second >= 0 } }) return false
+        if (names.none { n -> n.tokens.any { it.joinsTwo } }) return false
         val byKey = HashMap<String, MutableList<Token>>()
         for (name in names) for (i in name.tokens.indices) byKey.getOrPut(name.key(i)) { ArrayList() } += name.tokens[i]
         val apart = byKey.filterValues { f ->
-            f.size >= 3 && f.count { it.second >= 0 } * 4 >= f.size * 3 && f.distinctBy { it.value }.size * 4 < f.size * 3
+            f.size >= 3 && f.count { it.joinsTwo } * 4 >= f.size * 3 && f.distinctBy { it.value }.size * 4 < f.size * 3
         }.keys
+        if (apart.isEmpty()) return false
+        val numbers = arrayOfNulls<Token>(names.size)
+        for (f in families(names)) for (m in f.members) numbers[m.page] = m.token
         var any = false
-        for (name in names) {
-            val i = name.tokens.indices.firstOrNull { name.tokens[it].second >= 0 && name.key(it) in apart } ?: continue
+        for ((page, name) in names.withIndex()) {
+            val number = numbers[page]
+            val i = name.tokens.indices.firstOrNull {
+                val t = name.tokens[it]
+                t.joinsTwo && (number == null || number === t) && name.key(it) in apart
+            } ?: continue
             name.split(i)
             any = true
         }

@@ -1024,6 +1024,11 @@ class SpreadsTest {
             "1x02" to { "1x%02d".format(it) },
             "after a title and a year" to { "Pale Harbor 2019 E06P%02d [1200x1800]".format(it) },
             "before a tag" to { "E06P%02d-tag2".format(it) },
+            "V01_C02P003" to { "V01_C02P%03d".format(it) },
+            "chapter 0" to { "c000p%03d".format(it) },
+            "pages counted on over chapters" to { "c%02dp%03d".format((it + 4) / 5, it) },
+            "with a revision" to { "E06P%02dr1".format(it) },
+            "after an accent" to { "\u00c9pisode 06p%02d".format(it) },
             "p001" to { "p%03d".format(it) },
             "Page 1" to { "Page $it" },
             "001" to { "%03d".format(it) },
@@ -1086,6 +1091,25 @@ class SpreadsTest {
             val paths = book((1..covers).map { "Bright Tales 005-000a$it.jpg" }, run("Bright Tales 005-", 1..last))
             val expected = (1..covers).joinToString("") { "[000a$it]" } + (1..last step 2).joinToString("") { "[%03d|%03d]".format(it, it + 1) }
             assertEquals(expected, screens(paths, "Bright Tales 005-"))
+        }
+    }
+
+    @Test
+    fun numberedVariantsOfACoverStayCoversWithoutStoryPages() {
+        for (letter in listOf("a", "b", "v")) {
+            val covers = (1..8).map { "000$letter$it.jpg" }
+            assertEquals((1..8).joinToString("") { "[000$letter$it]" }, screens(covers, ""))
+        }
+    }
+
+    @Test
+    fun aPageNumberApartFromJoinedNumbersCountsWhateverTheOtherNames() {
+        val pages = run("v1c02p", 1..4)
+        assertEquals("[ cover][ credits][p001|p002][p003|p004]", screens(book(pages, listOf("v1c02 cover.jpg", "v1c02 credits.jpg")), "v1c02"))
+        for (join in listOf("-", " ")) {
+            val paths = book(run("v1c02p", 1..6), run("v1c03$join", 1..6))
+            val expected = "[2p001][2p002|2p003][2p004|2p005][2p006]" + (1..5 step 2).joinToString("") { "[3${join}00$it|3${join}00${it + 1}]" }
+            assertEquals(expected, screens(paths, "v1c0"))
         }
     }
 

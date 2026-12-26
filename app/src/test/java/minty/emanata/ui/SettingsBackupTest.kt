@@ -55,6 +55,8 @@ import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemePresets
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
+import minty.emanata.util.Languages
+import minty.emanata.util.Locales
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -459,9 +461,10 @@ class SettingsBackupTest {
 
     private fun nothingRestored() = !Prefs(context).volumeKeys && ShareStore(context).all().isEmpty()
 
-    private fun awaitRestored(told: Int = R.string.restore_done) {
+    private fun awaitRestored(told: Int = R.string.restore_done, language: String = Languages.SYSTEM) {
         idleUntil("the backup told restored") { ShadowToast.getTextOfLatestToast() != null }
-        assertEquals(context.getString(told), ShadowToast.getTextOfLatestToast())
+        // In the [language] restored, though the screens are not in it yet.
+        assertEquals(Locales.speaking(context, language).getString(told), ShadowToast.getTextOfLatestToast())
     }
 
     private val locales get() = context.getSystemService(LocaleManager::class.java)
@@ -470,6 +473,7 @@ class SettingsBackupTest {
     private fun languagesOnRestoring(next: () -> Unit = {}, settings: Prefs.() -> Unit): List<String> {
         val prefs = Prefs(context).apply(settings)
         val backup = Backup.export(context, deviceId = "elsewhere", password = null)
+        val language = prefs.localeTag
         prefs.reset()
         restore(backup.byteInputStream())
         val made = ArrayList<String>()
@@ -484,7 +488,7 @@ class SettingsBackupTest {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
-        awaitRestored()
+        awaitRestored(language = language)
         shadowOf(Looper.getMainLooper()).idle()
         next()
         shadowOf(Looper.getMainLooper()).idle()
@@ -493,7 +497,10 @@ class SettingsBackupTest {
 
     /** From Android 13 the system does, which Robolectric's does not; one recreated here beside that would keep the old language. */
     @Test
-    fun aRestoredLanguageLeavesMakingTheScreenAgainToTheSystem() = assertEquals(listOf("pl"), languagesOnRestoring { localeTag = "pl" })
+    fun aRestoredLanguageLeavesMakingTheScreenAgainToTheSystem() {
+        assertEquals(listOf("pl"), languagesOnRestoring { localeTag = "pl" })
+        assertEquals("Przywr\u00F3cono kopi\u0119 zapasow\u0105", ShadowToast.getTextOfLatestToast())
+    }
 
     @Test
     fun aRestoreInTheLanguageShownMakesTheScreenAgain() {

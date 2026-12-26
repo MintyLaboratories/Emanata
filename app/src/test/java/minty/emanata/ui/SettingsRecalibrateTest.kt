@@ -37,7 +37,7 @@ class SettingsRecalibrateTest {
         shadowOf(Looper.getMainLooper()).idle()
         val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
         val pref = fragment.findPreference<Preference>("pref_recalibrate")!!
-        assertTrue(pref.summary.toString().endsWith("(about 25 s)"))
+        assertTrue(pref.summary.toString().endsWith("(about 25\u00A0s)"))
         pref.onPreferenceClickListener!!.onPreferenceClick(pref)
         assertEquals(CalibrationScreenActivity::class.java.name, shadowOf(activity).nextStartedActivity.component?.className)
     }

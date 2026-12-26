@@ -71,6 +71,10 @@ class ModelPicker(
         private set
 
     private val fastest = ModelRatings.fastestMs(pageMs)
+
+    /** Large text on a phone has no room for a rating's words beside its label and star: they go under both. */
+    private val worseBelow = Compact.of(context.resources) && Compact.textScale(context.resources) > Compact.LARGE_TEXT
+
     private val levels = PickerLevels(context)
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
@@ -287,7 +291,10 @@ class ModelPicker(
                     setPadding(0, context.resources.getDimensionPixelSize(R.dimen.ai_model_row_padding), 0, 0)
                 })
             }
-            for ((category, halves) in rated) ratings.addView(ratingRow(category, halves))
+            for ((category, halves) in rated) {
+                ratings.addView(ratingRow(category, halves))
+                if (halves == ModelRatings.WORSE && worseBelow) ratings.addView(worse())
+            }
             description.text = listOfNotNull(
                 ModelText.description(context, m),
                 ModelText.slow(context, pageMs(m))
@@ -306,7 +313,14 @@ class ModelPicker(
             return ratingRow(context.getString(label), context.getString(hint), halves)
         }
 
-        /** A ratings row: [label], [halves] as stars, and words for a rating that makes things worse; [hint] on long press and to screen readers. */
+        /** The words for a rating that makes things worse; its row says them to screen readers. */
+        private fun worse() = TextView(context).apply {
+            text = context.getString(R.string.ai_rating_worse)
+            TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        /** A ratings row: [label], [halves] as stars, and, unless [worseBelow], words for a rating that makes things worse; [hint] on long press and to screen readers. */
         private fun ratingRow(label: String, hint: String?, halves: Int): TableRow = TableRow(context).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
             addView(TextView(context).apply {
@@ -318,13 +332,7 @@ class ModelPicker(
             addView(LinearLayout(context).apply {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 addView(StarsView(context).apply { this.halves = halves })
-                if (halves == ModelRatings.WORSE) {
-                    addView(TextView(context).apply {
-                        text = context.getString(R.string.ai_rating_worse)
-                        TextViewCompat.setTextAppearance(this, com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-                        setPaddingRelative(context.resources.getDimensionPixelSize(R.dimen.ai_model_row_end), 0, 0, 0)
-                    })
-                }
+                if (halves == ModelRatings.WORSE && !worseBelow) addView(worse().apply { setPaddingRelative(context.resources.getDimensionPixelSize(R.dimen.ai_model_row_end), 0, 0, 0) })
             })
             val padding = context.resources.getDimensionPixelSize(R.dimen.ai_model_rating_padding)
             setPadding(0, padding, 0, padding)

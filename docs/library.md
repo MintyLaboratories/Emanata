@@ -100,6 +100,7 @@ Values found in the background:
 - **Grid columns** are Auto or 1–6. The grid follows each pick.
 - Auto makes columns about 120 dp wide, 2 to 6 of them. On a phone held upright they get wider with larger text.
 - A row is as high as its thumbnails in their [shape](#shape-fit-and-spacing), with the title and details below.
+- On a phone, rows get up to a third shorter, with smaller thumbnails, or taller, with a gap above, where the [floating button](file-operations.md#floating-button) would otherwise cover a title or details before you scroll. A square thumbnail in a low window may need more; then rows keep their height.
 
 ### Title display
 
@@ -155,7 +156,7 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 | **Keep when cropping** (advanced) | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
-- In the grid, a thumbnail is as wide as its column and as high as the shape makes it.
+- In the grid, a thumbnail is as wide as its column and as high as the shape makes it (on a phone [at times smaller](#grid-columns)).
 - In a list, a thumbnail takes at most half the window's width; one too wide for that is smaller, in the same shape.
 - Fill crops the thumbnail to its box.
 - Fit shows it whole over a blurred, filled copy of itself.

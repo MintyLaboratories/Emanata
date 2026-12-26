@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One key color: its name, and its light and dark color, each a button that changes it. The buttons go under the name where it lacks the room (ThemeActivity). -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- One key color: its name, and its light and dark color, each a button that changes it. The buttons go under the name in every row where one lacks the room (SideRows). -->
+<minty.emanata.ui.SideRow xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
@@ -39,4 +39,4 @@
             android:minWidth="0dp"
             android:textSize="13sp" />
     </LinearLayout>
-</LinearLayout>
+</minty.emanata.ui.SideRow>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One theme preset: its name, a few of its colors, and a check when chosen. -->
+<!-- One theme preset: its name, and beside or under it a few of its colors and a check when chosen. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Widget.Material3.CardView.Outlined"
@@ -11,7 +11,7 @@
     android:focusable="true"
     app:checkedIcon="@null">
 
-    <LinearLayout
+    <minty.emanata.ui.SideRow
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -41,20 +41,27 @@
         </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/preset_swatches"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/space_2"
-            android:importantForAccessibility="noHideDescendants"
-            android:orientation="horizontal" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <ImageView
-            android:id="@+id/preset_check"
-            android:layout_width="24dp"
-            android:layout_height="24dp"
-            android:layout_marginStart="@dimen/space_3"
-            android:contentDescription="@string/theme_chosen"
-            android:src="@drawable/ic_check_circle"
-            app:tint="?attr/colorPrimary" />
-    </LinearLayout>
+            <LinearLayout
+                android:id="@+id/preset_swatches"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_2"
+                android:importantForAccessibility="noHideDescendants"
+                android:orientation="horizontal" />
+
+            <ImageView
+                android:id="@+id/preset_check"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="@dimen/space_3"
+                android:contentDescription="@string/theme_chosen"
+                android:src="@drawable/ic_check_circle"
+                app:tint="?attr/colorPrimary" />
+        </LinearLayout>
+    </minty.emanata.ui.SideRow>
 </com.google.android.material.card.MaterialCardView>

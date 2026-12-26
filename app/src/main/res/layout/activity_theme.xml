@@ -234,11 +234,10 @@
                 android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle"
                 android:textColor="?attr/colorTertiary" />
 
-            <LinearLayout
+            <minty.emanata.ui.SideRows
                 android:id="@+id/theme_keys"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
+                android:layout_height="wrap_content" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

@@ -346,6 +346,40 @@ class ShareUploadTest {
         assertTrue(journal.entries().isEmpty())
     }
 
+    /** Its folder was moved or deleted since, on a computer say: gone when another folder is listed, after a while. */
+    @Test
+    fun aLeftoverWhoseFolderWentIsForgottenAfterAWhile() {
+        File(share, "Gone").mkdirs()
+        File(share, "Quiet").mkdirs()
+        for (dir in listOf("/net/s1/Gone", "/net/s1/Quiet")) upload().stage(local, dir, "New.cbz")
+        val (gone, quiet) = journal.entries().sortedBy { it.part }
+        val other = quiet.copy(id = "other", part = "/net/s2/Gone/~New.cbz").also(journal::put)
+        ShareUpload.stopped()
+        File(share, "Gone").deleteRecursively()
+        assertFalse(recover())
+        assertEquals("not old yet", 3, journal.entries().size)
+        clock += ShareUpload.FORGET_MS + 1
+        fake.offline = true
+        assertFalse(recover())
+        assertEquals("the share does not tell", 3, journal.entries().size)
+        // The app runs anew, its share back.
+        fake.offline = false
+        Remotes.retry("s1")
+        ShareUpload.stopped()
+        assertFalse(recover())
+        assertEquals(setOf(quiet.id, other.id), journal.entries().map { it.id }.toSet())
+        assertFalse(gone.id in journal.entries().map { it.id })
+        // What is there still waits for its own folder, and is asked about once.
+        val asked = ArrayList<String>()
+        fake.step = { what, _ -> asked += what }
+        assertFalse(recover())
+        assertEquals(emptyList<String>(), asked)
+        assertArrayEquals(new, File(share, "Quiet/~New.cbz").readBytes())
+        assertTrue(ShareUpload.recover(journal, ShareSpace("s1"), "/net/s1/Quiet", listOf("~New.cbz"), clock))
+        assertEquals(emptyList<String>(), File(share, "Quiet").list()!!.toList())
+        assertEquals(listOf("other"), journal.entries().map { it.id })
+    }
+
     @Test
     fun aRefusalIsKnownBeforeAnythingIsUploaded() {
         for (change in listOf(Change.CREATE, Change.RENAME)) {

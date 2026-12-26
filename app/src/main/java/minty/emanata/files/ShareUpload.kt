@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.VisibleForTesting
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
+import minty.emanata.net.Remotes
 import minty.emanata.net.ServerFailure
 import minty.emanata.util.FileUtils
 import minty.emanata.util.HiddenNames
@@ -372,6 +373,9 @@ class ShareUpload(
         /** Paths of the uploads at work in this process. */
         private val busy = HashSet<String>()
 
+        /** The ids of the entries [forgetElsewhere] asked about. */
+        private val asked = HashSet<String>()
+
         /** How uploads wait unless told otherwise; tests stand in their own. */
         @Volatile
         @set:VisibleForTesting
@@ -379,7 +383,10 @@ class ShareUpload(
 
         /** Forgets what is at work, as the app stopping does. */
         @VisibleForTesting
-        internal fun stopped() = synchronized(busy) { busy.clear() }
+        internal fun stopped() = synchronized(busy) {
+            busy.clear()
+            asked.clear()
+        }
 
         fun journalIn(context: Context) = UploadJournal(File(context.applicationContext.noBackupFilesDir, DIR))
 
@@ -387,11 +394,13 @@ class ShareUpload(
          * Puts right what uploads to folder [dir] that never finished left there, as the [journal]
          * tells: an upload is deleted, and a book set aside goes back under its name unless the new
          * one took it whole. With [names], the folder as just listed, entries of which nothing is
-         * there cost nothing. True when anything changed. Blocking; never fails: what cannot be
-         * put right now is left for later.
+         * there cost nothing. True when anything changed there. Old entries of other folders on that
+         * share go too once nothing is left of them. Blocking; never fails: what cannot be put right
+         * now is left for later.
          */
         fun recover(journal: UploadJournal, space: FileSpace, dir: String, names: Collection<String>? = null, now: Long = System.currentTimeMillis()): Boolean {
-            val here = journal.entries().filter { Transfer.parentOf(it.part) == dir.trimEnd('/') }
+            val (here, elsewhere) = journal.entries().partition { Transfer.parentOf(it.part) == dir.trimEnd('/') }
+            forgetElsewhere(journal, space, elsewhere.filter { Remotes.idOf(it.part) == Remotes.idOf(dir) && now - it.made > FORGET_MS })
             if (here.isEmpty()) return false
             val there = names?.toHashSet()
             var changed = false
@@ -413,6 +422,20 @@ class ShareUpload(
                 }
             }
             return changed
+        }
+
+        /** Forgets those of [old] of which nothing is left, as when their folder was moved or deleted; each is asked about once while the app runs, the others staying until their folder is listed. */
+        private fun forgetElsewhere(journal: UploadJournal, space: FileSpace, old: List<UploadJournal.Entry>) {
+            for (entry in old) {
+                if (!synchronized(busy) { asked.add(entry.id) && busy.add(entry.part) }) continue
+                try {
+                    if (!isLeft(space, entry)) journal.remove(entry)
+                } catch (e: Exception) {
+                    // Left for later.
+                } finally {
+                    synchronized(busy) { busy -= entry.part }
+                }
+            }
         }
 
         private fun isLeft(space: FileSpace, entry: UploadJournal.Entry): Boolean =

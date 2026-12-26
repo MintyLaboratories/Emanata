@@ -50,7 +50,7 @@ class ModelTextTest {
             assertEquals("A balance between faithful and enhanced, sharpening detail; may mildly blur textures", blurb("waifu2x-upconv7-2x-denoise$n"))
         }
         for (x in 2..4) {
-            assertEquals("Sharper; may remove noise, ringing and similar flaws in the original; slower than waifu2x", blurb("opencomic-ai-upscale-${x}x-compact-v2"))
+            assertEquals("Sharper; may remove noise, ringing and similar flaws in the original; slower than waifu2x" + (if (x == 2) "\nSlow (~16 s per page)" else ""), blurb("opencomic-ai-upscale-${x}x-compact-v2"))
         }
         assertEquals(
             "Sharpest restoration, for vintage or low-resolution webcomics; unfaithful: reimagines fine detail, texture and color\nSlow (~11 s per page)",
@@ -61,7 +61,7 @@ class ModelTextTest {
         assertEquals("For soft or lightly compressed pages, sharper than CuNNy; less faithful than waifu2x", blurb("artcnn-c4f32-ds"))
         assertEquals("Best for restoring heavily artifacted or blurry art; slow, may reimagine detail\nSlow (~14 s per page)", blurb("4x-lsdir-compact-c3"))
         assertEquals(
-            "Removes JPEG artifacts while keeping colors and most detail; slower than waifu2x, less sharp than LSDIR or Real-ESRGAN",
+            "Removes JPEG artifacts while keeping colors and most detail; slower than waifu2x, less sharp than LSDIR or Real-ESRGAN\nSlow (~22 s per page)",
             blurb("2x-nomosuni-compact-multijpg")
         )
     }
@@ -134,9 +134,10 @@ class ModelTextTest {
 
     @Test
     fun nomosUniIsOfferedAsAFallbackLikeEveryTwoTimesUpscaler() {
-        val (names, ids) = ModelText.fallbacks(context, keepSimple = true, current = null)
+        val (names, ids) = ModelText.fallbacks(context, keepSimple = false, current = null)
         assertEquals("NomosUni 2×", names[ids.indexOf("2x-nomosuni-compact-multijpg")].toString())
-        assertEquals(Models.offered(AiStep.UPSCALE, true, null).filter { it.scale == 2 }.map { it.id }.toSet(), ids.drop(2).toSet())
+        assertEquals(ids - "2x-nomosuni-compact-multijpg", ModelText.fallbacks(context, keepSimple = true, current = null).second)
+        assertEquals(Models.offered(AiStep.UPSCALE, false, null).filter { it.scale == 2 }.map { it.id }.toSet(), ids.drop(2).toSet())
     }
 
     @Test

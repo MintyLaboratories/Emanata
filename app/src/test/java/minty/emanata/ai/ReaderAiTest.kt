@@ -1721,6 +1721,17 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aModelTimedWhileReadingStartsFromThatTimeAndIsGivenEnough() {
+        val nomosUni = ModelCatalog.byId("2x-nomosuni-compact-multijpg")!!
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, nomosUni.id)
+        assertEquals(22_000L, ai.pageMs(bookOf()))
+        // Its limit goes by its time alone: 2.5 times 9.8 s a reference page, past the 44 s a page of twice that takes while reading.
+        assertEquals(49_000L, ai.limitsFor(listOf(nomosUni), listOf(ChainStep(0, 3_000_000L))).timeoutMs)
+        ai.learn(nomosUni, 1_500_000, RunStats(4, 4, longArrayOf(1_000, 1_000, 1_000, 1_000), 4_000))
+        assertEquals("as measured", 4_000L, ai.pageMs(bookOf()))
+    }
+
+    @Test
     fun aPagesTimeIsLearnedFromTheModelsRuns() {
         install(upscale)
         val b = bookOf(400, 600)

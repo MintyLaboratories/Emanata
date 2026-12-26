@@ -402,7 +402,7 @@ class ReaderAi internal constructor(
         val chain = chainFor(source.bookKey)
         if (chain.isEmpty()) return 0
         val signature = AiChain.signature(chain)
-        return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { (rateOf(it) * REFERENCE_MP).toLong() }
+        return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { m -> rates[m.id]?.let { (it * REFERENCE_MP).toLong() } ?: m.statedMs }
     }
 
     /** What picks the models a page runs besides its chain: the thresholds and each chain kind's fallback upscaler ([Prefs.aiFallback]). */

@@ -399,7 +399,9 @@ class ListActivityNarrowTest {
             assertEquals(LinearLayout.VERTICAL, it.orientation)
             assertEquals(1, (it.getChildAt(0) as TextView).lineCount)
         }
-        assertEquals(LinearLayout.HORIZONTAL, row(tablet, 2f).orientation)
+        // In half of a tablet's popup too.
+        assertEquals(LinearLayout.HORIZONTAL, row(tablet, 1f).orientation)
+        assertEquals(LinearLayout.VERTICAL, row(tablet, 2f).orientation)
     }
 
     @Test

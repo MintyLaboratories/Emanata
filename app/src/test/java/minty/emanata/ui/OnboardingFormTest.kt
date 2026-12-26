@@ -63,8 +63,12 @@ class OnboardingFormTest {
         File(device, "Comics/Series").mkdirs()
     }
 
+    /** The screens opened. Nothing closes them after a test without the app, and a later test's app would make them again. */
+    private val screens = ArrayList<ActivityController<CalibrationScreenActivity>>()
+
     @After
     fun tearDown() {
+        screens.forEach { it.close() }
         CalibrationScreenActivity.control = Calibrator
         CalibrationScreenActivity.readings = Calibrator::readings
     }
@@ -72,7 +76,7 @@ class OnboardingFormTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun launch(): ActivityController<CalibrationScreenActivity> =
-        Robolectric.buildActivity(CalibrationScreenActivity::class.java).setup().also { idle() }
+        Robolectric.buildActivity(CalibrationScreenActivity::class.java).also(screens::add).setup().also { idle() }
 
     private fun CalibrationScreenActivity.shows(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
     private fun CalibrationScreenActivity.text(id: Int) = findViewById<TextView>(id).text.toString()
@@ -265,7 +269,7 @@ class OnboardingFormTest {
         val state = android.os.Bundle()
         c.pause().stop().saveInstanceState(state)
         fake.lastEnd = null
-        val again = Robolectric.buildActivity(CalibrationScreenActivity::class.java).create(state).start().restoreInstanceState(state).resume().visible().get()
+        val again = Robolectric.buildActivity(CalibrationScreenActivity::class.java).also(screens::add).create(state).start().restoreInstanceState(state).resume().visible().get()
         idle()
         assertNotNull(again.form)
         assertEquals(State.DONE, again.state)

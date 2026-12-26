@@ -137,7 +137,7 @@ A variety of English (`values-en-rGB`) needs only the texts that differ; the res
 - Android lint, in `lintDebug` and in release builds: `MissingTranslation`, `ExtraTranslation`, `MissingQuantity` and the format checks are fatal, for the languages in `locales_config.xml`.
 - `PseudoLocaleTest`: screens in two made-up languages, on a phone and a tablet. No text may be cut or leave its place, and none in Settings may be plain English.
 - `LanguageFitTest`: the same screens, the view ring, dialog titles, buttons and menus in the languages the app has, at normal and at the largest text size. Every run looks at the longest language in each place; run it with `ALL_LANGUAGES=1` in the environment after a change to a language.
-- `WholeWordsFitTest`: the popups for a tab's sort, filter and view in every language, from a 320 dp phone to a tablet, at text sizes up to the largest. No line may end inside a word.
+- `WholeWordsFitTest`: the popups for a tab's sort, filter and view in every language, from a 320 dp phone to a tablet, at text sizes up to the largest. No line may end inside a word, and no text may be cut.
 - `SettingsSearchLanguagesTest`: Settings are found by their titles typed without accents and special letters.
 - `UiFontTest`: the narrow font has the letters of every language, and the system's fonts those of Korean, Japanese and Chinese.
 

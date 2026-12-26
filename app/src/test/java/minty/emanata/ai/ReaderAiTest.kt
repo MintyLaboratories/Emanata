@@ -1814,6 +1814,8 @@ class ReaderAiTest {
         assertEquals(emptyList<Long>(), told)
         assertTrue(ai.stored(b, 0, fit, 60, 90))
         assertFalse(ai.keepsDetail(b, 0, fit, 60, 90))
+        assertTrue("zooms enlarge it", ai.readsReduced(b, 0, fit, 60, 90))
+        assertFalse("shown as large as it is", ai.readsReduced(b, 0, Target(90, 135), 90, 135))
         assertNull(ai.note(b, 0)!!.why)
 
         ranOn.clear()
@@ -1833,8 +1835,16 @@ class ReaderAiTest {
         val fresh = reader()
         try {
             assertTrue("found before its size is read", fresh.stored(b, 0, fit, 60, 90))
+            assertTrue("may be, before its size is read", fresh.readsReduced(b, 0, fit, 60, 90))
         } finally {
             fresh.close()
+        }
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, upscale.id)
+        val upscaling = reader()
+        try {
+            assertFalse("no descreen model", upscaling.readsReduced(b, 0, fit, 60, 90))
+        } finally {
+            upscaling.close()
         }
     }
 

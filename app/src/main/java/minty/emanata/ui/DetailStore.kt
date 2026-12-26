@@ -99,6 +99,16 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     }
 
     /**
+     * As [prepare] for a page zoomed with nothing to load for it: its loaded detail is dropped
+     * too, one made for it later ([offer]) is kept as a zoomed page's.
+     */
+    fun zoom(key: K, keep: Collection<K>) {
+        dropLoaded(keep.toSet() - key)
+        zoomed = keep.toHashSet().apply { add(key) }
+        focus = key
+    }
+
+    /**
      * Renders [request] from [key]'s detail, loading it with [load] first if needed,
      * and hands the result to [done] on the main thread unless the returned job is
      * canceled first. Drops every loaded page not in [keep]. A failed load or render (logged)
@@ -221,7 +231,7 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     fun clear() = entries.keys.toList().forEach { drop(it) }
 
     private fun entry(key: K, keep: Collection<K>, load: () -> PageDetail): Entry {
-        entries.entries.filter { (k, e) -> k != key && k !in keep && !e.made }.forEach { drop(it.key) }
+        dropLoaded(keep + key)
         zoomed = keep.toHashSet().apply { add(key) }
         entries[key]?.let { return it }
         val entry = Entry()
@@ -255,6 +265,9 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
         }
         return entry
     }
+
+    /** Drops every loaded detail but those of [keep]; made ones stay. */
+    private fun dropLoaded(keep: Collection<K>) = entries.entries.filter { (k, e) -> k !in keep && !e.made }.forEach { drop(it.key) }
 
     private fun drop(key: K) {
         val entry = entries.remove(key) ?: return

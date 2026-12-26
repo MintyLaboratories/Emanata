@@ -92,6 +92,21 @@ class DetailStoreTest {
     }
 
     @Test
+    fun aPageZoomedWithNothingToLoadLetsGoOfItsLoadedDetailButNotItsPartners() {
+        var done = 0
+        for (key in listOf("left", "right")) store.render(key, listOf("left", "right"), loader(key), { it }) { done++ }
+        idleUntil("both halves rendered") { done == 2 }
+        store.zoom("left", listOf("left", "left", "right"))
+        assertTrue(detail("left").released)
+        assertFalse(detail("right").released)
+        assertEquals("left", store.focus)
+        store.zoom("other", listOf("other"))
+        assertTrue(detail("right").released)
+        assertEquals("nothing loaded", 2, loads.get())
+        assertTrue(store.keys.isEmpty())
+    }
+
+    @Test
     fun aPageLetGoWhileItLoadsForARenderServesItAndIsFreed() {
         val proceed = gate()
         var done = 0

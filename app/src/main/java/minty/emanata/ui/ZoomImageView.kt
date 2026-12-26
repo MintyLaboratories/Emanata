@@ -757,9 +757,10 @@ class ZoomImageView @JvmOverloads constructor(
 
         /**
          * Starts rendering [region] of the shown bitmap's page at [width] x [height]; [done]
-         * receives it on the main thread. Returns what cancels it.
+         * receives it on the main thread. Returns what cancels it; null when there is no more
+         * detail than the shown bitmap has, which then shows enlarged, with no tile over it.
          */
-        fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): () -> Unit
+        fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): (() -> Unit)?
 
         /** True when the page shows in bands ([updateBands]): its bitmap is a stand-in smaller than the page. */
         val bands: Boolean get() = false
@@ -913,7 +914,17 @@ class ZoomImageView @JvmOverloads constructor(
             detailMatrix.set(toBitmap)
             invalidate()
         }
-        if (!delivered && request == detailRequest) detailCancel = cancel
+        if (cancel == null) {
+            showPageAlone()
+        } else if (!delivered && request == detailRequest) {
+            detailCancel = cancel
+        }
+    }
+
+    /** Shows the page bitmap with no detail over it, drawn with [zoomScaling]'s own filter, as [still] left that to the detail. */
+    private fun showPageAlone() {
+        if (detail != null) dropDetail(copy = false)
+        if (shadedFilter != null && shadedFilter != zoomScaling.filter) invalidate()
     }
 
     override fun setImageDrawable(drawable: Drawable?) {

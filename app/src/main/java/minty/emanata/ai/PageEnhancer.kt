@@ -60,6 +60,13 @@ interface PageEnhancer {
     fun keepsDetail(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = false
 
     /**
+     * True when a model of [source]'s chain takes its page [index], shown as [target] at [width] x
+     * [height], at its reading size ([AiPages.atReading]), or may where that is unknown: zooms
+     * enlarge the page as made until it is made whole. Cheap; main thread; reads no page.
+     */
+    fun readsReduced(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = false
+
+    /**
      * Page [index] of [source] with its zoom detail (within [detailBytes]), both read back from
      * disk, no model run: [enhance]'s outcome for a page kept with its detail; null when either
      * is not kept. Blocking; any thread but [worker], so it never waits on a page under way.
@@ -407,6 +414,17 @@ class ReaderAi internal constructor(
         val size = sizes[placeOf(source, index)] ?: return null
         val plain = target.copy(scaling = target.scaling.unsharpened)
         return planned(chain, plain, size, width, height, thresholds(), readSize(source.bookKey), modelsOf(source.bookKey, chain), limits)?.isNotEmpty()
+    }
+
+    override fun readsReduced(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean {
+        val chain = chainFor(source.bookKey)
+        if (chain.isEmpty() || source.isVector) return false
+        val models = modelsOf(source.bookKey, chain)
+        if (models.none { it.reading }) return false
+        val size = sizes[placeOf(source, index)] ?: return true
+        val plain = target.copy(scaling = target.scaling.unsharpened)
+        val steps = planned(chain, plain, size, width, height, thresholds(), readSize(source.bookKey), models, limits) ?: return true
+        return steps.any { it.reading != null }
     }
 
     /** What [heldBack] says. */

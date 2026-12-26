@@ -45,6 +45,7 @@ class Transfer(
      * there: the files [changed] since they were copied (their names), or, when [undeleted], files as
      * they were copied. [gone] holds the paths it did delete then, a folder's alone for all in it.
      * [copied] holds what was copied by its path at the source, each as it was then; none for a rename.
+     * [times] holds, for a move, when each file's copy was modified as its space tells it, by the same path.
      * [missing] names what the copy lacks, as its share did not tell what it is.
      */
     data class Result(
@@ -54,6 +55,7 @@ class Transfer(
         val undeleted: Boolean = false,
         val gone: List<String> = emptyList(),
         val copied: Map<String, Node> = emptyMap(),
+        val times: Map<String, Long> = emptyMap(),
         val missing: List<String> = emptyList()
     )
 
@@ -62,6 +64,9 @@ class Transfer(
 
     /** The source's files and folders copied so far, each as it was then, by path, folders before what they hold. */
     private val copied = LinkedHashMap<String, Node>()
+
+    /** When the copies read back so far were modified as their space tells it, by the paths of their sources. */
+    private val times = HashMap<String, Long>()
 
     /** The names of what the folders copied so far lack, as the source's share does not tell of it; null where any of that fails the transfer. */
     private var missing: ArrayList<String>? = null
@@ -219,8 +224,8 @@ class Transfer(
                 if (lost && space.insisting().runCatching { stat(path) == null }.getOrDefault(false)) gone += path else if (!was.isDirectory) undeleted = true
             }
         }
-        if (gone.size == copied.size) return Result(target, copied = copied)
-        return Result(target, sourceLeft = true, changed.reversed(), undeleted, gone.filter { parentOf(it) !in gone }, copied)
+        if (gone.size == copied.size) return Result(target, copied = copied, times = times)
+        return Result(target, sourceLeft = true, changed.reversed(), undeleted, gone.filter { parentOf(it) !in gone }, copied, times)
     }
 
     /** True when what [now] tells is not of the file [was], whose size is known; a size not told tells nothing. */
@@ -374,7 +379,7 @@ class Transfer(
         }
         checkAlive()
         if (size >= 0 && read.count != size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
-        checkSize(to, target, read.count, source)
+        val there = checkSize(to, target, read.count, source)
         // As a server that wants a sign-in, or one between, sends for any file.
         if (Remotes.isCatalog(source) && isMessage(to.peek(target, 0, MESSAGE_BYTES))) {
             throw FileProblem(FileProblem.Kind.NOT_READ, nameOf(source))
@@ -385,6 +390,7 @@ class Transfer(
             val back = checked(to.open(target))
             back.use { it.drain() }
             if (back.crc != read.crc) throw FileProblem(FileProblem.Kind.DIFFERS, nameOf(source))
+            times[source] = there.modified
         }
         return was
     }
@@ -424,10 +430,11 @@ class Transfer(
         left.firstOrNull { was -> now[was.name]?.let { differs(it, was) } == true }?.let { throw FileProblem(FileProblem.Kind.CHANGED, it.name) }
     }
 
-    /** Fails unless the copy at [path] holds [size] bytes, as [source] does. */
-    private fun checkSize(space: FileSpace, path: String, size: Long, source: String) {
-        val stored = space.stat(path)
-        if (stored == null || size >= 0 && stored.size >= 0 && stored.size != size) throw FileProblem(FileProblem.Kind.INCOMPLETE, nameOf(source))
+    /** The copy at [path] as [space] tells of it; fails unless it holds [size] bytes, as [source] does. */
+    private fun checkSize(space: FileSpace, path: String, size: Long, source: String): Node {
+        val there = space.stat(path)
+        if (there == null || size >= 0 && there.size >= 0 && there.size != size) throw FileProblem(FileProblem.Kind.INCOMPLETE, nameOf(source))
+        return there
     }
 
     private fun checkAlive() {

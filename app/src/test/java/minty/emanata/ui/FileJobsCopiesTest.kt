@@ -64,7 +64,7 @@ internal class FileJobsCopiesTest : ShareJobsCase() {
         assertTrue(jobs.delete(listOf(item), jobs.look(listOf(path)), Heard()) is FileWork.Outcome.Done)
     }
 
-    /** Moves two books to folder Series of the first share: the ID of the first, which something is kept for, and the folder. */
+    /** Moves two books to folder Series of the first share, which then tells other times of them: the ID of the first, which something is kept for, and the folder. */
     private fun movedSeries(): Pair<BookId, String> {
         val series = "$SHELF/Series"
         at(series).mkdirs()
@@ -72,7 +72,10 @@ internal class FileJobsCopiesTest : ShareJobsCase() {
             val book = File(near("Here"), "0$n.cbz").apply { writeBytes(bookBytes(n)) }
             assertTrue(book.setLastModified(BOOK_TIME))
             val id = if (n == 1) keep(book.path) else idOf(book.path)
-            assertUnknown(paste(book.path, series, move = true), id)
+            val moved = paste(book.path, series, move = true)
+            assertTrue(at(moved).setLastModified(BOOK_TIME + 30_000))
+            Remotes.forgetStat(moved)
+            assertUnknown(moved, id)
             id
         }
         assertKeptFor(ids[0], "$series/01.cbz")
@@ -89,6 +92,13 @@ internal class FileJobsCopiesTest : ShareJobsCase() {
         assertFalse(library.isFavorite(id))
         assertNull(library.historyFor(id))
         assertTrue(library.bookmarksFor(id).isEmpty())
+    }
+
+    /** A book on the device that something is kept for, and its ID. */
+    private fun keptHere(): Pair<BookId, String> {
+        val book = File(near("Here"), "01.cbz").apply { writeBytes(bookBytes(1)) }
+        assertTrue(book.setLastModified(BOOK_TIME))
+        return keep(book.path) to book.path
     }
 
     private fun lost() = RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
@@ -136,6 +146,40 @@ internal class FileJobsCopiesTest : ShareJobsCase() {
             delete(target)
             assertForgotten(id)
         }
+    }
+
+    /** Also on shares that send files only whole, which no Book ID is read from. */
+    @Test
+    fun aBookMovedToAShareIsKnownThereUnread() {
+        for (whole in listOf(false, true)) for (sized in listOf(true, false)) for (between in listOf(false, true)) for (to in listOf("/net/s1/Other", "/net/s2/Other")) {
+            world()
+            for (f in listOf(fake, other)) {
+                f.seekable = !whole
+                f.tellsSizes = sized
+            }
+            at(to).mkdirs()
+            val (id, here) = keptHere()
+            val book = (if (between) paste(here, "/net/s2/Shelf", move = true) else here).let { paste(it, SHELF, move = true) }
+            assertEquals(id, BookIds.known(book, at(book).length(), at(book).lastModified()))
+            assertKeptFor(id, book)
+            val copy = paste(book, to)
+            assertEquals("whole: $whole, sized: $sized, between: $between, to $to", id, BookIds.last(copy))
+            delete(book)
+            assertKeptFor(id, copy)
+        }
+    }
+
+    @Test
+    fun aBookPutInThePlaceOfOneJustMovedIsNotTakenForIt() {
+        world()
+        val (_, here) = keptHere()
+        val new = bookBytes(1).also { it[60] = 9 }
+        oncePlaced {
+            File(otherShare, "Shelf/01.cbz").apply { writeBytes(new) }.setLastModified(BOOK_TIME + 60_000)
+        }
+        val moved = paste(here, "/net/s2/Shelf", move = true)
+        assertNull(BookIds.known(Remotes.file(moved)))
+        assertEquals(BookIds.peek(at(moved)), idOf(moved))
     }
 
     /** Large folders are copied from slow shares. */

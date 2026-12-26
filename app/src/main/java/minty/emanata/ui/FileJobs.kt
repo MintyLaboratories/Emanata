@@ -517,12 +517,18 @@ internal class FileJobs(
                 it += plan.name
             }
             if (follows) followMove(source, target, covers) else result.gone.forEach { followMove(it, target + it.removePrefix(source), covers) }
+            attempt { knowMoved(source, target, result) }
             moving?.let(::followed)
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
             if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
         }
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
+    }
+
+    /** Has the Book ID index know what was moved from [source] to [target] by the times it has there, as a share sets its own. Blocking. */
+    private fun knowMoved(source: String, target: String, result: Transfer.Result) = BookIds.together {
+        for ((from, time) in result.times) result.copied.getValue(from).let { was -> BookIds.retold(target + from.removePrefix(source), was.size, was.modified, time) }
     }
 
     /** The names in folder [dir]; null where it cannot be listed. Blocking. */
@@ -569,7 +575,7 @@ internal class FileJobs(
         fun below(other: String, path: String, top: String) = other + path.removePrefix(top).replace(separator(top), separator(other))
         fun hasKept(from: String?) = from?.let(BookIds::last)?.let { it in kept } == true
         fun matters(from: String?) = p.alive || hasKept(from)
-        // Its share may tell another time than its ID was found at, as of one just moved there: read again where something is kept for it.
+        // Its share may tell another time than its ID was found at: read again where something is kept for it.
         fun knownBySource(from: String, was: Node, path: String, size: Long, modified: Long): Boolean {
             val file = Remotes.file(from)
             if (BookIds.known(from, was.size, was.modified) == null && !Remotes.isCatalog(from) && hasKept(from)) BookIds.find(file)

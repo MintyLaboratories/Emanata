@@ -79,7 +79,7 @@ internal class AiQueue<K : Any>(
      */
     private var carried = false
 
-    /** The page that ended or stopped last had said its models started; read once by the [next] that follows. */
+    /** The page that ended last had said its models started, or the one stopped last counted as [working]; read once by the [next] that follows. */
     private var lastReported = false
 
     /** What [busy] heard last. */
@@ -202,9 +202,12 @@ internal class AiQueue<K : Any>(
     }
 
     private fun stop() {
+        val worked = working
         job?.cancel()
         job = null
         ended()
+        // Stopped before it showed whether its models run: the worker may still be at the page before it.
+        lastReported = worked
     }
 
     /** No page runs any more. */

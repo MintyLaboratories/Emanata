@@ -493,6 +493,24 @@ class AiQueueTest {
     }
 
     @Test
+    fun turnsWhileAPageTurnedPastStillEndsDoNotBlink() {
+        val w = Work()
+        val opening = CountDownLatch(1)
+        // As a model still opening for a: it ends later than its page.
+        w.outcomes["a"] = { opening.await(); throw java.util.concurrent.CancellationException() }
+        val q = w.queue()
+        q.want(listOf("a"))
+        idleUntil("models working on a") { q.working }
+        q.want(listOf("b"))
+        q.want(listOf("c"))
+        assertTrue("still at work", q.working)
+        opening.countDown()
+        idleUntil("c delivered and the queue idle") { w.delivered.contains("c") && !q.working }
+        assertEquals("b never started", listOf("a", "c"), w.started)
+        assertEquals(listOf(true, false), w.busy)
+    }
+
+    @Test
     fun pausingAndReleasingTellIdle() {
         val w = Work()
         w.held["a"] = CountDownLatch(1)

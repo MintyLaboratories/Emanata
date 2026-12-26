@@ -306,7 +306,7 @@ The reader's sheet shows the load estimate of the chain the book runs under its 
 
 ### Processed-page cache
 
-Processed pages are kept on disk with the models' full-size output for zooms. A page descreened at its reading size has none until you zoom in on it: it is then made again at full size.
+Processed pages are kept on disk with the models' full-size output for zooms. A page descreened at its reading size has none until you zoom in on it: it is then made again at full size, and shows enlarged, softer but without dots, until that is done.
 
 - The limit is up to 1 GB and a tenth of the free space.
 - The zoom outputs take at most half of it. They are written only for books you have zoomed in, and those nearest each book's bookmark are kept longest.

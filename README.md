@@ -18,7 +18,7 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 
 ### [Find a book](docs/library.md)
 
-<!-- Screenshot: docs/img/library-grid.png: the Browse tab as a grid of thumbnails. -->
+<img src="docs/img/view-ring.webp" alt="The library as a list, with the view ring open over it" width="400" />
 
 - Browse folders as a list or a grid of thumbnails.
 - Favorites, history and bookmarks, each in its own tab.
@@ -28,11 +28,9 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 - Look a book up on comic sites, such as League of Comic Geeks and ComicVine, or your own.
 - Mark books you gave up on as Dropped.
 
-<!-- Screenshot: docs/img/peek.png: a grid of pages growing out of a comic. -->
+<img src="docs/img/search-sites.webp" alt="A search in the library, with the list of comic sites to search instead" width="640" />
 
 ### [Read](docs/reader.md)
-
-<!-- Screenshot: docs/img/reader-spread.png: two facing pages side by side. -->
 
 - Left to right, right to left or top to bottom; page by page or as one long strip.
 - Webtoons and right-to-left manga are detected where the book gives it away.
@@ -41,11 +39,9 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 - Auto-scroll, tap zones and volume keys.
 - The next chapter opens by itself.
 
-<!-- Screenshot: docs/img/reader-settings.png: the reader settings sheet. -->
+<img src="docs/img/reader-settings.webp" alt="Two pages side by side, with the reader settings open" width="640" />
 
 ### [Read from your network or online](docs/locations.md)
-
-<!-- Screenshot: docs/img/network-share.png: a folder on a network share. -->
 
 - SMB (2 and 3) and WebDAV shares.
 - Folders other apps serve, such as a cloud drive; read-only.
@@ -55,7 +51,7 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 
 ### [Manage your files](docs/file-operations.md)
 
-<!-- Screenshot: docs/img/file-tools.png: the Convert actions for a selected book. -->
+<img src="docs/img/file-tools.webp" alt="A selected book with the Convert actions open" width="400" />
 
 - Move, copy, rename, delete and share, on the device and on shares.
 - Compact: make books smaller without changing a pixel. Older reader apps may not open the result; Make compatible reverses it without loss.
@@ -66,7 +62,7 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 
 ### [Clean up and enlarge pages](docs/ai-engine.md)
 
-<!-- Screenshot: docs/img/ai-settings.png: Settings → Image processing with its two chains. -->
+<img src="docs/img/image-processing.webp" alt="The image processing settings, with a chain of models for manga and one for everything else" width="400" />
 
 Off until you turn it on. It runs on your device, as you read or on a whole book into a new file.
 
@@ -85,6 +81,8 @@ You can import your own ncnn models.
 - Ten languages: English, English (Pirate), and [machine translations](docs/translating.md) into Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese.
 - Back up your library and settings to a file.
 
+The comics in the pictures: [Pepper&Carrot](https://www.peppercarrot.com) by David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 ## Formats
 
 | Kind | Formats |
@@ -98,7 +96,7 @@ Limits and details: [Formats and rendering](docs/formats.md).
 
 - Android 8.0 or later on a 64-bit device.
 - Android 11 or later for USB drives, for changing files on SD cards, and for themes other than the default.
-- For image processing with neural networks, patience or a fast device: on the tablet they were measured on, a page of 1000 × 1500 pixels takes from under a second to about 15 seconds, depending on the model.
+- For image processing with neural networks, patience or a fast device: on the tablet they were measured on, a page of 1000 × 1500 pixels takes from under a second to about half a minute, depending on the model.
 
 No APK is published yet: [build it yourself](#building).
 

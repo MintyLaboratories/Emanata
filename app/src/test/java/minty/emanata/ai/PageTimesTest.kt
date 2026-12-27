@@ -20,7 +20,9 @@ class PageTimesTest {
     val tmp = TemporaryFolder()
 
     private val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
-    private val descreen = ModelCatalog.forStep(AiStep.DESCREEN).first()
+    
+    /** Without a time while reading of its own. */
+    private val descreen = ModelCatalog.byId("opencomic-ai-descreen-hard-fast-v3-256")!!
 
     @Test
     fun aTimeIsKeptPerModelAndReadBack() {

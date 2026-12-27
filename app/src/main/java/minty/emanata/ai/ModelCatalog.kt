@@ -283,7 +283,8 @@ object ModelCatalog {
             "opencomic-ai-artifact-removal-compact-v2", "OpenComic AI Artifact Removal Fast v2", AiStep.ARTIFACTS, 1, ModelSource.OPENCOMIC,
             file("artifact-removal/models/opencomic-ai-artifact-removal-compact-v2.param", 2875, "0c40c98b871c693facbd34d01f44753ef25a00bd76d4b150b3983a16307d178e"),
             file("artifact-removal/models/opencomic-ai-artifact-removal-compact-v2.bin", 1195348, "319f91018d86181803ca9b51bbaeb954519f20d5028c9f6236b8010f4b91c500"),
-            pageMs = 5_100,
+            pageMs = 11_200,
+            readingMs = 14_800,
             blurb = ModelBlurb.ARTIFACT_REMOVAL
         ),
         // Reach 90-120 px (24 blocks at a quarter of the size, after a pixel unshuffle): untiled where a page fits.
@@ -301,7 +302,8 @@ object ModelCatalog {
             "opencomic-ai-descreen-hard-compact-v2", "OpenComic AI Descreen Hard Fast v2", AiStep.DESCREEN, 1, ModelSource.OPENCOMIC,
             file("descreen/models/opencomic-ai-descreen-hard-compact-v2.param", 2875, "0c40c98b871c693facbd34d01f44753ef25a00bd76d4b150b3983a16307d178e"),
             file("descreen/models/opencomic-ai-descreen-hard-compact-v2.bin", 1195348, "a23ba0d45fb6497479c9c2a74ae3a032bf4ea75439b4bb72aabef92bbfba674c"),
-            pageMs = 5_100,
+            pageMs = 11_200,
+            readingMs = 14_800,
             blurb = ModelBlurb.DESCREEN_V2
         ),
         CatalogModel(

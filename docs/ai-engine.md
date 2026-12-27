@@ -282,7 +282,7 @@ What a model takes for a 1000x1500 page, in the order `PageTimes.estimate` looks
 
 1. The time the reader learned on this device.
 2. For an imported model, its time at import.
-3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it: on the reference tablet itself, single models ran at 0.7 to 2.3 times their catalog time, most above 1. Under a pace of 1 it is shortened. So a device slower than that tablet, or only a little faster, is told the tablet's time until it has run the model.
+3. The catalog's time while reading (`AiModel.readingMs`), where one was measured: 22 s for 2xNomosUni, 15.7 s for OpenComic 2x, 14.8 s for OpenComic Artifact Removal Fast v2 and Descreen Hard Fast v2. Smaller tiles and background priority are in it, so the pace learned from other models never lengthens it: on the reference tablet itself, single models ran at 0.7 to 2.3 times their catalog time, most above 1. Under a pace of 1 it is shortened. So a device slower than that tablet, or only a little faster, is told the tablet's time until it has run the model.
 4. The catalog's time alone (`pageMs`), times that pace: the median of learned over catalog time, of the models learned on the same engine.
 
 - The pickers, the load bar and the "Slow" line go by it. Keep it simple hides a model from 16 s by the catalog alone (`AiModel.slow`): 2xNomosUni.

@@ -262,6 +262,7 @@ class ModelCatalogTest {
         val recorded = mapOf(
             "opencomic-ai-descreen-hard-fast-v3-256" to 15_400L, "realesr-animevideov3-x2" to 10_800L, "realesr-animevideov3-x3" to 11_100L,
             "realesr-animevideov3-x4" to 14_000L, "4x-lsdir-compact-c3" to 14_000L,
+            "opencomic-ai-artifact-removal-compact-v2" to 14_800L, "opencomic-ai-descreen-hard-compact-v2" to 14_800L,
             "opencomic-ai-upscale-2x-compact-v2" to 15_700L, "2x-nomosuni-compact-multijpg" to 22_000L
         )
         assertEquals(recorded, ModelCatalog.all.filter { it.statedMs >= 10_000 }.associate { it.id to it.statedMs })

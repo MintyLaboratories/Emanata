@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,7 +45,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
+import java.time.Duration
 
 /** What a page turn does before its frame: the page change once, and nothing of what the reader does not see. */
 @RunWith(RobolectricTestRunner::class)
@@ -169,6 +172,62 @@ class ViewerActivityTurnWorkTest {
         assertEquals(listOf(3), read)
     }
 
+    /** Runs [block] with frames drawn only as the clock moves on, given the items the pager attaches, in order. */
+    private fun framesHeld(viewer: ViewerActivity, block: (list: RecyclerView, attached: MutableList<Int>) -> Unit) {
+        val list = viewer.findViewById<ViewPager2>(R.id.viewer_pager).getChildAt(0) as RecyclerView
+        val attached = ArrayList<Int>()
+        list.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+            override fun onChildViewAttachedToWindow(view: View) {
+                attached += list.getChildAdapterPosition(view)
+            }
+
+            override fun onChildViewDetachedFromWindow(view: View) = Unit
+        })
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(FRAME)
+        try {
+            block(list, attached)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+            ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+        }
+    }
+
+    @Test
+    fun thePageTurnedToIsInPlaceBeforeItsFrame() {
+        val viewer = flat()
+        framesHeld(viewer) { list, attached ->
+            for (page in 1..3) {
+                viewer.next()
+                assertEquals("within the touch", emptyList<Int>(), attached)
+                idle()
+                assertEquals("before the frame", listOf(page), attached)
+                val shown = list.findViewHolderForAdapterPosition(page)!!.itemView
+                assertEquals(listOf(0, 0, list.width, list.height), listOf(shown.left, shown.top, shown.right, shown.bottom))
+                assertEquals("the frame is still to come", page - 1, read.size)
+                attached.clear()
+                shadowOf(Looper.getMainLooper()).idleFor(FRAME)
+                assertEquals("in the frame", emptyList<Int>(), attached)
+                assertEquals((1..page).toList(), read)
+            }
+        }
+    }
+
+    @Test
+    fun aSecondTurnBeforeTheFrameIsLaidOutByTheFrame() {
+        val viewer = flat()
+        framesHeld(viewer) { _, attached ->
+            repeat(3) {
+                viewer.next()
+                idle()
+            }
+            assertEquals(listOf(1), attached)
+            shadowOf(Looper.getMainLooper()).idleFor(FRAME)
+            assertEquals(listOf(1, 3), attached)
+            assertEquals(listOf(3), read)
+        }
+    }
+
     @Test
     fun turningTheScreenForAWidePageOpenedOnAndBackDecodesEachPageOnce() {
         Prefs(context).widePages = WidePages.ORIENTATION
@@ -230,5 +289,9 @@ class ViewerActivityTurnWorkTest {
             idle()
         }
         assertEquals(listOf("Part 2"), names)
+    }
+
+    private companion object {
+        val FRAME: Duration = Duration.ofMillis(16)
     }
 }

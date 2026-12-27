@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Message
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -4043,10 +4044,30 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * True when the pager told of it, so [onPageChanged] ran; one already at [item] tells nothing.
      */
     private fun showItem(item: Int, back: Boolean = false): Boolean {
+        val laidOut = !pager.isLayoutRequested
         pageTold = false
         pager.setCurrentItem(item, false)
         adapter?.landTall(item, back)
+        // Asynchronous: the layout just asked for holds other messages back until its frame.
+        if (laidOut) handler.sendMessage(Message.obtain(handler, layPage).apply { isAsynchronous = true })
         return pageTold
+    }
+
+    /**
+     * Lays the pager's list out at the size it has, so the page turned to is bound and in place before the
+     * frame, in the time the main thread would wait for it. Runs once the touch is handled, whose view it
+     * takes away, and at most once a frame ([showItem]); after the frame it finds nothing to do.
+     */
+    private val layPage = Runnable {
+        val list = pager.getChildAt(0) as? RecyclerView ?: return@Runnable
+        if (isDestroyed || mode != MODE_PAGED || !list.isLaidOut || !list.isLayoutRequested) return@Runnable
+        Traces.section("page laid out") {
+            list.measure(
+                View.MeasureSpec.makeMeasureSpec(list.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(list.height, View.MeasureSpec.EXACTLY)
+            )
+            list.layout(list.left, list.top, list.right, list.bottom)
+        }
     }
 
     /**

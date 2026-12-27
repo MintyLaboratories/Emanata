@@ -517,12 +517,18 @@ internal class FileJobs(
                 it += plan.name
             }
             if (follows) followMove(source, target, covers) else result.gone.forEach { followMove(it, target + it.removePrefix(source), covers) }
+            attempt { knowMoved(source, target, result) }
             moving?.let(::followed)
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
             if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
         }
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
+    }
+
+    /** Has the Book ID index know what was moved from [source] to [target] by the times it has there, as a share sets its own. Blocking. */
+    private fun knowMoved(source: String, target: String, result: Transfer.Result) = BookIds.together {
+        for ((from, time) in result.times) result.copied.getValue(from).let { was -> BookIds.retold(target + from.removePrefix(source), was.size, was.modified, time) }
     }
 
     /** The names in folder [dir]; null where it cannot be listed. Blocking. */
@@ -555,7 +561,7 @@ internal class FileJobs(
      * Has the Book ID index know the books at [target], just put there, so that what is kept for a
      * book stays when another copy of it goes: by their [source], the item they are copies of,
      * each file there as [copied] ([Transfer.Result.copied]), else read; on a share only those
-     * changed since at their source, or of a size that [mayMatter]. Once [p] is canceled, only those of
+     * changed since at their source, of a size that [mayMatter], or that something is kept for. Once [p] is canceled, only those of
      * such a size, or whose source has something kept for it. A share that no longer tells of
      * [target] is asked once more; then the copies there are known by their source alone, and where
      * that does not tell of all of them this fails. Blocking.
@@ -567,7 +573,14 @@ internal class FileJobs(
         fun separator(path: String) = if (Remotes.isRemote(path)) '/' else File.separatorChar
         // [path], at or below [top], as it is called below [other].
         fun below(other: String, path: String, top: String) = other + path.removePrefix(top).replace(separator(top), separator(other))
-        fun matters(from: String?) = p.alive || from?.let(BookIds::last)?.let { it in kept } == true
+        fun hasKept(from: String?) = from?.let(BookIds::last)?.let { it in kept } == true
+        fun matters(from: String?) = p.alive || hasKept(from)
+        // Its share may tell another time than its ID was found at: read again where something is kept for it.
+        fun knownBySource(from: String, was: Node, path: String, size: Long, modified: Long): Boolean {
+            val file = Remotes.file(from)
+            if (BookIds.known(from, was.size, was.modified) == null && !Remotes.isCatalog(from) && hasKept(from)) BookIds.find(file)
+            return BookIds.copied(file, was.size, was.modified, path, size, modified)
+        }
         val unseen = copied.filter { (path, node) -> !node.isDirectory && Formats.isOpenable(Transfer.nameOf(path)) }.toMutableMap()
         fun visit(path: String, node: Node) {
             if (space.isLink(path, node)) return
@@ -578,8 +591,8 @@ internal class FileJobs(
             if (mayMatter(node.size) || matters(from)) {
                 if (file is RemoteFile) {
                     val was = from?.let { copied[it] }
-                    val known = was != null && BookIds.copied(Remotes.file(from), was.size, was.modified, path, node.size, node.modified)
-                    if (!known && mayMatter(node.size)) BookIds.of(file)
+                    val known = was != null && knownBySource(from, was, path, node.size, node.modified)
+                    if (!known) if (mayMatter(node.size)) BookIds.of(file) else if (hasKept(from)) BookIds.find(file)
                 } else {
                     BookIds.find(file)
                     if (from != null && Remotes.hasPages(from) && p.alive) fromCatalog += from to file
@@ -599,7 +612,7 @@ internal class FileJobs(
                 try {
                     visitAll()
                 } catch (e: IOException) {
-                    val known = unseen.map { (from, was) -> source != null && matters(from) && BookIds.copied(Remotes.file(from), was.size, was.modified, below(target, from, source), was.size, BookIds.UNTOLD) }
+                    val known = unseen.map { (from, was) -> source != null && matters(from) && knownBySource(from, was, below(target, from, source), was.size, BookIds.UNTOLD) }
                     if (source == null || false in known) throw e
                 }
             }

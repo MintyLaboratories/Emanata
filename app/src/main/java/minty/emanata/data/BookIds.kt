@@ -282,7 +282,7 @@ object BookIds {
         if (sourceSize >= 0 && size >= 0 && size != sourceSize) return find(Remotes.file(path)) != null
         val now = statOf(source)
         if (now != null && (now.second != sourceModified || sourceSize >= 0 && now.first >= 0 && now.first != sourceSize)) return find(Remotes.file(path)) != null
-        val id = (if (now == null) known(source.absolutePath, sourceSize, sourceModified) else known(source) ?: if (source is RemoteFile) null else find(source)) ?: return false
+        val id = known(source.absolutePath, sourceSize, sourceModified) ?: (if (now == null) null else known(source) ?: if (source is RemoteFile) null else find(source)) ?: return false
         kept(path, size, modified, id)
         return true
     }
@@ -347,6 +347,11 @@ object BookIds {
     /** Re-points the IDs known for [old], renamed or moved by the app, to [new]. Blocking. */
     fun moved(old: String, new: String) {
         index()?.move(old, new)
+    }
+
+    /** Has the ID known for the file at [path] at [size] and [modified] stand for it at [newModified], the time it has where the app moved it. Blocking. */
+    fun retold(path: String, size: Long, modified: Long, newModified: Long) {
+        known(path, size, modified)?.let { kept(path, size, newModified, it) }
     }
 
     /** The IDs last found for [root], a file or folder, and everything below it. Blocking. */

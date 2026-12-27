@@ -89,7 +89,15 @@ A descreen model (OpenComic Descreen v2 and v3, an imported 1x model at Descreen
 - Whole books have no reading size: every model takes the whole page.
 - [Emanata Quick Descreen](#emanata-quick-descreen) always takes the whole page: it is quick, and it finds dot screens by their period at full size.
 
-Tested on a PC with v2: synthetic 45° dot screens of 2.5 to 7.5 px at 40 to 80% of the page. At the reading size at most 2.2 levels of the screen were left (8-bit, standard deviation), 3.5 for the 2.5 px one; from the whole page 2.0 and 2.2. Moiré was within 0.5 levels of descreening the whole page in 28 of 30 cases, and at most 2.0 in the other two. Not tested: v3, imported models, other screen angles, and sizes outside 40 to 80%.
+Tested on a PC with v2: synthetic 45° dot screens of 2.5 to 7.5 px at 40 to 80% of the page. At the reading size at most 2.2 levels of the screen were left (8-bit, standard deviation), 3.5 for the 2.5 px one; from the whole page 2.0 and 2.2. Moiré was within 0.5 levels of descreening the whole page in 28 of 30 cases, and at most 2.0 in the other two.
+
+There is no size from which the whole page is better. A second test, also with v2, took dot screens at 0, 15, 30, 45 and 75°, 2.5 to 15 px apart, and four comic pages with a screen laid over, gray and in four inks, at 40 to 98% of the page. What was left of the dots, moiré included, at the reading size against the whole page:
+
+- **Dots up to 8 px apart, from 90% on:** medians within 0.3 levels, at most 1.4 more. A faint pattern seen there is the model's own: a whole page with dots 8 px apart keeps one too.
+- **Dots up to 8 px apart, below 90%:** the median is 0.4 levels less on the synthetic screens and 0.1 more on gray comic pages, at most 3.2 and 1.5 more. Comic pages in four inks can keep more: the median is even at 40%, 1.1 levels more at 60% and 0.5 at 80%, at most 5.2 (at 40%).
+- **Dots 10 to 15 px apart:** v2 leaves many of them on the whole page. The reading size leaves fewer at every size, by the median.
+
+Not tested: v3, imported models, and sizes below 40%.
 
 ### Output over 32 MP
 

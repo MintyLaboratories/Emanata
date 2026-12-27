@@ -6,8 +6,8 @@ import org.junit.Test
 /** The load estimate: page times summed, learned ones first, on a 0-30 s scale read as light, moderate or heavy. */
 class AiLoadTest {
 
-    private val artifacts = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
-    private val descreen = ModelCatalog.forStep(AiStep.DESCREEN).first()
+    private val artifacts = ModelCatalog.byId("waifu2x-vgg7-art-noise0")!!
+    private val descreen = ModelCatalog.byId("opencomic-ai-descreen-hard-fast-v3-256")!!
     private val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
 
     @Test

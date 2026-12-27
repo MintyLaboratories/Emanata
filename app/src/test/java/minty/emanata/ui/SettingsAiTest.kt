@@ -826,7 +826,7 @@ class SettingsAiTest {
             awaitLoad(manga, upscale.pageMs)
             awaitLoad(other, upscale.pageMs)
             // A model picked for manga weighs on manga's bar alone.
-            val descreen = ModelCatalog.forStep(AiStep.DESCREEN).first()
+            val descreen = ModelCatalog.byId("opencomic-ai-descreen-hard-fast-v3-256")!!
             val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.DESCREEN, ChainKind.MANGA))!!
             if (pref.callChangeListener(descreen.id)) pref.value = descreen.id
             awaitLoad(manga, descreen.pageMs + upscale.pageMs)

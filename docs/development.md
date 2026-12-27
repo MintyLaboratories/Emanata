@@ -513,9 +513,11 @@ Findings:
   |---|---|---|---|---|
   | 2xNomosUni compact multijpg | 9.8 s | 21.9 and 22.2 s | 48 of 256 px | 99 of 192 px |
   | OpenComic AI Upscale Fast v2 2x | 10.0 s | 15.7 s | 192 px | 192 px |
+  | OpenComic AI Artifact Removal Fast v2 | 11.2 s | 14.8 s | 192 px | 192 px |
+  | OpenComic AI Descreen Hard Fast v2 | 7.8 s | 14.4 s | 192 px | 192 px |
 
   - The reader keeps to tiles of at most 200 ms, so a page turn waits no longer: 2xNomosUni's 256 px ones pass that. Upscale jobs take the same tiles. The rest is likely the GPU's clock, not measured page by page.
-  - OpenComic's 10.0 s alone is slower than the 5.5 s of the table above. The catalog takes the slower one. Its 15.7 s over 10.0 is a pace of 1.57, near what waifu2x 2x (5.2 s against 3.4) and LSDIR (26.3 against 14.0) ran at while reading.
+  - OpenComic's 10.0 s alone is slower than the 5.5 s of the table above. The catalog takes the slower one. The two 1x models were timed in a later session (medians of 5 pages alone and 3 to 5 while reading); as they are one network with as many tiles, both get the slower times, 11.2 and 14.8 s. OpenComic 2x's 15.7 s over 10.0 is a pace of 1.57, near what waifu2x 2x (5.2 s against 3.4) and LSDIR (26.3 against 14.0) ran at while reading.
   - The other models have no time while reading in the catalog ([Page times](ai-engine.md#page-times)).
 - 2xNomosUni's margin:
   - With the app's tile plan on a PC's GPU, its fp16 seams in noise reach 3 codes at 22 px (77 tiles) and stay within 2 at 30 px (96 tiles), the margin the tablet took too. The OpenComic model needs 20 px (70 tiles) there, as on the tablet.

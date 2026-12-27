@@ -420,6 +420,7 @@ class PageAdapterAiKeptPagesTest {
             adapter.onAiBusy = { heard = true }
             adapter.reading(0)
             idleUntil("page 1 read back") { processedPages(adapter, book) == setOf(1) }
+            idleUntil("page 0 put off") { stand.made.isNotEmpty() }
             idle()
             assertEquals("put off, not tried again for it", listOf(0), stand.made.toList())
             assertFalse("no model at work", heard)

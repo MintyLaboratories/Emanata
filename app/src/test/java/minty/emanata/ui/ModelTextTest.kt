@@ -103,9 +103,9 @@ class ModelTextTest {
 
     @Test
     fun cleanupModelsSayWhatTheyDo() {
-        assertEquals("For scanned print with visible dot patterns; softens clean art", blurb("opencomic-ai-descreen-hard-compact-v2"))
+        assertEquals("For scanned print with visible dot patterns; softens clean art\nSlow (~15 s per page)", blurb("opencomic-ai-descreen-hard-compact-v2"))
         assertEquals("For scanned print with visible dot patterns\nSlow (~15 s per page)", blurb("opencomic-ai-descreen-hard-fast-v3-256"))
-        assertEquals("For blocky, heavily compressed pages; no visible effect on clean ones", blurb("opencomic-ai-artifact-removal-compact-v2"))
+        assertEquals("For blocky, heavily compressed pages; no visible effect on clean ones\nSlow (~15 s per page)", blurb("opencomic-ai-artifact-removal-compact-v2"))
     }
 
     @Test
@@ -183,7 +183,7 @@ class ModelTextTest {
         val other = listOf("opencomic-ai-artifact-removal-compact-v2", "opencomic-ai-descreen-hard-compact-v2", "cunny-4x16-ds-rp").map { Models.byId(it)!! }
         val manga = listOf(ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!)
         val lines = ModelText.chains(context, mapOf(ChainKind.MANGA to manga, ChainKind.OTHER to other)).lines()
-        assertEquals(listOf(context.getString(R.string.pref_ai_desc), "Manga: waifu2x 2×", "Everything else: OpenComic → OpenComic v2 → CuNNy 2×, 4x16"), lines)
+        assertEquals(listOf(context.getString(R.string.pref_ai_desc), "Manga: waifu2x 2×", "Everything else: OpenComic → OpenComic v2 → CuNNy 2×, 4x16", ModelText.slowNote(context, saverPausesAi = true)), lines)
         assertEquals("Manga: None", ModelText.chains(context, mapOf(ChainKind.MANGA to emptyList())).lines()[1])
     }
 

@@ -100,13 +100,6 @@ Limits and details: [Formats and rendering](docs/formats.md).
 
 No APK is published yet: [build it yourself](#building).
 
-### Moving from ComicReader
-
-Emanata installs next to [ComicReader](https://github.com/infinity6901/ComicReader), the app it's based on, not over it. To bring your library across:
-
-1. In ComicReader, open Settings → Your data and back up your library.
-2. In Emanata, open Settings → Data and restore that file.
-
 ## Privacy
 
 - Emanata goes online only for:
@@ -150,5 +143,5 @@ Emanata is free software under the [GNU GPL, version 3 or later](LICENSE), and s
 
 ## Credits
 
-- [ComicReader](https://github.com/infinity6901/ComicReader) by infinity6901, which Emanata is based on: [MIT License](LICENSE-MIT-upstream).
+- [ComicReader](https://github.com/infinity6901/ComicReader) by infinity6901, which planted the seed and inspiration for Emanata: [MIT License](LICENSE-MIT-upstream).
 - The libraries, models and pictures used, with their authors and licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The app lists them under Settings → About.

@@ -96,7 +96,7 @@ Limits and details: [Formats and rendering](docs/formats.md).
 
 - Android 8.0 or later on a 64-bit device.
 - Android 11 or later for USB drives, for changing files on SD cards, and for themes other than the default.
-- For image processing with neural networks, patience or a fast device: on the tablet they were measured on, a page of 1000 × 1500 pixels takes from under a second to about 15 seconds, depending on the model.
+- For image processing with neural networks, patience or a fast device: on the tablet they were measured on, a page of 1000 × 1500 pixels takes from under a second to about half a minute, depending on the model.
 
 No APK is published yet: [build it yourself](#building).
 

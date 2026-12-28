@@ -3,10 +3,10 @@ buildscript {
     repositories { mavenCentral() }
     dependencies {
         // Kotlin compiler for AGP's built-in Kotlin (AGP 9.4 alone brings 2.2.10).
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.3.21")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
     }
 }
 
 plugins {
-    id("com.android.application") version "9.4.1" apply false
+    id("com.android.application") version "9.5.3" apply false
 }

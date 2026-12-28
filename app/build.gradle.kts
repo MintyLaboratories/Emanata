@@ -463,32 +463,32 @@ val aapt2Systems = configurations.create("aapt2Systems") { isCanBeConsumed = fal
 dependencies {
     for (system in listOf("linux", "osx", "windows")) aapt2Systems("com.android.tools.build:aapt2:9.4.1-15978811:$system")
 
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.2.2")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("androidx.preference:preference-ktx:1.2.1")
     implementation("androidx.activity:activity-ktx:1.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.browser:browser:1.10.0")         // search results over the app (Custom Tabs)
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // Archive support
-    implementation("org.apache.commons:commons-compress:1.26.2") // 7z / CB7
-    implementation("commons-io:commons-io:2.16.1")
-    implementation("org.tukaani:xz:1.9")
-    implementation("org.slf4j:slf4j-nop:2.0.18")              // silences SMBJ's SLF4J logging
+    implementation("org.apache.commons:commons-compress:1.28.0") // 7z / CB7
+    implementation("commons-io:commons-io:2.22.0")
+    implementation("org.tukaani:xz:1.13")
+    implementation("org.slf4j:slf4j-nop:2.0.20")              // silences SMBJ's SLF4J logging
     // JPEG XL decoding, and the libjxl.so lossless compaction calls (jxl_jni.c): it must
     // stay libjxl 0.12.x, the headers CMakeLists.txt pins, or compaction turns itself off.
     implementation("io.github.awxkee:jxl-coder:2.6.1")
     // JPEG 2000 pages and their regions (OpenJPEG 2.5.4); needs compileSdk 37.
     implementation("io.github.michaldvorak-gemalto:jp2-android:1.1.0")
-    implementation("com.google.zxing:core:3.5.3")             // barcodes on wraparound covers
+    implementation("com.google.zxing:core:3.6.0")             // barcodes on wraparound covers
     implementation("com.hierynomus:smbj:0.15.0")              // SMB 2/3 network shares
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")      // WebDAV network shares
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")      // WebDAV network shares
     // PDF uses the platform android.graphics.pdf.PdfRenderer (no dependency)
 
     // LiteRT, a second AI engine timed beside ncnn by AiCheckService (debug and bench builds only;
@@ -503,6 +503,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
     testImplementation("androidx.test:core-ktx:1.6.1")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
-    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")    // HTTPS for the test server
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.5.1")
+    testImplementation("com.squareup.okhttp3:okhttp-tls:5.5.1")    // HTTPS for the test server
 }

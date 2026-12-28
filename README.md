@@ -2,17 +2,20 @@
 
 # Emanata
 
-Emanata is a comic and PDF reader for Android tablets and phones. It opens the books you have: on the device, on your network or in an online catalog. No ads, no tracking, no account.
+Emanata is a comic and PDF reader for Android tablets and phones: modern, good-looking, highly configurable and free. No ads, no tracking, no account, nothing to unlock. It opens the books you have: on the device, on your network or in an online catalog.
 
 What sets it apart:
 
-- **Books stay where they are.** Most open straight from a network share or catalog, without a download first.
-- **Exact scaling.** Each page is scaled to the size it fills on the screen, pixel for pixel.
-- **Spreads stay together.** Pages are paired by their numbers and by pictures that run across them.
-- **Uncommon image formats.** JPEG XL, AVIF and JPEG 2000 open like any other.
-- **Smaller books, same pixels.** Compact shrinks a book without loss.
+- **Image quality, without compromises.** Lanczos scaling with a choice of filters, sharpening and color adjustments. Neural clean up, descreen and upscale in real time.
+- **Unparalleled performance.** Universal and per-device optimizations, from low-level fine-tunes to outright switching decoders.
+- **Smart paging.** Spreads stay together. Pages are paired by their numbers and by pictures that run across them. Automatic reading direction. Content recognition.
+- **Online catalogs.** OPDS and the Internet Archive open next to your own folders and network shares.
+- **Uncommon image formats.** JPEG XL, AVIF and JPEG 2000 open like any other, and properly. Yes, even that weird layered AVIF book.
+- **Conversion.** Shrink books without changing a pixel, convert them to formats every reader app opens, or enlarge their pages.
+- **Sensible settings.** All on one screen you can search, the advanced ones hidden until you want them. What you need while reading is in the reader too.
+- **Free and libre open-source.** No payments, subscriptions, ads, spying, nagging, or limits.
 
-What it isn't: a library manager. It shows your folders as they are and keeps no database of series. It doesn't open EPUB or books that need a password, and doesn't sync your place between devices.
+What it isn't: a library manager. It tracks files and your progress, but not series or pulls. It doesn't open EPUB or books that need a password, and doesn't sync your place between devices.
 
 ## Features
 
@@ -21,8 +24,8 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 <img src="docs/img/view-ring.webp" alt="The library as a list, with the view ring open over it" width="400" />
 
 - Browse folders as a list or a grid of thumbnails.
-- Favorites, history and bookmarks, each in its own tab.
-- Sort, filter and search, subfolders included.
+- Favorites, history and bookmarks tabs.
+- Sort, filter and search.
 - Hold the grid/list button to change size, details and sort order ([view ring](docs/file-operations.md#view-ring)).
 - Spread two fingers on a comic to peek at its pages.
 - Look a book up on comic sites, such as League of Comic Geeks and ComicVine, or your own.
@@ -33,11 +36,10 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 ### [Read](docs/reader.md)
 
 - Left to right, right to left or top to bottom; page by page or as one long strip.
-- Webtoons and right-to-left manga are detected where the book gives it away.
-- One page or two side by side. Spreads cut into two files are joined.
+- Webtoons and right-to-left manga are detected by metadata and image seams.
+- One page or two side by side. Spreads cut into two files can be joined.
 - Fit, zoom, auto-crop, color adjustments, page filters, a night filter and a screen brightness of its own.
-- Auto-scroll, tap zones and volume keys.
-- The next chapter opens by itself.
+- Auto-scroll, tap zones and volume key page flipping.
 
 <img src="docs/img/reader-settings.webp" alt="Two pages side by side, with the reader settings open" width="640" />
 
@@ -54,13 +56,13 @@ What it isn't: a library manager. It shows your folders as they are and keeps no
 <img src="docs/img/file-tools.webp" alt="A selected book with the Convert actions open" width="400" />
 
 - Move, copy, rename, delete and share, on the device and on shares.
-- Compact: make books smaller without changing a pixel. Older reader apps may not open the result; Make compatible reverses it without loss.
+- Compact: make books smaller without changing a pixel. Older reader apps may not open the result; Make compatible reverses it _without loss_. Yes, even JPG!
 - Make compatible: convert pages to formats every reader app opens. Lossy AVIF, HEIF, JPEG XL and JPEG 2000 pages lose a little quality.
 - Repack CBR, CB7 and CBT as CBZ. Pack folders of images into CBZ.
 - Embed metadata: write direction, thumbnail and spread choices into a book's ComicInfo.xml.
 - Find duplicate and similar books.
 
-### [Clean up and enlarge pages](docs/ai-engine.md)
+### [Computer, enhance](docs/ai-engine.md)
 
 <img src="docs/img/image-processing.webp" alt="The image processing settings, with a chain of models for manga and one for everything else" width="400" />
 
@@ -137,11 +139,8 @@ Needs a JDK 17 or newer and the Android SDK with its NDK and CMake:
 
 Versions, tests and release signing: [Development](docs/development.md). The numbers behind rendering choices: [Rendering constants](docs/rendering.md). Correcting or adding a language: [Translating](docs/translating.md).
 
-## License
+## License & credits
 
-Emanata is free software under the [GNU GPL, version 3 or later](LICENSE), and so are contributions ([CONTRIBUTING.md](CONTRIBUTING.md)). The built app falls under version 3 alone, as xBRZ in it does.
-
-## Credits
-
+- Emanata is free software under the [GNU GPL, version 3 or later](LICENSE), and so are contributions ([CONTRIBUTING.md](CONTRIBUTING.md)). The built app and xBRZ are both licensed under version 3 only.
 - [ComicReader](https://github.com/infinity6901/ComicReader) by infinity6901, which planted the seed and inspiration for Emanata: [MIT License](LICENSE-MIT-upstream).
 - The libraries, models and pictures used, with their authors and licenses: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). The app lists them under Settings → About.
